@@ -1,4 +1,4 @@
-import { Container, Graphics } from "pixi.js";
+import { Container, Graphics, Rectangle, type Renderer as PixiRenderer, Sprite, type Texture } from "pixi.js";
 import { PLAYER_SIZE, PLAYER_SPEED, UNIT_KIND_META, UNIT_SIZE } from "@openspace/shared";
 import { lighten, parseHexColor } from "./colors.js";
 
@@ -233,6 +233,101 @@ export function createUnitView(
   }
 }
 
+/** Texture texels per world unit for baked unit bodies: max camera zoom
+ *  (1.6) times the max render resolution (2), rounded up. */
+const BODY_TEXTURE_RESOLUTION = 4;
+/** The shielder aura is a faint 1u ring 440u across; it stays soft enough
+ *  at half the body resolution, at a quarter of the memory. */
+const AURA_TEXTURE_RESOLUTION = 2;
+
+interface BakedTexture {
+  texture: Texture;
+  /** Sprite anchor that puts the source's local origin at the sprite's position. */
+  anchorX: number;
+  anchorY: number;
+}
+
+const bakedTextures = new Map<string, BakedTexture>();
+
+function nextPow2(n: number): number {
+  return 2 ** Math.ceil(Math.log2(Math.max(1, n)));
+}
+
+/**
+ * Render `source` (local origin = rotation pivot) into a mipmapped texture
+ * once. The frame is padded and sized to power-of-two texels so mipmaps
+ * work everywhere: a swarm drawn zoomed out minifies these several times,
+ * and without mipmaps the thin strokes shimmer as units turn.
+ */
+function bake(pixi: PixiRenderer, source: Container, resolution: number): BakedTexture {
+  const b = source.getLocalBounds();
+  const x0 = Math.floor(b.minX) - 1;
+  const y0 = Math.floor(b.minY) - 1;
+  const w = nextPow2((Math.ceil(b.maxX) + 1 - x0) * resolution) / resolution;
+  const h = nextPow2((Math.ceil(b.maxY) + 1 - y0) * resolution) / resolution;
+  const texture = pixi.generateTexture({
+    target: source,
+    frame: new Rectangle(x0, y0, w, h),
+    resolution,
+    antialias: true,
+    textureSourceOptions: { autoGenerateMipmaps: true },
+  });
+  source.destroy({ children: true });
+  return { texture, anchorX: -x0 / w, anchorY: -y0 / h };
+}
+
+function bakedSprite(key: string, pixi: PixiRenderer, build: () => Container, resolution: number): Sprite {
+  let baked = bakedTextures.get(key);
+  if (!baked) {
+    baked = bake(pixi, build(), resolution);
+    bakedTextures.set(key, baked);
+  }
+  const sprite = new Sprite(baked.texture);
+  sprite.anchor.set(baked.anchorX, baked.anchorY);
+  return sprite;
+}
+
+/**
+ * In-world unit view: the kind's body baked once per (kind, color) into a
+ * texture and drawn as one sprite, plus the HP/shield bars (hidden until
+ * needed). The vector builders below cost Pixi a transform update and a
+ * vertex repack per Graphics per frame, 2-4 Graphics per unit, which was
+ * most of the frame at 150+ units. Looks the same; `createUnitView` still
+ * builds the vector version for build-card icons.
+ */
+export function createUnitSpriteView(kind: string, color: string, pixi: PixiRenderer): UnitView {
+  const container = new Container();
+  if (kind === "shielder") {
+    const auraRadius = UNIT_KIND_META.shielder?.shieldRange ?? 0;
+    if (auraRadius > 0) {
+      container.addChild(bakedSprite("aura", pixi, () => buildShieldAura(auraRadius), AURA_TEXTURE_RESOLUTION));
+    }
+  }
+  const body = bakedSprite(
+    `${kind}|${color}`,
+    pixi,
+    () => createUnitView(kind, color, { bars: false }).container,
+    BODY_TEXTURE_RESOLUTION,
+  );
+  container.addChild(body);
+  const meters = attachMeters(container, UNIT_SIZE * (kind === "rammer" ? 0.75 : 0.85));
+  return {
+    container,
+    setRotation(r) {
+      body.rotation = r;
+    },
+    setHp: meters.hp,
+    setShield: meters.shield,
+  };
+}
+
+function buildShieldAura(radius: number): Container {
+  const aura = new Graphics();
+  aura.circle(0, 0, radius).stroke({ color: SHIELD_AURA_COLOR, width: 1, alpha: 0.18 });
+  aura.circle(0, 0, radius).fill({ color: SHIELD_AURA_COLOR, alpha: 0.04 });
+  return aura;
+}
+
 /**
  * Rammer — diamond outer ring with a bright inner dot. Static (rotation-
  * symmetric so we don't need a rotated sub-container). HP/shield bars sit
@@ -299,11 +394,26 @@ function attachMeters(
 ): { hp: (f: number) => void; shield: (f: number) => void } {
   const hpBar = createHealthBar(UNIT_SIZE - 2, 2);
   hpBar.container.position.set(0, -baseY);
-  container.addChild(hpBar.container);
   const shieldBar = createShieldBar(UNIT_SIZE - 2, 1.5);
   shieldBar.container.position.set(0, -baseY - 3);
-  container.addChild(shieldBar.container);
-  return { hp: hpBar.set, shield: shieldBar.set };
+  // A bar is only in the scene graph while it shows: Pixi updates the
+  // transform of every child of a moving container each frame, visible or
+  // not, and most units show no bars most of the time.
+  const sync = (bar: MeterBar) => {
+    const show = bar.container.visible;
+    if (show && !bar.container.parent) container.addChild(bar.container);
+    else if (!show && bar.container.parent) container.removeChild(bar.container);
+  };
+  return {
+    hp(f) {
+      hpBar.set(f);
+      sync(hpBar);
+    },
+    shield(f) {
+      shieldBar.set(f);
+      sync(shieldBar);
+    },
+  };
 }
 
 function buildMinerView(color: string, bars: boolean): UnitView {
@@ -554,12 +664,7 @@ function buildShielderView(color: string, bars: boolean): UnitView {
   // shrink the dome to a speck.
   const auraRadius = UNIT_KIND_META.shielder?.shieldRange ?? 0;
   if (bars && auraRadius > 0) {
-    const aura = new Graphics();
-    aura
-      .circle(0, 0, auraRadius)
-      .stroke({ color: SHIELD_AURA_COLOR, width: 1, alpha: 0.18 });
-    aura.circle(0, 0, auraRadius).fill({ color: SHIELD_AURA_COLOR, alpha: 0.04 });
-    container.addChild(aura);
+    container.addChild(buildShieldAura(auraRadius));
   }
 
   const body = new Container();

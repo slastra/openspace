@@ -1,5 +1,5 @@
 import { Renderer } from "../render/renderer.js";
-import { UnitView, createUnitView } from "../render/units.js";
+import { UnitView, createUnitSpriteView } from "../render/units.js";
 import { RemoteInterpolator } from "../interpolation.js";
 import { UnitSnapshot } from "../net/client.js";
 
@@ -31,7 +31,7 @@ export class Unit {
     this.ownerId = snap.ownerId;
     this.kind = snap.kind;
     this.color = snap.color;
-    this.view = createUnitView(snap.kind, snap.color);
+    this.view = createUnitSpriteView(snap.kind, snap.color, renderer.app.renderer);
     this.view.container.x = snap.x;
     this.view.container.y = snap.y;
     this.view.setHp(snap.maxHp > 0 ? snap.hp / snap.maxHp : 1);
