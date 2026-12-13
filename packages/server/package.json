@@ -11,7 +11,7 @@
     "loadtest": "NODE_OPTIONS=--conditions=source tsx scripts/loadtest.ts"
   },
   "dependencies": {
-    "@colyseus/schema": "^5.0.51",
+    "@colyseus/schema": "^5.0.53",
     "@colyseus/ws-transport": "^0.18.5",
     "@dimforge/rapier2d-compat": "^0.21.0",
     "@openspace/shared": "workspace:*",
@@ -21,8 +21,8 @@
   "devDependencies": {
     "@colyseus/sdk": "^0.18.10",
     "@types/express": "^5.0.6",
-    "@types/node": "^22.20.7",
-    "tsx": "^4.23.15",
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
     "typescript": "~6.0.3"
   }
 }
