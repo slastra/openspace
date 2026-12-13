@@ -175,7 +175,7 @@ describe("grid-indexed passes", () => {
     w.addPlayer("a", 3000, 3000);
     w.addUnit("a", "shielder", 4000, 4000);
     const ally = w.addUnit("a", "gunner", 4020, 4000);
-    w.tick();
+    for (let i = 0; i < 3; i++) w.tick(); // auras are staggered over 3 ticks
     expect(ally.maxShield).toBe(UNIT_KIND_META.shielder!.shieldGrant);
   });
 });

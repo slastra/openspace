@@ -422,10 +422,12 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
 const DETOUR_SPEED_FACTOR = 0.5;
 
 /**
- * The unit's target this tick. Re-acquisition is staggered to ~10Hz
- * (slot index + tick index mod 3 spreads the passes across frames, so no
- * tick re-acquires the whole world); a unit with no held target, or whose
- * target died or turned neutral, re-acquires immediately.
+ * The unit's target this tick. Acquisition is staggered to ~10Hz (slot
+ * index + tick index mod 3 spreads the passes across ticks, so no tick
+ * searches for the whole world). That includes idle units: a parked swarm
+ * with nothing in range would otherwise search every tick for every unit,
+ * and a new threat is still picked up within 100 ms. A unit whose target
+ * died or turned neutral re-acquires immediately.
  */
 function currentTarget(
   unit: Unit,
@@ -434,8 +436,9 @@ function currentTarget(
   state: ArenaState,
   ctx: SimContext,
 ): Combatant | null {
-  const reacquire = !unit.targetId || (ctx.tickIndex + unit.slotIndex) % 3 === 0;
-  if (!reacquire) {
+  const due = (ctx.tickIndex + unit.slotIndex) % 3 === 0;
+  if (!unit.targetId && !due) return null;
+  if (!due) {
     const held =
       lookupCombatant(state, unit.targetId) ??
       ((state.asteroids.get(unit.targetId) as unknown as Combatant) || null);
@@ -484,7 +487,7 @@ function applySeparation(
   const team = teamOf(unit);
   let sx = 0;
   let sy = 0;
-  ctx.grids.units.forEachInRadius(unit.x, unit.y, radius, (other) => {
+  ctx.grids.units.forEachSameTeamInRadius(team, unit.x, unit.y, radius, (other) => {
     if (other.id === unit.id) return;
     if (teamOf(other) !== team) return;
     const dx = unit.x - other.x;
@@ -950,7 +953,7 @@ function runExplosions(state: ArenaState, ctx: SimContext) {
       if (radius <= 0 || dmg <= 0) continue;
       const radSq = radius * radius;
       const team = teamOf(unit);
-      ctx.grids.combatants.forEachInRadius(unit.x, unit.y, radius, (c) => {
+      ctx.grids.combatants.forEachOtherTeamInRadius(team, unit.x, unit.y, radius, (c) => {
         if (c.id === unit.id) return;
         if (c.hp <= 0) return;
         if (teamOf(c) === team) return;
@@ -999,7 +1002,7 @@ function stepProjectiles(state: ArenaState, ctx: SimContext) {
       continue;
     }
     let victim = null as Combatant | null;
-    ctx.grids.combatants.forEachInRadius(p.x, p.y, PROJECTILE_HIT_QUERY_RADIUS, (c) => {
+    ctx.grids.combatants.forEachOtherTeamInRadius(p.team, p.x, p.y, PROJECTILE_HIT_QUERY_RADIUS, (c) => {
       if (victim) return;
       if (c.hp <= 0) return;
       if (teamOf(c) === p.team) return;
@@ -1019,18 +1022,25 @@ function stepProjectiles(state: ArenaState, ctx: SimContext) {
 }
 
 /**
- * Per-tick shield aura pass. Each shielder (any unit kind with
+ * Shield aura pass. Each shielder (any unit kind with
  * `shieldGrant + shieldRegenPerSec + shieldRange` set) raises every friendly
  * combatant in range up to its `shieldGrant` cap, then refills shield by
- * `shieldRegenPerSec * TICK_DT`. The maxShield bump is sticky — once a
+ * `shieldRegenPerSec` for the ticks since its last pass (it runs one tick in
+ * AURA_PERIOD_TICKS). The maxShield bump is sticky — once a
  * shielder visits, the ally retains the higher cap; only the active refill
  * stops when they're out of range. Multiple shielders raise the cap to the
  * highest grant present (not additive) but stack their regen rates.
  */
+/** Each shielder projects its aura one tick in this many (staggered by
+ *  slot), granting that many ticks of regen at once. Same average regen; a
+ *  swarm with dozens of shielders scans its neighbors a third as often. */
+const AURA_PERIOD_TICKS = 3;
+
 function runShieldAuras(state: ArenaState, ctx: SimContext) {
   for (const shielder of state.units.values()) {
     if (shielder.hp <= 0) continue;
     if (shielder.wreckageId || shielder.deactivated) continue; // orphans + sleeping don't project
+    if ((ctx.tickIndex + shielder.slotIndex) % AURA_PERIOD_TICKS !== 0) continue;
     const meta = UNIT_KIND_META[shielder.kind];
     const range = meta?.shieldRange ?? 0;
     const grant = meta?.shieldGrant ?? 0;
@@ -1038,7 +1048,7 @@ function runShieldAuras(state: ArenaState, ctx: SimContext) {
     if (range <= 0 || grant <= 0 || regen <= 0) continue;
     const radSq = range * range;
     const team = teamOf(shielder);
-    ctx.grids.combatants.forEachInRadius(shielder.x, shielder.y, range, (c) => {
+    ctx.grids.combatants.forEachSameTeamInRadius(team, shielder.x, shielder.y, range, (c) => {
       if (c.hp <= 0) return;
       if (teamOf(c) !== team) return;
       const dx = c.x - shielder.x;
@@ -1046,7 +1056,7 @@ function runShieldAuras(state: ArenaState, ctx: SimContext) {
       if (dx * dx + dy * dy > radSq) return;
       if (c.maxShield < grant) c.maxShield = grant;
       if (c.shield < c.maxShield) {
-        c.shield = Math.min(c.maxShield, c.shield + regen * TICK_DT);
+        c.shield = Math.min(c.maxShield, c.shield + regen * TICK_DT * AURA_PERIOD_TICKS);
       }
     });
   }
@@ -1070,7 +1080,7 @@ function runMedbays(state: ArenaState, ctx: SimContext) {
     const heal = hps * TICK_DT;
     const team = s.ownerId;
     const radSq = range * range;
-    ctx.grids.combatants.forEachInRadius(s.x, s.y, range, (c) => {
+    ctx.grids.combatants.forEachSameTeamInRadius(team, s.x, s.y, range, (c) => {
       if (c.hp <= 0) return;
       if (c.hp >= c.maxHp) return;
       if (teamOf(c) !== team) return;
