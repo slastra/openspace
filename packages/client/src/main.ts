@@ -26,7 +26,9 @@ async function main() {
   const renderer = await createRenderer(host);
   buildGrid(renderer.world);
   buildSpawnBubble(renderer.world);
-  renderer.world.setChildIndex(renderer.entities, renderer.world.children.length - 1);
+  for (const layer of [renderer.trails, renderer.units, renderer.entities]) {
+    renderer.world.setChildIndex(layer, renderer.world.children.length - 1);
+  }
 
   // Snapshot every build-card's in-game art once. Components pull from
   // `hud.buildIcons` when their per-kind canvas becomes available.

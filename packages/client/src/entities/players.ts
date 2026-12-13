@@ -38,7 +38,7 @@ export class LocalPlayer {
     this.ship.setRotation(snap.rotation);
     this.ship.setHp(snap.maxHp > 0 ? snap.hp / snap.maxHp : 1);
     this.ship.setShield(snap.maxShield > 0 ? snap.shield / snap.maxShield : 0);
-    renderer.entities.addChildAt(this.ship.trail, 0);
+    renderer.trails.addChild(this.ship.trail);
     renderer.entities.addChild(this.ship.container);
 
     this.prediction = new LocalPrediction(snap.x, snap.y, getObstacles);
@@ -141,7 +141,7 @@ export class RemotePlayer {
     this.ship.container.x = snap.x;
     this.ship.container.y = snap.y;
     this.ship.setRotation(snap.rotation);
-    renderer.entities.addChildAt(this.ship.trail, 0);
+    renderer.trails.addChild(this.ship.trail);
     renderer.entities.addChild(this.ship.container);
 
     this.interp = new RemoteInterpolator();
@@ -205,7 +205,7 @@ export class RemotePlayer {
   }
 
   destroy(renderer: Renderer) {
-    renderer.entities.removeChild(this.ship.trail);
+    renderer.trails.removeChild(this.ship.trail);
     this.ship.trail.destroy();
     renderer.entities.removeChild(this.ship.container);
     this.ship.container.destroy({ children: true });

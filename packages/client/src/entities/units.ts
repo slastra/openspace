@@ -36,8 +36,8 @@ export class Unit {
     this.view.container.y = snap.y;
     this.view.setHp(snap.maxHp > 0 ? snap.hp / snap.maxHp : 1);
     this.view.setShield(snap.maxShield > 0 ? snap.shield / snap.maxShield : 0);
-    // Units sit behind ships in draw order so the friendly ship reads on top.
-    renderer.entities.addChildAt(this.view.container, 0);
+    // Units have their own layer, under ships and structures.
+    renderer.units.addChild(this.view.container);
 
     this.interp = new RemoteInterpolator();
     this.interp.push({
@@ -82,7 +82,7 @@ export class Unit {
   }
 
   destroy(renderer: Renderer) {
-    renderer.entities.removeChild(this.view.container);
+    renderer.units.removeChild(this.view.container);
     this.view.container.destroy({ children: true });
   }
 }

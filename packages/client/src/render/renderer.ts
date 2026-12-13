@@ -9,7 +9,14 @@ export interface Renderer {
   world: Container;
   /** Screen-space container behind the world for parallax backdrop layers. */
   background: Container;
-  /** Container for player ships and other entities. */
+  /** Engine trails, under every unit and entity. */
+  trails: Container;
+  /** Every unit, in its own render group: Pixi rebuilds a group's draw
+   *  instructions whenever anything in it is added, removed, or redrawn, and
+   *  the effects, trails, and minimap redraw every frame. Kept apart, the
+   *  swarm only re-batches when a unit spawns or dies. */
+  units: Container;
+  /** Container for player ships and other entities, drawn over units. */
   entities: Container;
   /** Screen-space damage flash above the world, below the minimap. */
   vignette: Vignette;
@@ -32,10 +39,11 @@ export async function createRenderer(host: HTMLElement): Promise<Renderer> {
 
   const background = new Container({ label: "background" });
   const world = new Container({ label: "world" });
-  // Sorted by zIndex so ships draw over structures and units regardless of
-  // spawn order, with engine trails underneath everything.
+  const trails = new Container({ label: "trails" });
+  const units = new Container({ label: "units", isRenderGroup: true });
+  // Sorted by zIndex so ships draw over structures regardless of spawn order.
   const entities = new Container({ label: "entities", sortableChildren: true });
-  world.addChild(entities);
+  world.addChild(trails, units, entities);
 
   app.stage.addChild(background);
   app.stage.addChild(world);
@@ -48,5 +56,5 @@ export async function createRenderer(host: HTMLElement): Promise<Renderer> {
   });
   camera.apply();
 
-  return { app, world, background, entities, vignette, camera };
+  return { app, world, background, trails, units, entities, vignette, camera };
 }

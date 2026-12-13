@@ -635,11 +635,16 @@ function createHealthBar(width: number, height: number = 3): MeterBar {
 /**
  * Shield bar — same width as the HP bar, rendered in cyan. Stays invisible
  * until the unit actually has shield (so unshielded kinds show no clutter).
+ * Like the HP bar, the fill is drawn once and scaled: redrawing geometry
+ * would re-batch the whole unit layer on every shield tick.
  */
 function createShieldBar(width: number, height: number = 2): MeterBar {
   const container = new Container();
   const fg = new Graphics();
+  fg.rect(0, 0, width, height).fill({ color: 0x60d4ff, alpha: 0.85 });
+  fg.position.set(-width / 2, 0);
   container.addChild(fg);
+  container.visible = false;
   let lastFrac = -1;
   return {
     container,
@@ -647,11 +652,8 @@ function createShieldBar(width: number, height: number = 2): MeterBar {
       const clamped = frac < 0 ? 0 : frac > 1 ? 1 : frac;
       if (clamped === lastFrac) return;
       lastFrac = clamped;
-      fg.clear();
-      if (clamped <= 0) return;
-      fg
-        .rect(-width / 2, 0, width * clamped, height)
-        .fill({ color: 0x60d4ff, alpha: 0.85 });
+      container.visible = clamped > 0;
+      fg.scale.x = clamped;
     },
   };
 }
