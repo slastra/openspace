@@ -5,10 +5,16 @@ import { type SchemaType, schema, t } from "@colyseus/schema";
 // work. Every field carries an explicit `.default()`, which `schema()`
 // applies at construction.
 //
-// Positions/velocities of moving things are float32: sub-unit precision
-// matters for smooth snapshot interpolation. int16 (whole world units) was
-// cheaper but quantized slow drift to ±0.5u per snapshot, which read as
-// 30 Hz jitter on ships and units holding formation.
+// Positions of moving things are float32: sub-unit precision matters for
+// smooth snapshot interpolation. int16 (whole world units) was cheaper but
+// quantized slow drift to ±0.5u per snapshot, which read as 30 Hz jitter on
+// ships and units holding formation. Velocities aren't sent: the client
+// derives each sample's tangent from consecutive positions (see
+// client/interpolation.ts), which is exactly what the server used to send.
+
+/** Facing angle on the wire: 16 bits around the circle (~0.0001 rad), 2 bytes
+ *  instead of a float64. Reads back wrapped to [-π, π). */
+const angle = () => t.quantized({ min: -Math.PI, max: Math.PI, mode: "wrap" }).default(0);
 
 export const Player = schema(
   {
@@ -19,11 +25,7 @@ export const Player = schema(
     kind: t.string().default("player"),
     x: t.float32().default(0),
     y: t.float32().default(0),
-    /** Sample-to-sample velocity (Δposition / TICK_DT) sent each snapshot.
-     *  Drives client cubic Hermite interpolation; secant-clamped client-side. */
-    vx: t.float32().default(0),
-    vy: t.float32().default(0),
-    rotation: t.number().default(0),
+    rotation: angle(),
     color: t.string().default("#ffffff"),
     hp: t.uint16().default(0),
     maxHp: t.uint16().default(0),
@@ -76,11 +78,8 @@ export const Unit = schema(
     kind: t.string().default(""),
     x: t.float32().default(0),
     y: t.float32().default(0),
-    /** Sample-to-sample velocity (Δposition / TICK_DT) for client Hermite interp. */
-    vx: t.float32().default(0),
-    vy: t.float32().default(0),
     /** Facing angle in radians; derived from target (if any) or velocity. */
-    rotation: t.number().default(0),
+    rotation: angle(),
     hp: t.uint16().default(0),
     maxHp: t.uint16().default(0),
     shield: t.uint16().default(0),

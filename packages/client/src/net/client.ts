@@ -29,8 +29,6 @@ export interface PlayerSnapshot {
   name: string;
   x: number;
   y: number;
-  vx: number;
-  vy: number;
   rotation: number;
   color: string;
   hp: number;
@@ -132,8 +130,6 @@ export interface UnitSnapshot {
   kind: string;
   x: number;
   y: number;
-  vx: number;
-  vy: number;
   rotation: number;
   hp: number;
   maxHp: number;
@@ -169,7 +165,8 @@ export interface NetClientHandlers {
   onWreckageRemove?: (id: string) => void;
   onDisconnect?: (code: number) => void;
   onError?: (code: number, message: string) => void;
-  onSnapshot?: () => void;
+  /** Every patch, after its entity callbacks, with the snapshot's serverTime. */
+  onSnapshot?: (serverTime: number) => void;
   /** Server-broadcast game event (kill, emote, base-attack). Fired from
    *  the Colyseus message channel — NOT in-state, so AOI filtering
    *  doesn't apply. Callers feed these into the toast feed + (for
@@ -298,7 +295,7 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
     handlers.onWreckageRemove?.(id);
   });
 
-  room.onStateChange(() => handlers.onSnapshot?.());
+  room.onStateChange((state) => handlers.onSnapshot?.(state.serverTime));
   room.onLeave((code) => handlers.onDisconnect?.(code));
   room.onError((code, message) => handlers.onError?.(code, message ?? ""));
   room.onMessage("event", (event: GameEvent) => handlers.onEvent?.(event));
@@ -377,8 +374,6 @@ function toPlayerSnapshot(p: Player, serverTime: number): PlayerSnapshot {
     name: p.name,
     x: p.x,
     y: p.y,
-    vx: p.vx,
-    vy: p.vy,
     rotation: p.rotation,
     color: p.color,
     hp: p.hp,
@@ -485,8 +480,6 @@ function toUnitSnapshot(
     kind: u.kind,
     x: u.x,
     y: u.y,
-    vx: u.vx,
-    vy: u.vy,
     rotation: u.rotation,
     hp: u.hp,
     maxHp: u.maxHp,

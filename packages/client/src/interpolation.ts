@@ -8,12 +8,18 @@ import { TICK_MS, clamp, lerpAngle } from "@openspace/shared";
  * snapshots that bracket that time. The delay is adaptive (see
  * `InterpolationDelay`).
  *
- * Position uses **cubic Hermite** between sample pairs, taking each sample's
- * server-reported velocity (vx, vy) as the tangent. Tangents are clamped via
- * Fritsch-Carlson (monotone Hermite) so server velocity disagreeing with the
- * sample-to-sample secant — collision impulses, sudden stops — doesn't make
+ * Position uses **cubic Hermite** between sample pairs. Each sample's
+ * tangent is the secant from the sample before it (velocity isn't on the
+ * wire; this is the value the server used to send). Tangents are clamped via
+ * Fritsch-Carlson (monotone Hermite) so a tangent disagreeing with the
+ * segment's own secant — collision impulses, sudden stops — doesn't make
  * the curve overshoot. Linear interpolation of accelerating bodies produces
  * a visible kink at every snapshot boundary; Hermite removes it.
+ *
+ * Every tick sends a snapshot, and an entity only appears in it when it
+ * changed. So an entity missing from newer snapshots was standing still:
+ * a gap in its samples becomes a hold, and it isn't extrapolated past its
+ * newest sample while newer snapshots exist.
  *
  * Rotation stays on `lerpAngle` (shortest-arc slerp). Angular extrapolation
  * looks worse than just freezing the angle on hard turns.
@@ -25,9 +31,13 @@ export interface RemoteSnapshot {
   t: number; // serverTime in the snapshot, in same clock as render time.
   x: number;
   y: number;
+  rotation: number;
+}
+
+/** A stored sample with its tangent (u/s): the secant from the sample before. */
+interface Sample extends RemoteSnapshot {
   vx: number;
   vy: number;
-  rotation: number;
 }
 
 const MAX_HISTORY = 20;
@@ -43,7 +53,7 @@ const MAX_EXTRAPOLATION_MS = 100;
 const TANGENT_CLAMP_FACTOR = 3;
 
 export class RemoteInterpolator {
-  private history: RemoteSnapshot[] = [];
+  private history: Sample[] = [];
   private color = "#ffffff";
 
   setColor(color: string) {
@@ -54,19 +64,39 @@ export class RemoteInterpolator {
   }
 
   push(snap: RemoteSnapshot) {
-    if (this.history.length === 0 || snap.t >= this.history[this.history.length - 1]!.t) {
-      this.history.push(snap);
-    } else {
-      const idx = this.history.findIndex((s) => s.t > snap.t);
-      this.history.splice(idx, 0, snap);
+    const h = this.history;
+    let prev = h[h.length - 1];
+    if (prev && snap.t < prev.t) return; // snapshots arrive in order
+    if (prev && snap.t === prev.t) {
+      // Same snapshot seen twice: keep the newer pose.
+      h.pop();
+      prev = h[h.length - 1];
     }
-    if (this.history.length > MAX_HISTORY) {
-      this.history.splice(0, this.history.length - MAX_HISTORY);
+    if (prev && snap.t - prev.t > TICK_MS * 1.5) {
+      // Absent from the snapshots in between, so unchanged until the tick
+      // before this one: hold there instead of smearing the move across
+      // the whole gap.
+      const hold: Sample = { t: snap.t - TICK_MS, x: prev.x, y: prev.y, rotation: prev.rotation, vx: 0, vy: 0 };
+      h.push(hold);
+      prev = hold;
     }
+    let vx = 0;
+    let vy = 0;
+    if (prev) {
+      const dtSec = (snap.t - prev.t) / 1000;
+      vx = (snap.x - prev.x) / dtSec;
+      vy = (snap.y - prev.y) / dtSec;
+    }
+    h.push({ t: snap.t, x: snap.x, y: snap.y, rotation: snap.rotation, vx, vy });
+    if (h.length > MAX_HISTORY) h.splice(0, h.length - MAX_HISTORY);
   }
 
-  /** Pose at `renderTime` (server clock), i.e. server now minus the delay. */
-  sample(renderTime: number): { x: number; y: number; rotation: number } | null {
+  /** Pose at `renderTime` (server clock), i.e. server now minus the delay.
+   *  `latestSnapshotT` is the newest snapshot received for any entity. */
+  sample(
+    renderTime: number,
+    latestSnapshotT: number,
+  ): { x: number; y: number; rotation: number } | null {
     if (this.history.length === 0) return null;
 
     if (renderTime <= this.history[0]!.t) {
@@ -92,10 +122,12 @@ export class RemoteInterpolator {
       }
     }
 
-    // Past the newest snapshot — extrapolate linearly from its velocity.
+    // Past the newest sample. If newer snapshots came without this entity,
+    // it stood still; otherwise the stream itself is late, so extrapolate
+    // linearly from its last velocity.
     const newest = this.history[this.history.length - 1]!;
     const aheadMs = renderTime - newest.t;
-    if (aheadMs > MAX_EXTRAPOLATION_MS) {
+    if (latestSnapshotT > newest.t || aheadMs > MAX_EXTRAPOLATION_MS) {
       return { x: newest.x, y: newest.y, rotation: newest.rotation };
     }
     const aheadSec = aheadMs / 1000;

@@ -137,11 +137,6 @@ export interface SimContext {
   /** Per-anchor formation frame and slot assignment (anchor = owner id,
    *  or wreckage id for orphans). Maintained by `planFormations`. */
   formations: Map<string, FormationState>;
-  /** Per-entity previous-tick (x, y) for computing sample-to-sample velocity
-   *  written to schema.vx/vy. Used by client Hermite interpolation; secant
-   *  computed from positions matches what the client interpolates between
-   *  (vs raw bodyVelocity which can disagree after collisions). */
-  lastEntityPos: Map<string, { x: number; y: number }>;
   /** Per-player input cursor (last applied input + coast debt). See
    *  `applyPlayerInputs`. The room deletes a player's entry on leave. */
   inputCursors: Map<string, InputCursor>;
@@ -188,8 +183,8 @@ export function simulateTick(
   runUnitAI(state, bodyRefs, ctx);
   stepWorld(phys);
   resolveCollisions(state, phys, bodyRefs, ctx);
-  readBackPlayers(state, bodyRefs, ctx);
-  readBackUnits(state, bodyRefs, ctx);
+  readBackPlayers(state, bodyRefs);
+  readBackUnits(state, bodyRefs);
   // Re-index at the post-step positions so every pass below (abilities,
   // auras, projectiles, explosions, and the room's AOI views) queries
   // where things are now, not where they were before the physics step.
@@ -518,68 +513,25 @@ function applySeparation(
   return { vx: desired.vx + sx * blend, vy: desired.vy + sy * blend };
 }
 
-/** Sample-to-sample velocity (Δposition / TICK_DT) — what the client needs
- *  for cubic Hermite snapshot interp. Computed from positions (not raw
- *  bodyVelocity) so the secant matches what the client actually
- *  interpolates between, even after collision-induced position corrections. */
-function sampleVelocity(
-  ctx: SimContext,
-  id: string,
-  prevX: number,
-  prevY: number,
-  newX: number,
-  newY: number,
-  entity: { vx: number; vy: number },
-) {
-  const last = ctx.lastEntityPos.get(id);
-  if (last) {
-    entity.vx = (newX - last.x) / TICK_DT;
-    entity.vy = (newY - last.y) / TICK_DT;
-  } else {
-    entity.vx = 0;
-    entity.vy = 0;
-  }
-  // Cache the *new* position for next tick's secant. We could use prevX
-  // (this tick's pre-step position) but newX gives us a one-tick window
-  // that exactly matches what the client lerps between snapshots.
-  ctx.lastEntityPos.set(id, { x: newX, y: newY });
-  void prevX;
-  void prevY;
-}
-
-function readBackPlayers(
-  state: ArenaState,
-  bodyRefs: Map<string, BodyRef>,
-  ctx: SimContext,
-) {
+function readBackPlayers(state: ArenaState, bodyRefs: Map<string, BodyRef>) {
   for (const [sessionId, player] of state.players) {
     const ref = bodyRefs.get(sessionId);
     if (!ref) continue;
     const pos = bodyPosition(ref.body);
-    const newX = clamp(pos.x, 0, WORLD_WIDTH);
-    const newY = clamp(pos.y, 0, WORLD_HEIGHT);
-    sampleVelocity(ctx, sessionId, player.x, player.y, newX, newY, player);
-    player.x = newX;
-    player.y = newY;
+    player.x = clamp(pos.x, 0, WORLD_WIDTH);
+    player.y = clamp(pos.y, 0, WORLD_HEIGHT);
     // Rotation is set in applyPlayerInputs from the desired (cursor) direction
     // — see the comment there for why we don't use actual velocity here.
   }
 }
 
-function readBackUnits(
-  state: ArenaState,
-  bodyRefs: Map<string, BodyRef>,
-  ctx: SimContext,
-) {
+function readBackUnits(state: ArenaState, bodyRefs: Map<string, BodyRef>) {
   for (const [unitId, unit] of state.units) {
     const ref = bodyRefs.get(unitId);
     if (!ref) continue;
     const pos = bodyPosition(ref.body);
-    const newX = clamp(pos.x, 0, WORLD_WIDTH);
-    const newY = clamp(pos.y, 0, WORLD_HEIGHT);
-    sampleVelocity(ctx, unitId, unit.x, unit.y, newX, newY, unit);
-    unit.x = newX;
-    unit.y = newY;
+    unit.x = clamp(pos.x, 0, WORLD_WIDTH);
+    unit.y = clamp(pos.y, 0, WORLD_HEIGHT);
 
     // Facing: aim at target if we have one (resolved across players, units,
     // and asteroids — miners face their rock). Else fall back to velocity
@@ -1304,7 +1256,6 @@ function claimWreckages(
 /** Drop every per-unit side-table entry for a unit leaving the world. */
 export function forgetUnit(ctx: SimContext, id: string) {
   ctx.unitCooldownById.delete(id);
-  ctx.lastEntityPos.delete(id);
 }
 
 /** The `slotIndex` values held by `ownerId`'s units (orphans included,

@@ -332,7 +332,6 @@ describe("bookkeeping", () => {
     w.tick();
     expect(w.state.units.size).toBe(0);
     for (const u of units) {
-      expect(w.ctx.lastEntityPos.has(u.id)).toBe(false);
       expect(w.ctx.unitCooldownById.has(u.id)).toBe(false);
     }
   });

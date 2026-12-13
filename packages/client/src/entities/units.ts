@@ -44,8 +44,6 @@ export class Unit {
       t: snap.serverTime,
       x: snap.x,
       y: snap.y,
-      vx: snap.vx,
-      vy: snap.vy,
       rotation: snap.rotation,
     });
 
@@ -64,8 +62,6 @@ export class Unit {
       t: snap.serverTime,
       x: snap.x,
       y: snap.y,
-      vx: snap.vx,
-      vy: snap.vy,
       rotation: snap.rotation,
     });
     this.kind = snap.kind;
@@ -87,9 +83,13 @@ export class Unit {
   }
 }
 
-export function renderUnits(units: Map<string, Unit>, renderTime: number) {
+export function renderUnits(
+  units: Map<string, Unit>,
+  renderTime: number,
+  latestSnapshotT: number,
+) {
   for (const unit of units.values()) {
-    const sample = unit.interp.sample(renderTime);
+    const sample = unit.interp.sample(renderTime, latestSnapshotT);
     if (!sample) continue;
     unit.view.container.x = sample.x;
     unit.view.container.y = sample.y;

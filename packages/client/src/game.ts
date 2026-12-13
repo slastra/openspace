@@ -387,6 +387,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
       r.destroy(renderer);
       remotes.delete(sessionId);
     },
+    onSnapshot(serverTime) {
+      // Advances the snapshot clock even when nothing in view changed, so
+      // interpolators can tell a still entity from a late stream.
+      updateOffset(serverTime);
+    },
     onUnitAdd(snap) {
       updateOffset(snap.serverTime);
       units.set(snap.id, new Unit(snap, renderer));
@@ -700,8 +705,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
     renderer.vignette.tick(dt);
     interpDelay.advance(dt);
     const renderTime = serverNow - interpDelay.delayMs;
-    for (const r of remotes.values()) r.render(renderTime, serverNow, dt);
-    renderUnits(units, renderTime);
+    for (const r of remotes.values()) r.render(renderTime, serverNow, dt, lastSeenServerTime);
+    renderUnits(units, renderTime, lastSeenServerTime);
     renderProjectiles(projectiles, serverNow);
     tickAsteroids(asteroids, dt);
     tickWreckages(wreckages, dt);

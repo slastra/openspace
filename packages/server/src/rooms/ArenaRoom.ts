@@ -125,7 +125,6 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     deathsHandled: new Set(),
     killsByPlayer: new Map(),
     formations: new Map(),
-    lastEntityPos: new Map(),
     inputCursors: new Map(),
     grids: createTickGrids(),
     tickIndex: 0,
@@ -458,7 +457,6 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       this.freeOwnerBits.push(leaverBit);
     }
     this.simCtx.creditAccrual.delete(client.sessionId);
-    this.simCtx.lastEntityPos.delete(client.sessionId);
     this.simCtx.lastBaseAlertAt.delete(client.sessionId);
     this.simCtx.lastAttackerByVictim.delete(client.sessionId);
     this.simCtx.pendingRespawnSet.delete(client.sessionId);

@@ -31,10 +31,30 @@ describe("InterpolationDelay", () => {
 });
 
 describe("RemoteInterpolator", () => {
-  it("samples at the given render time", () => {
+  const pose = (t: number, x: number) => ({ t, x, y: 0, rotation: 0 });
+
+  it("follows constant velocity exactly, with tangents from positions", () => {
     const r = new RemoteInterpolator();
-    r.push({ t: 0, x: 0, y: 0, vx: 300, vy: 0, rotation: 0 });
-    r.push({ t: TICK_MS, x: 10, y: 0, vx: 300, vy: 0, rotation: 0 });
-    expect(r.sample(TICK_MS / 2)!.x).toBeCloseTo(5, 6);
+    r.push(pose(0, 0));
+    r.push(pose(TICK_MS, 10));
+    r.push(pose(2 * TICK_MS, 20));
+    expect(r.sample(1.5 * TICK_MS, 2 * TICK_MS)!.x).toBeCloseTo(15, 6);
+  });
+
+  it("holds through a gap instead of smearing the move across it", () => {
+    // Absent from the snapshots at T..4T: it sat at 0, then moved by 5T.
+    const r = new RemoteInterpolator();
+    r.push(pose(0, 0));
+    r.push(pose(5 * TICK_MS, 10));
+    expect(r.sample(2 * TICK_MS, 5 * TICK_MS)!.x).toBeCloseTo(0, 6);
+    expect(r.sample(4.5 * TICK_MS, 5 * TICK_MS)!.x).toBeGreaterThan(0);
+  });
+
+  it("stays put once newer snapshots arrive without it, and only extrapolates a late stream", () => {
+    const r = new RemoteInterpolator();
+    r.push(pose(0, 0));
+    r.push(pose(TICK_MS, 10)); // moving at 300 u/s
+    expect(r.sample(2 * TICK_MS, 3 * TICK_MS)!.x).toBeCloseTo(10, 6);
+    expect(r.sample(1.5 * TICK_MS, TICK_MS)!.x).toBeCloseTo(15, 6);
   });
 });

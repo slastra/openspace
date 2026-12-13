@@ -69,7 +69,6 @@ export async function createTestWorld(): Promise<TestWorld> {
     deathsHandled: new Set(),
     killsByPlayer: new Map(),
     formations: new Map(),
-    lastEntityPos: new Map(),
     inputCursors: new Map(),
     grids: createTickGrids(),
     tickIndex: 0,

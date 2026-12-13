@@ -150,8 +150,6 @@ export class RemotePlayer {
       t: snap.serverTime,
       x: snap.x,
       y: snap.y,
-      vx: snap.vx,
-      vy: snap.vy,
       rotation: snap.rotation,
     });
     this.color = snap.color;
@@ -173,8 +171,6 @@ export class RemotePlayer {
       t: snap.serverTime,
       x: snap.x,
       y: snap.y,
-      vx: snap.vx,
-      vy: snap.vy,
       rotation: snap.rotation,
     });
     this.color = snap.color;
@@ -189,9 +185,10 @@ export class RemotePlayer {
 
   /** `renderTime` is the interpolation time (server now minus the delay);
    *  `serverNow` drives the spawn-invulnerability blink; `dt` (seconds)
-   *  drives the engine flame and trail. */
-  render(renderTime: number, serverNow: number, dt: number) {
-    const s = this.interp.sample(renderTime);
+   *  drives the engine flame and trail; `latestSnapshotT` is the newest
+   *  snapshot's serverTime. */
+  render(renderTime: number, serverNow: number, dt: number, latestSnapshotT: number) {
+    const s = this.interp.sample(renderTime, latestSnapshotT);
     if (!s) return;
     this.ship.container.x = s.x;
     this.ship.container.y = s.y;
