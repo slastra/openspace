@@ -43,7 +43,6 @@ import {
   SpawnUnitMessage,
   Structure,
   TICK_MS,
-  TICK_RATE_HZ,
   UNIT_KIND_META,
   UNIT_SPAWN_COOLDOWN_MS,
   Unit,
@@ -76,6 +75,8 @@ import { createTickGrids } from "../spatial.js";
 
 /** Dev-only: rich joins for testing big swarms. Set by `pnpm dev`. */
 const DEV_SANDBOX = process.env.DEV_SANDBOX === "1";
+/** Most ticks one loop wake-up will run to catch up after a stall. */
+const MAX_CATCHUP_TICKS = 5;
 
 /** Width of the static perimeter walls in world units. */
 const WALL_THICKNESS = 40;
@@ -115,6 +116,14 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   private visibleByClient = new Map<string, Set<string>>();
   /** Wall-clock origin of the simulation clock (see `update`). */
   private simEpochMs = 0;
+  /** Ticks simulated so far; tick n is due at `simEpochMs + (n + 1) * TICK_MS`
+   *  plus `loopSlipMs`. */
+  private simTick = 0;
+  /** How far the loop's schedule has been pushed back after stalls too long
+   *  to catch up. Moves the schedule only, never serverTime. */
+  private loopSlipMs = 0;
+  private loopTimer: ReturnType<typeof setTimeout> | null = null;
+  private disposed = false;
   /** Mutable per-tick side tables threaded into `simulateTick`. */
   private simCtx: SimContext = {
     creditAccrual: new Map(),
@@ -141,17 +150,13 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.buildWorldWalls();
     for (let i = 0; i < ASTEROID_COUNT; i++) this.spawnAsteroid();
 
-    // Fixed-dt loop with a framework accumulator: every step advances the
-    // sim by exactly TICK_DT and serverTime by exactly TICK_MS, and late
-    // frames run catch-up steps instead of stretching one. Patches go out
-    // from update() itself (patchRate null), so every snapshot carries
-    // exactly one tick and snapshot timestamps are evenly spaced.
-    // Order matters: setting patchRate to null with no simulation loop yet
-    // makes Colyseus start its own clock-tick interval, which steals delta
-    // time from the fixed-step accumulator (the sim ran at ~8 Hz).
-    this.simEpochMs = performance.now();
-    this.setFixedTimestep((step) => this.update(step.tick), TICK_RATE_HZ);
+    // Fixed-dt loop: every step advances the sim by exactly TICK_DT and
+    // serverTime by exactly TICK_MS, and a late wake-up runs catch-up steps
+    // instead of stretching one. Patches go out from update() itself
+    // (patchRate null), so every snapshot carries exactly one tick.
     this.patchRate = null;
+    this.simEpochMs = performance.now();
+    this.runLoop();
 
     this.onMessage<PlayerInput>("input", (client, payload) => {
       if (!isValidInput(payload)) return;
@@ -496,7 +501,40 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     console.log(`[ArenaRoom] leave ${client.sessionId}`);
   }
 
+  /**
+   * Run every tick that is due, then sleep until the next one. Colyseus'
+   * setFixedTimestep drives its accumulator from `setInterval(33.33)`, which
+   * Node truncates to 33 ms; with timer jitter some wake-ups ran no step and
+   * others two, so snapshots left in uneven pairs (66 ms gaps) and clients
+   * padded their interpolation delay to cover them. Waking at each tick's
+   * own due time sends every snapshot within a millisecond or so of it.
+   */
+  private runLoop = () => {
+    try {
+      let ran = 0;
+      while (performance.now() >= this.tickDueAt() && ran < MAX_CATCHUP_TICKS) {
+        this.update(this.simTick);
+        this.simTick++;
+        ran++;
+      }
+      if (ran === MAX_CATCHUP_TICKS) {
+        // Too far behind (a long GC or a suspended VM): skip ahead rather
+        // than replay a burst of stale ticks.
+        this.loopSlipMs += Math.max(0, performance.now() - this.tickDueAt());
+      }
+    } finally {
+      if (!this.disposed) this.loopTimer = setTimeout(this.runLoop, Math.max(0, Math.ceil(this.tickDueAt() - performance.now())));
+    }
+  };
+
+  private tickDueAt(): number {
+    return this.simEpochMs + this.loopSlipMs + (this.simTick + 1) * TICK_MS;
+  }
+
   override onDispose() {
+    this.disposed = true;
+    if (this.loopTimer) clearTimeout(this.loopTimer);
+    this.loopTimer = null;
     if (this.physics) disposePhysicsWorld(this.physics);
     this.bodyRefs.clear();
     console.log(`[ArenaRoom ${this.roomId}] disposed`);
