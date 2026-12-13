@@ -43,10 +43,15 @@ after 30s).
 - **DPR drift**: camera math uses `app.canvas.getBoundingClientRect()`,
   not `renderer.width / resolution` (Firefox disagrees).
 - **Server time is the simulation clock**: `state.serverTime` advances by
-  exactly `TICK_MS` per tick (`setFixedTimestep`), and the room sends one
-  patch per tick from `update()`. Don't stamp it with wall time: physics
-  steps a fixed dt, so wall-clock stamps turn timer jitter into visible
-  speed changes in client interpolation.
+  exactly `TICK_MS` per tick, and the room sends one patch per tick from
+  `update()`. Don't stamp it with wall time: physics steps a fixed dt, so
+  wall-clock stamps turn timer jitter into visible speed changes in client
+  interpolation. The room runs its own tick loop (`runLoop`) rather than
+  `setFixedTimestep`, whose 33 ms interval sent snapshots in uneven pairs.
+- **Keep per-frame redraws out of the units layer**: units live in their
+  own Pixi render group (`renderer.units`). Anything that adds, removes or
+  redraws a Graphics there every frame makes Pixi re-batch the whole swarm
+  every frame; trails, effects and overlays belong in other layers.
 - **Rapier init is async**: cached at process scope, shared across
   rooms.
 - **Body cleanup is mandatory**: `removeRigidBody` on every destroy,

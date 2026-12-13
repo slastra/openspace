@@ -66,7 +66,11 @@ packages/client/
 - **Remote ships and units interpolate** server snapshots an adaptive
   delay behind server time (`InterpolationDelay`: one tick plus the
   recent peak of snapshot lateness, floor two ticks, ~67 ms on a steady
-  link, slewed gradually so render time never jumps). Bullets *extrapolate* from the latest snapshot anchor so
+  link, slewed gradually so render time never jumps). Velocities aren't
+  on the wire: each sample's Hermite tangent is the secant from the one
+  before it. An entity is only in a patch when it changed, so a gap in its
+  samples is held as a stop, and it isn't extrapolated while newer
+  snapshots exist. Bullets *extrapolate* from the latest snapshot anchor so
   hits land where the server saw them, with no interpolation lag.
 - **Density-based mass**: ship density 12 vs unit density 1, so heavy
   ships shove enemy units aside (own units pass through the ship).
@@ -95,7 +99,9 @@ owner's ship, or the wreckage they orbit once orphaned.
 - **Steering**: `holdFormation` follows the slot's own velocity (anchor
   velocity plus spin) and adds a proportional correction toward it,
   capped at the kind's `formationSpeed`. It is first order, so units ease
-  onto their slot without overshoot and sit still on it.
+  onto their slot without overshoot and sit still on it. A slot clamped
+  inside the world edge drops its velocity along that axis; otherwise the
+  feed-forward settles the unit past the clamp, into the lethal boundary.
 - **Obstacles**: when the straight path to a slot crosses an asteroid or
   an enemy structure (or the slot sits inside one), `detourVelocity` takes
   over: it circles the obstacle's inflated rim toward the slot's side at
