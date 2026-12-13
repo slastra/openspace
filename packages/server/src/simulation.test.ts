@@ -6,6 +6,7 @@ import {
   Projectile,
   TICK_DT,
   UNIT_KIND_META,
+  WORLD_WIDTH,
   playerFleetDragFactor,
   stepPlayer,
 } from "@openspace/shared";
@@ -249,6 +250,25 @@ describe("formation", () => {
     let moved = 0;
     for (const [id, slot] of before) if (after.get(id) !== slot) moved++;
     expect(moved).toBeLessThanOrEqual(4);
+  });
+
+  it("keeps a swarm off the world edge while the ship flies up to it", async () => {
+    // The world boundary kills on contact. Slots past the edge are clamped
+    // inside it, so their units must stop there rather than ride the ship's
+    // velocity on into the wall.
+    const w = await createTestWorld();
+    const ship = w.addPlayer("a", WORLD_WIDTH - 1500, 6000);
+    for (let i = 0; i < 150; i++) w.addUnit("a", KINDS[i % KINDS.length]!, WORLD_WIDTH - 1500, 6000);
+    for (let i = 0; i < 150; i++) w.tick(); // settle into formation
+    let reach = 0;
+    for (let i = 0; i < 240; i++) {
+      w.pushInput("a", WORLD_WIDTH - 60, ship.y); // cruise in, park by the edge
+      w.tick();
+      for (const u of w.state.units.values()) {
+        reach = Math.max(reach, u.x + UNIT_KIND_META[u.kind]!.contactRadius);
+      }
+    }
+    expect(reach).toBeLessThan(WORLD_WIDTH);
   });
 
   it("flows around asteroids instead of grinding through them", async () => {

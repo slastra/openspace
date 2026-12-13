@@ -120,12 +120,19 @@ export function planFormations(
     for (const u of units) {
       const off = formationSlotOffset(f.slotOf.get(u.id) ?? 0, f.angle);
       const margin = (UNIT_KIND_META[u.kind]?.contactRadius ?? 0) + WORLD_EDGE_MARGIN;
+      const rawX = anchor.x + off.x;
+      const rawY = anchor.y + off.y;
+      const x = clamp(rawX, margin, WORLD_WIDTH - margin);
+      const y = clamp(rawY, margin, WORLD_HEIGHT - margin);
       targets.set(u.id, {
-        x: clamp(anchor.x + off.x, margin, WORLD_WIDTH - margin),
-        y: clamp(anchor.y + off.y, margin, WORLD_HEIGHT - margin),
-        // Rigid-body velocity of the slot: anchor velocity + ω × offset.
-        vx: anchor.vx - omega * off.y,
-        vy: anchor.vy + omega * off.x,
+        x,
+        y,
+        // Rigid-body velocity of the slot: anchor velocity + ω × offset. A
+        // slot pinned to the world edge doesn't move along that axis: carrying
+        // the anchor's velocity there would push the unit past its clamped
+        // target (by v/FORMATION_GAIN) and into the lethal boundary.
+        vx: x === rawX ? anchor.vx - omega * off.y : 0,
+        vy: y === rawY ? anchor.vy + omega * off.x : 0,
       });
     }
   }
