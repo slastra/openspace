@@ -1,9 +1,7 @@
 import { Container, Graphics, Rectangle, type Renderer as PixiRenderer, Sprite, type Texture } from "pixi.js";
 import { PLAYER_SIZE, PLAYER_SPEED, UNIT_KIND_META, UNIT_SIZE } from "@openspace/shared";
-import { lighten, parseHexColor } from "./colors.js";
+import { lighten, parseHexColor, shieldTint } from "./colors.js";
 import { INK, VAGUE, meterColor } from "./palette.js";
-
-const SHIELD_AURA_COLOR = INK.shield;
 
 export interface ShipView {
   /** Outer container — game loop sets x/y; rotation is intentionally NOT set
@@ -103,6 +101,7 @@ export function createShipView(): ShipView {
       .fill({ color: VAGUE.fg, alpha: 0.6 });
     flame.x = tail * 0.5 + 1;
     trailColor = tint;
+    shieldBar.setTint(shieldTint(tint));
   };
 
   // Engine trail: recent positions, sampled by distance, aged out so the
@@ -301,7 +300,10 @@ export function createUnitSpriteView(kind: string, color: string, pixi: PixiRend
   if (kind === "shielder") {
     const auraRadius = UNIT_KIND_META.shielder?.shieldRange ?? 0;
     if (auraRadius > 0) {
-      container.addChild(bakedSprite("aura", pixi, () => buildShieldAura(auraRadius), AURA_TEXTURE_RESOLUTION));
+      const tint = parseHexColor(color);
+      container.addChild(
+        bakedSprite(`aura|${color}`, pixi, () => buildShieldAura(auraRadius, tint), AURA_TEXTURE_RESOLUTION),
+      );
     }
   }
   const body = bakedSprite(
@@ -311,7 +313,7 @@ export function createUnitSpriteView(kind: string, color: string, pixi: PixiRend
     BODY_TEXTURE_RESOLUTION,
   );
   container.addChild(body);
-  const meters = attachMeters(container, UNIT_SIZE * (kind === "rammer" ? 0.75 : 0.85));
+  const meters = attachMeters(container, UNIT_SIZE * (kind === "rammer" ? 0.75 : 0.85), parseHexColor(color));
   return {
     container,
     setRotation(r) {
@@ -322,10 +324,12 @@ export function createUnitSpriteView(kind: string, color: string, pixi: PixiRend
   };
 }
 
-function buildShieldAura(radius: number): Container {
+/** The reach of a shielder, in its owner's color so overlapping fleets
+ *  show whose cover is whose. */
+function buildShieldAura(radius: number, tint: number): Container {
   const aura = new Graphics();
-  aura.circle(0, 0, radius).stroke({ color: SHIELD_AURA_COLOR, width: 1, alpha: 0.22 });
-  aura.circle(0, 0, radius).fill({ color: SHIELD_AURA_COLOR, alpha: 0.015 });
+  aura.circle(0, 0, radius).stroke({ color: tint, width: 1, alpha: 0.22 });
+  aura.circle(0, 0, radius).fill({ color: tint, alpha: 0.015 });
   return aura;
 }
 
@@ -363,7 +367,7 @@ function buildRammerView(color: string, bars: boolean): UnitView {
   body.addChild(ring);
   body.addChild(core);
 
-  const meters = bars ? attachMeters(container, UNIT_SIZE * 0.75) : null;
+  const meters = bars ? attachMeters(container, UNIT_SIZE * 0.75, tint) : null;
 
   return {
     container,
@@ -392,10 +396,12 @@ function buildRammerView(color: string, bars: boolean): UnitView {
 function attachMeters(
   container: Container,
   baseY: number,
+  tint: number,
 ): { hp: (f: number) => void; shield: (f: number) => void } {
   const hpBar = createHealthBar(UNIT_SIZE - 2, 2);
   hpBar.container.position.set(0, -baseY);
   const shieldBar = createShieldBar(UNIT_SIZE - 2, 1.5);
+  shieldBar.setTint(shieldTint(tint));
   shieldBar.container.position.set(0, -baseY - 3);
   // A bar is only in the scene graph while it shows: Pixi updates the
   // transform of every child of a moving container each frame, visible or
@@ -463,7 +469,7 @@ function buildMinerView(color: string, bars: boolean): UnitView {
   core.circle(0, 0, r * 0.32).fill({ color: INK.mineral, alpha: 0.95 });
   body.addChild(core);
 
-  const meters = bars ? attachMeters(container, UNIT_SIZE * 0.85) : null;
+  const meters = bars ? attachMeters(container, UNIT_SIZE * 0.85, tint) : null;
 
   return {
     container,
@@ -522,7 +528,7 @@ function buildLaserView(color: string, bars: boolean): UnitView {
   emitter.circle(r * 0.85, 0, r * 0.22).fill({ color: INK.hot, alpha: 0.95 });
   body.addChild(emitter);
 
-  const meters = bars ? attachMeters(container, UNIT_SIZE * 0.85) : null;
+  const meters = bars ? attachMeters(container, UNIT_SIZE * 0.85, tint) : null;
 
   return {
     container,
@@ -578,7 +584,7 @@ function buildRepairView(color: string, bars: boolean): UnitView {
     .fill({ color: HEAL_GREEN, alpha: 0.95 });
   body.addChild(cross);
 
-  const meters = bars ? attachMeters(container, UNIT_SIZE * 0.85) : null;
+  const meters = bars ? attachMeters(container, UNIT_SIZE * 0.85, tint) : null;
 
   return {
     container,
@@ -632,7 +638,7 @@ function buildGunnerView(color: string, bars: boolean): UnitView {
   muzzle.circle(r * 1.15, 0, r * 0.18).fill({ color: VAGUE.amber, alpha: 0.95 });
   body.addChild(muzzle);
 
-  const meters = bars ? attachMeters(container, UNIT_SIZE * 0.85) : null;
+  const meters = bars ? attachMeters(container, UNIT_SIZE * 0.85, tint) : null;
 
   return {
     container,
@@ -649,7 +655,7 @@ function buildGunnerView(color: string, bars: boolean): UnitView {
 }
 
 /**
- * Shielder — round dome hull with a cyan shield emblem and a faint aura
+ * Shielder — round dome hull with a pale shield emblem and a faint aura
  * ring at the kind's actual `shieldRange`, so players can see exactly how
  * far the protection reaches. The aura sits on the outer (non-rotating)
  * container so it stays world-aligned while the dome rotates with facing.
@@ -665,7 +671,7 @@ function buildShielderView(color: string, bars: boolean): UnitView {
   // shrink the dome to a speck.
   const auraRadius = UNIT_KIND_META.shielder?.shieldRange ?? 0;
   if (bars && auraRadius > 0) {
-    container.addChild(buildShieldAura(auraRadius));
+    container.addChild(buildShieldAura(auraRadius, tint));
   }
 
   const body = new Container();
@@ -678,17 +684,17 @@ function buildShielderView(color: string, bars: boolean): UnitView {
     .stroke({ color: lighten(tint, 0.4), width: 1.25, alpha: 0.95 });
   body.addChild(dome);
 
-  // Cyan shield emblem (curved arc + downward V).
+  // Shield emblem (curved arc + downward V), in the owner's shield tint.
   const emblem = new Graphics();
   emblem
     .moveTo(-r * 0.45, -r * 0.2)
     .arc(0, -r * 0.2, r * 0.45, Math.PI, 0)
     .lineTo(0, r * 0.45)
     .closePath()
-    .fill({ color: SHIELD_AURA_COLOR, alpha: 0.95 });
+    .fill({ color: shieldTint(tint), alpha: 0.95 });
   body.addChild(emblem);
 
-  const meters = bars ? attachMeters(container, UNIT_SIZE * 0.85) : null;
+  const meters = bars ? attachMeters(container, UNIT_SIZE * 0.85, tint) : null;
 
   return {
     container,
@@ -739,21 +745,25 @@ function createHealthBar(width: number, height: number = 3): MeterBar {
 }
 
 /**
- * Shield bar — same width as the HP bar, rendered in cyan. Stays invisible
+ * Shield bar — same width as the HP bar, in a pale tint of the owner's
+ * color (set with `setTint`) so it can't be read as hull. Stays invisible
  * until the unit actually has shield (so unshielded kinds show no clutter).
  * Like the HP bar, the fill is drawn once and scaled: redrawing geometry
  * would re-batch the whole unit layer on every shield tick.
  */
-function createShieldBar(width: number, height: number = 2): MeterBar {
+function createShieldBar(width: number, height: number = 2): MeterBar & { setTint: (color: number) => void } {
   const container = new Container();
   const fg = new Graphics();
-  fg.rect(0, 0, width, height).fill({ color: INK.shield, alpha: 0.9 });
+  fg.rect(0, 0, width, height).fill({ color: 0xffffff, alpha: 0.9 });
   fg.position.set(-width / 2, 0);
   container.addChild(fg);
   container.visible = false;
   let lastFrac = -1;
   return {
     container,
+    setTint(color) {
+      fg.tint = color;
+    },
     set(frac) {
       const clamped = frac < 0 ? 0 : frac > 1 ? 1 : frac;
       if (clamped === lastFrac) return;

@@ -3,7 +3,8 @@
  * that aren't a team tint. Mirrors the CSS tokens in hud/theme.css.
  *
  * The world is monochrome (charcoal surfaces, gray ink); hue is reserved
- * for meaning: team, minerals, health, shields, healing and danger.
+ * for meaning: team, minerals, health, healing and danger. Shields take
+ * the team color (see `shieldTint` in colors.ts).
  */
 export const VAGUE = {
   /** Page and world background. */
@@ -41,7 +42,6 @@ export const INK = {
   ok: VAGUE.green,
   warn: VAGUE.amber,
   danger: VAGUE.rose,
-  shield: VAGUE.blue,
   heal: VAGUE.green,
   /** Weapon emitters and muzzles. */
   hot: VAGUE.rose,

@@ -48,6 +48,7 @@
     hud.supplyCap > 0 && hud.supplyUsed >= hud.supplyCap ? "full" : supplyPct >= 90 ? "high" : "ok",
   );
   let place = $derived(hud.players.findIndex((p) => p.isLocal) + 1);
+  let teamColor = $derived(hud.players.find((p) => p.isLocal)?.color);
 
   function togglePilots(ev: PointerEvent) {
     ev.preventDefault();
@@ -55,7 +56,7 @@
   }
 </script>
 
-<div class="stats hud-panel">
+<div class="stats hud-panel" style:--team={teamColor}>
   <!-- On a compact screen the rank is the button that opens the pilot list. -->
   <button
     type="button"
@@ -119,6 +120,9 @@
 
 <style>
   .stats {
+    /* Shields show in a pale tint of your own color, the same mix as
+     * shieldTint() on the canvas. */
+    --shield: color-mix(in srgb, var(--team, var(--text)) 55%, white);
     position: absolute;
     top: var(--gutter-top);
     right: var(--gutter-x);

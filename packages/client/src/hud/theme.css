@@ -4,7 +4,7 @@
  *
  * The palette is vague.nvim's: charcoal surfaces, one light gray for text,
  * and a few muted accents. The HUD is monochrome on purpose. Color is kept
- * for what it has to say: minerals, hull, shields, warnings and team.
+ * for what it has to say: minerals, hull, warnings and team.
  * Surfaces are flat with hairline borders: no gradients, bevels or glows.
  *
  * No backdrop-filter on always-visible panels: blurring over a WebGL canvas
@@ -38,7 +38,6 @@
   --danger: #d8647e;
   --danger-soft: rgba(216, 100, 126, 0.14);
   --warn: #f3be7c;
-  --shield: #7e98e8;
   --build: #878787;
 
   --panel-bg: rgba(28, 28, 36, 0.9);

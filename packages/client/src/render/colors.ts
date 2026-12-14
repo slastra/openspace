@@ -17,3 +17,12 @@ export function lighten(color: number, amount: number): number {
   const lb = Math.round(b + (255 - b) * amount);
   return (lr << 16) | (lg << 8) | lb;
 }
+
+/**
+ * A team color as its shields show it: pale enough to stand apart from
+ * the hull, which is drawn in the plain team color, and from the HP bar.
+ * Matches `--shield` in hud/StatsPanel.svelte.
+ */
+export function shieldTint(color: number): number {
+  return lighten(color, 0.45);
+}
