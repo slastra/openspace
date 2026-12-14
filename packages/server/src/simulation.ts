@@ -16,7 +16,9 @@ import {
   PlayerInput,
   Projectile,
   STARTING_CREDITS,
+  structureBuildProgress,
   structureKillBounty,
+  STRUCTURE_BUILD_START_HP_FRAC,
   TICK_DT,
   WORLD_HEIGHT,
   WORLD_WIDTH,
@@ -67,7 +69,7 @@ import {
   gridNearestEnemy,
   rebuildTickGrids,
 } from "./spatial.js";
-import type { Player, Unit, UnitKindMeta } from "@openspace/shared";
+import type { Player, Structure, Unit, UnitKindMeta } from "@openspace/shared";
 
 /**
  * Side-table of physics references for an entity. Schema entities can't hold
@@ -178,6 +180,7 @@ export function simulateTick(
   ctx.tickIndex = (ctx.tickIndex + 1) | 0;
   ctx.pendingEvents.length = 0;
   applyPlayerInputs(state, inputQueues, bodyRefs, ctx.inputCursors);
+  advanceConstruction(state);
   applySupplyDeactivation(state);
   rebuildTickGrids(ctx.grids, state);
   runUnitAI(state, bodyRefs, ctx);
@@ -811,6 +814,33 @@ function runUnitAbilities(state: ArenaState, ctx: SimContext) {
 const FIRE_ALIGNMENT_TOLERANCE = 0.15;
 
 /**
+ * Construction. An unfinished structure (completesAt > 0) gains HP at the
+ * rate that takes it from STRUCTURE_BUILD_START_HP_FRAC to full over its
+ * build time; damage taken along the way stays taken. At completesAt it is
+ * finished: it starts working and adds its supply to the owner's cap.
+ */
+function advanceConstruction(state: ArenaState) {
+  const now = state.serverTime;
+  for (const s of state.structures.values()) {
+    if (s.completesAt <= 0 || s.hp <= 0) continue;
+    const meta = STRUCTURE_KIND_META[s.kind];
+    if (meta && meta.buildSeconds > 0) {
+      const perTick = (s.maxHp * (1 - STRUCTURE_BUILD_START_HP_FRAC) * TICK_DT) / meta.buildSeconds;
+      s.hp = Math.min(s.maxHp, s.hp + perTick);
+    }
+    if (!meta || meta.buildSeconds <= 0 || now >= s.completesAt) completeStructure(state, s);
+  }
+}
+
+function completeStructure(state: ArenaState, s: Structure) {
+  s.completesAt = 0;
+  const meta = STRUCTURE_KIND_META[s.kind];
+  if (!meta || meta.supplyContribution <= 0) return;
+  const owner = state.players.get(s.ownerId);
+  if (owner) owner.supplyCap += meta.supplyContribution;
+}
+
+/**
  * Per-tick combat-structure pass. Each structure with `abilityRange +
  * abilityDamage + abilityCooldownSeconds` set acquires the nearest enemy
  * combatant in range (sticky to a small over-range so it doesn't twitch
@@ -825,7 +855,7 @@ function runStructureAbilities(state: ArenaState, ctx: SimContext) {
       cooldown = Math.max(0, cooldown - TICK_DT);
       ctx.structureCooldownById.set(s.id, cooldown);
     }
-    if (s.hp <= 0) continue;
+    if (s.hp <= 0 || s.completesAt > 0) continue;
     const meta = STRUCTURE_KIND_META[s.kind];
     if (!meta) continue;
     const dmg = meta.abilityDamage ?? 0;
@@ -1072,7 +1102,7 @@ function runShieldAuras(state: ArenaState, ctx: SimContext) {
  */
 function runMedbays(state: ArenaState, ctx: SimContext) {
   for (const s of state.structures.values()) {
-    if (s.hp <= 0) continue;
+    if (s.hp <= 0 || s.completesAt > 0) continue;
     const meta = STRUCTURE_KIND_META[s.kind];
     const hps = meta?.healHps ?? 0;
     const range = meta?.healRange ?? 0;
@@ -1328,7 +1358,8 @@ function cullAndRespawn(
   for (const id of deadStructures) {
     const s = state.structures.get(id)!;
     const meta = STRUCTURE_KIND_META[s.kind];
-    if (meta && meta.supplyContribution > 0) {
+    // An unfinished structure never added its supply, so it has none to take back.
+    if (meta && meta.supplyContribution > 0 && s.completesAt <= 0) {
       const owner = state.players.get(s.ownerId);
       if (owner) {
         owner.supplyCap = Math.max(0, owner.supplyCap - meta.supplyContribution);
@@ -1337,11 +1368,25 @@ function cullAndRespawn(
     // Recycling uses structureRecycleRefund and never reaches this
     // loop; this path is enemy-kill bounties only.
     const attackerId = lastAttackerByVictim.get(id);
-    if (attackerId && meta && attackerId !== s.ownerId) {
-      const reward = structureKillBounty(meta.cost);
+    const attacker = attackerId ? state.players.get(attackerId) : undefined;
+    if (attacker && meta && attacker.id !== s.ownerId) {
+      const progress = structureBuildProgress(meta, s.completesAt, state.serverTime);
+      const reward = structureKillBounty(meta, progress);
       if (reward > 0) {
-        const attacker = state.players.get(attackerId);
-        if (attacker) attacker.credits += reward;
+        attacker.credits += reward;
+        const owner = state.players.get(s.ownerId);
+        ctx.pendingEvents.push({
+          targetSessionId: attacker.id,
+          event: {
+            kind: "structure-kill",
+            structureKind: s.kind,
+            victimName: owner?.name ?? "",
+            victimColor: owner?.color ?? s.color,
+            reward,
+            x: s.x,
+            y: s.y,
+          },
+        });
       }
     }
     lastAttackerByVictim.delete(id);

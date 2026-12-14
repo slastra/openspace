@@ -84,6 +84,8 @@ export interface StructureSnapshot {
    *  detection so the schema no longer carries per-tick cooldown traffic. */
   fireCount: number;
   targetId: string;
+  /** Server time construction finishes; 0 once complete. */
+  completesAt: number;
 }
 
 export interface AsteroidSnapshot {
@@ -421,6 +423,7 @@ function toStructureSnapshot(s: Structure, id: string): StructureSnapshot {
     rotation: s.rotation,
     fireCount: s.fireCount,
     targetId: s.targetId,
+    completesAt: s.completesAt,
   };
 }
 

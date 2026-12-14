@@ -50,6 +50,8 @@
       class="toast"
       class:involves-local={entry.kind === "kill" && entry.involvesLocal}
       class:base-attack={entry.kind === "base-attack"}
+      class:bounty={entry.kind === "bounty"}
+      class:notice={entry.kind === "notice"}
       style="opacity: {alphaFor(entry.pushedAt)}"
     >
       {#if entry.kind === "kill"}
@@ -74,6 +76,15 @@
         <span class="emote">{EMOTE_GLYPHS[entry.emote] ?? "•"}</span>
       {:else if entry.kind === "base-attack"}
         <span class="alert">⚠ BASE UNDER ATTACK</span>
+      {:else if entry.kind === "bounty"}
+        <span>Destroyed</span>
+        {#if entry.victimName}
+          <span class="name" style="color: {entry.victimColor}">{entry.victimName}'s</span>
+        {/if}
+        <span>{entry.structureLabel}</span>
+        <span class="reward">+{entry.reward}</span>
+      {:else if entry.kind === "notice"}
+        <span>{entry.text}</span>
       {/if}
     </div>
   {/each}
@@ -133,6 +144,21 @@
   }
   .name {
     font-weight: 700;
+  }
+  .toast.bounty {
+    border-color: rgba(250, 204, 21, 0.5);
+    box-shadow:
+      var(--panel-shadow),
+      0 0 12px rgba(250, 204, 21, 0.15);
+  }
+  .reward {
+    margin-left: 8px;
+    font-weight: 700;
+    color: #facc15;
+  }
+  .toast.notice {
+    border-color: rgba(251, 191, 36, 0.45);
+    color: var(--warn);
   }
   .sep {
     margin: 0 7px;

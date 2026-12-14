@@ -53,10 +53,12 @@
     installed = true;
   });
 
-  const REASON_TEXT: Record<Exclude<BlockReason, "credits">, string> = {
+  // Out-of-credits and out-of-supply cards just dim: the cost turns red for
+  // credits, and pressing a card with no supply left explains in the feed.
+  const REASON_TEXT: Partial<Record<BlockReason, string>> = {
     base: "No base",
+    building: "Building",
     limit: "Built",
-    supply: "No supply",
   };
 
   let count = $derived(hud.unitCounts[kind] ?? 0);
@@ -80,7 +82,7 @@
   <span class="cost" class:short={reason === "credits"}>{cost}</span>
   <div class="icon" bind:this={iconHost}></div>
   {#if count > 0}<span class="count">{count}</span>{/if}
-  {#if reason && reason !== "credits"}
+  {#if reason && REASON_TEXT[reason]}
     <div class="footer reason reason-{reason}">{REASON_TEXT[reason]}</div>
   {:else}
     <div class="footer name">{label}</div>
@@ -280,7 +282,7 @@
     color: var(--text-faint);
   }
   .reason-base,
-  .reason-supply {
+  .reason-building {
     color: var(--warn);
   }
 </style>

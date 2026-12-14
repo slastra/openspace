@@ -50,7 +50,7 @@ export interface DesignateTargetMessage {
  * Discriminated union on `kind`. Add new event kinds here as features
  * land (base destroyed, killstreak, etc.).
  */
-export type GameEvent = KillEvent | EmoteEvent | BaseAttackEvent;
+export type GameEvent = KillEvent | EmoteEvent | BaseAttackEvent | StructureKillEvent;
 
 export interface KillEvent {
   kind: "kill";
@@ -79,6 +79,20 @@ export interface EmoteEvent {
  *  hardcoded to "your base under attack." */
 export interface BaseAttackEvent {
   kind: "base-attack";
+}
+
+/** Routed PRIVATELY to the player credited with destroying an enemy
+ *  structure, so their HUD can show the bounty they just earned. */
+export interface StructureKillEvent {
+  kind: "structure-kill";
+  structureKind: string;
+  /** Owner of the destroyed structure. */
+  victimName: string;
+  victimColor: string;
+  /** Credits paid to the recipient. */
+  reward: number;
+  x: number;
+  y: number;
 }
 
 /** Outbound emote message from client to server. Server validates the

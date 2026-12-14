@@ -176,6 +176,10 @@ export const Structure = schema(
     fireCount: t.uint16().default(0),
     /** Combat structures only: id of currently-acquired target (empty if none). */
     targetId: t.string().default(""),
+    /** Server time construction finishes; 0 once the structure is complete.
+     *  Clients derive the progress bar from it and the kind's buildSeconds,
+     *  so construction costs no per-tick traffic beyond the rising hp. */
+    completesAt: t.number().default(0),
   },
   "Structure",
 );

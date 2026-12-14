@@ -12,6 +12,10 @@ export interface StructureView {
   setHp: (frac: number) => void;
   /** Rotate the dynamic part (turret barrel). No-op for static structures. */
   setRotation: (radians: number) => void;
+  /** Construction progress in [0, 1]: below 1 the structure draws as a
+   *  faded blueprint inside scaffold brackets with a progress bar under it;
+   *  1 shows it finished. */
+  setConstruction: (progress: number) => void;
 }
 
 const SIZE = STRUCTURE_GRID_SNAP * 0.7;
@@ -41,39 +45,44 @@ export function createStructureView(
   const bars = opts.bars !== false;
   const decorations = opts.decorations !== false;
   const container = new Container();
+  // The structure itself, apart from its bars, so construction can fade it.
+  const body = new Container();
+  container.addChild(body);
   let setRotation: (r: number) => void = () => {};
   let visualSize = SIZE;
   switch (kind) {
     case "turret": {
-      setRotation = buildTurret(container, color);
+      setRotation = buildTurret(body, color);
       break;
     }
     case "wall": {
       // Wall visual matches its actual collider footprint (halfExtent * 2)
       // so adjacent walls visually touch the way they physically do.
       visualSize = (STRUCTURE_KIND_META.wall?.halfExtent ?? 50) * 2;
-      buildWall(container, color, visualSize);
+      buildWall(body, color, visualSize);
       break;
     }
     case "base": {
-      buildBase(container, color, decorations);
+      buildBase(body, color, decorations);
       break;
     }
     case "medbay": {
-      buildMedbay(container, color);
+      buildMedbay(body, color);
       break;
     }
     case "supply":
     default:
-      buildSupply(container, color);
+      buildSupply(body, color);
       break;
   }
+  const site = createConstructionSite(visualSize, parseHexColor(color));
   let hpBar: BarHandle | null = null;
   if (bars) {
     hpBar = createStructureHpBar(visualSize * 0.85);
     hpBar.container.position.set(0, -visualSize / 2 - 8);
     container.addChild(hpBar.container);
   }
+  let building = false;
   return {
     container,
     setHp(frac) {
@@ -81,6 +90,60 @@ export function createStructureView(
     },
     setRotation(r) {
       setRotation(r);
+    },
+    setConstruction(progress) {
+      const done = progress >= 1;
+      if (done) {
+        if (!building) return;
+        building = false;
+        body.alpha = 1;
+        container.removeChild(site.container);
+        return;
+      }
+      if (!building) {
+        building = true;
+        container.addChild(site.container);
+      }
+      body.alpha = 0.25 + 0.45 * progress;
+      site.set(progress);
+    },
+  };
+}
+
+interface ConstructionSite {
+  container: Container;
+  set: (progress: number) => void;
+}
+
+/** Scaffold brackets at the footprint's corners and a progress bar under it. */
+function createConstructionSite(size: number, tint: number): ConstructionSite {
+  const container = new Container();
+  const half = size / 2 + 6;
+  const arm = Math.min(16, size * 0.3);
+  const brackets = new Graphics();
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+    brackets
+      .moveTo(sx * half, sy * (half - arm))
+      .lineTo(sx * half, sy * half)
+      .lineTo(sx * (half - arm), sy * half);
+  }
+  brackets.stroke({ color: lighten(tint, 0.45), width: 2, alpha: 0.85 });
+  const barWidth = size * 0.85;
+  const barY = half + 6;
+  const track = new Graphics()
+    .rect(-barWidth / 2, barY, barWidth, 4)
+    .fill({ color: 0x10141c, alpha: 0.8 })
+    .stroke({ color: 0x2a3346, width: 0.75, alpha: 0.9 });
+  // Drawn full width once and scaled, so progress never rebuilds geometry.
+  const fill = new Graphics().rect(0, barY, barWidth, 4).fill({ color: lighten(tint, 0.3), alpha: 0.95 });
+  fill.x = -barWidth / 2;
+  container.addChild(brackets, track, fill);
+  return {
+    container,
+    set(progress) {
+      fill.scale.x = progress < 0 ? 0 : progress;
+      // A slow pulse on the brackets reads as "working" without per-frame redraws.
+      brackets.alpha = 0.6 + 0.4 * Math.abs(Math.sin(performance.now() / 300));
     },
   };
 }

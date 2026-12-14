@@ -1,4 +1,4 @@
-import { STRUCTURE_GRID_SNAP, STRUCTURE_KILL_BOUNTY_FRAC } from "./constants.js";
+import { STRUCTURE_GRID_SNAP } from "./constants.js";
 
 /**
  * Per-kind stats for player-built structures. Mirrors the unit-kind pattern
@@ -14,8 +14,16 @@ export interface StructureKindMeta {
   /** Square footprint half-extent. Doubles as collision ball radius (server
    *  uses `addStructureBody(radius=halfExtent)` so client predictor agrees). */
   halfExtent: number;
-  /** Supply slots this structure contributes to its owner's cap. */
+  /** Supply slots this structure contributes to its owner's cap, from the
+   *  moment construction completes. */
   supplyContribution: number;
+  /** Seconds from placement until the structure is finished. Until then it
+   *  does nothing (no firing, healing, supply or unit production) and its
+   *  HP climbs from STRUCTURE_BUILD_START_HP_FRAC of max. */
+  buildSeconds: number;
+  /** Credits paid to the enemy player who destroys it (scaled by build
+   *  progress while it is unfinished). */
+  killBounty: number;
   /** Firing range in world units (combat structures only). */
   abilityRange?: number;
   /** Damage per shot (combat structures only). */
@@ -47,6 +55,8 @@ export const SUPPLY: StructureKindMeta = {
   hp: 80,
   halfExtent: 35,
   supplyContribution: 5,
+  buildSeconds: 10,
+  killBounty: 12,
 };
 
 /**
@@ -62,6 +72,8 @@ export const TURRET: StructureKindMeta = {
   hp: 80,
   halfExtent: 28,
   supplyContribution: 0,
+  buildSeconds: 12,
+  killBounty: 18,
   abilityRange: 440,
   abilityDamage: 24,
   abilityCooldownSeconds: 0.25,
@@ -80,6 +92,8 @@ export const WALL: StructureKindMeta = {
   hp: 280,
   halfExtent: 50,
   supplyContribution: 0,
+  buildSeconds: 4,
+  killBounty: 6,
   colliderShape: "cuboid",
 };
 
@@ -94,13 +108,17 @@ export const WALL: StructureKindMeta = {
  *
  * Free + capped to 1 per player. The cost isn't credits, it's the
  * placement decision: where you drop your base defines your home and
- * everything else (walls, turrets, supplies) clusters around it.
+ * everything else (walls, turrets, supplies) clusters around it. Free to
+ * build but the richest kill on the map: losing it costs the owner their
+ * production, and pays the raider well.
  */
 export const BASE: StructureKindMeta = {
   cost: 0,
   hp: 100,
   halfExtent: 32,
   supplyContribution: 0,
+  buildSeconds: 6,
+  killBounty: 40,
   maxPerPlayer: 1,
 };
 
@@ -122,6 +140,8 @@ export const MEDBAY: StructureKindMeta = {
   hp: 80,
   halfExtent: 30,
   supplyContribution: 0,
+  buildSeconds: 12,
+  killBounty: 16,
   maxPerPlayer: 2,
   healHps: 25,
   healRange: 320,
@@ -158,9 +178,25 @@ export function structureRecycleRefund(cost: number, hpFraction: number): number
 }
 
 /** Credits awarded to whoever lands the killing blow on an enemy
- *  structure. Symmetric counterpart to `structureRecycleRefund` —
- *  destroying yields scrap value the same way reclaiming does, just
- *  not HP-scaled (a structure at 1 HP is just as dead as one at full). */
-export function structureKillBounty(cost: number): number {
-  return Math.floor(cost * STRUCTURE_KILL_BOUNTY_FRAC);
+ *  structure: its kind's `killBounty`, scaled by build progress so a
+ *  structure destroyed the moment it was placed pays next to nothing. Not
+ *  HP-scaled (a structure at 1 HP is just as dead as one at full). */
+export function structureKillBounty(meta: StructureKindMeta, buildProgress: number): number {
+  const f = buildProgress < 0 ? 0 : buildProgress > 1 ? 1 : buildProgress;
+  return Math.floor(meta.killBounty * f);
+}
+
+/** Fraction of max HP a structure starts construction with. */
+export const STRUCTURE_BUILD_START_HP_FRAC = 0.1;
+
+/** Construction progress in [0, 1] of a structure whose construction ends
+ *  at `completesAt` (server time, 0 once finished) at server time `now`. */
+export function structureBuildProgress(
+  meta: StructureKindMeta,
+  completesAt: number,
+  now: number,
+): number {
+  if (completesAt <= 0 || meta.buildSeconds <= 0) return 1;
+  const left = (completesAt - now) / (meta.buildSeconds * 1000);
+  return left <= 0 ? 1 : left >= 1 ? 0 : 1 - left;
 }

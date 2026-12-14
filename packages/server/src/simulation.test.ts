@@ -4,7 +4,10 @@ import {
   PLAYER_SPEED,
   PlayerInput,
   Projectile,
+  STRUCTURE_BUILD_START_HP_FRAC,
+  STRUCTURE_KIND_META,
   TICK_DT,
+  TICK_MS,
   UNIT_KIND_META,
   WORLD_WIDTH,
   playerFleetDragFactor,
@@ -372,5 +375,68 @@ describe("bookkeeping", () => {
     w.tick(); // still dead: no second event
     expect(kills()).toHaveLength(0);
     expect(w.ctx.killsByPlayer.get("b")).toBe(1);
+  });
+});
+
+describe("construction", () => {
+  /** A structure placed now, with its kind's full build time ahead of it. */
+  async function placed(kind: string) {
+    const w = await createTestWorld();
+    const owner = w.addPlayer("a", 1000, 1000);
+    const s = w.addStructure("a", kind, 4000, 4000);
+    const meta = STRUCTURE_KIND_META[kind]!;
+    s.hp = meta.hp * STRUCTURE_BUILD_START_HP_FRAC;
+    s.completesAt = w.state.serverTime + meta.buildSeconds * 1000;
+    return { w, owner, s, meta, buildTicks: Math.ceil((meta.buildSeconds * 1000) / TICK_MS) };
+  }
+
+  it("grows HP over the build time and only then adds supply", async () => {
+    const { w, owner, s, meta, buildTicks } = await placed("supply");
+    const cap = owner.supplyCap;
+    for (let i = 0; i < buildTicks - 2; i++) w.tick();
+    expect(s.completesAt).toBeGreaterThan(0);
+    expect(owner.supplyCap).toBe(cap);
+    expect(s.hp).toBeGreaterThan(meta.hp * 0.9);
+    for (let i = 0; i < 3; i++) w.tick();
+    expect(s.completesAt).toBe(0);
+    expect(s.hp).toBeCloseTo(meta.hp, 0);
+    expect(owner.supplyCap).toBe(cap + meta.supplyContribution);
+  });
+
+  it("an unfinished turret holds fire", async () => {
+    const { w, s, buildTicks } = await placed("turret");
+    w.addPlayer("b", 4200, 4000);
+    for (let i = 0; i < 10; i++) w.tick();
+    expect(s.fireCount).toBe(0);
+    for (let i = 0; i < buildTicks; i++) w.tick();
+    expect(s.fireCount).toBeGreaterThan(0);
+  });
+
+  it("pays the destroyer the kind's bounty, scaled by build progress", async () => {
+    const { w, s, meta, buildTicks } = await placed("turret");
+    const raider = w.addPlayer("b", 9000, 9000);
+    raider.credits = 0;
+    for (let i = 0; i < buildTicks / 2; i++) w.tick();
+    w.ctx.lastAttackerByVictim.set(s.id, "b");
+    s.hp = 0;
+    w.tick();
+    expect(w.state.structures.has(s.id)).toBe(false);
+    expect(raider.credits).toBeGreaterThan(meta.killBounty * 0.4);
+    expect(raider.credits).toBeLessThan(meta.killBounty * 0.6);
+    const ev = w.ctx.pendingEvents.find((e) => e.event.kind === "structure-kill");
+    expect(ev).toMatchObject({ targetSessionId: "b", event: { reward: raider.credits } });
+  });
+
+  it("a finished base pays its full bounty", async () => {
+    const w = await createTestWorld();
+    w.addPlayer("a", 1000, 1000);
+    const raider = w.addPlayer("b", 9000, 9000);
+    raider.credits = 0;
+    const base = w.addStructure("a", "base", 4000, 4000);
+    w.tick();
+    w.ctx.lastAttackerByVictim.set(base.id, "b");
+    base.hp = 0;
+    w.tick();
+    expect(raider.credits).toBe(STRUCTURE_KIND_META.base!.killBounty);
   });
 });

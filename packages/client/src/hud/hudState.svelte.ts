@@ -143,14 +143,18 @@ export const MAX_FEED_ENTRIES = 6;
 export type FeedEntry =
   | KillFeedEntry
   | EmoteFeedEntry
-  | BaseAttackFeedEntry;
+  | BaseAttackFeedEntry
+  | BountyFeedEntry
+  | NoticeFeedEntry;
 
 /** Input shape for `pushFeedEntry` — same union but without the
  *  `pushedAt` timestamp (the method stamps it). */
 export type FeedEntryInput =
   | Omit<KillFeedEntry, "pushedAt">
   | Omit<EmoteFeedEntry, "pushedAt">
-  | Omit<BaseAttackFeedEntry, "pushedAt">;
+  | Omit<BaseAttackFeedEntry, "pushedAt">
+  | Omit<BountyFeedEntry, "pushedAt">
+  | Omit<NoticeFeedEntry, "pushedAt">;
 
 export interface KillFeedEntry {
   kind: "kill";
@@ -174,6 +178,24 @@ export interface EmoteFeedEntry {
 
 export interface BaseAttackFeedEntry {
   kind: "base-attack";
+  pushedAt: number;
+}
+
+/** You destroyed an enemy structure and were paid for it. */
+export interface BountyFeedEntry {
+  kind: "bounty";
+  /** Display name of the destroyed structure's kind. */
+  structureLabel: string;
+  victimName: string;
+  victimColor: string;
+  reward: number;
+  pushedAt: number;
+}
+
+/** A local, one-line explanation (e.g. why a spawn was refused). */
+export interface NoticeFeedEntry {
+  kind: "notice";
+  text: string;
   pushedAt: number;
 }
 
@@ -202,6 +224,6 @@ export interface DebugMetrics {
 export const SCORE_PER_KILL = 10;
 
 /** Why a build card is greyed out. */
-export type BlockReason = "base" | "limit" | "supply" | "credits";
+export type BlockReason = "base" | "building" | "limit" | "supply" | "credits";
 
 export const hud = new HudState();

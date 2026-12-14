@@ -30,6 +30,7 @@ import { createBeam } from "./effects/beam.js";
 import { createBulletPop } from "./effects/bullet-pop.js";
 import { createEmoteBubble } from "./effects/emote-bubble.js";
 import { createExplosion } from "./effects/explosion.js";
+import { createCreditPopup } from "./effects/credit-popup.js";
 import { createTargetCrosshair, type TargetCrosshair } from "./effects/target-crosshair.js";
 import { parseHexColor } from "./render/colors.js";
 import { pollBuildInfo } from "./net/build-info-poll.js";
@@ -64,6 +65,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
   const asteroids = new Map<string, Asteroid>();
   const projectiles = new Map<string, Projectile>();
   const structures = new Map<string, Structure>();
+  /** Structures still under construction; ticked each frame for their bar. */
+  const unfinished = new Set<Structure>();
   const wreckages = new Map<string, Wreckage>();
   let local: LocalPlayer | null = null;
   /** Active build mode: structure kind name to place on next click, or null. */
@@ -176,6 +179,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
     ["KeyH", "shielder"],
   ];
   const lastSpawnSentAt = new Map<string, number>();
+  /** Spawn keys whose current press has already shown the supply notice. */
+  const supplyNoticed = new Set<string>();
+  let lastSupplyNoticeAt = -Infinity;
   input.onKeyTap("F1", () => debug.toggle());
   // Spacebar: tap = recall fleet AND start sustained dash thrust. Hold to
   // keep dashing — every owned unit takes engine-wash damage while held.
@@ -246,6 +252,16 @@ export function startGame({ renderer, input, net }: GameDeps) {
    *  Called from each `onLocalUpdate` snapshot. Spawns a new crosshair
    *  on focus change, requests fadeout on the prior one, and no-ops
    *  when the id is unchanged. */
+  /** Whether the local player owns a finished base. Walks structures only
+   *  while they own one at all. */
+  function localBaseReady(): boolean {
+    if (!localStructureCounts.base) return false;
+    for (const s of structures.values()) {
+      if (s.kind === "base" && s.ownerId === net.sessionId && s.finished) return true;
+    }
+    return false;
+  }
+
   function syncFocusCrosshair(focusId: string, localColor: string) {
     if (focusId === lastFocusId) return;
     if (focusCrosshair) {
@@ -504,7 +520,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
       projectiles.delete(id);
     },
     onStructureAdd(snap) {
-      structures.set(snap.id, new Structure(snap, renderer));
+      const added = new Structure(snap, renderer);
+      structures.set(snap.id, added);
+      if (!added.finished) unfinished.add(added);
       if (snap.ownerId === net.sessionId) {
         sfx.play("build", { x: snap.x, y: snap.y });
         localStructureCounts[snap.kind] = (localStructureCounts[snap.kind] ?? 0) + 1;
@@ -513,6 +531,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
     onStructureUpdate(snap) {
       const s = structures.get(snap.id);
       if (!s) return;
+      if (unfinished.has(s) && snap.completesAt <= 0) {
+        unfinished.delete(s);
+        s.view.setConstruction(1);
+        if (s.ownerId === net.sessionId) sfx.play("build", { x: snap.x, y: snap.y });
+      }
       // fireCount increase = the server just fired this turret. Same mechanic
       // as the laser unit (see onUnitUpdate); spawn the beam at the
       // structure's current position to the target's rendered spot.
@@ -561,6 +584,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         if (next > 0) localStructureCounts[s.kind] = next;
         else delete localStructureCounts[s.kind];
       }
+      unfinished.delete(s);
       s.destroy(renderer);
       structures.delete(id);
     },
@@ -651,6 +675,15 @@ export function startGame({ renderer, input, net }: GameDeps) {
       } else if (event.kind === "base-attack") {
         hud.pushFeedEntry({ kind: "base-attack" });
         sfx.play("alarm");
+      } else if (event.kind === "structure-kill") {
+        hud.pushFeedEntry({
+          kind: "bounty",
+          structureLabel: event.structureKind,
+          victimName: event.victimName,
+          victimColor: event.victimColor,
+          reward: event.reward,
+        });
+        effects.add(createCreditPopup(event.x, event.y, event.reward));
       }
     },
   });
@@ -670,9 +703,29 @@ export function startGame({ renderer, input, net }: GameDeps) {
     // at server cooldown cadence so we don't flood with messages the server
     // would just drop.
     for (const [key, kind] of SPAWN_BINDINGS) {
-      if (!input.isKeyDown(key)) continue;
+      if (!input.isKeyDown(key)) {
+        supplyNoticed.delete(key);
+        continue;
+      }
       const last = lastSpawnSentAt.get(key) ?? 0;
       if (now - last < UNIT_SPAWN_COOLDOWN_MS) continue;
+      if (hud.blocked[kind] === "supply") {
+        // The card no longer says why it's dim; say it once per press, and
+        // not again for a moment if the player keeps tapping.
+        if (!supplyNoticed.has(key) && now - lastSupplyNoticeAt > SUPPLY_NOTICE_COOLDOWN_MS) {
+          hud.pushFeedEntry({
+            kind: "notice",
+            text: isTouch
+              ? "Out of supply. Build a Supply depot for more units."
+              : "Out of supply. Build a Supply depot (W) for more units.",
+          });
+          sfx.play("deny");
+          lastSupplyNoticeAt = now;
+        }
+        supplyNoticed.add(key);
+        lastSpawnSentAt.set(key, now);
+        continue;
+      }
       net.spawnUnit(kind);
       lastSpawnSentAt.set(key, now);
     }
@@ -770,6 +823,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
     input.releaseClicks = placing !== null || recycling;
     hud.inMode = placing !== null || recycling;
 
+    for (const s of unfinished) s.tickConstruction(serverNow);
+
     // Recycle-mode visuals: pulse owned structures to make them obvious targets.
     // Pulse uses a sin wave so it's a soft strobe rather than a hard flash.
     if (recycling) {
@@ -792,13 +847,17 @@ export function startGame({ renderer, input, net }: GameDeps) {
           : `Place ${placing} · click to build · Esc to cancel`
         : "";
 
-    pushHudUpdates(localUnitCounts, localStructureCounts, localUnitTotal, local, placing);
-    hud.hint = onboarding.step(local, localStructureCounts, localUnitTotal, placing !== null || recycling);
+    const baseReady = localBaseReady();
+    pushHudUpdates(localUnitCounts, localStructureCounts, baseReady, localUnitTotal, local, placing);
+    hud.hint = onboarding.step(local, localStructureCounts, baseReady, localUnitTotal, placing !== null || recycling);
     pushLeaderboard(net);
     hud.isDead = local !== null && local.hp <= 0;
     hud.pruneFeed(now);
   });
 }
+
+/** Minimum gap between "out of supply" notices across repeated presses. */
+const SUPPLY_NOTICE_COOLDOWN_MS = 1500;
 
 const ONBOARDED_KEY = "openspace.onboarded";
 
@@ -819,6 +878,7 @@ function createOnboarding() {
     step(
       local: LocalPlayer | null,
       structureCounts: Record<string, number>,
+      baseReady: boolean,
       fleet: number,
       busy: boolean,
     ): string {
@@ -834,6 +894,7 @@ function createOnboarding() {
         }
         return `${verb} ${isTouch ? "Base" : "Q"}, then ${isTouch ? "tap" : "click"} to place your base. It's free.`;
       }
+      if (!baseReady) return "Your base is under construction. Units can spawn once it's built.";
       if (fleet < 3) {
         return isTouch
           ? "Hold a unit card to spawn. Miners gather minerals; rammers fight."
@@ -918,6 +979,8 @@ function sameRecord<T>(a: Record<string, T>, b: Record<string, T>): boolean {
 function pushHudUpdates(
   unitCounts: Record<string, number>,
   structureCounts: Record<string, number>,
+  /** The local player owns a finished base (the server's spawn gate). */
+  baseReady: boolean,
   totalUnits: number,
   local: LocalPlayer | null,
   placing: StructureKindName | null,
@@ -934,6 +997,7 @@ function pushHudUpdates(
   const blocked: Record<string, BlockReason> = {};
   for (const [kind, meta] of Object.entries(UNIT_KIND_META)) {
     if (!hasBase) blocked[kind] = "base";
+    else if (!baseReady) blocked[kind] = "building";
     else if (supplyUsed + meta.supplyCost > supplyCap) blocked[kind] = "supply";
     else if (credits < meta.cost) blocked[kind] = "credits";
   }

@@ -31,6 +31,7 @@ import {
   isNeutral,
   lookupCombatant,
   structureRecycleRefund,
+  STRUCTURE_BUILD_START_HP_FRAC,
   teamOf,
   PLAYER_COLORS,
   PLAYER_CONTACT_RADIUS,
@@ -253,8 +254,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         if (dx * dx + dy * dy < claimSq) return;
       }
       player.credits -= meta.cost;
+      // Supply is added when construction finishes (advanceConstruction).
       this.spawnStructure(client.sessionId, payload.kind, sx, sy, player.color);
-      player.supplyCap += meta.supplyContribution;
     });
 
     this.onMessage<RecycleStructureMessage>("recycle-structure", (client, payload) => {
@@ -265,12 +266,17 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       if (!structure || structure.ownerId !== client.sessionId) return;
       const meta = STRUCTURE_KIND_META[structure.kind];
       if (!meta) return;
-      const refund = structureRecycleRefund(
-        meta.cost,
-        structure.maxHp > 0 ? structure.hp / structure.maxHp : 0,
-      );
+      // Canceling an unfinished structure refunds it in full; a finished
+      // one is recycled for scrap scaled by its HP. Only a finished one
+      // has added supply to take back.
+      const unfinished = structure.completesAt > 0;
+      const refund = unfinished
+        ? meta.cost
+        : structureRecycleRefund(meta.cost, structure.maxHp > 0 ? structure.hp / structure.maxHp : 0);
       player.credits += refund;
-      player.supplyCap = Math.max(0, player.supplyCap - meta.supplyContribution);
+      if (!unfinished) {
+        player.supplyCap = Math.max(0, player.supplyCap - meta.supplyContribution);
+      }
       const ref = this.bodyRefs.get(payload.id);
       if (ref) removeCombatantBody(this.physics, ref.body, ref.colliderHandle);
       this.bodyRefs.delete(payload.id);
@@ -811,9 +817,14 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     s.color = color;
     s.x = x;
     s.y = y;
-    s.hp = meta.hp;
     s.maxHp = meta.hp;
     s.contactRadius = meta.halfExtent;
+    if (meta.buildSeconds > 0) {
+      s.hp = Math.max(1, meta.hp * STRUCTURE_BUILD_START_HP_FRAC);
+      s.completesAt = this.state.serverTime + meta.buildSeconds * 1000;
+    } else {
+      s.hp = meta.hp;
+    }
     this.state.structures.set(s.id, s);
 
     const ref = addStructureBody(this.physics, {
@@ -830,7 +841,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   }
 
   /**
-   * Lookup for the spawn-at-base rule. Bases are capped at 1 per player
+   * Lookup for the spawn-at-base rule: the owner's finished base, since an
+   * unfinished one can't produce yet. Bases are capped at 1 per player
    * so this is at most a single match, but the loop tolerates future
    * relaxation of that cap.
    */
@@ -844,7 +856,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     for (const s of this.state.structures.values()) {
       if (s.kind !== "base") continue;
       if (s.ownerId !== ownerId) continue;
-      if (s.hp <= 0) continue;
+      if (s.hp <= 0 || s.completesAt > 0) continue; // a base produces once built
       const dx = s.x - x;
       const dy = s.y - y;
       const d2 = dx * dx + dy * dy;
