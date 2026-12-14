@@ -179,9 +179,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
     ["KeyH", "shielder"],
   ];
   const lastSpawnSentAt = new Map<string, number>();
-  /** Spawn keys whose current press has already shown the supply notice. */
-  const supplyNoticed = new Set<string>();
-  let lastSupplyNoticeAt = -Infinity;
+  /** Spawn keys whose current press has already explained why it's refused. */
+  const spawnNoticed = new Set<string>();
+  let lastSpawnNoticeAt = -Infinity;
   input.onKeyTap("F1", () => debug.toggle());
   // Spacebar: tap = recall fleet AND start sustained dash thrust. Hold to
   // keep dashing — every owned unit takes engine-wash damage while held.
@@ -704,25 +704,21 @@ export function startGame({ renderer, input, net }: GameDeps) {
     // would just drop.
     for (const [key, kind] of SPAWN_BINDINGS) {
       if (!input.isKeyDown(key)) {
-        supplyNoticed.delete(key);
+        spawnNoticed.delete(key);
         continue;
       }
       const last = lastSpawnSentAt.get(key) ?? 0;
       if (now - last < UNIT_SPAWN_COOLDOWN_MS) continue;
-      if (hud.blocked[kind] === "supply") {
-        // The card no longer says why it's dim; say it once per press, and
-        // not again for a moment if the player keeps tapping.
-        if (!supplyNoticed.has(key) && now - lastSupplyNoticeAt > SUPPLY_NOTICE_COOLDOWN_MS) {
-          hud.pushFeedEntry({
-            kind: "notice",
-            text: isTouch
-              ? "Out of supply. Build a Supply depot for more units."
-              : "Out of supply. Build a Supply depot (W) for more units.",
-          });
+      const refusal = spawnRefusal(kind, hud.blocked[kind]);
+      if (refusal) {
+        // The card only dims for these; say why once per press, and not
+        // again for a moment if the player keeps tapping.
+        if (!spawnNoticed.has(key) && now - lastSpawnNoticeAt > SPAWN_NOTICE_COOLDOWN_MS) {
+          hud.pushFeedEntry({ kind: "notice", text: refusal });
           sfx.play("deny");
-          lastSupplyNoticeAt = now;
+          lastSpawnNoticeAt = now;
         }
-        supplyNoticed.add(key);
+        spawnNoticed.add(key);
         lastSpawnSentAt.set(key, now);
         continue;
       }
@@ -856,8 +852,24 @@ export function startGame({ renderer, input, net }: GameDeps) {
   });
 }
 
-/** Minimum gap between "out of supply" notices across repeated presses. */
-const SUPPLY_NOTICE_COOLDOWN_MS = 1500;
+/** Minimum gap between spawn-refused notices across repeated presses. */
+const SPAWN_NOTICE_COOLDOWN_MS = 1500;
+
+/** The on-screen explanation for a unit spawn the server would refuse for
+ *  lack of supply or minerals, or "" when the spawn should just be sent. */
+function spawnRefusal(kind: string, reason: BlockReason | undefined): string {
+  if (reason === "supply") {
+    return isTouch
+      ? "Out of supply. Build a Supply depot for more units."
+      : "Out of supply. Build a Supply depot (W) for more units.";
+  }
+  if (reason === "credits") {
+    const cost = UNIT_KIND_META[kind]?.cost ?? 0;
+    const name = kind.charAt(0).toUpperCase() + kind.slice(1);
+    return `Not enough minerals. ${name} costs ${cost}.`;
+  }
+  return "";
+}
 
 const ONBOARDED_KEY = "openspace.onboarded";
 
