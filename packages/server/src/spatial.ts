@@ -12,7 +12,7 @@ import type { Unit } from "@openspace/shared";
 /** Cell edge length in world units. Sized just above the largest aggro
  *  radius (~460u) so most queries (target acquire, separation) only touch
  *  a 3×3 cell window. Powers of two are mildly cheaper for the integer
- *  divide, and 512 keeps the 12000² world to ~24×24 = 576 cells — small
+ *  divide, and 512 keeps the 24000² world to ~47×47 = 2209 cells — small
  *  enough that a full clear/rebuild is microseconds. */
 const CELL_SIZE = 512;
 const INV_CELL = 1 / CELL_SIZE;

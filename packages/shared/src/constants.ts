@@ -1,5 +1,5 @@
-export const WORLD_WIDTH = 12000;
-export const WORLD_HEIGHT = 12000;
+export const WORLD_WIDTH = 24000;
+export const WORLD_HEIGHT = 24000;
 
 /** Simulation rate. The server also sends exactly one snapshot per tick,
  *  stamped with the simulation clock (see ArenaRoom.update). */
@@ -40,12 +40,15 @@ export const VISION_RADIUS = 450;
 
 /** Speed multiplier applied to the player ship while sustained dash is held. */
 export const DASH_SPEED_MULTIPLIER = 2.0;
-/** Speed factor floor when the player owns the maximum allowed live units
- *  (MAX_UNITS_PER_PLAYER). Linear ramp from 1.0 at zero owned units to this
- *  value at the cap, applied multiplicatively on top of any dash boost so
- *  dash remains the explicit "punch through your own swarm" escape valve.
- *  See `playerFleetDragFactor` in movement.ts. */
-export const PLAYER_FLEET_DRAG_FLOOR = 0.25;
+/** Fleet size at which the captain moves at half speed. Drag is hyperbolic,
+ *  1 / (1 + fleet / this): a handful of units barely slows the ship, and a
+ *  big swarm crawls (10 units 83%, 50 units 50%, 150 units 25%). Applied
+ *  multiplicatively on top of any dash boost, so dash remains the explicit
+ *  "punch through your own swarm" escape valve. See `playerFleetDragFactor`
+ *  in movement.ts. */
+export const PLAYER_FLEET_HALF_SPEED = 50;
+/** Lowest speed factor fleet drag can reach (hit at 200 units). */
+export const PLAYER_FLEET_DRAG_FLOOR = 0.2;
 
 /** Fraction of an enemy structure's mineral cost paid out to the player
  *  who landed the destroying hit. Floored to int (credits are uint32).
@@ -154,7 +157,7 @@ export const GRID_SPACING = 100;
 export const RECONCILE_SNAP_THRESHOLD = 60;
 
 /** Number of asteroids the room maintains in the field. */
-export const ASTEROID_COUNT = 108;
+export const ASTEROID_COUNT = 432;
 /** HP of a fresh asteroid; mining damage chips this down. */
 export const ASTEROID_HP = 60;
 /** Collision radius (also visual radius) of an asteroid. */

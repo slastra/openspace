@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_UNITS_PER_PLAYER,
   PLAYER_FLEET_DRAG_FLOOR,
+  PLAYER_FLEET_HALF_SPEED,
   PLAYER_FULL_SPEED_DIST,
   PLAYER_INPUT_DEADZONE,
   PLAYER_SPEED,
@@ -17,23 +17,15 @@ describe("playerFleetDragFactor", () => {
   it("returns 1.0 with zero owned units", () => {
     expect(playerFleetDragFactor(0)).toBe(1);
   });
-  it("returns the floor at MAX_UNITS_PER_PLAYER", () => {
-    expect(playerFleetDragFactor(MAX_UNITS_PER_PLAYER)).toBeCloseTo(
-      PLAYER_FLEET_DRAG_FLOOR,
-      6,
-    );
+  it("halves speed at PLAYER_FLEET_HALF_SPEED units", () => {
+    expect(playerFleetDragFactor(PLAYER_FLEET_HALF_SPEED)).toBeCloseTo(0.5, 6);
   });
-  it("interpolates linearly at the midpoint", () => {
-    const mid = MAX_UNITS_PER_PLAYER / 2;
-    expect(playerFleetDragFactor(mid)).toBeCloseTo(
-      1 - (1 - PLAYER_FLEET_DRAG_FLOOR) / 2,
-      6,
-    );
+  it("slows a big swarm far more than a small one", () => {
+    expect(playerFleetDragFactor(10)).toBeGreaterThan(0.8);
+    expect(playerFleetDragFactor(150)).toBeLessThanOrEqual(0.25);
   });
-  it("clamps to floor when above the cap", () => {
-    expect(playerFleetDragFactor(MAX_UNITS_PER_PLAYER + 1000)).toBe(
-      PLAYER_FLEET_DRAG_FLOOR,
-    );
+  it("clamps to the floor for huge fleets", () => {
+    expect(playerFleetDragFactor(10_000)).toBe(PLAYER_FLEET_DRAG_FLOOR);
   });
   it("clamps to 1.0 for negative inputs", () => {
     expect(playerFleetDragFactor(-5)).toBe(1);

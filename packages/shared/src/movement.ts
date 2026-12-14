@@ -1,7 +1,7 @@
 import {
   DASH_SPEED_MULTIPLIER,
-  MAX_UNITS_PER_PLAYER,
   PLAYER_FLEET_DRAG_FLOOR,
+  PLAYER_FLEET_HALF_SPEED,
   PLAYER_FULL_SPEED_DIST,
   PLAYER_INPUT_DEADZONE,
   PLAYER_SPEED,
@@ -9,17 +9,18 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from "./constants.js";
-import { clamp, clamp01, lerp } from "./math.js";
+import { clamp } from "./math.js";
 import type { PlayerInput } from "./types.js";
 
 /**
- * Multiplicative speed factor the captain takes from their own fleet.
- * Linear ramp from 1.0 at zero owned units to PLAYER_FLEET_DRAG_FLOOR at
- * MAX_UNITS_PER_PLAYER, clamped on either side. Composes with the dash
- * multiplier in `playerSpeedMultiplier`.
+ * Multiplicative speed factor the captain takes from their own fleet:
+ * 1 / (1 + fleet / PLAYER_FLEET_HALF_SPEED), never below
+ * PLAYER_FLEET_DRAG_FLOOR. Composes with the dash multiplier in
+ * `playerSpeedMultiplier`.
  */
 export function playerFleetDragFactor(ownedUnitCount: number): number {
-  return lerp(1, PLAYER_FLEET_DRAG_FLOOR, clamp01(ownedUnitCount / MAX_UNITS_PER_PLAYER));
+  const n = ownedUnitCount > 0 ? ownedUnitCount : 0;
+  return Math.max(PLAYER_FLEET_DRAG_FLOOR, 1 / (1 + n / PLAYER_FLEET_HALF_SPEED));
 }
 
 /** Speed multiplier for one input: dash boost times fleet drag. Server
