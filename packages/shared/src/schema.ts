@@ -66,7 +66,7 @@ export type Player = SchemaType<typeof Player>;
 
 /**
  * AI-controlled minion. Behavior, stats, and visuals are dispatched on
- * `kind` (see UNIT_KIND_META, kindBehaviors, createUnitView). `shield` is a
+ * `kind` (see UNIT_KIND_META, kindBehaviors, UNIT_BODIES). `shield` is a
  * universal defensive layer applied before HP for any kind a shielder can
  * target. Color isn't sent: clients derive it from the owner's color.
  */

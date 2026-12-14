@@ -8,7 +8,7 @@ The simulation tick, network layer, and HUD don't change.
 
 1. **`packages/shared/src/kinds.ts`**: register stats in `UNIT_KIND_META`.
 2. **`packages/server/src/behaviors.ts`**: register a behavior in `kindBehaviors`.
-3. **`packages/client/src/render/units.ts`**: add a `case` in `createUnitView`.
+3. **`packages/client/src/render/units.ts`**: write a `draw<Kind>(tint)` function that returns the hull, and add it to `UNIT_BODIES`.
 4. Bind a key in `game.ts` (`net.spawnUnit("yourkind")`).
 
 `pnpm test && pnpm typecheck && pnpm lint` should stay green.

@@ -1,7 +1,7 @@
 import { Application, Container, Rectangle } from "pixi.js";
 import { STRUCTURE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
 import { createStructureView } from "./structures.js";
-import { createUnitView } from "./units.js";
+import { createUnitBody } from "./units.js";
 
 const ICON_PX = 48;
 const ICON_PADDING = 0.85;
@@ -13,8 +13,8 @@ const ICON_TINT = "#cbd5e1";
  * actual unit/structure art exactly. Generated once at startup; the cards
  * just replace their placeholder SVG with the returned canvas.
  *
- * Each view is created with `bars: false` so empty HP/shield bars don't
- * bleed into the icon, scaled to fit `ICON_PX * ICON_PADDING`, then
+ * Units are drawn as the bare hull and structures with `bars: false`, so
+ * empty HP/shield bars don't bleed into the icon. Each is scaled to fit `ICON_PX * ICON_PADDING`, then
  * extracted via `app.renderer.extract.canvas` (resolution 2 for crisp
  * rendering on high-DPR displays). Color is a neutral light-slate so
  * cards read as kind-identifiers, not team-specific.
@@ -22,8 +22,7 @@ const ICON_TINT = "#cbd5e1";
 export function generateBuildIcons(app: Application): Map<string, HTMLCanvasElement> {
   const icons = new Map<string, HTMLCanvasElement>();
   for (const kind of Object.keys(UNIT_KIND_META)) {
-    const view = createUnitView(kind, ICON_TINT, { bars: false });
-    icons.set(kind, snapshot(app, view.container));
+    icons.set(kind, snapshot(app, createUnitBody(kind, ICON_TINT)));
   }
   for (const kind of Object.keys(STRUCTURE_KIND_META)) {
     // decorations: false strips in-world extras (base claim ring) that

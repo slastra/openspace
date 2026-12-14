@@ -192,45 +192,34 @@ export function createShipView(): ShipView {
 
 const warnedUnknownKinds = new Set<string>();
 
-/**
- * Build the visual for an AI unit, dispatched on `kind`. Each kind plugs in
- * its own builder function below; unknown kinds fall back to the rammer
- * silhouette so a new server kind doesn't crash old clients. We warn once
- * per unknown kind so missing-render-fn bugs surface in the console during
- * development instead of looking like "the laser drone renders as a diamond."
- */
-export interface CreateUnitViewOptions {
-  /** Include the HP/shield bars above the body. Defaults to true; pass false
-   *  for icon snapshots so empty bars don't bleed into the visual. */
-  bars?: boolean;
-}
+/** One drawing function per unit kind. Each returns the hull facing +x
+ *  with its origin at the pivot, in the given team tint. */
+const UNIT_BODIES: Record<string, (tint: number) => Container> = {
+  rammer: drawRammer,
+  miner: drawMiner,
+  laser: drawLaser,
+  repair: drawRepair,
+  gunner: drawGunner,
+  shielder: drawShielder,
+};
 
-export function createUnitView(
-  kind: string,
-  color: string,
-  opts: CreateUnitViewOptions = {},
-): UnitView {
-  const bars = opts.bars !== false;
-  switch (kind) {
-    case "rammer":
-      return buildRammerView(color, bars);
-    case "miner":
-      return buildMinerView(color, bars);
-    case "laser":
-      return buildLaserView(color, bars);
-    case "repair":
-      return buildRepairView(color, bars);
-    case "gunner":
-      return buildGunnerView(color, bars);
-    case "shielder":
-      return buildShielderView(color, bars);
-    default:
-      if (!warnedUnknownKinds.has(kind)) {
-        warnedUnknownKinds.add(kind);
-        console.warn(`[units] no render fn for kind "${kind}", falling back to rammer`);
-      }
-      return buildRammerView(color, bars);
+/**
+ * The vector drawing of a unit kind's hull, with no bars and no aura: what
+ * gets baked into the in-world sprite and snapshotted for build-card icons.
+ * Unknown kinds fall back to the rammer so a new server kind doesn't crash
+ * old clients; we warn once per kind so a missing drawing surfaces in the
+ * console instead of looking like "the laser drone renders as a diamond."
+ */
+export function createUnitBody(kind: string, color: string): Container {
+  let draw = UNIT_BODIES[kind];
+  if (!draw) {
+    if (!warnedUnknownKinds.has(kind)) {
+      warnedUnknownKinds.add(kind);
+      console.warn(`[units] no drawing for kind "${kind}", falling back to rammer`);
+    }
+    draw = drawRammer;
   }
+  return draw(parseHexColor(color));
 }
 
 /** Texture texels per world unit for baked unit bodies: max camera zoom
@@ -290,17 +279,16 @@ function bakedSprite(key: string, pixi: PixiRenderer, build: () => Container, re
 /**
  * In-world unit view: the kind's body baked once per (kind, color) into a
  * texture and drawn as one sprite, plus the HP/shield bars (hidden until
- * needed). The vector builders below cost Pixi a transform update and a
- * vertex repack per Graphics per frame, 2-4 Graphics per unit, which was
- * most of the frame at 150+ units. Looks the same; `createUnitView` still
- * builds the vector version for build-card icons.
+ * needed) and, for shielders, the range ring. Drawing the vector body
+ * live cost Pixi a transform update and a vertex repack per Graphics per
+ * frame, 2-4 Graphics per unit, which was most of the frame at 150+ units.
  */
 export function createUnitSpriteView(kind: string, color: string, pixi: PixiRenderer): UnitView {
   const container = new Container();
+  const tint = parseHexColor(color);
   if (kind === "shielder") {
     const auraRadius = UNIT_KIND_META.shielder?.shieldRange ?? 0;
     if (auraRadius > 0) {
-      const tint = parseHexColor(color);
       container.addChild(
         bakedSprite(`aura|${color}`, pixi, () => buildShieldAura(auraRadius, tint), AURA_TEXTURE_RESOLUTION),
       );
@@ -309,11 +297,11 @@ export function createUnitSpriteView(kind: string, color: string, pixi: PixiRend
   const body = bakedSprite(
     `${kind}|${color}`,
     pixi,
-    () => createUnitView(kind, color, { bars: false }).container,
+    () => createUnitBody(kind, color),
     BODY_TEXTURE_RESOLUTION,
   );
   container.addChild(body);
-  const meters = attachMeters(container, UNIT_SIZE * (kind === "rammer" ? 0.75 : 0.85), parseHexColor(color));
+  const meters = attachMeters(container, UNIT_SIZE * (kind === "rammer" ? 0.75 : 0.85), tint);
   return {
     container,
     setRotation(r) {
@@ -334,15 +322,11 @@ function buildShieldAura(radius: number, tint: number): Container {
 }
 
 /**
- * Rammer — diamond outer ring with a bright inner dot. Static (rotation-
- * symmetric so we don't need a rotated sub-container). HP/shield bars sit
- * axis-aligned above the body.
+ * Rammer — diamond outer ring with a bright inner dot, stretched along
+ * +x so its facing reads.
  */
-function buildRammerView(color: string, bars: boolean): UnitView {
-  const container = new Container();
+function drawRammer(tint: number): Container {
   const body = new Container();
-  container.addChild(body);
-  const tint = parseHexColor(color);
   const r = UNIT_SIZE / 2;
   const ring = new Graphics();
   const core = new Graphics();
@@ -367,31 +351,12 @@ function buildRammerView(color: string, bars: boolean): UnitView {
   body.addChild(ring);
   body.addChild(core);
 
-  const meters = bars ? attachMeters(container, UNIT_SIZE * 0.75, tint) : null;
-
-  return {
-    container,
-    setRotation(r) {
-      body.rotation = r;
-    },
-    setHp(frac) {
-      meters?.hp(frac);
-    },
-    setShield(frac) {
-      meters?.shield(frac);
-    },
-  };
+  return body;
 }
 
 /**
- * Miner — hexagonal hull with a bright drill core and three tool-arm spurs,
- * so it visually reads differently from the rammer's diamond at a glance.
- * Same HP/shield bar conventions as other unit views.
- */
-/**
- * Attach the standard HP + shield bar pair to a unit view container.
- * Returned setters are no-ops when the bars aren't attached (caller decides
- * via the kind builder's `bars` flag — false for icon snapshots).
+ * Attach the standard HP + shield bar pair to a unit view container. The
+ * shield bar takes a pale tint of the owner's color.
  */
 function attachMeters(
   container: Container,
@@ -423,11 +388,12 @@ function attachMeters(
   };
 }
 
-function buildMinerView(color: string, bars: boolean): UnitView {
-  const container = new Container();
+/**
+ * Miner — hexagonal hull with a bright drill core and three tool-arm spurs,
+ * so it visually reads differently from the rammer's diamond at a glance.
+ */
+function drawMiner(tint: number): Container {
   const body = new Container();
-  container.addChild(body);
-  const tint = parseHexColor(color);
   const r = UNIT_SIZE / 2;
 
   const hex = new Graphics();
@@ -469,32 +435,15 @@ function buildMinerView(color: string, bars: boolean): UnitView {
   core.circle(0, 0, r * 0.32).fill({ color: INK.mineral, alpha: 0.95 });
   body.addChild(core);
 
-  const meters = bars ? attachMeters(container, UNIT_SIZE * 0.85, tint) : null;
-
-  return {
-    container,
-    setRotation(r) {
-      body.rotation = r;
-    },
-    setHp(frac) {
-      meters?.hp(frac);
-    },
-    setShield(frac) {
-      meters?.shield(frac);
-    },
-  };
+  return body;
 }
 
 /**
  * Laser — narrow elongated hull with a glowing red emitter at the front and
- * twin barrel slits, signalling "ranged attacker" at a glance. Static
- * orientation (no rotation): the beam effect itself communicates aim.
+ * twin barrel slits, signalling "ranged attacker" at a glance.
  */
-function buildLaserView(color: string, bars: boolean): UnitView {
-  const container = new Container();
+function drawLaser(tint: number): Container {
   const body = new Container();
-  container.addChild(body);
-  const tint = parseHexColor(color);
   const r = UNIT_SIZE / 2;
 
   const hull = new Graphics();
@@ -528,32 +477,15 @@ function buildLaserView(color: string, bars: boolean): UnitView {
   emitter.circle(r * 0.85, 0, r * 0.22).fill({ color: INK.hot, alpha: 0.95 });
   body.addChild(emitter);
 
-  const meters = bars ? attachMeters(container, UNIT_SIZE * 0.85, tint) : null;
-
-  return {
-    container,
-    setRotation(r) {
-      body.rotation = r;
-    },
-    setHp(frac) {
-      meters?.hp(frac);
-    },
-    setShield(frac) {
-      meters?.shield(frac);
-    },
-  };
+  return body;
 }
 
 /**
  * Repair drone — pill-shaped hull with a green caduceus-style cross core
- * so it reads as "medic" at any zoom. The cross sits inside the rotating
- * body; HP/shield bars stay axis-aligned outside.
+ * so it reads as "medic" at any zoom.
  */
-function buildRepairView(color: string, bars: boolean): UnitView {
-  const container = new Container();
+function drawRepair(tint: number): Container {
   const body = new Container();
-  container.addChild(body);
-  const tint = parseHexColor(color);
   const r = UNIT_SIZE / 2;
   const HEAL_GREEN = INK.heal;
 
@@ -584,20 +516,7 @@ function buildRepairView(color: string, bars: boolean): UnitView {
     .fill({ color: HEAL_GREEN, alpha: 0.95 });
   body.addChild(cross);
 
-  const meters = bars ? attachMeters(container, UNIT_SIZE * 0.85, tint) : null;
-
-  return {
-    container,
-    setRotation(r) {
-      body.rotation = r;
-    },
-    setHp(frac) {
-      meters?.hp(frac);
-    },
-    setShield(frac) {
-      meters?.shield(frac);
-    },
-  };
+  return body;
 }
 
 /**
@@ -605,11 +524,8 @@ function buildRepairView(color: string, bars: boolean): UnitView {
  * distinct from the laser (which has twin slits + emitter glow) so you can
  * tell at a glance which ranged unit is firing.
  */
-function buildGunnerView(color: string, bars: boolean): UnitView {
-  const container = new Container();
+function drawGunner(tint: number): Container {
   const body = new Container();
-  container.addChild(body);
-  const tint = parseHexColor(color);
   const r = UNIT_SIZE / 2;
 
   const hull = new Graphics();
@@ -638,44 +554,17 @@ function buildGunnerView(color: string, bars: boolean): UnitView {
   muzzle.circle(r * 1.15, 0, r * 0.18).fill({ color: VAGUE.amber, alpha: 0.95 });
   body.addChild(muzzle);
 
-  const meters = bars ? attachMeters(container, UNIT_SIZE * 0.85, tint) : null;
-
-  return {
-    container,
-    setRotation(r) {
-      body.rotation = r;
-    },
-    setHp(frac) {
-      meters?.hp(frac);
-    },
-    setShield(frac) {
-      meters?.shield(frac);
-    },
-  };
+  return body;
 }
 
 /**
- * Shielder — round dome hull with a pale shield emblem and a faint aura
- * ring at the kind's actual `shieldRange`, so players can see exactly how
- * far the protection reaches. The aura sits on the outer (non-rotating)
- * container so it stays world-aligned while the dome rotates with facing.
+ * Shielder — round dome hull with a pale shield emblem. Its range ring is
+ * added by `createUnitSpriteView`, outside the body, so it stays out of
+ * the icon and doesn't turn with the hull.
  */
-function buildShielderView(color: string, bars: boolean): UnitView {
-  const container = new Container();
-  const tint = parseHexColor(color);
-  const r = UNIT_SIZE / 2;
-
-  // Aura ring under everything else. Pulled from kind meta so changing
-  // SHIELDER.shieldRange auto-updates the visual. Skipped in icon mode
-  // (`bars: false`) — the 220-unit ring would dominate the auto-fit and
-  // shrink the dome to a speck.
-  const auraRadius = UNIT_KIND_META.shielder?.shieldRange ?? 0;
-  if (bars && auraRadius > 0) {
-    container.addChild(buildShieldAura(auraRadius, tint));
-  }
-
+function drawShielder(tint: number): Container {
   const body = new Container();
-  container.addChild(body);
+  const r = UNIT_SIZE / 2;
 
   const dome = new Graphics();
   dome
@@ -694,20 +583,7 @@ function buildShielderView(color: string, bars: boolean): UnitView {
     .fill({ color: shieldTint(tint), alpha: 0.95 });
   body.addChild(emblem);
 
-  const meters = bars ? attachMeters(container, UNIT_SIZE * 0.85, tint) : null;
-
-  return {
-    container,
-    setRotation(r) {
-      body.rotation = r;
-    },
-    setHp(frac) {
-      meters?.hp(frac);
-    },
-    setShield(frac) {
-      meters?.shield(frac);
-    },
-  };
+  return body;
 }
 
 interface MeterBar {
