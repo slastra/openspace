@@ -1,5 +1,7 @@
 import {
   ASTEROID_TIERS,
+  Asteroid,
+  asteroidRadius,
   ArenaState,
   COLLISION_DAMAGE_MAX,
   COLLISION_DAMAGE_MIN,
@@ -192,7 +194,7 @@ export function simulateTick(
   // auras, projectiles, explosions, and the room's AOI views) queries
   // where things are now, not where they were before the physics step.
   rebuildTickGrids(ctx.grids, state);
-  mineAsteroids(state, ctx.creditAccrual, ctx.grids);
+  mineAsteroids(state, ctx.creditAccrual, ctx.grids, phys, bodyRefs);
   runUnitAbilities(state, ctx);
   runStructureAbilities(state, ctx);
   runRepairs(state);
@@ -1163,11 +1165,32 @@ function runRepairs(state: ArenaState) {
 const PLAYER_MINING_QUERY_RADIUS =
   PLAYER_CONTACT_RADIUS + Math.max(...ASTEROID_TIERS.map((t) => t.radius)) + PLAYER_MINING_REACH;
 
+/** Asteroids that lost HP this tick; their colliders are resized after. */
+const minedThisTick = new Set<Asteroid>();
+/** Collider resizes smaller than this are skipped (world units). */
+const ASTEROID_RESIZE_STEP = 0.25;
+
 function mineAsteroids(
   state: ArenaState,
   creditAccrual: Map<string, number>,
   grids: TickGrids,
+  phys: PhysicsWorld,
+  bodyRefs: Map<string, BodyRef>,
 ) {
+  minedThisTick.clear();
+  mineWithUnits(state, creditAccrual);
+  mineWithShips(state, creditAccrual, grids);
+  // A mined rock shrinks: keep its collider at the size clients draw it.
+  for (const asteroid of minedThisTick) {
+    const ref = bodyRefs.get(asteroid.id);
+    if (!ref) continue;
+    const collider = phys.world.getCollider(ref.colliderHandle);
+    const radius = asteroidRadius(asteroid.radius, asteroid.hp, asteroid.maxHp);
+    if (Math.abs(collider.radius() - radius) >= ASTEROID_RESIZE_STEP) collider.setRadius(radius);
+  }
+}
+
+function mineWithUnits(state: ArenaState, creditAccrual: Map<string, number>) {
   for (const unit of state.units.values()) {
     if (unit.hp <= 0) continue;
     if (unit.wreckageId || unit.deactivated) continue; // orphans + sleeping don't extract
@@ -1177,31 +1200,41 @@ function mineAsteroids(
     if (dps <= 0) continue;
     const asteroid = state.asteroids.get(unit.targetId);
     if (!asteroid || asteroid.hp <= 0) continue;
-    const reach = meta!.contactRadius + asteroid.radius + (meta!.miningReach ?? 0);
+    const reach =
+      meta!.contactRadius +
+      asteroidRadius(asteroid.radius, asteroid.hp, asteroid.maxHp) +
+      (meta!.miningReach ?? 0);
     const dx = asteroid.x - unit.x;
     const dy = asteroid.y - unit.y;
     if (dx * dx + dy * dy > reach * reach) continue;
     const damage = Math.min(asteroid.hp, dps * TICK_DT);
     asteroid.hp = Math.max(0, asteroid.hp - damage);
     asteroid.lastHitBy = unit.ownerId;
+    minedThisTick.add(asteroid);
     if (unit.ownerId) {
       const prev = creditAccrual.get(unit.ownerId) ?? 0;
       creditAccrual.set(unit.ownerId, prev + damage * CREDITS_PER_ASTEROID_HP);
     }
   }
+}
 
+function mineWithShips(state: ArenaState, creditAccrual: Map<string, number>, grids: TickGrids) {
   if (PLAYER_MINING_DPS <= 0) return;
   for (const [sessionId, player] of state.players) {
     if (player.hp <= 0) continue;
     grids.asteroids.forEachInRadius(player.x, player.y, PLAYER_MINING_QUERY_RADIUS, (asteroid) => {
       if (asteroid.hp <= 0) return;
-      const reach = PLAYER_CONTACT_RADIUS + asteroid.radius + PLAYER_MINING_REACH;
+      const reach =
+        PLAYER_CONTACT_RADIUS +
+        asteroidRadius(asteroid.radius, asteroid.hp, asteroid.maxHp) +
+        PLAYER_MINING_REACH;
       const dx = asteroid.x - player.x;
       const dy = asteroid.y - player.y;
       if (dx * dx + dy * dy > reach * reach) return;
       const damage = Math.min(asteroid.hp, PLAYER_MINING_DPS * TICK_DT);
       asteroid.hp = Math.max(0, asteroid.hp - damage);
       asteroid.lastHitBy = sessionId;
+      minedThisTick.add(asteroid);
       const prev = creditAccrual.get(sessionId) ?? 0;
       creditAccrual.set(sessionId, prev + damage * CREDITS_PER_ASTEROID_HP);
     });

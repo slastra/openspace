@@ -49,6 +49,10 @@ packages/client/
   adjacent placements form a continuous barrier with no diagonal gaps.
   Each tick: write desired velocities, step, drain contact events for
   damage, read positions back into the schema.
+- **Asteroids shrink as they are mined.** The schema's `radius` is the
+  full size and never changes on the wire. Server and client both derive
+  the current radius from hp with `asteroidRadius` (shared), so the
+  collider, mining reach, pathing and the drawn rock stay in step.
 - **Owner-bit collision groups.** Each player gets one of 15 bits at
   join (freed at leave). Every structure filters its owner's bit out of
   its collision mask, so the owner's units, ship, and projectiles pass

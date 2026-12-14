@@ -1,3 +1,4 @@
+import { asteroidRadius } from "@openspace/shared";
 import { Renderer } from "../render/renderer.js";
 import { AsteroidView, asteroidSeed, createAsteroidView } from "../render/asteroids.js";
 import { AsteroidSnapshot } from "../net/client.js";
@@ -5,12 +6,16 @@ import { AsteroidSnapshot } from "../net/client.js";
 /**
  * Client-side mirror of a server Asteroid. Static — no interpolation
  * needed; position is set once on add and never changes server-side.
- * Visible state is just hp (drives the damage bar).
+ * Visible state is just hp, which drives the damage bar and the rock's size:
+ * it shrinks as it is mined (`asteroidRadius`, same as the server collider).
  */
 export class Asteroid {
   readonly id: string;
   readonly view: AsteroidView;
-  readonly radius: number;
+  /** Radius when fresh; what the view was built at. */
+  readonly fullRadius: number;
+  /** Current radius, shrinking with hp. */
+  radius: number;
   hp: number;
   maxHp: number;
   /** Seconds since spawn; drives the fade-in. */
@@ -18,7 +23,8 @@ export class Asteroid {
 
   constructor(snap: AsteroidSnapshot, renderer: Renderer) {
     this.id = snap.id;
-    this.radius = snap.radius;
+    this.fullRadius = snap.radius;
+    this.radius = asteroidRadius(snap.radius, snap.hp, snap.maxHp);
     this.view = createAsteroidView(snap.radius, asteroidSeed(snap.id));
     this.view.container.x = snap.x;
     this.view.container.y = snap.y;
@@ -37,6 +43,7 @@ export class Asteroid {
   applyServerUpdate(snap: AsteroidSnapshot) {
     this.hp = snap.hp;
     this.maxHp = snap.maxHp;
+    this.radius = asteroidRadius(this.fullRadius, this.hp, this.maxHp);
     this.view.setHp(this.maxHp > 0 ? this.hp / this.maxHp : 0);
   }
 

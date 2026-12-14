@@ -10,6 +10,7 @@ import {
   TICK_MS,
   UNIT_KIND_META,
   WORLD_WIDTH,
+  asteroidRadius,
   playerFleetDragFactor,
   stepPlayer,
 } from "@openspace/shared";
@@ -322,6 +323,33 @@ describe("ship mining", () => {
       expect(rock.hp).toBeLessThan(100);
       expect(w.ctx.creditAccrual.get("a") ?? 0).toBeGreaterThan(0);
     }
+  });
+
+  it("shrinks a mined asteroid's collider with its hp", async () => {
+    const w = await createTestWorld();
+    w.addPlayer("a", 3000, 3000);
+    const rock = w.addAsteroid(3000 + 12 + 50 + 2, 3000, 50, 100);
+    const collider = w.phys.world.getCollider(w.bodyRefs.get(rock.id)!.colliderHandle);
+    expect(collider.radius()).toBe(50);
+    for (let i = 0; i < 60; i++) w.tick();
+    expect(rock.hp).toBeLessThan(100);
+    // The schema keeps the full radius; the collider follows the derived one.
+    expect(rock.radius).toBe(50);
+    expect(collider.radius()).toBeLessThan(49.5);
+    expect(collider.radius()).toBeCloseTo(asteroidRadius(50, rock.hp, 100), 0);
+  });
+
+  it("lets miners follow a shrinking rock in until it is gone", async () => {
+    const w = await createTestWorld();
+    w.addPlayer("a", 3000, 3000);
+    for (let i = 0; i < 4; i++) w.addUnit("a", "miner", 3000 + i * 20, 3040);
+    const rock = w.addAsteroid(3160, 3000, 50, 160);
+    let ticks = 0;
+    while (w.state.asteroids.has(rock.id) && ticks < 30 * 90) {
+      w.tick();
+      ticks++;
+    }
+    expect(w.state.asteroids.has(rock.id)).toBe(false);
   });
 });
 

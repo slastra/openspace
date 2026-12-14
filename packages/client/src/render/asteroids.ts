@@ -1,10 +1,12 @@
 import { Container, Graphics } from "pixi.js";
+import { asteroidRadius } from "@openspace/shared";
 import { INK, VAGUE } from "./palette.js";
 import { mulberry32 } from "./random.js";
 
 export interface AsteroidView {
   container: Container;
-  /** Update the HP bar (only drawn when hp < max) and the impact craters. Pass [0,1]. */
+  /** Update the HP bar (only drawn when hp < max) and the rock's size: it
+   *  shrinks as it is mined. Pass [0,1]. */
   setHp: (frac: number) => void;
 }
 
@@ -55,8 +57,10 @@ interface Crater {
  *  - a round body the size of the collider, in one flat tone;
  *  - a crescent of shade on the side away from the light;
  *  - flat craters, each with a sliver of shadowed wall toward the light and a
- *    sunlit rim where it crosses into the shade;
- *  - two more sets of craters that appear as the rock is mined down.
+ *    sunlit rim where it crosses into the shade.
+ *
+ * `radius` is the rock's full size. `setHp` scales the whole rock down as it
+ * is mined, in step with the server's collider.
  */
 export function createAsteroidView(radius: number, seed: number): AsteroidView {
   const rng = mulberry32(seed);
@@ -70,20 +74,8 @@ export function createAsteroidView(radius: number, seed: number): AsteroidView {
 
   const count = Math.max(3, Math.min(13, Math.round(1 + Math.sqrt(radius) * 0.72)));
   const placed: Crater[] = [];
-  placeCraters(placed, rng, radius, count, true);
+  placeCraters(placed, rng, radius, count);
   drawCraters(rock, placed, palette);
-
-  // Impact damage: each stage adds a few smaller craters between the others.
-  const extra = Math.max(2, Math.round(count / 3));
-  const damageStages = [0, 1].map(() => {
-    const from = placed.length;
-    placeCraters(placed, rng, radius, extra, false);
-    const g = new Graphics();
-    drawCraters(g, placed.slice(from), palette);
-    g.visible = false;
-    container.addChild(g);
-    return g;
-  });
 
   const hpBar = createHealthBar(Math.min(radius * 1.5, 160));
   hpBar.container.position.set(0, -radius - 8);
@@ -93,8 +85,9 @@ export function createAsteroidView(radius: number, seed: number): AsteroidView {
     container,
     setHp(frac) {
       hpBar.set(frac);
-      damageStages[0]!.visible = frac < 0.66;
-      damageStages[1]!.visible = frac < 0.33;
+      const scale = asteroidRadius(1, frac, 1);
+      rock.scale.set(scale);
+      hpBar.container.y = -radius * scale - 8;
     },
   };
 }
@@ -136,14 +129,14 @@ function lens(cx: number, cy: number, r: number, dir: number, shift: number): nu
 /**
  * Add up to `count` craters to `placed`, clear of the rim and of each other.
  * Centers stay on the lit face, so a crater at most straddles the edge of
- * the shade. With `feature`, the first two are large; the rest are small.
+ * the shade. The first two are large; the rest are small.
  */
-function placeCraters(placed: Crater[], rng: () => number, radius: number, count: number, feature: boolean) {
+function placeCraters(placed: Crater[], rng: () => number, radius: number, count: number) {
   const litX = Math.cos(LIGHT) * radius * TERMINATOR_SHIFT;
   const litY = Math.sin(LIGHT) * radius * TERMINATOR_SHIFT;
   for (let i = 0, tries = 0; i < count && tries < count * 14; tries++) {
     const size =
-      feature && i === 0 ? 0.19 + rng() * 0.06 : feature && i === 1 ? 0.12 + rng() * 0.05 : 0.045 + rng() * 0.065;
+      i === 0 ? 0.19 + rng() * 0.06 : i === 1 ? 0.12 + rng() * 0.05 : 0.045 + rng() * 0.065;
     const r = Math.max(1.3, radius * size);
     const a = rng() * Math.PI * 2;
     const d = Math.sqrt(rng()) * (radius - r * (1 + CRATER_RIM) - 1.5);

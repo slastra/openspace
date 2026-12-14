@@ -1,5 +1,6 @@
 import {
   ASTEROID_TIERS,
+  asteroidRadius,
   ArenaState,
   STRUCTURE_KIND_META,
   UNIT_KIND_META,
@@ -298,7 +299,7 @@ export function detourVelocity(
   const midY = sy + dy / 2;
   const reach = Math.sqrt(len2) / 2 + MAX_OBSTACLE_RADIUS + pad;
   grids.asteroids.forEachInRadius(midX, midY, reach, (a) => {
-    if (a.hp > 0) consider(a.x, a.y, a.radius);
+    if (a.hp > 0) consider(a.x, a.y, asteroidRadius(a.radius, a.hp, a.maxHp));
   });
   grids.structures.forEachInRadius(midX, midY, reach, (s) => {
     if (s.hp > 0 && s.ownerId !== unit.ownerId) consider(s.x, s.y, structureObstacleRadius(s.kind));

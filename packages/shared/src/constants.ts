@@ -158,6 +158,9 @@ export const ASTEROID_COUNT = 432;
 export const ASTEROID_HP = 60;
 /** Collision radius (also visual radius) of an asteroid. */
 export const ASTEROID_RADIUS = 28;
+/** A rock shrinks as it is mined; this is the fraction of its full radius it
+ *  has left just before it is gone. See `asteroidRadius`. */
+export const ASTEROID_MIN_RADIUS_FRAC = 0.4;
 /** Credits awarded to the owning player on asteroid destruction. */
 export const ASTEROID_REWARD = 5;
 /** Delay (ms) between an asteroid being mined out and a fresh one spawning. */

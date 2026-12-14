@@ -3,6 +3,7 @@ export * from "./math.js";
 export * from "./types.js";
 export * from "./schema.js";
 export * from "./movement.js";
+export * from "./asteroids.js";
 export * from "./kinds.js";
 export * from "./structures.js";
 export * from "./combat.js";
