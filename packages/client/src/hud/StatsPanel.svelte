@@ -298,7 +298,7 @@
     background: var(--danger);
   }
   /* Compact screens: the same data as one slim strip along the top. */
-  @media (max-width: 719px), (max-height: 500px) {
+  @media (--compact) {
     .stats {
       right: auto;
       left: var(--gutter-x);
@@ -355,7 +355,7 @@
     }
   }
   /* Portrait: full width, numbers on top and the two bars under them. */
-  @media (max-width: 719px) and (min-height: 501px) {
+  @media (--narrow) {
     .stats {
       right: var(--gutter-x);
       padding: 0 10px 10px 0;
@@ -369,10 +369,10 @@
     }
   }
   /* Landscape: one row in the top-left, clear of the minimap and sound. */
-  @media (max-height: 500px) {
+  @media (--short) {
     .stats {
       height: var(--strip-h);
-      max-width: calc(100vw - 2 * var(--gutter-x) - 84px - 44px - 16px);
+      max-width: calc(100vw - 2 * var(--gutter-x) - var(--minimap-size) - 44px - 16px);
       padding: 0 12px 0 0;
       grid-template-columns: auto auto auto minmax(0, 1fr);
       grid-template-areas: "place minerals fleet meters";
@@ -385,7 +385,7 @@
       gap: 8px;
     }
     /* Out of room on a small phone: the bar already shows the proportion. */
-    @media (max-width: 719px) {
+    @media (--slim) {
       .dim {
         display: none;
       }

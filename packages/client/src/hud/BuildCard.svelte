@@ -290,7 +290,7 @@
   }
   /* Landscape phones: a shorter card, so a smaller icon with the cost and
    * name tucked closer to the edges. */
-  @media (max-height: 500px) {
+  @media (--short) {
     .icon {
       top: calc(50% - 15px);
       transform: translateX(-50%) scale(0.72);

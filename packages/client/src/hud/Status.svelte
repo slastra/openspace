@@ -38,7 +38,7 @@
     /* Shift down if both banners are visible. */
     margin-top: 36px;
   }
-  @media (max-width: 719px), (max-height: 500px) {
+  @media (--compact) {
     /* Left column under the status strip, clear of the minimap. */
     .banner {
       top: calc(var(--gutter-top) + var(--strip-h) + 8px);

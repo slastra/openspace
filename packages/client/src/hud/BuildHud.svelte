@@ -124,7 +124,7 @@
   .tabs {
     display: none;
   }
-  @media (max-width: 719px) and (min-height: 501px) {
+  @media (--narrow) {
     /* One row of cards under a Build / Units switch, across the width. */
     .build-hud {
       --card-w: min(58px, calc((100vw - 2 * var(--gutter-x) - 12px - 5 * 4px) / 6));
@@ -180,11 +180,11 @@
       justify-content: center;
     }
   }
-  @media (max-height: 500px) {
+  @media (--short) {
     /* Both groups in one unlabeled row, between the thumbs. */
     .build-hud {
       /* Leave the Dash button's width free on both sides of the centered row. */
-      --card-w: clamp(38px, calc((100vw - 2 * var(--gutter-x) - 2 * 84px - 56px) / 11), 52px);
+      --card-w: clamp(38px, calc((100vw - 2 * var(--gutter-x) - 2 * var(--thumb-lane) - 56px) / 11), 52px);
       --card-h: 56px;
       gap: 10px;
       padding: 5px;

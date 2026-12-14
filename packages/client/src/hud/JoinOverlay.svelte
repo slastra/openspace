@@ -254,7 +254,7 @@
     font-size: 11px;
     color: var(--text-faint);
   }
-  @media (max-width: 700px) {
+  @media (--slim) {
     .panel {
       padding: 22px 20px 18px;
     }

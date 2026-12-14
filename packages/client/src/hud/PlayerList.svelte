@@ -128,7 +128,7 @@
     font-size: 10px;
     color: var(--danger);
   }
-  @media (max-width: 719px), (max-height: 500px) {
+  @media (--compact) {
     .player-list {
       display: none;
       top: calc(var(--gutter-top) + var(--strip-h) + 8px);

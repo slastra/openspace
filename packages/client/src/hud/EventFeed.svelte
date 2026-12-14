@@ -170,7 +170,7 @@
     font-weight: 600;
     letter-spacing: 0.16em;
   }
-  @media (max-width: 719px), (max-height: 500px) {
+  @media (--compact) {
     /* Left column under the status strip, clear of the minimap. */
     .feed {
       top: calc(var(--gutter-top) + var(--strip-h) + 8px);

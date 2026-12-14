@@ -1,10 +1,27 @@
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { expandMedia } from "./src/hud/breakpoints.js";
 
 export default defineConfig({
   plugins: [svelte()],
   resolve: {
     conditions: ["source", "module", "browser", "default"],
+  },
+  css: {
+    postcss: {
+      plugins: [
+        {
+          // Lets stylesheets name the HUD breakpoints, `@media (--narrow)`,
+          // instead of repeating the numbers. See src/hud/breakpoints.ts.
+          postcssPlugin: "hud-breakpoints",
+          AtRule: {
+            media(rule) {
+              rule.params = expandMedia(rule.params);
+            },
+          },
+        },
+      ],
+    },
   },
   server: {
     port: 5173,

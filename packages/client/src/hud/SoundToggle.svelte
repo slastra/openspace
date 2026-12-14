@@ -60,17 +60,17 @@
     stroke-linecap: round;
   }
   /* Portrait: under the minimap. Landscape: beside it. */
-  @media (max-width: 719px) and (min-height: 501px) {
+  @media (--narrow) {
     .sound {
-      top: calc(var(--gutter-top) + var(--strip-h) + 8px + 92px + 8px);
+      top: calc(var(--gutter-top) + var(--strip-h) + 8px + var(--minimap-size) + 8px);
       width: 44px;
       height: 44px;
     }
   }
-  @media (max-height: 500px) {
+  @media (--short) {
     .sound {
       top: var(--gutter-top);
-      right: calc(var(--gutter-x) + 84px + 8px);
+      right: calc(var(--gutter-x) + var(--minimap-size) + 8px);
       width: 44px;
       height: 44px;
     }

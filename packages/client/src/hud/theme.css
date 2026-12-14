@@ -59,46 +59,55 @@
   /* Bottom edge of the minimap. It sits in the corner beside the dock, or
    * above the dock when the window is too narrow for both. */
   --minimap-bottom: var(--gutter-bottom);
+  /* Side of the square minimap. Anything placed next to it reads this. */
+  --minimap-size: 168px;
+  /* Landscape phones: width kept clear at each side of the bottom edge for
+   * the thumbs, so centered panels stay between them. */
+  --thumb-lane: 84px;
 }
-@media (max-width: 1080px) {
+@media (--crowded) {
   :root {
     --minimap-bottom: calc(var(--gutter-bottom) + var(--build-bar-h) + 8px);
   }
 }
 
 /*
- * Breakpoints used across HUD components:
- *   narrow:  (max-width: 719px) and (min-height: 501px)   portrait phones
- *   short:   (max-height: 500px)                          landscape phones
- *   compact: (max-width: 719px), (max-height: 500px)      either of the above
+ * Breakpoints are named, not spelled out: `@media (--narrow)`. The names
+ * and their sizes live in breakpoints.ts, and the build expands them.
+ *   narrow   portrait phones          short    landscape phones
+ *   compact  either of those          slim     phone width, either way up
+ *   crowded  too narrow for the minimap beside the dock
+ *   touch    no hover, coarse pointer
  *
  * On a compact screen the status panel becomes a slim strip (--strip-h tall)
  * along the top; the feed, banners and pilot list hang under it.
  */
-@media (max-width: 719px) and (min-height: 501px) {
+@media (--narrow) {
   :root {
     --gutter-x: max(8px, env(safe-area-inset-left), env(safe-area-inset-right));
     --gutter-top: max(8px, env(safe-area-inset-top));
     --gutter-bottom: max(8px, env(safe-area-inset-bottom));
     --build-bar-h: 128px;
     --strip-h: 86px;
+    --minimap-size: 92px;
     /* Height the action buttons take above the dock (keyed column). */
     --action-rail-h: 110px;
   }
 }
-@media (max-width: 719px) and (min-height: 501px) and (hover: none) and (pointer: coarse) {
+@media (--narrow) and (--touch) {
   :root {
     /* Thumb buttons sit in a row there instead. */
     --action-rail-h: 76px;
   }
 }
-@media (max-height: 500px) {
+@media (--short) {
   :root {
     --gutter-x: max(8px, env(safe-area-inset-left), env(safe-area-inset-right));
     --gutter-top: max(8px, env(safe-area-inset-top));
     --gutter-bottom: max(8px, env(safe-area-inset-bottom));
     --build-bar-h: 68px;
     --strip-h: 46px;
+    --minimap-size: 84px;
   }
 }
 
@@ -107,24 +116,20 @@
   position: absolute;
   right: var(--gutter-x);
   bottom: var(--minimap-bottom);
-  width: 168px;
-  height: 168px;
+  width: var(--minimap-size);
+  height: var(--minimap-size);
   pointer-events: none;
 }
-@media (max-width: 719px) and (min-height: 501px) {
+@media (--narrow) {
   .minimap-slot {
     top: calc(var(--gutter-top) + var(--strip-h) + 8px);
     bottom: auto;
-    width: 92px;
-    height: 92px;
   }
 }
-@media (max-height: 500px) {
+@media (--short) {
   .minimap-slot {
     top: var(--gutter-top);
     bottom: auto;
-    width: 84px;
-    height: 84px;
   }
 }
 

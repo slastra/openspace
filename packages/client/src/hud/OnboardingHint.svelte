@@ -55,22 +55,22 @@
       opacity: 0.35;
     }
   }
-  @media (max-width: 719px), (max-height: 500px) {
+  @media (--compact) {
     .hint {
       font-size: 11px;
       padding: 7px 12px;
     }
   }
   /* Portrait: sit above the row of action buttons over the dock. */
-  @media (max-width: 719px) and (min-height: 501px) {
+  @media (--narrow) {
     .hint {
       bottom: calc(var(--gutter-bottom) + var(--build-bar-h) + 8px + var(--action-rail-h));
     }
   }
   /* Landscape: stay between the thumbs. */
-  @media (max-height: 500px) {
+  @media (--short) {
     .hint {
-      max-width: min(560px, calc(100vw - 2 * var(--gutter-x) - 2 * 84px));
+      max-width: min(560px, calc(100vw - 2 * var(--gutter-x) - 2 * var(--thumb-lane)));
     }
   }
 </style>

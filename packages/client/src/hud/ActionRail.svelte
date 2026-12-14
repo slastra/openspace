@@ -135,7 +135,7 @@
     padding: 0 5px;
   }
   /* Not enough room beside the dock: stack above it instead. */
-  @media (max-width: 1080px), (max-height: 500px) {
+  @media (--crowded), (--short) {
     .keys {
       bottom: calc(var(--gutter-bottom) + var(--build-bar-h) + 8px);
     }
@@ -145,7 +145,7 @@
    * the corner. On a big screen they stack above the minimap. */
   .thumb {
     right: var(--gutter-x);
-    bottom: calc(var(--minimap-bottom) + 168px + 12px);
+    bottom: calc(var(--minimap-bottom) + var(--minimap-size) + 12px);
     flex-direction: column;
     align-items: center;
     gap: 8px;
@@ -189,7 +189,7 @@
     height: 24px;
   }
   /* Portrait: a row just above the dock. */
-  @media (max-width: 719px) and (min-height: 501px) {
+  @media (--narrow) {
     .thumb {
       bottom: calc(var(--gutter-bottom) + var(--build-bar-h) + 8px);
       flex-direction: row;
@@ -197,7 +197,7 @@
     }
   }
   /* Landscape: a column in the corner, beside the dock. */
-  @media (max-height: 500px) {
+  @media (--short) {
     .thumb {
       bottom: var(--gutter-bottom);
     }
