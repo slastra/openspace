@@ -49,6 +49,7 @@
     ["Pinch", "Zoom in and out"],
     ["Cards", "Tap a building, then tap or drag-and-lift to place it. Hold a unit card to keep spawning."],
     ["Dash", "Hold to recall your drones and boost"],
+    ["Rank", "Tap your rank to see the other pilots"],
   ];
   const BUILD_KEYS: ReadonlyArray<readonly [string, string]> = [
     ["Q", "Base (free, max 1)"],

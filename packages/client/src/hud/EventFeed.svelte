@@ -170,17 +170,21 @@
     font-weight: 600;
     letter-spacing: 0.16em;
   }
-  @media (max-width: 719px) {
-    /* Left column under the player list, clear of the minimap. */
+  @media (max-width: 719px), (max-height: 500px) {
+    /* Left column under the status strip, clear of the minimap. */
     .feed {
-      top: calc(var(--gutter-top) + 126px);
+      top: calc(var(--gutter-top) + var(--strip-h) + 8px);
       left: var(--gutter-x);
       transform: none;
       align-items: flex-start;
+      max-width: calc(100vw - 2 * var(--gutter-x) - 100px);
     }
     .toast {
       font-size: 10px;
       padding: 4px 10px;
+      max-width: 100%;
+      box-sizing: border-box;
+      white-space: normal;
     }
     .toast:nth-child(n + 4) {
       display: none;

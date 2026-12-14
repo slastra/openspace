@@ -282,4 +282,37 @@
   .reason-building {
     color: var(--warn);
   }
+  /* No hover, no tooltip: keep it out of layout on touch screens. */
+  @media (hover: none) {
+    .tip {
+      display: none;
+    }
+  }
+  /* Landscape phones: a shorter card, so a smaller icon with the cost and
+   * name tucked closer to the edges. */
+  @media (max-height: 500px) {
+    .icon {
+      top: calc(50% - 15px);
+      transform: translateX(-50%) scale(0.72);
+    }
+    .cost {
+      top: 2px;
+      right: 4px;
+    }
+    .keycap {
+      top: 3px;
+      left: 3px;
+      min-width: 14px;
+      height: 14px;
+      padding: 0 2px;
+      font-size: 8px;
+    }
+    .count {
+      top: calc(50% - 5px);
+      left: calc(50% + 6px);
+    }
+    .footer {
+      bottom: 3px;
+    }
+  }
 </style>

@@ -38,10 +38,10 @@
     /* Shift down if both banners are visible. */
     margin-top: 36px;
   }
-  @media (max-width: 719px) {
-    /* Left column under the player list, clear of the minimap. */
+  @media (max-width: 719px), (max-height: 500px) {
+    /* Left column under the status strip, clear of the minimap. */
     .banner {
-      top: calc(var(--gutter-top) + 126px);
+      top: calc(var(--gutter-top) + var(--strip-h) + 8px);
       left: var(--gutter-x);
       transform: none;
       width: max-content;

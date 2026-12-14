@@ -59,11 +59,20 @@
     stroke-width: 2;
     stroke-linecap: round;
   }
-  @media (max-width: 719px), (max-height: 500px) {
+  /* Portrait: under the minimap. Landscape: beside it. */
+  @media (max-width: 719px) and (min-height: 501px) {
     .sound {
-      top: calc(var(--gutter-top) + 146px);
-      width: 32px;
-      height: 32px;
+      top: calc(var(--gutter-top) + var(--strip-h) + 8px + 92px + 8px);
+      width: 44px;
+      height: 44px;
+    }
+  }
+  @media (max-height: 500px) {
+    .sound {
+      top: var(--gutter-top);
+      right: calc(var(--gutter-x) + 84px + 8px);
+      width: 44px;
+      height: 44px;
     }
   }
 </style>

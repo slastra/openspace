@@ -11,7 +11,8 @@
   import ReconnectOverlay from "./ReconnectOverlay.svelte";
   import OnboardingHint from "./OnboardingHint.svelte";
   import SoundToggle from "./SoundToggle.svelte";
-  import TouchControls from "./TouchControls.svelte";
+  import ActionRail from "./ActionRail.svelte";
+  import SteerRing from "./SteerRing.svelte";
   import { isTouch } from "./device.js";
 
   let { onRespawn, onEmote, onPress, onRelease }: {
@@ -29,8 +30,9 @@
 <PlayerList />
 <StatsPanel />
 <SoundToggle />
+<ActionRail {onPress} {onRelease} />
 {#if isTouch}
-  <TouchControls {onPress} {onRelease} />
+  <SteerRing />
 {/if}
 <BuildHud {onPress} {onRelease} />
 <Status />

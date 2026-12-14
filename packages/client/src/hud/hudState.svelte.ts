@@ -48,6 +48,9 @@ class HudState {
   status = $state("");
   /** Transient-mode hint (e.g. "RECYCLE — click an owned structure"). */
   modeHint = $state("");
+  /** Compact screens only: the pilot list is open (toggled by the rank
+   *  button in the status strip). Wide screens always show the list. */
+  pilotsOpen = $state(false);
   /** Sound muted (mirrors sfx.muted; toggled with M or the HUD button). */
   muted = $state(false);
   /** First-session onboarding step text; empty once the pilot has a fleet. */

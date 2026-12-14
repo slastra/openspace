@@ -48,21 +48,27 @@
     hud.supplyCap > 0 && hud.supplyUsed >= hud.supplyCap ? "full" : supplyPct >= 90 ? "high" : "ok",
   );
   let place = $derived(hud.players.findIndex((p) => p.isLocal) + 1);
+
+  function togglePilots(ev: PointerEvent) {
+    ev.preventDefault();
+    hud.pilotsOpen = !hud.pilotsOpen;
+  }
 </script>
 
 <div class="stats hud-panel">
-  <div class="top">
-    <div class="place">
-      <span class="hud-label">Rank</span>
-      <span class="place-value">
-        {#if place > 0}#{place}<span class="of">/{hud.players.length}</span>{:else}–{/if}
-      </span>
-    </div>
-    <div class="fleet">
-      <span class="hud-label">Fleet</span>
-      <span class="fleet-value">{hud.fleetSize}</span>
-    </div>
-  </div>
+  <!-- On a compact screen the rank is the button that opens the pilot list. -->
+  <button
+    type="button"
+    class="place"
+    aria-label={place > 0 ? `Rank ${place} of ${hud.players.length}. Show pilots` : "Show pilots"}
+    aria-expanded={hud.pilotsOpen}
+    onpointerdown={togglePilots}
+  >
+    <span class="hud-label">Rank</span>
+    <span class="place-value">
+      {#if place > 0}#{place}<span class="of">/{hud.players.length}</span>{:else}–{/if}
+    </span>
+  </button>
 
   <div class="minerals">
     <svg class="crystal" viewBox="0 0 12 14" aria-hidden="true">
@@ -72,34 +78,41 @@
     <span class="mineral-value" bind:this={mineralEl}>{hud.minerals.toLocaleString("en-US")}</span>
   </div>
 
-  <div class="meter">
-    <div class="meter-head">
-      <span class="hud-label">Hull</span>
-      <span class="num">
-        {Math.max(0, Math.round(hud.hp))}<span class="dim">/{hud.maxHp}</span>
-        {#if hud.maxShield > 0}<span class="shield-num"> +{Math.round(hud.shield)}</span>{/if}
-      </span>
-    </div>
-    <div class="track" bind:this={hpEl}>
-      <div
-        class="fill hp"
-        class:warn={hpPct <= 50}
-        class:crit={hpPct <= 25}
-        style:width="{hpPct}%"
-      ></div>
-      {#if hud.maxShield > 0}
-        <div class="fill shield" style:width="{shieldPct}%"></div>
-      {/if}
-    </div>
+  <div class="fleet">
+    <span class="hud-label">Fleet</span>
+    <span class="fleet-value">{hud.fleetSize}</span>
   </div>
 
-  <div class="meter">
-    <div class="meter-head">
-      <span class="hud-label">Supply</span>
-      <span class="num">{hud.supplyUsed}<span class="dim">/{hud.supplyCap}</span></span>
+  <div class="meters">
+    <div class="meter">
+      <div class="meter-head">
+        <span class="hud-label">Hull</span>
+        <span class="num">
+          {Math.max(0, Math.round(hud.hp))}<span class="dim">/{hud.maxHp}</span>
+          {#if hud.maxShield > 0}<span class="shield-num"> +{Math.round(hud.shield)}</span>{/if}
+        </span>
+      </div>
+      <div class="track" bind:this={hpEl}>
+        <div
+          class="fill hp"
+          class:warn={hpPct <= 50}
+          class:crit={hpPct <= 25}
+          style:width="{hpPct}%"
+        ></div>
+        {#if hud.maxShield > 0}
+          <div class="fill shield" style:width="{shieldPct}%"></div>
+        {/if}
+      </div>
     </div>
-    <div class="track thin">
-      <div class="fill supply {supplyState}" style:width="{supplyPct}%"></div>
+
+    <div class="meter">
+      <div class="meter-head">
+        <span class="hud-label">Supply</span>
+        <span class="num">{hud.supplyUsed}<span class="dim">/{hud.supplyCap}</span></span>
+      </div>
+      <div class="track thin">
+        <div class="fill supply {supplyState}" style:width="{supplyPct}%"></div>
+      </div>
     </div>
   </div>
 </div>
@@ -114,23 +127,45 @@
     box-sizing: border-box;
     pointer-events: none;
     user-select: none;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "place fleet"
+      "minerals minerals"
+      "meters meters";
+    gap: 10px;
+  }
+  .place {
+    grid-area: place;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    font-stretch: inherit;
+    touch-action: none;
+  }
+  .fleet {
+    grid-area: fleet;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+  }
+  .minerals {
+    grid-area: minerals;
+  }
+  .meters {
+    grid-area: meters;
     display: flex;
     flex-direction: column;
     gap: 10px;
-  }
-  .top {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-  }
-  .place,
-  .fleet {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .fleet {
-    align-items: flex-end;
+    min-width: 0;
   }
   .place-value {
     font-family: var(--font-num);
@@ -258,24 +293,98 @@
   .fill.supply.full {
     background: var(--danger);
   }
+  /* Compact screens: the same data as one slim strip along the top. */
   @media (max-width: 719px), (max-height: 500px) {
     .stats {
-      width: 150px;
-      padding: 8px 10px 10px;
-      gap: 6px;
+      right: auto;
+      left: var(--gutter-x);
+      width: auto;
+      align-items: center;
+      gap: 6px 14px;
+    }
+    .place {
+      flex-direction: row;
+      align-items: center;
+      align-self: stretch;
+      min-height: 44px;
+      padding: 0 12px;
+      border-right: 1px solid var(--line);
+      pointer-events: auto;
+      cursor: pointer;
+    }
+    .place .hud-label {
+      display: none;
+    }
+    .place[aria-expanded="true"] {
+      background: var(--accent-soft);
     }
     .place-value,
-    .fleet-value {
-      font-size: 18px;
+    .fleet-value,
+    .mineral-value {
+      font-size: 16px;
+    }
+    .of {
+      font-size: 11px;
+    }
+    .fleet {
+      flex-direction: row;
+      align-items: baseline;
+      gap: 6px;
     }
     .minerals {
-      padding: 4px 8px;
+      padding: 0;
+      background: none;
+      border: 0;
+      gap: 6px;
     }
-    .mineral-value {
-      font-size: 14px;
+    .meters {
+      flex-direction: row;
+      gap: 14px;
     }
-    .track {
-      height: 6px;
+    .meter {
+      flex: 1 1 0;
+      min-width: 56px;
+    }
+    .num {
+      font-size: 11px;
+      white-space: nowrap;
+    }
+  }
+  /* Portrait: full width, numbers on top and the two bars under them. */
+  @media (max-width: 719px) and (min-height: 501px) {
+    .stats {
+      right: var(--gutter-x);
+      padding: 0 10px 10px 0;
+      grid-template-columns: auto 1fr auto;
+      grid-template-areas:
+        "place minerals fleet"
+        "meters meters meters";
+    }
+    .meters {
+      padding-left: 10px;
+    }
+  }
+  /* Landscape: one row in the top-left, clear of the minimap and sound. */
+  @media (max-height: 500px) {
+    .stats {
+      height: var(--strip-h);
+      max-width: calc(100vw - 2 * var(--gutter-x) - 84px - 44px - 16px);
+      padding: 0 12px 0 0;
+      grid-template-columns: auto auto auto minmax(0, 1fr);
+      grid-template-areas: "place minerals fleet meters";
+    }
+    .meter {
+      flex: 1 1 132px;
+      max-width: 140px;
+    }
+    .meter-head {
+      gap: 8px;
+    }
+    /* Out of room on a small phone: the bar already shows the proportion. */
+    @media (max-width: 719px) {
+      .dim {
+        display: none;
+      }
     }
   }
 </style>

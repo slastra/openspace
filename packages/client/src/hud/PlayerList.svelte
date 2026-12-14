@@ -7,7 +7,14 @@
   }
 </script>
 
-<div class="player-list hud-panel">
+<!-- Always shown on a wide screen. On a compact one it opens from the rank
+     button in the status strip; tapping the list closes it again. -->
+<div
+  class="player-list hud-panel"
+  class:open={hud.pilotsOpen}
+  role="presentation"
+  onpointerdown={() => (hud.pilotsOpen = false)}
+>
   <div class="hud-label heading">
     <span>Pilots <span class="n">{hud.players.length}</span></span>
     <span class="cols"><span title="Ship kills">K</span><span title="Fleet size">Fleet</span></span>
@@ -123,19 +130,18 @@
   }
   @media (max-width: 719px), (max-height: 500px) {
     .player-list {
-      width: 156px;
-      padding: 7px 6px 5px;
+      display: none;
+      top: calc(var(--gutter-top) + var(--strip-h) + 8px);
+      background: var(--panel-solid);
+      pointer-events: auto;
+      touch-action: none;
+      z-index: 8;
+    }
+    .player-list.open {
+      display: block;
     }
     .row {
-      height: 20px;
-      gap: 5px;
-    }
-    .name {
-      font-size: 12px;
-    }
-    /* Top three plus yourself. */
-    .row:nth-child(n + 5):not(.self) {
-      display: none;
+      height: 26px;
     }
   }
 </style>
