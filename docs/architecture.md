@@ -139,6 +139,14 @@ owner's ship, or the wreckage they orbit once orphaned.
   320u aura including walls, **supply depots** (W) raise your unit cap.
   All structures snap to the 100u grid and can be **recycled** (X) for
   up to 75% of their cost, scaled linearly by remaining HP.
+- **Construction**: a placed structure is a site for its kind's
+  `buildSeconds` (wall 4 s up to turret and medbay 12 s). Until
+  `Structure.completesAt` it does nothing (no firing, healing, supply or
+  unit production) and its HP climbs from 10%. Recycling a site refunds
+  it in full. Destroying an enemy structure pays its `killBounty` (base
+  40), scaled by build progress, with a private `structure-kill` event.
+- **Fleet drag**: the captain's speed is 1 / (1 + fleet / 50), floored
+  at 0.2, so big swarms move far slower than small ones. Dash doubles it.
 - **Spawn safety**: a no-build bubble around world-center prevents
   walling in the spawn zone, and fresh / respawned ships get 20 seconds
   of damage immunity (visualized as a pulsing alpha on the ship).

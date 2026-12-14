@@ -18,14 +18,15 @@ rendering, Colyseus state sync, Svelte 5 HUD.
 | **Space** (hold) | Recall fleet + sustained dash (burns your own units while held) |
 | **A / S / D / F / G / H** | Spawn rammer / miner / gunner / laser / repair / shielder |
 | **Q / W / E / R / T** | Toggle base / supply / turret / wall / medbay placement (click to place) |
-| **X** | Recycle mode: click an owned structure for partial credit refund |
+| **X** | Recycle mode: click an owned structure for partial credit refund (full refund while it's still being built) |
 | **Esc** or **Right-click tap** | Cancel placement / recycle mode |
 | **Right-click hold + drag** | Open radial emote menu, drag to a wedge to send |
 | **F1** | Debug overlay (hitboxes, target lines, prediction divergence) |
 
 You start with a free base (Q) and a small credit pile. Drop the base to
-unlock unit production: units spawn at your base and respawn there on
-death. Mine asteroids with miners (per-tick drip while attached), spend
+unlock unit production once it finishes building: units spawn at your
+base and respawn there on death. Every structure takes a few seconds to
+build, and destroying an enemy's pays a bounty. Mine asteroids with miners (per-tick drip while attached), spend
 credits on units and structures, and your base projects a 600u
 **territorial claim** that blocks enemies from building near you. Your
 buildings are one-way: your own units, ship, and projectiles pass
