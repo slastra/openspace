@@ -5,13 +5,14 @@ import type { Unit } from "../entities/units.js";
 import type { Asteroid } from "../entities/asteroids.js";
 import type { Structure } from "../entities/structures.js";
 import { resolveRenderedPosition } from "../entities/lookup.js";
+import { VAGUE } from "../render/palette.js";
 
-const COLOR_LOCAL = 0x4ade80;
-const COLOR_REMOTE = 0x60a5fa;
-const COLOR_UNIT = 0xa78bfa;
-const COLOR_ASTEROID = 0xb8a07a;
-const COLOR_TARGET_LINE = 0xfacc15;
-const COLOR_DIVERGENCE = 0xf87171;
+const COLOR_LOCAL = VAGUE.green;
+const COLOR_REMOTE = VAGUE.blue;
+const COLOR_UNIT = VAGUE.mauve;
+const COLOR_ASTEROID = VAGUE.dim;
+const COLOR_TARGET_LINE = VAGUE.amber;
+const COLOR_DIVERGENCE = VAGUE.rose;
 
 /**
  * F1-toggleable diagnostic overlay. Draws into world space so everything

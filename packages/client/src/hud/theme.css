@@ -1,48 +1,55 @@
 /*
  * HUD design tokens. Every overlay and panel pulls colors, type and the
- * panel surface from here so the HUD reads as one system. No
- * backdrop-filter on always-visible panels: blurring over a WebGL canvas
+ * panel surface from here so the HUD reads as one system.
+ *
+ * The palette is vague.nvim's: charcoal surfaces, one light gray for text,
+ * and a few muted accents. The HUD is monochrome on purpose. Color is kept
+ * for what it has to say: minerals, hull, shields, warnings and team.
+ * Surfaces are flat with hairline borders: no gradients, bevels or glows.
+ *
+ * No backdrop-filter on always-visible panels: blurring over a WebGL canvas
  * forces the compositor to re-blur every frame.
  */
-@import "@fontsource/chakra-petch/latin-500.css";
-@import "@fontsource/chakra-petch/latin-700.css";
-@import "@fontsource/jetbrains-mono/latin-500.css";
-@import "@fontsource/jetbrains-mono/latin-700.css";
+@import "@fontsource-variable/martian-mono/wdth.css";
 
 :root {
-  --font-ui: "Chakra Petch", ui-sans-serif, system-ui, sans-serif;
-  --font-num: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* One typeface, a monospace with a width axis: condensed for labels and
+   * prose (set once on :root, inherited), regular width for big numerals. */
+  --font-ui: "Martian Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-num: "Martian Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-stretch: 80%;
 
-  --bg: #0a0e1a;
-  --text: #cbd5e1;
-  --text-strong: #f1f5f9;
-  --text-dim: #94a3b8;
-  --text-faint: #64748b;
+  /* vague.nvim */
+  --bg: #141415;
+  --surface: #1c1c24;
+  --line: #252530;
+  --line-strong: #333738;
+  --text: #cdcdcd;
+  --text-strong: #cdcdcd;
+  --text-dim: #878787;
+  --text-faint: #606079;
 
-  --accent: #4ade80;
-  --accent-hi: #86efac;
-  --accent-soft: rgba(74, 222, 128, 0.16);
-  --mineral: #facc15;
-  --danger: #f87171;
-  --danger-soft: rgba(248, 113, 113, 0.18);
-  --warn: #fbbf24;
-  --shield: #60d4ff;
-  --build: #fb923c;
+  /* Primary actions are the text color itself: light on dark, no hue. */
+  --accent: #cdcdcd;
+  --accent-hi: #e4e4e6;
+  --accent-soft: rgba(205, 205, 205, 0.08);
+  --mineral: #e8b589;
+  --ok: #7fa563;
+  --danger: #d8647e;
+  --danger-soft: rgba(216, 100, 126, 0.14);
+  --warn: #f3be7c;
+  --shield: #7e98e8;
+  --build: #878787;
 
-  --panel-bg:
-    linear-gradient(180deg, rgba(30, 41, 66, 0.72) 0%, rgba(12, 17, 31, 0.82) 100%);
-  --panel-solid:
-    radial-gradient(120% 80% at 50% 0%, rgba(74, 222, 128, 0.07), transparent 60%),
-    linear-gradient(180deg, rgba(24, 33, 54, 0.98) 0%, rgba(13, 18, 32, 0.98) 100%);
-  --panel-border: rgba(148, 163, 184, 0.18);
-  --panel-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 8px 24px rgba(0, 0, 0, 0.35);
-  --panel-radius: 10px;
-  --inset-bg: rgba(5, 8, 16, 0.55);
+  --panel-bg: rgba(28, 28, 36, 0.9);
+  --panel-solid: #1c1c24;
+  --panel-border: var(--line);
+  --panel-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+  --panel-radius: 6px;
+  --inset-bg: rgba(20, 20, 21, 0.7);
 
   --label-size: 10px;
-  --label-spacing: 0.2em;
+  --label-spacing: 0.16em;
 
   /* Layout: screen-edge gutters (respecting notches) and the build bar's
    * height, which the hint and the minimap stack against. */
@@ -101,7 +108,7 @@
 .hud-label {
   font-family: var(--font-ui);
   font-size: var(--label-size);
-  font-weight: 700;
+  font-weight: 500;
   letter-spacing: var(--label-spacing);
   text-transform: uppercase;
   color: var(--text-faint);
@@ -118,21 +125,17 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
   box-sizing: border-box;
-  background: linear-gradient(180deg, #2a3553 0%, #1a2238 100%);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-bottom-color: rgba(0, 0, 0, 0.5);
-  border-radius: 4px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 1px 0 rgba(0, 0, 0, 0.5);
-  color: var(--text-strong);
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  color: var(--text-dim);
   font-family: var(--font-num);
-  font-size: 10px;
-  font-weight: 700;
+  font-size: 9px;
+  font-weight: 500;
   line-height: 1;
   white-space: nowrap;
 }
@@ -142,18 +145,18 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 10px 22px;
-  border: none;
-  border-radius: 6px;
+  padding: 10px 20px;
+  border: 1px solid transparent;
+  border-radius: 4px;
   font-family: var(--font-ui);
-  font-weight: 700;
-  font-size: 13px;
-  letter-spacing: 0.18em;
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   cursor: pointer;
   transition:
     background 120ms ease,
-    box-shadow 120ms ease,
+    border-color 120ms ease,
     transform 80ms ease;
 }
 .btn:active {
@@ -162,25 +165,22 @@
 .btn-primary {
   background: var(--accent);
   color: var(--bg);
-  box-shadow: 0 0 0 0 rgba(74, 222, 128, 0);
 }
 .btn-primary:hover {
   background: var(--accent-hi);
-  box-shadow: 0 0 18px rgba(74, 222, 128, 0.35);
 }
 .btn-primary .keycap {
-  background: rgba(10, 14, 26, 0.18);
-  border-color: rgba(10, 14, 26, 0.3);
-  box-shadow: none;
+  border-color: rgba(20, 20, 21, 0.35);
   color: var(--bg);
 }
 .btn-ghost {
-  background: rgba(255, 255, 255, 0.06);
+  background: transparent;
   color: var(--text);
-  border: 1px solid var(--panel-border);
+  border-color: var(--line-strong);
 }
 .btn-ghost:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--accent-soft);
+  border-color: var(--text-faint);
 }
 .btn-ghost:disabled {
   opacity: 0.5;
@@ -194,20 +194,17 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(ellipse at center, rgba(10, 14, 26, 0.35) 0%, rgba(10, 14, 26, 0.8) 100%);
+  background: rgba(20, 20, 21, 0.72);
   z-index: 10;
   animation: scrim-in 220ms ease-out;
 }
 .modal {
   background: var(--panel-solid);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 14px;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 24px 72px rgba(0, 0, 0, 0.55),
-    0 0 0 1px rgba(74, 222, 128, 0.08);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 24px 72px rgba(0, 0, 0, 0.5);
   color: var(--text);
-  animation: modal-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  animation: modal-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 @keyframes scrim-in {
   from {

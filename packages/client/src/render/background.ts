@@ -5,6 +5,7 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from "@openspace/shared";
+import { VAGUE } from "./palette.js";
 import { mulberry32 } from "./random.js";
 
 /** Screen-space parallax layer: told where the camera is each frame. */
@@ -32,8 +33,8 @@ const STAR_LAYERS: StarLayerSpec[] = [
   { parallax: 0.22, perMegapixel: 14, minSize: 5, maxSize: 9, minA: 0.6, maxA: 1, seed: 37 },
 ];
 
-// Mostly white with a few blue and amber stars.
-const STAR_TINTS = [0xffffff, 0xffffff, 0xffffff, 0xffffff, 0xcfe0ff, 0xa8c8ff, 0xffe2b0];
+// Monochrome: light gray stars, with dimmer ones mixed in for depth.
+const STAR_TINTS = [VAGUE.fg, VAGUE.fg, VAGUE.fg, VAGUE.dim, VAGUE.dim, VAGUE.comment, VAGUE.lavender];
 
 function canvasTexture(size: number, draw: (ctx: CanvasRenderingContext2D) => void): Texture {
   const canvas = document.createElement("canvas");
@@ -65,11 +66,12 @@ const NEBULA_MIN = -1600;
 const NEBULA_SPAN = 3600;
 const NEBULA_TEX = 512;
 const NEBULA_CLOUDS = [
-  { x: 120, y: 140, r: 750, rgb: "29, 78, 216", a: 0.16 },
-  { x: 260, y: 90, r: 600, rgb: "15, 118, 110", a: 0.14 },
-  { x: 200, y: 260, r: 850, rgb: "109, 40, 217", a: 0.11 },
-  { x: 40, y: 300, r: 550, rgb: "14, 116, 144", a: 0.12 },
-  { x: 330, y: 330, r: 650, rgb: "190, 24, 93", a: 0.08 },
+  // Barely-there clouds of the palette's cool gray: depth without hue.
+  { x: 120, y: 140, r: 750, rgb: "96, 96, 121", a: 0.1 },
+  { x: 260, y: 90, r: 600, rgb: "96, 96, 121", a: 0.07 },
+  { x: 200, y: 260, r: 850, rgb: "110, 148, 178", a: 0.05 },
+  { x: 40, y: 300, r: 550, rgb: "96, 96, 121", a: 0.08 },
+  { x: 330, y: 330, r: 650, rgb: "96, 96, 121", a: 0.06 },
 ];
 
 function nebulaTexture(): Texture {
@@ -180,8 +182,8 @@ export function buildVignette(parent: Container): Vignette {
   const red = new Sprite(
     canvasTexture(256, (ctx) => {
       const g = ctx.createRadialGradient(128, 128, 256 * 0.3, 128, 128, 256 * 0.72);
-      g.addColorStop(0, "rgba(255,40,40,0)");
-      g.addColorStop(1, "rgba(255,40,40,0.55)");
+      g.addColorStop(0, "rgba(216,100,126,0)");
+      g.addColorStop(1, "rgba(216,100,126,0.5)");
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, 256, 256);
     }),
@@ -223,14 +225,14 @@ export function buildGrid(parent: Container) {
   for (let y = 0, i = 0; y <= WORLD_HEIGHT; y += GRID_SPACING, i++) {
     if (i % MAJOR_EVERY !== 0) grid.moveTo(0, y).lineTo(WORLD_WIDTH, y);
   }
-  grid.stroke({ color: 0x1f4560, width: 1, alpha: 0.38 });
+  grid.stroke({ color: VAGUE.line, width: 1, alpha: 0.55 });
   for (let x = 0; x <= WORLD_WIDTH; x += GRID_SPACING * MAJOR_EVERY) {
     grid.moveTo(x, 0).lineTo(x, WORLD_HEIGHT);
   }
   for (let y = 0; y <= WORLD_HEIGHT; y += GRID_SPACING * MAJOR_EVERY) {
     grid.moveTo(0, y).lineTo(WORLD_WIDTH, y);
   }
-  grid.stroke({ color: 0x24506b, width: 1.25, alpha: 0.45 });
+  grid.stroke({ color: VAGUE.visual, width: 1, alpha: 0.7 });
 
   // Outside the arena: a dark wash so the playable area reads as lit.
   const PAD = 6000;
@@ -239,11 +241,11 @@ export function buildGrid(parent: Container) {
     .rect(-PAD, WORLD_HEIGHT, WORLD_WIDTH + PAD * 2, PAD)
     .rect(-PAD, 0, PAD, WORLD_HEIGHT)
     .rect(WORLD_WIDTH, 0, PAD, WORLD_HEIGHT)
-    .fill({ color: 0x020409, alpha: 0.6 });
+    .fill({ color: 0x0a0a0b, alpha: 0.7 });
 
   // World boundary: a soft glow under a crisp line.
-  grid.rect(0, 0, WORLD_WIDTH, WORLD_HEIGHT).stroke({ color: 0x38bdf8, width: 10, alpha: 0.08 });
-  grid.rect(0, 0, WORLD_WIDTH, WORLD_HEIGHT).stroke({ color: 0x38bdf8, width: 2, alpha: 0.55 });
+  grid.rect(0, 0, WORLD_WIDTH, WORLD_HEIGHT).stroke({ color: VAGUE.comment, width: 10, alpha: 0.1 });
+  grid.rect(0, 0, WORLD_WIDTH, WORLD_HEIGHT).stroke({ color: VAGUE.dim, width: 2, alpha: 0.7 });
 
   parent.addChild(grid);
   return grid;
@@ -258,8 +260,8 @@ export function buildSpawnBubble(parent: Container) {
   const bubble = new Graphics();
   const cx = WORLD_WIDTH / 2;
   const cy = WORLD_HEIGHT / 2;
-  bubble.circle(cx, cy, SPAWN_BUBBLE_RADIUS_U).fill({ color: 0x4ade80, alpha: 0.025 });
-  bubble.circle(cx, cy, SPAWN_BUBBLE_RADIUS_U).stroke({ color: 0x4ade80, width: 8, alpha: 0.06 });
+  bubble.circle(cx, cy, SPAWN_BUBBLE_RADIUS_U).fill({ color: VAGUE.fg, alpha: 0.015 });
+  bubble.circle(cx, cy, SPAWN_BUBBLE_RADIUS_U).stroke({ color: VAGUE.comment, width: 8, alpha: 0.08 });
   const SEGMENTS = 96;
   for (let i = 0; i < SEGMENTS; i++) {
     const a0 = (i / SEGMENTS) * Math.PI * 2;
@@ -268,7 +270,7 @@ export function buildSpawnBubble(parent: Container) {
       .moveTo(cx + Math.cos(a0) * SPAWN_BUBBLE_RADIUS_U, cy + Math.sin(a0) * SPAWN_BUBBLE_RADIUS_U)
       .arc(cx, cy, SPAWN_BUBBLE_RADIUS_U, a0, a1);
   }
-  bubble.stroke({ color: 0x4ade80, width: 2, alpha: 0.4 });
+  bubble.stroke({ color: VAGUE.dim, width: 2, alpha: 0.5 });
   parent.addChild(bubble);
   return bubble;
 }

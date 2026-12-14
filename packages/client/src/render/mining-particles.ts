@@ -7,8 +7,9 @@ import {
 import type { Asteroid } from "../entities/asteroids.js";
 import type { LocalPlayer, RemotePlayer } from "../entities/players.js";
 import type { Unit } from "../entities/units.js";
+import { INK } from "./palette.js";
 
-const COLOR = 0xfacc15;
+const COLOR = INK.mineral;
 const LIFE = 0.5;
 /** Per-link spawn rate (poisson). At 35/sec with 0.5s lifetime there's
  *  always ~17 particles in flight — random gaps stay below ~50ms even

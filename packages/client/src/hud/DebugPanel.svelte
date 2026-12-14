@@ -48,14 +48,14 @@
     padding: 8px 12px;
     font-family: var(--font-num);
     font-size: 11px;
-    color: #cbd5e1;
+    color: var(--text-dim);
     pointer-events: none;
     user-select: none;
     min-width: 260px;
   }
   .title {
     font-family: var(--font-ui);
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text-dim);
     font-size: 10px;
     letter-spacing: 0.2em;
@@ -64,7 +64,7 @@
   }
   .section {
     padding: 4px 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    border-top: 1px solid var(--line);
   }
   .section:first-of-type {
     border-top: none;
@@ -77,7 +77,7 @@
     line-height: 1.5;
   }
   .row span:last-child {
-    color: #e2e8f0;
+    color: var(--text);
     font-variant-numeric: tabular-nums;
   }
 </style>

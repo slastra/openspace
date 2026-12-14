@@ -1,15 +1,16 @@
 import { Container, Text, TextStyle } from "pixi.js";
 import type { Effect } from "./manager.js";
+import { CANVAS_FONT, INK, VAGUE } from "../render/palette.js";
 
 const DURATION = 1.6;
 const RISE = 60;
 
 const STYLE = new TextStyle({
-  fontFamily: "system-ui, sans-serif",
-  fontSize: 26,
-  fontWeight: "800",
-  fill: 0xfacc15,
-  stroke: { color: 0x1a1206, width: 4 },
+  fontFamily: CANVAS_FONT,
+  fontSize: 22,
+  fontWeight: "600",
+  fill: INK.mineral,
+  stroke: { color: VAGUE.bg, width: 4 },
   align: "center",
 });
 

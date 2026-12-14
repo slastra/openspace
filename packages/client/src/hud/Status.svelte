@@ -17,11 +17,11 @@
     transform: translateX(-50%);
     padding: 6px 16px;
     background: var(--panel-bg);
-    border-radius: 6px;
+    border-radius: var(--panel-radius);
     box-shadow: var(--panel-shadow);
     font-family: var(--font-ui);
-    font-weight: 700;
-    font-size: 12px;
+    font-weight: 500;
+    font-size: 11px;
     letter-spacing: 0.12em;
     text-transform: uppercase;
     pointer-events: none;
@@ -29,12 +29,12 @@
     z-index: 5;
   }
   .status {
-    border: 1px solid rgba(248, 113, 113, 0.5);
+    border: 1px solid rgba(216, 100, 126, 0.5);
     color: var(--danger);
   }
   .mode {
-    border: 1px solid rgba(250, 204, 21, 0.55);
-    color: #fde68a;
+    border: 1px solid var(--line-strong);
+    color: var(--text);
     /* Shift down if both banners are visible. */
     margin-top: 36px;
   }

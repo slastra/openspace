@@ -25,14 +25,12 @@
     box-sizing: border-box;
     padding: 9px 16px;
     background: var(--panel-bg);
-    border: 1px solid rgba(74, 222, 128, 0.4);
-    border-radius: 8px;
-    box-shadow:
-      var(--panel-shadow),
-      0 0 18px rgba(74, 222, 128, 0.12);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--panel-radius);
+    box-shadow: var(--panel-shadow);
     font-family: var(--font-ui);
-    font-size: 14px;
-    font-weight: 500;
+    font-size: 12px;
+    font-weight: 400;
     color: var(--text-strong);
     pointer-events: none;
     user-select: none;
@@ -44,7 +42,6 @@
     height: 8px;
     border-radius: 50%;
     background: var(--accent);
-    box-shadow: 0 0 8px var(--accent);
     animation: blink 1.4s ease-in-out infinite;
   }
   @keyframes hint-in {
@@ -60,7 +57,7 @@
   }
   @media (max-width: 719px), (max-height: 500px) {
     .hint {
-      font-size: 13px;
+      font-size: 11px;
       padding: 7px 12px;
     }
   }

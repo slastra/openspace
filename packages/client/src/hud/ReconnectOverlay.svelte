@@ -103,7 +103,7 @@
     width: 28px;
     height: 28px;
     margin: 0 auto 14px;
-    border: 2px solid rgba(255, 255, 255, 0.12);
+    border: 2px solid var(--line-strong);
     border-top-color: var(--accent);
     border-radius: 50%;
     animation: spin 0.9s linear infinite;
@@ -118,7 +118,7 @@
     font-size: 16px;
     letter-spacing: 0.2em;
     text-transform: uppercase;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text-strong);
   }
   .subtitle {
@@ -140,7 +140,7 @@
     letter-spacing: 0.28em;
     text-transform: uppercase;
     color: var(--accent);
-    font-weight: 700;
+    font-weight: 600;
     margin-bottom: 6px;
   }
   .notes-label {
@@ -150,8 +150,8 @@
     letter-spacing: 0.24em;
     text-transform: uppercase;
     color: var(--text-dim);
-    font-weight: 700;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    font-weight: 600;
+    border-bottom: 1px solid var(--line);
     padding-bottom: 6px;
   }
   .notes {
@@ -181,7 +181,7 @@
     gap: 10px;
     margin-top: 22px;
     padding-top: 18px;
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    border-top: 1px solid var(--line);
   }
   .btn {
     font-size: 12px;

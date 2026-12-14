@@ -92,18 +92,16 @@
   .btn-round:active {
     border-color: var(--accent);
     color: var(--accent-hi);
-    box-shadow:
-      var(--panel-shadow),
-      0 0 14px rgba(74, 222, 128, 0.35);
+    background: var(--panel-solid);
   }
   .btn-round.dash {
     width: 60px;
     height: 60px;
-    border-color: rgba(74, 222, 128, 0.45);
+    border-color: var(--text-faint);
     color: var(--accent-hi);
   }
   .btn-round.cancel {
-    border-color: rgba(248, 113, 113, 0.55);
+    border-color: rgba(216, 100, 126, 0.55);
     color: var(--danger);
   }
   svg {
@@ -118,7 +116,7 @@
   span {
     font-family: var(--font-ui);
     font-size: 8px;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }

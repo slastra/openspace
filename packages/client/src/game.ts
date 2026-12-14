@@ -493,7 +493,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       if (!a) return;
       // Asteroid colour palette differs from player colours; pick a warm
       // earthy hex so the burst looks like dust+rock, not team paint.
-      effects.add(createDeathBurst(a.view.container.x, a.view.container.y, "#b8a07a"));
+      effects.add(createDeathBurst(a.view.container.x, a.view.container.y, "#878787"));
       a.destroy(renderer);
       asteroids.delete(id);
     },
@@ -514,7 +514,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // the previous render frame and could be a tick behind).
       const serverNow = serverOffset !== null ? performance.now() - serverOffset : performance.now();
       const pos = p.positionAt(serverNow);
-      effects.add(createBulletPop(pos.x, pos.y, "#ffd166"));
+      effects.add(createBulletPop(pos.x, pos.y, "#f3be7c"));
       sfx.play("hit", { x: pos.x, y: pos.y, volume: 0.6 });
       p.destroy(renderer);
       projectiles.delete(id);
@@ -598,7 +598,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const w = wreckages.get(id);
       if (!w) return;
       // Small pop on claim/expiry — clear visual feedback that it's gone.
-      effects.add(createBulletPop(w.view.container.x, w.view.container.y, "#facc15"));
+      effects.add(createBulletPop(w.view.container.x, w.view.container.y, "#e8b589"));
       w.destroy(renderer);
       wreckages.delete(id);
     },

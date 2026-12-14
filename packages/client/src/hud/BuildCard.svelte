@@ -107,13 +107,12 @@
     width: var(--card-w);
     height: var(--card-h);
     box-sizing: border-box;
-    background: linear-gradient(180deg, rgba(30, 41, 66, 0.9) 0%, rgba(15, 21, 37, 0.92) 100%);
-    border: 1px solid rgba(148, 163, 184, 0.16);
-    border-radius: 8px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    background: var(--inset-bg);
+    border: 1px solid var(--line);
+    border-radius: 4px;
     transition:
       border-color 120ms ease,
-      box-shadow 120ms ease,
+      background 120ms ease,
       transform 120ms ease;
   }
   .card {
@@ -121,7 +120,7 @@
   }
   @media (hover: hover) {
     .card:hover {
-      border-color: rgba(148, 163, 184, 0.45);
+      border-color: var(--text-faint);
     }
     .card:hover .tip {
       opacity: 1;
@@ -136,9 +135,9 @@
     width: 230px;
     padding: 10px 12px;
     background: var(--panel-solid);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 8px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
     opacity: 0;
     transform: translate(-50%, 4px);
     transition:
@@ -155,18 +154,18 @@
   }
   .tip-name {
     font-family: var(--font-ui);
-    font-weight: 700;
-    font-size: 14px;
-    letter-spacing: 0.08em;
+    font-weight: 600;
+    font-size: 12px;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--text-strong);
   }
   .tip-blurb {
     margin: 6px 0 8px;
     font-family: var(--font-ui);
-    font-size: 12px;
-    line-height: 1.4;
-    color: var(--text);
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--text-dim);
   }
   .tip-stats {
     display: flex;
@@ -175,11 +174,12 @@
   }
   .stat {
     padding: 2px 6px;
-    border-radius: 4px;
+    border-radius: 3px;
     background: var(--inset-bg);
+    border: 1px solid var(--line);
     font-family: var(--font-num);
-    font-size: 10px;
-    font-weight: 700;
+    font-size: 9px;
+    font-weight: 500;
     color: var(--text-strong);
   }
   .stat .k {
@@ -188,11 +188,9 @@
     font-weight: 500;
   }
   .card.placing {
-    border-color: var(--accent);
-    box-shadow:
-      inset 0 0 12px rgba(74, 222, 128, 0.18),
-      0 0 14px rgba(74, 222, 128, 0.35);
-    transform: translateY(-3px);
+    border-color: var(--text);
+    background: var(--accent-soft);
+    transform: translateY(-2px);
   }
   .keycap {
     position: absolute;
@@ -213,13 +211,12 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 8px;
-    background: #14532d;
-    border: 1px solid rgba(74, 222, 128, 0.5);
-    color: var(--accent-hi);
+    border-radius: 3px;
+    background: var(--text);
+    color: var(--bg);
     font-family: var(--font-num);
     font-size: 9px;
-    font-weight: 700;
+    font-weight: 600;
   }
   .icon {
     position: absolute;
@@ -248,9 +245,9 @@
     white-space: nowrap;
     overflow: hidden;
     font-family: var(--font-ui);
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
+    font-size: 8px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
   }
   .name {
@@ -261,8 +258,8 @@
     top: 6px;
     right: 6px;
     font-family: var(--font-num);
-    font-size: 10px;
-    font-weight: 700;
+    font-size: 9px;
+    font-weight: 500;
     line-height: 15px;
     color: var(--mineral);
   }

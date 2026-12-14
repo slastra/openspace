@@ -88,12 +88,6 @@
     font-size: 9px;
     padding-left: 2px;
   }
-  .group-label.build {
-    color: var(--build);
-  }
-  .group-label.units {
-    color: var(--accent);
-  }
   .cards {
     display: flex;
     gap: 4px;
@@ -101,7 +95,7 @@
   .divider {
     width: 1px;
     margin: 18px 0 4px;
-    background: linear-gradient(180deg, transparent, rgba(148, 163, 184, 0.3), transparent);
+    background: var(--line);
   }
   @media (max-width: 719px) {
     /* Two stacked groups that fill the width: structures, then units. */

@@ -5,6 +5,7 @@ import {
   STRUCTURE_KIND_META,
 } from "@openspace/shared";
 import { lighten, parseHexColor } from "./colors.js";
+import { CANVAS_FONT, INK, VAGUE, meterColor } from "./palette.js";
 
 export interface StructureView {
   container: Container;
@@ -132,8 +133,8 @@ function createConstructionSite(size: number, tint: number): ConstructionSite {
   const barY = half + 6;
   const track = new Graphics()
     .rect(-barWidth / 2, barY, barWidth, 4)
-    .fill({ color: 0x10141c, alpha: 0.8 })
-    .stroke({ color: 0x2a3346, width: 0.75, alpha: 0.9 });
+    .fill({ color: VAGUE.bg, alpha: 0.8 })
+    .stroke({ color: VAGUE.visual, width: 0.75, alpha: 0.9 });
   // Drawn full width once and scaled, so progress never rebuilds geometry.
   const fill = new Graphics().rect(0, barY, barWidth, 4).fill({ color: lighten(tint, 0.3), alpha: 0.95 });
   fill.x = -barWidth / 2;
@@ -170,10 +171,10 @@ function createStructureHpBar(width: number): BarHandle {
       bg.clear();
       fg.clear();
       if (f >= 1) return;
-      bg.rect(-width / 2, 0, width, 3).fill({ color: 0x10141c, alpha: 0.7 });
-      bg.stroke({ color: 0x2a3346, width: 0.75, alpha: 0.8 });
+      bg.rect(-width / 2, 0, width, 3).fill({ color: VAGUE.bg, alpha: 0.7 });
+      bg.stroke({ color: VAGUE.visual, width: 0.75, alpha: 0.8 });
       if (f <= 0) return;
-      const color = f > 0.5 ? 0x4ade80 : f > 0.25 ? 0xfacc15 : 0xf87171;
+      const color = meterColor(f);
       fg.rect(-width / 2, 0, width * f, 3).fill({ color, alpha: 0.95 });
     },
   };
@@ -205,7 +206,7 @@ function buildTurret(container: Container, color: string): (r: number) => void {
       -inset, inset - cut,
       -inset, -inset + cut,
     ])
-    .fill({ color: 0x1a1f2e, alpha: 0.9 })
+    .fill({ color: VAGUE.surface, alpha: 0.9 })
     .stroke({ color: lighten(tint, 0.35), width: 1.5, alpha: 0.95 });
   container.addChild(base);
 
@@ -228,7 +229,7 @@ function buildTurret(container: Container, color: string): (r: number) => void {
   barrelMount.addChild(barrel);
 
   const emitter = new Graphics();
-  emitter.circle(0, -SIZE * 0.46, SIZE * 0.07).fill({ color: 0xff5545, alpha: 0.95 });
+  emitter.circle(0, -SIZE * 0.46, SIZE * 0.07).fill({ color: INK.hot, alpha: 0.95 });
   barrelMount.addChild(emitter);
 
   // Server gives rotation as 0 = facing +x. Add π/2 so the barrel (drawn
@@ -250,7 +251,7 @@ function buildWall(container: Container, color: string, size: number) {
   const frame = new Graphics();
   frame
     .rect(-half, -half, size, size)
-    .fill({ color: 0x1a1f2e, alpha: 0.92 })
+    .fill({ color: VAGUE.surface, alpha: 0.92 })
     .stroke({ color: lighten(tint, 0.35), width: 2, alpha: 0.95 });
   container.addChild(frame);
 
@@ -315,7 +316,7 @@ function buildBase(container: Container, color: string, decorations: boolean) {
   const hull = new Graphics();
   hull
     .rect(-hullInset, -hullInset, hullInset * 2, hullInset * 2)
-    .fill({ color: 0x1a1f2e, alpha: 0.95 })
+    .fill({ color: VAGUE.surface, alpha: 0.95 })
     .stroke({ color: lighten(tint, 0.35), width: 2, alpha: 0.95 });
   container.addChild(hull);
 
@@ -331,7 +332,7 @@ function buildBase(container: Container, color: string, decorations: boolean) {
   for (const [cx, cy] of cornerOffsets) {
     corners
       .rect(cx - bastion / 2, cy - bastion / 2, bastion, bastion)
-      .fill({ color: 0x10141c, alpha: 0.95 })
+      .fill({ color: VAGUE.bg, alpha: 0.95 })
       .stroke({ color: lighten(tint, 0.5), width: 1, alpha: 0.95 });
   }
   container.addChild(corners);
@@ -370,7 +371,7 @@ function buildBase(container: Container, color: string, decorations: boolean) {
   const core = new Graphics();
   core
     .circle(0, 0, half * 0.13)
-    .fill({ color: 0xffffff, alpha: 0.95 })
+    .fill({ color: VAGUE.fg, alpha: 0.95 })
     .stroke({ color: lighten(tint, 0.7), width: 1, alpha: 0.95 });
   container.addChild(core);
 }
@@ -389,14 +390,14 @@ function buildMedbay(container: Container, color: string) {
   const halo = new Graphics();
   halo
     .circle(0, 0, half * 1.05)
-    .fill({ color: 0xa3e635, alpha: 0.08 });
+    .fill({ color: INK.heal, alpha: 0.08 });
   container.addChild(halo);
 
   // Hull — rounded square, tinted by owner.
   const hull = new Graphics();
   hull
     .roundRect(-half * 0.85, -half * 0.85, half * 1.7, half * 1.7, 8)
-    .fill({ color: 0x1a1f2e, alpha: 0.92 })
+    .fill({ color: VAGUE.surface, alpha: 0.92 })
     .stroke({ color: lighten(tint, 0.35), width: 2, alpha: 0.95 });
   container.addChild(hull);
 
@@ -406,10 +407,10 @@ function buildMedbay(container: Container, color: string) {
   const armL = half * 0.62;
   cross
     .rect(-armW, -armL, armW * 2, armL * 2)
-    .fill({ color: 0xffffff, alpha: 0.95 });
+    .fill({ color: VAGUE.fg, alpha: 0.95 });
   cross
     .rect(-armL, -armW, armL * 2, armW * 2)
-    .fill({ color: 0xffffff, alpha: 0.95 });
+    .fill({ color: VAGUE.fg, alpha: 0.95 });
   container.addChild(cross);
 }
 
@@ -419,7 +420,7 @@ function buildSupply(container: Container, color: string) {
   const half = SIZE / 2;
   frame
     .roundRect(-half, -half, SIZE, SIZE, 6)
-    .fill({ color: 0x1a1f2e, alpha: 0.85 })
+    .fill({ color: VAGUE.surface, alpha: 0.85 })
     .stroke({ color: lighten(tint, 0.35), width: 1.5, alpha: 0.95 });
   container.addChild(frame);
 
@@ -466,12 +467,12 @@ export function createPlacementGhost(): {
   const label = new Text({
     text: "",
     style: {
-      fontFamily: "Chakra Petch, sans-serif",
-      fontWeight: "700",
-      fontSize: 13,
+      fontFamily: CANVAS_FONT,
+      fontWeight: "500",
+      fontSize: 11,
       letterSpacing: 1,
-      fill: 0xfecaca,
-      stroke: { color: 0x0a0e1a, width: 4 },
+      fill: INK.danger,
+      stroke: { color: VAGUE.bg, width: 4 },
     },
   });
   label.anchor.set(0.5, 0);
@@ -487,7 +488,7 @@ export function createPlacementGhost(): {
   const draw = (valid: boolean) => {
     g.clear();
     const half = size / 2;
-    const color = valid ? 0x4ade80 : 0xf87171;
+    const color = valid ? VAGUE.fg : INK.danger;
     g
       .roundRect(-half, -half, size, size, 6)
       .fill({ color, alpha: 0.15 })

@@ -128,7 +128,7 @@
 
 <style>
   .join {
-    background: radial-gradient(ellipse at center, rgba(10, 14, 26, 0.15) 0%, rgba(10, 14, 26, 0.7) 100%);
+    background: rgba(20, 20, 21, 0.55);
     /* Short screens (landscape phones): scroll instead of clipping. */
     overflow-y: auto;
     align-items: safe center;
@@ -142,7 +142,7 @@
     gap: 9px;
     margin: 22px -36px 0;
     padding: 18px 36px 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    border-top: 1px solid var(--line);
   }
   .touch-row {
     display: flex;
@@ -151,35 +151,33 @@
   }
   .panel {
     padding: 30px 36px 22px;
-    width: min(620px, calc(100vw - 32px));
+    width: min(680px, calc(100vw - 32px));
     box-sizing: border-box;
   }
   .brand {
-    text-align: center;
-    margin-bottom: 26px;
+    margin-bottom: 28px;
   }
+  /* Lowercase, light and wide: the one place the typeface runs at full
+   * width. "open" recedes so "space" carries the name. */
   .wordmark {
     margin: 0;
     font-family: var(--font-ui);
-    font-weight: 700;
-    font-size: clamp(30px, 9vw, 44px);
+    font-stretch: 112.5%;
+    font-weight: 300;
+    font-size: clamp(28px, 8vw, 40px);
     line-height: 1;
-    letter-spacing: 0.22em;
-    text-transform: uppercase;
-    color: var(--text-strong);
-    /* Letter-spacing pads the right edge; pull it back so the word centers. */
-    margin-right: -0.22em;
-    text-shadow: 0 0 24px rgba(148, 163, 184, 0.25);
+    letter-spacing: -0.02em;
+    color: var(--text-faint);
   }
   .wordmark span {
-    color: var(--accent);
-    text-shadow: 0 0 22px rgba(74, 222, 128, 0.55);
+    color: var(--text-strong);
+    font-weight: 500;
   }
   .tagline {
-    margin: 10px 0 0;
+    margin: 12px 0 0;
     font-family: var(--font-ui);
-    font-size: 14px;
-    letter-spacing: 0.06em;
+    font-size: 12px;
+    letter-spacing: 0.02em;
     color: var(--text-dim);
   }
   .field-label {
@@ -197,32 +195,29 @@
     min-width: 0;
     padding: 10px 12px;
     background: var(--inset-bg);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 6px;
+    border: 1px solid var(--line-strong);
+    border-radius: 4px;
     color: var(--text-strong);
     font-family: var(--font-ui);
-    font-weight: 500;
+    font-weight: 400;
     font-size: 16px;
-    letter-spacing: 0.04em;
-    transition:
-      border-color 120ms ease,
-      box-shadow 120ms ease;
+    letter-spacing: 0.02em;
+    transition: border-color 120ms ease;
   }
   input::placeholder {
     color: var(--text-faint);
   }
   input:focus {
     outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.15);
+    border-color: var(--text-dim);
   }
   .controls {
     display: grid;
-    grid-template-columns: 1.3fr 1fr 1fr;
+    grid-template-columns: 1.3fr 1.15fr 0.9fr;
     gap: 22px;
     margin: 26px -36px 0;
     padding: 20px 36px 0;
-    border-top: 1px solid rgba(255, 255, 255, 0.07);
+    border-top: 1px solid var(--line);
     text-align: left;
   }
   .col {
@@ -233,18 +228,7 @@
   .heading {
     padding-bottom: 6px;
     margin-bottom: 2px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  }
-  .col-pilot .heading {
-    color: var(--text);
-  }
-  .col-build .heading {
-    color: var(--build);
-    border-bottom-color: rgba(251, 146, 60, 0.28);
-  }
-  .col-spawn .heading {
-    color: var(--accent);
-    border-bottom-color: rgba(74, 222, 128, 0.28);
+    border-bottom: 1px solid var(--line);
   }
   .row {
     display: flex;
@@ -258,25 +242,18 @@
   .keycap.wide {
     min-width: 72px;
   }
-  .col-build .keycap {
-    border-color: rgba(251, 146, 60, 0.4);
-  }
-  .col-spawn .keycap {
-    border-color: rgba(74, 222, 128, 0.4);
-  }
   .label {
     font-family: var(--font-ui);
-    font-size: 13px;
-    color: var(--text);
+    font-size: 11px;
+    color: var(--text-dim);
   }
   .hint {
-    margin: 18px 0 0;
-    text-align: center;
+    margin: 20px 0 0;
     font-family: var(--font-ui);
-    font-size: 12px;
+    font-size: 11px;
     color: var(--text-faint);
   }
-  @media (max-width: 640px) {
+  @media (max-width: 700px) {
     .panel {
       padding: 22px 20px 18px;
     }
@@ -294,7 +271,7 @@
       grid-column: 1 / -1;
     }
     .tagline {
-      font-size: 13px;
+      font-size: 11px;
     }
   }
 </style>

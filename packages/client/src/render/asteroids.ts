@@ -1,5 +1,6 @@
 import { Container, FillGradient, Graphics } from "pixi.js";
 import { lighten } from "./colors.js";
+import { INK, VAGUE } from "./palette.js";
 import { mulberry32 } from "./random.js";
 
 export interface AsteroidView {
@@ -17,15 +18,17 @@ interface RockPalette {
   crystal: number;
 }
 
-/** Weighted rock families. Every family carries gold mineral seams, since
- *  minerals are what mining pays out (the HUD's credit color). */
+/** Weighted rock families: three grays that differ only in temperature, so
+ *  the field stays monochrome. Every family carries the same sand-colored
+ *  mineral seams, the color of credits in the HUD and the one warm note on
+ *  the rock. */
 const PALETTES: { weight: number; palette: RockPalette }[] = [
-  // Basalt: warm brown-gray, the common rock.
-  { weight: 5, palette: { shadow: 0x15120f, body: 0x4b4138, lit: 0x7d6d5a, highlight: 0xcdb898, crystal: 0xf5b83d } },
-  // Iron: rust red.
-  { weight: 2.5, palette: { shadow: 0x190f0c, body: 0x5b3527, lit: 0x925c40, highlight: 0xe0aa80, crystal: 0xffc34d } },
-  // Carbonaceous: cool slate.
-  { weight: 2.5, palette: { shadow: 0x101318, body: 0x3a4049, lit: 0x646d79, highlight: 0xb8c3d0, crystal: 0xf2c14e } },
+  // Neutral charcoal, the common rock.
+  { weight: 5, palette: { shadow: 0x0c0c0d, body: 0x2e2e33, lit: 0x56565f, highlight: 0x9c9ca6, crystal: INK.mineral } },
+  // Cool, toward the palette's lavender gray.
+  { weight: 2.5, palette: { shadow: 0x0b0b10, body: 0x2c2c3b, lit: 0x54546c, highlight: 0x9494b4, crystal: INK.mineral } },
+  // Slightly green-gray, like weathered stone.
+  { weight: 2.5, palette: { shadow: 0x0c0d0d, body: 0x333738, lit: 0x5b6163, highlight: 0xa1a9ab, crystal: INK.mineral } },
 ];
 const PALETTE_WEIGHT = PALETTES.reduce((s, p) => s + p.weight, 0);
 
@@ -249,7 +252,7 @@ function craters(g: Graphics, rng: () => number, inner: number, p: RockPalette, 
 function crystals(g: Graphics, rng: () => number, inner: number, p: RockPalette, radius: number) {
   const clusters = Math.min(12, 1 + Math.floor(radius / 26 + rng() * 1.5));
   const bright = lighten(p.crystal, 0.6);
-  const deep = mix(p.crystal, 0x3a1d00, 0.45);
+  const deep = mix(p.crystal, 0x2a1608, 0.5);
   for (let c = 0; c < clusters; c++) {
     const a = rng() * Math.PI * 2;
     const d = Math.sqrt(rng()) * inner * 0.7;
@@ -342,10 +345,10 @@ function createHealthBar(width: number): MeterBar {
       fg.clear();
       // Hide the bar entirely on a pristine asteroid — keeps the field clean.
       if (clamped >= 1) return;
-      bg.rect(-width / 2, 0, width, 3).fill({ color: 0x10141c, alpha: 0.7 });
-      bg.stroke({ color: 0x2a3346, width: 0.75, alpha: 0.8 });
+      bg.rect(-width / 2, 0, width, 3).fill({ color: VAGUE.bg, alpha: 0.7 });
+      bg.stroke({ color: VAGUE.visual, width: 0.75, alpha: 0.8 });
       if (clamped <= 0) return;
-      const color = clamped > 0.5 ? 0xb8a07a : clamped > 0.25 ? 0xfacc15 : 0xf87171;
+      const color = clamped > 0.5 ? VAGUE.dim : clamped > 0.25 ? INK.warn : INK.danger;
       fg.rect(-width / 2, 0, width * clamped, 3).fill({ color, alpha: 0.95 });
     },
   };

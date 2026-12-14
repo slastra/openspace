@@ -1,0 +1,56 @@
+/**
+ * The vague.nvim palette as Pixi colors: the one source for canvas colors
+ * that aren't a team tint. Mirrors the CSS tokens in hud/theme.css.
+ *
+ * The world is monochrome (charcoal surfaces, gray ink); hue is reserved
+ * for meaning: team, minerals, health, shields, healing and danger.
+ */
+export const VAGUE = {
+  /** Page and world background. */
+  bg: 0x141415,
+  /** Raised surfaces: structure and panel fills. */
+  surface: 0x1c1c24,
+  /** Hairlines and minor grid. */
+  line: 0x252530,
+  /** Stronger hairlines, tracks, major grid. */
+  visual: 0x333738,
+  /** Faint ink: labels, world border. */
+  comment: 0x606079,
+  /** Dim ink. */
+  dim: 0x878787,
+  /** Main ink. */
+  fg: 0xcdcdcd,
+
+  mint: 0xb4d4cf,
+  salmon: 0xc48282,
+  sand: 0xe8b589,
+  lavender: 0xaeaed1,
+  mauve: 0xbb9dbd,
+  rose: 0xd8647e,
+  amber: 0xf3be7c,
+  blue: 0x7e98e8,
+  green: 0x7fa563,
+} as const;
+
+/** What each hue means on the canvas. */
+export const INK = {
+  /** Minerals and credits. */
+  mineral: VAGUE.sand,
+  mineralBright: 0xf3d3b3,
+  /** Healthy / hurt / critical meters. */
+  ok: VAGUE.green,
+  warn: VAGUE.amber,
+  danger: VAGUE.rose,
+  shield: VAGUE.blue,
+  heal: VAGUE.green,
+  /** Weapon emitters and muzzles. */
+  hot: VAGUE.rose,
+} as const;
+
+/** Typeface for text drawn on the canvas; matches the HUD's --font-ui. */
+export const CANVAS_FONT = '"Martian Mono Variable", ui-monospace, Menlo, monospace';
+
+/** HP meter color for a fill fraction in [0, 1]. */
+export function meterColor(frac: number): number {
+  return frac > 0.5 ? INK.ok : frac > 0.25 ? INK.warn : INK.danger;
+}

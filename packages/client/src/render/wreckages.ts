@@ -1,4 +1,5 @@
 import { Container, Graphics, Text } from "pixi.js";
+import { CANVAS_FONT, INK, VAGUE } from "./palette.js";
 
 export interface WreckageView {
   container: Container;
@@ -7,8 +8,8 @@ export interface WreckageView {
   tick: (dt: number) => void;
 }
 
-const MINERAL_GOLD = 0xfacc15;
-const MINERAL_BRIGHT = 0xfde68a;
+const MINERAL_GOLD = INK.mineral;
+const MINERAL_BRIGHT = INK.mineralBright;
 
 /**
  * Wreckage square — dead pilot's loot drop. Always rendered in mineral
@@ -41,9 +42,9 @@ export function createWreckageView(
   const nameLabel = new Text({
     text: ownerName,
     style: {
-      fontFamily: "ui-monospace, Menlo, monospace",
+      fontFamily: CANVAS_FONT,
       fontSize: 10,
-      fill: 0xcbd5e1,
+      fill: VAGUE.fg,
       letterSpacing: 1,
     },
   });
@@ -54,10 +55,10 @@ export function createWreckageView(
   const creditsLabel = new Text({
     text: "0",
     style: {
-      fontFamily: "ui-monospace, Menlo, monospace",
+      fontFamily: CANVAS_FONT,
       fontSize: 12,
       fontWeight: "700",
-      fill: 0xfacc15,
+      fill: INK.mineral,
     },
   });
   creditsLabel.anchor.set(0.5, 0);

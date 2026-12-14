@@ -108,11 +108,11 @@
     padding: 5px 14px;
     background: var(--panel-bg);
     border: 1px solid var(--panel-border);
-    border-radius: 6px;
+    border-radius: var(--panel-radius);
     box-shadow: var(--panel-shadow);
     font-family: var(--font-ui);
-    font-size: 13px;
-    letter-spacing: 0.03em;
+    font-size: 11px;
+    letter-spacing: 0.02em;
     color: var(--text);
     transition: opacity 120ms ease;
     white-space: nowrap;
@@ -124,14 +124,11 @@
     }
   }
   .toast.involves-local {
-    border-color: rgba(74, 222, 128, 0.45);
-    box-shadow:
-      var(--panel-shadow),
-      0 0 12px rgba(74, 222, 128, 0.15);
+    border-color: var(--text-faint);
   }
   .toast.base-attack {
-    background: linear-gradient(180deg, rgba(80, 16, 22, 0.95), rgba(45, 8, 12, 0.95));
-    border-color: rgba(248, 113, 113, 0.75);
+    background: rgba(28, 28, 36, 0.96);
+    border-color: var(--danger);
     padding: 7px 18px;
     animation:
       toast-in 180ms ease-out,
@@ -139,25 +136,22 @@
   }
   @keyframes alarm {
     50% {
-      box-shadow: 0 0 22px rgba(248, 113, 113, 0.55);
+      background: rgba(216, 100, 126, 0.22);
     }
   }
   .name {
-    font-weight: 700;
+    font-weight: 600;
   }
   .toast.bounty {
-    border-color: rgba(250, 204, 21, 0.5);
-    box-shadow:
-      var(--panel-shadow),
-      0 0 12px rgba(250, 204, 21, 0.15);
+    border-color: rgba(232, 181, 137, 0.45);
   }
   .reward {
     margin-left: 8px;
-    font-weight: 700;
-    color: #facc15;
+    font-weight: 600;
+    color: var(--mineral);
   }
   .toast.notice {
-    border-color: rgba(251, 191, 36, 0.45);
+    border-color: rgba(243, 190, 124, 0.4);
     color: var(--warn);
   }
   .sep {
@@ -172,8 +166,8 @@
     font-size: 15px;
   }
   .alert {
-    color: #fecaca;
-    font-weight: 700;
+    color: var(--danger);
+    font-weight: 600;
     letter-spacing: 0.16em;
   }
   @media (max-width: 719px) {
@@ -185,7 +179,7 @@
       align-items: flex-start;
     }
     .toast {
-      font-size: 12px;
+      font-size: 10px;
       padding: 4px 10px;
     }
     .toast:nth-child(n + 4) {

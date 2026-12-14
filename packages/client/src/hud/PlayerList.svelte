@@ -72,11 +72,11 @@
     gap: 7px;
     height: 22px;
     padding: 0 6px 0 4px;
-    border-radius: 4px;
+    border-radius: 3px;
     border-left: 2px solid transparent;
   }
   .row.self {
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--accent-soft);
     border-left-color: currentColor;
   }
   .row.dead .name,
@@ -95,16 +95,15 @@
   .swatch {
     width: 8px;
     height: 8px;
-    border-radius: 2px;
+    border-radius: 1px;
     transform: rotate(45deg);
     flex-shrink: 0;
-    box-shadow: 0 0 6px currentColor;
   }
   .name {
     flex: 1;
     font-family: var(--font-ui);
-    font-weight: 500;
-    font-size: 13px;
+    font-weight: 400;
+    font-size: 12px;
     color: var(--text-strong);
     white-space: nowrap;
     overflow: hidden;
@@ -113,7 +112,7 @@
   .rank {
     font-family: var(--font-num);
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text-strong);
     min-width: 4.2ch;
     text-align: right;

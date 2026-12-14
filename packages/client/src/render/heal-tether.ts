@@ -4,8 +4,9 @@ import type { LocalPlayer, RemotePlayer } from "../entities/players.js";
 import type { Structure } from "../entities/structures.js";
 import type { Unit } from "../entities/units.js";
 import { resolveRenderedPosition } from "../entities/lookup.js";
+import { INK, VAGUE } from "./palette.js";
 
-const TETHER_COLOR = 0x4ade80;
+const TETHER_COLOR = INK.heal;
 const TETHER_GLOW_WIDTH = 4;
 const TETHER_CORE_WIDTH = 1.25;
 
@@ -81,7 +82,7 @@ export class HealTetherLayer {
       this.g
         .moveTo(sx, sy)
         .lineTo(tgt.x, tgt.y)
-        .stroke({ color: 0xffffff, width: TETHER_CORE_WIDTH, alpha: 0.85 * alpha });
+        .stroke({ color: VAGUE.fg, width: TETHER_CORE_WIDTH, alpha: 0.85 * alpha });
     }
   }
 }

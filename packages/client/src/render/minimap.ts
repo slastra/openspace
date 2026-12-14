@@ -7,15 +7,16 @@ import type { Unit } from "../entities/units.js";
 import type { Wreckage } from "../entities/wreckages.js";
 import type { Camera } from "./camera.js";
 import { parseHexColor } from "./colors.js";
+import { INK, VAGUE } from "./palette.js";
 
 /** Drawing size; the container is scaled to the HUD's `.minimap-slot`. */
 const MAP_SIZE = 168;
 const INSET = 8;
 const INNER = MAP_SIZE - INSET * 2;
 /** Matches the HUD panel tokens in hud/theme.css. */
-const CORNER_RADIUS = 10;
-const ASTEROID_COLOR = 0x8a7656;
-const WRECK_COLOR = 0xfacc15;
+const CORNER_RADIUS = 6;
+const ASTEROID_COLOR = VAGUE.comment;
+const WRECK_COLOR = INK.mineral;
 /** Minimum interval (ms) between minimap redraws. 10 Hz looks identical
  *  to per-frame for map-scale motion and skips most Graphics rebuilds. */
 const MIN_RENDER_INTERVAL_MS = 100;
@@ -50,20 +51,20 @@ export class Minimap {
     const sx = INNER / WORLD_WIDTH;
     frame
       .roundRect(0, 0, MAP_SIZE, MAP_SIZE, CORNER_RADIUS)
-      .fill({ color: 0x0c111f, alpha: 0.85 })
-      .stroke({ color: 0x94a3b8, width: 1, alpha: 0.2 })
+      .fill({ color: VAGUE.surface, alpha: 0.9 })
+      .stroke({ color: VAGUE.line, width: 1, alpha: 1 })
       // Arena: faint grid quarters + edge.
       .rect(INSET, INSET, INNER, INNER)
-      .fill({ color: 0x111a2c, alpha: 0.6 })
+      .fill({ color: VAGUE.bg, alpha: 0.7 })
       .moveTo(INSET + INNER / 2, INSET)
       .lineTo(INSET + INNER / 2, INSET + INNER)
       .moveTo(INSET, INSET + INNER / 2)
       .lineTo(INSET + INNER, INSET + INNER / 2)
-      .stroke({ color: 0x24506b, width: 1, alpha: 0.35 })
+      .stroke({ color: VAGUE.line, width: 1, alpha: 0.9 })
       .rect(INSET, INSET, INNER, INNER)
-      .stroke({ color: 0x38bdf8, width: 1, alpha: 0.35 })
+      .stroke({ color: VAGUE.visual, width: 1, alpha: 1 })
       .circle(INSET + INNER / 2, INSET + INNER / 2, SPAWN_BUBBLE_RADIUS_U * sx)
-      .stroke({ color: 0x4ade80, width: 1, alpha: 0.3 });
+      .stroke({ color: VAGUE.comment, width: 1, alpha: 0.6 });
   }
 
   render(
@@ -97,7 +98,7 @@ export class Minimap {
     d.fill({ color: ASTEROID_COLOR, alpha: 0.8 });
 
     // Own fleet: one batched fill of tiny squares.
-    let fleetColor = 0xffffff;
+    let fleetColor: number = VAGUE.fg;
     if (local) fleetColor = parseHexColor(local.color);
     let anyUnit = false;
     for (const u of units) {
@@ -132,7 +133,7 @@ export class Minimap {
     const vw = (sw / camera.zoom) * s;
     const vh = (sh / camera.zoom) * sy;
     d.rect(mx(camera.x) - vw / 2, my(camera.y) - vh / 2, vw, vh).stroke({
-      color: 0xffffff,
+      color: VAGUE.fg,
       width: 1,
       alpha: 0.35,
     });
@@ -140,7 +141,7 @@ export class Minimap {
     if (local && local.hp > 0) {
       d.circle(mx(local.prediction.position.x), my(local.prediction.position.y), 3.25)
         .fill({ color: fleetColor, alpha: 1 })
-        .stroke({ color: 0xffffff, width: 1, alpha: 0.95 });
+        .stroke({ color: VAGUE.fg, width: 1, alpha: 0.95 });
     }
   }
 

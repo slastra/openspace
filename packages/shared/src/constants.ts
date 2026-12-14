@@ -127,19 +127,21 @@ export const SPAWN_BUBBLE_RADIUS_U = 800;
  *  point. Indicated visually on the ship while active. */
 export const SPAWN_INVULN_MS = 20000;
 
+/** Team colors: the muted accents of the vague.nvim palette, ordered so the
+ *  first few pilots in a room get the most distinct hues. */
 export const PLAYER_COLORS = [
-  "#4ade80",
-  "#60a5fa",
-  "#f472b6",
-  "#fb923c",
-  "#a78bfa",
-  "#facc15",
-  "#f87171",
-  "#2dd4bf",
+  "#7e98e8", // blue
+  "#f3be7c", // amber
+  "#7fa563", // green
+  "#d8647e", // rose
+  "#b4d4cf", // mint
+  "#bb9dbd", // mauve
+  "#c48282", // salmon
+  "#aeaed1", // lavender
 ] as const;
 
-export const BACKGROUND_COLOR = 0x0a0e1a;
-export const GRID_COLOR = 0x103040;
+export const BACKGROUND_COLOR = 0x141415;
+export const GRID_COLOR = 0x252530;
 export const GRID_SPACING = 100;
 
 /** Drift between local prediction and server authority above which we snap

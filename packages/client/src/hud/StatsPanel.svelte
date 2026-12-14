@@ -134,7 +134,7 @@
   }
   .place-value {
     font-family: var(--font-num);
-    font-weight: 700;
+    font-weight: 600;
     font-size: 26px;
     line-height: 1;
     color: var(--text-strong);
@@ -146,10 +146,10 @@
   }
   .fleet-value {
     font-family: var(--font-num);
-    font-weight: 700;
+    font-weight: 600;
     font-size: 26px;
     line-height: 1;
-    color: var(--accent);
+    color: var(--text-strong);
   }
   .minerals {
     display: flex;
@@ -157,24 +157,22 @@
     gap: 8px;
     padding: 7px 10px;
     background: var(--inset-bg);
-    border: 1px solid rgba(250, 204, 21, 0.18);
-    border-radius: 6px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
   }
   .crystal {
     width: 12px;
     height: 14px;
     fill: var(--mineral);
-    filter: drop-shadow(0 0 4px rgba(250, 204, 21, 0.5));
   }
   .crystal .facet {
-    fill: #fde68a;
+    fill: #f3d3b3;
   }
   .mineral-value {
     font-family: var(--font-num);
-    font-weight: 700;
+    font-weight: 600;
     font-size: 18px;
     color: var(--mineral);
-    text-shadow: 0 0 8px rgba(250, 204, 21, 0.3);
     font-variant-numeric: tabular-nums;
   }
   .mineral-value:global(.bump) {
@@ -183,7 +181,6 @@
   @keyframes mineral-pulse {
     0% {
       color: #ffffff;
-      text-shadow: 0 0 14px rgba(250, 204, 21, 0.95);
     }
   }
   .meter {
@@ -199,7 +196,7 @@
   .num {
     font-family: var(--font-num);
     font-size: 12px;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text-strong);
     font-variant-numeric: tabular-nums;
   }
@@ -212,14 +209,14 @@
   }
   .track {
     position: relative;
-    height: 8px;
-    background: var(--inset-bg);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 4px;
+    height: 6px;
+    background: var(--line);
+    border: 1px solid transparent;
+    border-radius: 2px;
     overflow: hidden;
   }
   .track.thin {
-    height: 5px;
+    height: 3px;
   }
   .track:global(.hit) {
     animation: hull-hit 420ms ease-out;
@@ -227,7 +224,7 @@
   @keyframes hull-hit {
     0% {
       border-color: var(--danger);
-      box-shadow: 0 0 10px rgba(248, 113, 113, 0.7);
+      background: var(--danger-soft);
     }
   }
   .fill {
@@ -235,26 +232,25 @@
     left: 0;
     top: 0;
     bottom: 0;
-    border-radius: 3px;
+    border-radius: 1px;
     transition: width 180ms ease-out;
   }
   .fill.hp {
-    background: linear-gradient(90deg, #22c55e, var(--accent));
+    background: var(--ok);
   }
   .fill.hp.warn {
-    background: linear-gradient(90deg, #eab308, var(--warn));
+    background: var(--warn);
   }
   .fill.hp.crit {
-    background: linear-gradient(90deg, #dc2626, var(--danger));
+    background: var(--danger);
   }
   .fill.shield {
     top: auto;
-    height: 3px;
+    height: 2px;
     background: var(--shield);
-    box-shadow: 0 0 6px var(--shield);
   }
   .fill.supply {
-    background: #64748b;
+    background: var(--text-dim);
   }
   .fill.supply.high {
     background: var(--warn);

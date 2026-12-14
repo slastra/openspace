@@ -60,54 +60,53 @@
 
 <style>
   .death {
-    background: radial-gradient(ellipse at center, rgba(40, 6, 10, 0.2) 0%, rgba(20, 4, 8, 0.72) 100%);
+    background: rgba(20, 20, 21, 0.72);
   }
   .panel {
     padding: 26px 34px 24px;
     width: min(380px, calc(100vw - 32px));
     box-sizing: border-box;
     text-align: center;
-    border-color: rgba(248, 113, 113, 0.3);
+    border-color: rgba(216, 100, 126, 0.35);
   }
   .kicker {
     font-family: var(--font-ui);
-    font-weight: 700;
-    font-size: 20px;
-    letter-spacing: 0.24em;
+    font-weight: 500;
+    font-size: 16px;
+    letter-spacing: 0.2em;
     text-transform: uppercase;
     color: var(--danger);
-    text-shadow: 0 0 18px rgba(248, 113, 113, 0.45);
   }
   .by {
     margin-top: 6px;
     font-family: var(--font-ui);
-    font-size: 14px;
+    font-size: 12px;
     color: var(--text-dim);
   }
   .killer {
-    font-weight: 700;
+    font-weight: 600;
   }
   .wreck {
     margin: 16px 0 6px;
     font-family: var(--font-ui);
-    font-size: 13px;
-    line-height: 1.5;
+    font-size: 12px;
+    line-height: 1.6;
     color: var(--text);
   }
   .where {
     margin: 0 0 20px;
     font-family: var(--font-ui);
-    font-size: 12px;
+    font-size: 11px;
     color: var(--text-dim);
   }
   .minerals {
     font-family: var(--font-num);
-    font-weight: 700;
+    font-weight: 600;
     color: var(--mineral);
   }
   .secs {
     font-family: var(--font-num);
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text-strong);
   }
 </style>

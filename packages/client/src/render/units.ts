@@ -1,8 +1,9 @@
 import { Container, Graphics, Rectangle, type Renderer as PixiRenderer, Sprite, type Texture } from "pixi.js";
 import { PLAYER_SIZE, PLAYER_SPEED, UNIT_KIND_META, UNIT_SIZE } from "@openspace/shared";
 import { lighten, parseHexColor } from "./colors.js";
+import { INK, VAGUE, meterColor } from "./palette.js";
 
-const SHIELD_AURA_COLOR = 0x60d4ff;
+const SHIELD_AURA_COLOR = INK.shield;
 
 export interface ShipView {
   /** Outer container — game loop sets x/y; rotation is intentionally NOT set
@@ -99,7 +100,7 @@ export function createShipView(): ShipView {
       .poly([0, -wing * 0.42, -1, 0, 0, wing * 0.42])
       .fill({ color: lighten(tint, 0.35), alpha: 0.55 })
       .poly([0, -wing * 0.2, -0.75, 0, 0, wing * 0.2])
-      .fill({ color: 0xffffff, alpha: 0.6 });
+      .fill({ color: VAGUE.fg, alpha: 0.6 });
     flame.x = tail * 0.5 + 1;
     trailColor = tint;
   };
@@ -323,8 +324,8 @@ export function createUnitSpriteView(kind: string, color: string, pixi: PixiRend
 
 function buildShieldAura(radius: number): Container {
   const aura = new Graphics();
-  aura.circle(0, 0, radius).stroke({ color: SHIELD_AURA_COLOR, width: 1, alpha: 0.18 });
-  aura.circle(0, 0, radius).fill({ color: SHIELD_AURA_COLOR, alpha: 0.04 });
+  aura.circle(0, 0, radius).stroke({ color: SHIELD_AURA_COLOR, width: 1, alpha: 0.22 });
+  aura.circle(0, 0, radius).fill({ color: SHIELD_AURA_COLOR, alpha: 0.015 });
   return aura;
 }
 
@@ -459,7 +460,7 @@ function buildMinerView(color: string, bars: boolean): UnitView {
   body.addChild(drill);
 
   const core = new Graphics();
-  core.circle(0, 0, r * 0.32).fill({ color: 0xfacc15, alpha: 0.95 });
+  core.circle(0, 0, r * 0.32).fill({ color: INK.mineral, alpha: 0.95 });
   body.addChild(core);
 
   const meters = bars ? attachMeters(container, UNIT_SIZE * 0.85) : null;
@@ -518,7 +519,7 @@ function buildLaserView(color: string, bars: boolean): UnitView {
   body.addChild(barrels);
 
   const emitter = new Graphics();
-  emitter.circle(r * 0.85, 0, r * 0.22).fill({ color: 0xff5545, alpha: 0.95 });
+  emitter.circle(r * 0.85, 0, r * 0.22).fill({ color: INK.hot, alpha: 0.95 });
   body.addChild(emitter);
 
   const meters = bars ? attachMeters(container, UNIT_SIZE * 0.85) : null;
@@ -548,7 +549,7 @@ function buildRepairView(color: string, bars: boolean): UnitView {
   container.addChild(body);
   const tint = parseHexColor(color);
   const r = UNIT_SIZE / 2;
-  const HEAL_GREEN = 0x4ade80;
+  const HEAL_GREEN = INK.heal;
 
   const hull = new Graphics();
   hull
@@ -628,7 +629,7 @@ function buildGunnerView(color: string, bars: boolean): UnitView {
   body.addChild(barrel);
 
   const muzzle = new Graphics();
-  muzzle.circle(r * 1.15, 0, r * 0.18).fill({ color: 0xffd166, alpha: 0.95 });
+  muzzle.circle(r * 1.15, 0, r * 0.18).fill({ color: VAGUE.amber, alpha: 0.95 });
   body.addChild(muzzle);
 
   const meters = bars ? attachMeters(container, UNIT_SIZE * 0.85) : null;
@@ -717,7 +718,7 @@ function createHealthBar(width: number, height: number = 3): MeterBar {
   const container = new Container();
   const bg = new Graphics();
   const fg = new Graphics();
-  bg.rect(-width / 2 - 0.5, -0.5, width + 1, height + 1).fill({ color: 0x05080f, alpha: 0.75 });
+  bg.rect(-width / 2 - 0.5, -0.5, width + 1, height + 1).fill({ color: VAGUE.bg, alpha: 0.8 });
   fg.rect(0, 0, width, height).fill({ color: 0xffffff, alpha: 0.95 });
   fg.position.set(-width / 2, 0);
   container.addChild(bg);
@@ -732,7 +733,7 @@ function createHealthBar(width: number, height: number = 3): MeterBar {
       lastFrac = clamped;
       container.visible = clamped < 1;
       fg.scale.x = clamped;
-      fg.tint = clamped > 0.5 ? 0x4ade80 : clamped > 0.25 ? 0xfacc15 : 0xf87171;
+      fg.tint = meterColor(clamped);
     },
   };
 }
@@ -746,7 +747,7 @@ function createHealthBar(width: number, height: number = 3): MeterBar {
 function createShieldBar(width: number, height: number = 2): MeterBar {
   const container = new Container();
   const fg = new Graphics();
-  fg.rect(0, 0, width, height).fill({ color: 0x60d4ff, alpha: 0.85 });
+  fg.rect(0, 0, width, height).fill({ color: INK.shield, alpha: 0.9 });
   fg.position.set(-width / 2, 0);
   container.addChild(fg);
   container.visible = false;
