@@ -375,7 +375,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     },
     onRemoteAdd(snap) {
       updateOffset(snap.serverTime);
-      remotes.set(snap.id, new RemotePlayer(snap, renderer));
+      remotes.set(snap.id, new RemotePlayer(snap, renderer, hulls));
     },
     onRemoteUpdate(snap) {
       updateOffset(snap.serverTime);

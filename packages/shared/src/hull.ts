@@ -98,6 +98,20 @@ export function disconnectedModules<T extends HullCell>(modules: readonly T[]): 
   return [...loose.values()];
 }
 
+/** Where the engines go: the rearmost cell of each row, for the rows that
+ *  reach within a cell of the stern. A bare core is its own stern. */
+export function sternCells(modules: Iterable<HullCell>): HullCell[] {
+  const rows = new Map([[0, 0]]);
+  let stern = 0;
+  for (const m of modules) {
+    rows.set(m.gy, Math.min(m.gx, rows.get(m.gy) ?? m.gx));
+    stern = Math.min(stern, m.gx);
+  }
+  const out: HullCell[] = [];
+  for (const [gy, gx] of rows) if (gx <= stern + 1) out.push({ gx, gy });
+  return out;
+}
+
 /** Distance from the core's center to the hull's farthest edge. */
 export function hullRadius(modules: Iterable<HullCell>): number {
   let r = PLAYER_CONTACT_RADIUS;

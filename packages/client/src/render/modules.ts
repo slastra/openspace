@@ -139,11 +139,6 @@ function plate(tint: number, frame: { width?: number; alpha?: number } = {}): Gr
     .stroke({ color: lighten(tint, 0.2), width: frame.width ?? 1.25, alpha: frame.alpha ?? 0.9 });
 }
 
-/** The deck under a ship's core, joining it to its modules. */
-export function createCorePlate(color: string): Graphics {
-  return plate(parseHexColor(color));
-}
-
 /** Draw a kind, bow toward +x. Returns the part that aims, if it has one. */
 function drawModule(kind: string, body: Container, tint: number): Container | null {
   const line = lighten(tint, 0.35);

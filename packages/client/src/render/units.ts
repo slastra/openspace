@@ -1,23 +1,7 @@
 import { Container, Graphics, Rectangle, type Renderer as PixiRenderer, Sprite, type Texture } from "pixi.js";
-import { PLAYER_SIZE, PLAYER_SPEED, UNIT_KIND_META, UNIT_SIZE } from "@openspace/shared";
+import { UNIT_KIND_META, UNIT_SIZE } from "@openspace/shared";
 import { lighten, parseHexColor, shieldTint } from "./colors.js";
 import { INK, VAGUE, meterColor } from "./palette.js";
-
-export interface ShipView {
-  /** Outer container — game loop sets x/y; rotation is intentionally NOT set
-   * here so the HP/shield bars stay world-aligned. */
-  container: Container;
-  setColor: (hex: string) => void;
-  setLocal: (isLocal: boolean) => void;
-  setRotation: (radians: number) => void;
-  setHp: (frac: number) => void;
-  setShield: (frac: number) => void;
-  /** World-space engine trail. Add to the entity layer under `container`. */
-  trail: Graphics;
-  /** Per frame, after positioning `container`: feeds the engine flame and
-   *  trail from how far the ship moved. */
-  updateMotion: (dtSeconds: number) => void;
-}
 
 export interface UnitView {
   /** Outer container — game loop sets x/y; never rotated so HP bars stay world-aligned. */
@@ -26,168 +10,6 @@ export interface UnitView {
   setRotation: (radians: number) => void;
   setHp: (frac: number) => void;
   setShield: (frac: number) => void;
-}
-
-/**
- * Build a triangle ship. The hull rotates with the ship's heading; the
- * HP/shield bars stay axis-aligned above it via a non-rotated outer container.
- */
-export function createShipView(): ShipView {
-  const container = new Container();
-  const body = new Container();
-  container.addChild(body);
-
-  const glow = new Graphics();
-  const flame = new Graphics();
-  const hull = new Graphics();
-  flame.blendMode = "add";
-  body.addChild(glow);
-  body.addChild(flame);
-  body.addChild(hull);
-  const trail = new Graphics();
-  trail.blendMode = "add";
-  trail.zIndex = -10;
-  container.zIndex = 10;
-
-  const hpBar = createHealthBar(PLAYER_SIZE - 4);
-  hpBar.container.position.set(0, -PLAYER_SIZE * 0.85);
-  container.addChild(hpBar.container);
-
-  const shieldBar = createShieldBar(PLAYER_SIZE - 4);
-  shieldBar.container.position.set(0, -PLAYER_SIZE * 0.85 - 4);
-  container.addChild(shieldBar.container);
-
-  let currentColor = "#ffffff";
-  let isLocal = false;
-
-  const redraw = () => {
-    const tint = parseHexColor(currentColor);
-    const half = PLAYER_SIZE / 2;
-    const tail = -PLAYER_SIZE * 0.45;
-    const wing = PLAYER_SIZE * 0.55;
-
-    const hullShape = [
-      { x: half, y: 0 },
-      { x: tail, y: -wing },
-      { x: tail * 0.5, y: 0 },
-      { x: tail, y: wing },
-    ];
-
-    hull
-      .clear()
-      .roundShape(hullShape, 2)
-      .fill({ color: tint, alpha: 1 })
-      .stroke({ color: lighten(tint, 0.5), width: 1.25, alpha: 0.9 });
-
-    glow.clear();
-    if (isLocal) {
-      // Soft ground glow so your own ship stands out inside its swarm.
-      for (const [r, a] of [
-        [PLAYER_SIZE * 1.6, 0.05],
-        [PLAYER_SIZE * 1.15, 0.07],
-        [PLAYER_SIZE * 0.8, 0.09],
-      ] as const) {
-        glow.circle(0, 0, r).fill({ color: tint, alpha: a });
-      }
-    }
-
-    // Unit-length flame pointing backward from the tail notch; scaled per
-    // frame by speed. Additive, so it reads as light over anything.
-    flame
-      .clear()
-      .poly([0, -wing * 0.42, -1, 0, 0, wing * 0.42])
-      .fill({ color: lighten(tint, 0.35), alpha: 0.55 })
-      .poly([0, -wing * 0.2, -0.75, 0, 0, wing * 0.2])
-      .fill({ color: VAGUE.fg, alpha: 0.6 });
-    flame.x = tail * 0.5 + 1;
-    trailColor = tint;
-    shieldBar.setTint(shieldTint(tint));
-  };
-
-  // Engine trail: recent positions, sampled by distance, aged out so the
-  // trail shrinks when the ship stops.
-  const TRAIL_MAX = 18;
-  const TRAIL_SPACING = 7;
-  const TRAIL_LIFE_S = 0.45;
-  const pts: { x: number; y: number; age: number }[] = [];
-  let trailColor = 0xffffff;
-  let speedSmoothed = 0;
-  let lastX = Number.NaN;
-  let lastY = Number.NaN;
-  let flicker = 0;
-
-  const updateMotion = (dt: number) => {
-    const x = container.x;
-    const y = container.y;
-    if (Number.isNaN(lastX) || !container.visible) {
-      lastX = x;
-      lastY = y;
-      pts.length = 0;
-      trail.clear();
-      return;
-    }
-    const moved = Math.hypot(x - lastX, y - lastY);
-    lastX = x;
-    lastY = y;
-    // A respawn or reconcile snap is a teleport, not motion.
-    if (moved > 120) {
-      pts.length = 0;
-    }
-    const speed = dt > 0 ? Math.min(moved / dt, PLAYER_SPEED * 2.5) : 0;
-    speedSmoothed += (speed - speedSmoothed) * Math.min(1, dt * 10);
-
-    flicker += dt * 40;
-    const k = Math.min(1, speedSmoothed / PLAYER_SPEED);
-    const len = k < 0.05 ? 0 : 5 + k * 13 * (1 + 0.12 * Math.sin(flicker));
-    flame.visible = len > 0;
-    flame.scale.set(len, 0.8 + 0.2 * k);
-    flame.alpha = container.alpha;
-
-    for (const p of pts) p.age += dt;
-    while (pts.length > 0 && pts[0]!.age > TRAIL_LIFE_S) pts.shift();
-    const head = pts[pts.length - 1];
-    if (!head || Math.hypot(head.x - x, head.y - y) >= TRAIL_SPACING) {
-      pts.push({ x, y, age: 0 });
-      if (pts.length > TRAIL_MAX) pts.shift();
-    }
-
-    trail.clear();
-    if (pts.length < 2) return;
-    for (let i = 1; i < pts.length; i++) {
-      const a = pts[i - 1]!;
-      const b = pts[i]!;
-      const life = 1 - b.age / TRAIL_LIFE_S;
-      const along = i / pts.length;
-      trail
-        .moveTo(a.x, a.y)
-        .lineTo(b.x, b.y)
-        .stroke({ color: trailColor, width: 1 + along * 4, alpha: 0.28 * life * along, cap: "round" });
-    }
-  };
-
-  return {
-    container,
-    setColor(hex) {
-      currentColor = hex;
-      redraw();
-    },
-    setLocal(value) {
-      isLocal = value;
-      container.zIndex = value ? 11 : 10;
-      redraw();
-    },
-    setRotation(r) {
-      body.rotation = r;
-    },
-    setHp(frac) {
-      hpBar.set(frac);
-    },
-    setShield(frac) {
-      shieldBar.set(frac);
-    },
-    trail,
-    updateMotion,
-  };
 }
 
 const warnedUnknownKinds = new Set<string>();
@@ -596,7 +418,7 @@ interface MeterBar {
  * otherwise reads as a field of green dashes. The fill is drawn once and
  * scaled/tinted, so a change never rebuilds geometry.
  */
-function createHealthBar(width: number, height: number = 3): MeterBar {
+export function createHealthBar(width: number, height: number = 3): MeterBar {
   const container = new Container();
   const bg = new Graphics();
   const fg = new Graphics();
@@ -627,7 +449,7 @@ function createHealthBar(width: number, height: number = 3): MeterBar {
  * Like the HP bar, the fill is drawn once and scaled: redrawing geometry
  * would re-batch the whole unit layer on every shield tick.
  */
-function createShieldBar(width: number, height: number = 2): MeterBar & { setTint: (color: number) => void } {
+export function createShieldBar(width: number, height: number = 2): MeterBar & { setTint: (color: number) => void } {
   const container = new Container();
   const fg = new Graphics();
   fg.rect(0, 0, width, height).fill({ color: 0xffffff, alpha: 0.9 });

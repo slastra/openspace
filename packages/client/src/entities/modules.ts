@@ -1,7 +1,7 @@
 import { Container } from "pixi.js";
 import { HullPose, MODULE_KIND_META, cellToWorld, moduleBuildProgress } from "@openspace/shared";
 import { Renderer } from "../render/renderer.js";
-import { ModuleView, createCorePlate, createModuleView } from "../render/modules.js";
+import { ModuleView, createModuleView } from "../render/modules.js";
 import { ModuleSnapshot } from "../net/client.js";
 
 /**
@@ -98,9 +98,8 @@ export class Hulls {
   add(m: Module) {
     let hull = this.byOwner.get(m.ownerId);
     if (!hull) {
-      // zIndex under the ships (10+), so the core draws on top of its hull.
+      // zIndex under the ships (10+), so the core and engines draw on top.
       hull = { container: new Container({ zIndex: 5, visible: false }), modules: [] };
-      hull.container.addChild(createCorePlate(m.color));
       this.renderer.entities.addChild(hull.container);
       this.byOwner.set(m.ownerId, hull);
     }

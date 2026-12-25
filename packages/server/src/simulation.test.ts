@@ -4,6 +4,7 @@ import {
   Projectile,
   MODULE_BUILD_START_HP_FRAC,
   MODULE_KIND_META,
+  PLAYER_CONTACT_RADIUS,
   TICK_DT,
   TICK_MS,
   UNIT_KIND_META,
@@ -424,7 +425,7 @@ describe("ship mining", () => {
     for (const radius of [14, 252]) {
       const w = await createTestWorld();
       w.addPlayer("a", 3000, 3000);
-      const rock = w.addAsteroid(3000 + 12 + radius + 2, 3000, radius, 100);
+      const rock = w.addAsteroid(3000 + PLAYER_CONTACT_RADIUS + radius + 2, 3000, radius, 100);
       for (let i = 0; i < 30; i++) w.tick();
       expect(rock.hp).toBeLessThan(100);
       expect(w.ctx.creditAccrual.get("a") ?? 0).toBeGreaterThan(0);
@@ -434,7 +435,7 @@ describe("ship mining", () => {
   it("shrinks a mined asteroid's collider with its hp", async () => {
     const w = await createTestWorld();
     w.addPlayer("a", 3000, 3000);
-    const rock = w.addAsteroid(3000 + 12 + 50 + 2, 3000, 50, 100);
+    const rock = w.addAsteroid(3000 + PLAYER_CONTACT_RADIUS + 50 + 2, 3000, 50, 100);
     const collider = w.phys.world.getCollider(w.bodyRefs.get(rock.id)!.colliderHandle);
     expect(collider.radius()).toBe(50);
     for (let i = 0; i < 60; i++) w.tick();

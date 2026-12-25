@@ -1,6 +1,6 @@
 import { HullPose, PlayerInput, hullWeight } from "@openspace/shared";
 import { Renderer } from "../render/renderer.js";
-import { ShipView, createShipView } from "../render/units.js";
+import { ShipView, createShipView } from "../render/ship.js";
 import { LocalPrediction } from "../prediction.js";
 import { RemoteInterpolator } from "../interpolation.js";
 import { PlayerSnapshot } from "../net/client.js";
@@ -110,6 +110,7 @@ export class LocalPlayer {
     this.ship.setRotation(rotation);
     this.ship.setHp(this.maxHp > 0 ? this.hp / this.maxHp : 0);
     this.ship.setShield(this.maxShield > 0 ? this.shield / this.maxShield : 0);
+    this.ship.setHull(this.hulls.of(this.id));
     this.ship.updateMotion(dt);
     return { inputs, x: pos.x, y: pos.y, rotation };
   }
@@ -146,7 +147,11 @@ export class RemotePlayer {
   private hpFraction = 1;
   private shieldFraction = 0;
 
-  constructor(snap: PlayerSnapshot, renderer: Renderer) {
+  constructor(
+    snap: PlayerSnapshot,
+    renderer: Renderer,
+    private readonly hulls: Hulls,
+  ) {
     this.id = snap.id;
     this.ship = createShipView();
     this.ship.setColor(snap.color);
@@ -210,6 +215,7 @@ export class RemotePlayer {
     this.ship.setRotation(s.rotation);
     this.ship.setHp(this.hpFraction);
     this.ship.setShield(this.shieldFraction);
+    this.ship.setHull(this.hulls.of(this.id));
     this.ship.updateMotion(dt);
     this.renderedX = s.x;
     this.renderedY = s.y;

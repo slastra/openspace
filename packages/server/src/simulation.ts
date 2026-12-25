@@ -862,6 +862,8 @@ function advanceConstruction(state: ArenaState) {
     if (meta && meta.buildSeconds > 0) {
       const perTick = (s.maxHp * (1 - MODULE_BUILD_START_HP_FRAC) * TICK_DT) / meta.buildSeconds;
       s.hp = Math.min(s.maxHp, s.hp + perTick);
+      // Rounding leaves an undamaged module a sliver short of full.
+      if (now >= s.completesAt && s.maxHp - s.hp < perTick * 2) s.hp = s.maxHp;
     }
     if (!meta || meta.buildSeconds <= 0 || now >= s.completesAt) completeModule(state, s);
   }

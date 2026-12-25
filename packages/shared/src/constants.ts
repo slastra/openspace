@@ -8,10 +8,9 @@ export const TICK_DT = 1 / TICK_RATE_HZ;
 export const TICK_MS = 1000 / TICK_RATE_HZ;
 
 export const PLAYER_SPEED = 300;
-export const PLAYER_SIZE = 24;
 export const PLAYER_MAX_HP = 100;
-/** Effective collision radius for the player ship (roughly half of PLAYER_SIZE). */
-export const PLAYER_CONTACT_RADIUS = 12;
+/** Collision radius of a ship's core: it fills its cell like any module. */
+export const PLAYER_CONTACT_RADIUS = 16;
 /** Cursor must be at least this far from the ship for any movement (deadzone). */
 export const PLAYER_INPUT_DEADZONE = 35;
 /** Cursor at this distance produces full PLAYER_SPEED; in between, speed scales linearly. */
