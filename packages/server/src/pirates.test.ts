@@ -128,6 +128,22 @@ describe("cannon", () => {
   });
 });
 
+describe("a cannon chased from behind", () => {
+  it("holds its fire instead of shooting at its own hull", async () => {
+    const w = await createTestWorld();
+    const me = w.addPlayer("a", 6000, 6000);
+    const foe = w.addPlayer("b", 5550, 6000);
+    const gun = w.addModule("a", "cannon", 1, 0);
+    w.addModule("a", "armor", 2, 0);
+    for (let i = 0; i < 90; i++) {
+      w.pushInput("a", me.x + 600, me.y);
+      w.pushInput("b", foe.x + 600, foe.y);
+      w.tick();
+    }
+    expect(gun.fireCount).toBe(0);
+  });
+});
+
 describe("engine", () => {
   it("carries weight but never below nothing", () => {
     const armor = { kind: "armor" };

@@ -976,7 +976,7 @@ function targetAhead(
   let best: { x: number; y: number; angle: number } | null = null;
   let bestScore = Infinity;
   ctx.grids.combatants.forEachOtherTeamInRadius(gun.ownerId, gun.x, gun.y, range, (c) => {
-    if (c.hp <= 0 || isInert(c)) return;
+    if (c.hp <= 0 || isInert(c) || teamOf(c) === gun.ownerId) return;
     const d = Math.hypot(c.x - gun.x, c.y - gun.y);
     if (d > range) return;
     // Lead a moving ship: shells take most of a second to cross the range.

@@ -120,6 +120,8 @@ const LEASH_RANGE = 5500;
 const LEASH_SECONDS = 30;
 const RETHINK_TICKS = 12;
 const EDGE_MARGIN = 700;
+/** Clear space pirates like to keep between each other's hulls. */
+const PACK_SPACING = 160;
 const FLEE_HP_FRAC = 0.4;
 const FLEE_SECONDS = 7;
 const GRUDGE_SECONDS = 20;
@@ -535,6 +537,19 @@ export class Pirates {
       const side = vx * -dy + vy * dx >= 0 ? 1 : -1;
       vx += (dx / d) * push + (-dy / d) * side * push * 0.8;
       vy += (dy / d) * push + (dx / d) * side * push * 0.8;
+    }
+    // Hunting the same pilot is no reason to fly in a heap.
+    for (const other of this.brains.values()) {
+      const mate = other === brain ? undefined : state.players.get(other.id);
+      if (!mate || mate.hp <= 0) continue;
+      const dx = ship.x - mate.x;
+      const dy = ship.y - mate.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const gap = d - reach - this.host.hullOf(other.id).radius;
+      if (gap > PACK_SPACING) continue;
+      const push = 1.4 * (1 - Math.max(0, gap) / PACK_SPACING);
+      vx += (dx / d) * push;
+      vy += (dy / d) * push;
     }
     if (ship.x < EDGE_MARGIN) vx += 2 * (1 - ship.x / EDGE_MARGIN);
     if (ship.y < EDGE_MARGIN) vy += 2 * (1 - ship.y / EDGE_MARGIN);
