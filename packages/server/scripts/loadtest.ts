@@ -36,7 +36,7 @@ const KINDS = ["rammer", "miner", "gunner", "laser", "repair", "shielder"] as co
 const BUILD_INTERVAL_MS = 2000;
 /** A diamond of modules around the core, inside out so each one connects. */
 const HULL_PLAN: { kind: string; gx: number; gy: number }[] = [];
-const PLAN_KINDS = ["hull", "armor", "bay", "armor", "turret"] as const;
+const PLAN_KINDS = ["hull", "hull", "bay", "hull", "turret"] as const;
 for (let ring = 1; ring <= 3; ring++) {
   for (let gx = -ring; gx <= ring; gx++) {
     for (let gy = -ring; gy <= ring; gy++) {

@@ -23,7 +23,7 @@ export const UNIT_SPAWN_COOLDOWN_MS = 250;
 /** Credits a fresh player joins with: enough for a few miners or a first
  *  module without having to mine with the ship. */
 export const STARTING_CREDITS = 20;
-/** Supply cap of the core's own small bay, before any drone bays. */
+/** Supply cap of a bare core; every piece of hull adds to it. */
 export const STARTING_SUPPLY_CAP = 4;
 /** Dev sandbox (server started with DEV_SANDBOX=1, which only the
  *  `pnpm dev` script sets): joining players get these instead, so a big

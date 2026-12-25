@@ -1,7 +1,6 @@
 import {
   ArenaState,
   Combatant,
-  Module,
   Player,
   TICK_DT,
   TICK_MS,
@@ -52,9 +51,9 @@ const LAUNCH_HP_FRAC = 0.9;
 const RETREAT_HP_FRAC = 0.35;
 /** Seconds without a target before a drone goes home. */
 const IDLE_SECONDS = 1;
-/** Each launch point sends out one drone per this many ms, so a swarm
- *  streams out instead of appearing at once. */
-const LAUNCH_INTERVAL_MS = 150;
+/** The core sends out one drone per this many ms. Slow on purpose: getting a
+ *  swarm out quickly is what bays are for (`launchIntervalMs`). */
+const CORE_LAUNCH_INTERVAL_MS = 800;
 /** Speed a drone leaves its launch point with, on top of the ship's. */
 const LAUNCH_SPEED = 160;
 /** No launches for this long after a recall. */
@@ -82,18 +81,19 @@ interface DockPoint {
   id: string;
   x: number;
   y: number;
+  /** Time between two launches from here. */
+  intervalMs: number;
 }
 
 /** The core and every finished bay. */
 function dockPoints(ship: Player, hull: Hull): DockPoint[] {
   const points: DockPoint[] = [];
-  for (const m of hull.modules) if (isWorkingBay(m)) points.push(m);
-  points.push(ship);
+  for (const m of hull.modules) {
+    const intervalMs = MODULE_KIND_META[m.kind]?.launchIntervalMs;
+    if (intervalMs && m.hp > 0 && m.completesAt <= 0) points.push({ id: m.id, x: m.x, y: m.y, intervalMs });
+  }
+  points.push({ id: ship.id, x: ship.x, y: ship.y, intervalMs: CORE_LAUNCH_INTERVAL_MS });
   return points;
-}
-
-function isWorkingBay(m: Module): boolean {
-  return m.hp > 0 && m.completesAt <= 0 && (MODULE_KIND_META[m.kind]?.supplyContribution ?? 0) > 0;
 }
 
 /** Advance every ship's drones: launch, send home, dock and heal. */
@@ -137,7 +137,7 @@ export function runCarriers(
         if (target === null) continue;
         const from = docks.find((d) => (carrier.readyAt.get(d.id) ?? 0) <= state.serverTime);
         if (!from) continue; // every launch point is busy: wait for a turn
-        carrier.readyAt.set(from.id, state.serverTime + LAUNCH_INTERVAL_MS - TICK_MS / 2);
+        carrier.readyAt.set(from.id, state.serverTime + from.intervalMs - TICK_MS / 2);
         launch(unit, target, from, ship, bodyRefs);
         continue;
       }
@@ -214,7 +214,7 @@ function shouldReturn(unit: Unit, meta: UnitKindMeta, ship: Player, escorting: b
   return unit.idleSeconds >= IDLE_SECONDS;
 }
 
-/** Ground the newest drones of a fleet that is over its supply cap (a bay
+/** Ground the newest drones of a fleet that is over its supply cap (hull
  *  was lost). They come home and stay docked until there is room again.
  *  `slotIndex` never changes while a drone lives, so the choice is stable. */
 function groundExcess(ship: Player, fleet: Unit[]) {

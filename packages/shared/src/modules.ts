@@ -15,6 +15,9 @@ export interface ModuleKindMeta {
   weight: number;
   /** Supply this module adds to its owner's cap once construction completes. */
   supplyContribution: number;
+  /** Set on modules that launch and dock drones: ms between two launches
+   *  from one of them. The core has its own, slower one (carrier.ts). */
+  launchIntervalMs?: number;
   /** Seconds from placement until the module is finished. Until then it
    *  does nothing (no firing, healing or supply) and its HP climbs from
    *  MODULE_BUILD_START_HP_FRAC of max. It does hold the hull together. */
@@ -42,12 +45,13 @@ export interface ModuleKindMeta {
   healRange?: number;
 }
 
-/** Hull: the cheap, light piece that joins everything else to the core. */
+/** Hull: the cheap, light piece that joins everything else to the core, and
+ *  the room drones live in. */
 export const HULL: ModuleKindMeta = {
   cost: 2,
   hp: 70,
   weight: 1,
-  supplyContribution: 0,
+  supplyContribution: 2,
   buildSeconds: 2,
   killBounty: 2,
 };
@@ -102,12 +106,14 @@ export const ENGINE: ModuleKindMeta = {
   killBounty: 10,
 };
 
-/** Bay: room for more drones. */
+/** Bay: launches drones, twice as fast as the core does. Adds no room for
+ *  them; that is what hull is for. */
 export const BAY: ModuleKindMeta = {
   cost: 12,
   hp: 80,
   weight: 3,
-  supplyContribution: 6,
+  supplyContribution: 0,
+  launchIntervalMs: 400,
   buildSeconds: 10,
   killBounty: 12,
 };

@@ -7,10 +7,10 @@ export interface KindInfo {
 }
 
 const BLURBS: Record<string, string> = {
-  hull: "Cheap, light framework. Joins other modules to your core. Lose it and whatever hangs from it is lost too.",
+  hull: "Room for more drones, and the framework that joins other modules to your core. Lose it and whatever hangs from it is lost too.",
   armor: "Tough and heavy. Put it between your core and the enemy.",
   turret: "Fires a laser at the nearest enemy in range.",
-  bay: "Room for more drones. Raises your supply cap, and every bay launches them, so more bays launch faster.",
+  bay: "Launches drones, twice as fast as your core. Every bay adds to that, so more bays put your swarm out sooner.",
   medbay: "Heals your ship's modules and nearby drones. Docked drones heal faster too. Two per ship.",
   engine: "Carries weight, so a heavy ship flies and turns like a light one.",
   cannon: "Heavy shells straight ahead. Turn your ship to aim it.",
@@ -47,6 +47,7 @@ export function kindInfo(kind: string): KindInfo {
   if (!s) return { blurb, stats: [] };
   const stats: KindInfo["stats"] = [["HP", fmt(s.hp)], s.weight < 0 ? ["Lifts", fmt(-s.weight)] : ["Weight", fmt(s.weight)]];
   if (s.supplyContribution) stats.push(["Supply", `+${s.supplyContribution}`]);
+  if (s.launchIntervalMs) stats.push(["Launches/s", fmt(1000 / s.launchIntervalMs)]);
   if (s.abilityDamage && s.abilityCooldownSeconds) {
     stats.push(["DPS", fmt(s.abilityDamage / s.abilityCooldownSeconds)]);
   }

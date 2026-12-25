@@ -1012,8 +1012,8 @@ const SPAWN_NOTICE_COOLDOWN_MS = 1500;
 function spawnRefusal(kind: string, reason: BlockReason | undefined): string {
   if (reason === "supply") {
     return isTouch
-      ? "Out of supply. Build a Bay for more drones."
-      : "Out of supply. Build a Bay (R) for more drones.";
+      ? "Out of supply. Build Hull for more drones."
+      : "Out of supply. Build Hull (Q) for more drones.";
   }
   if (reason === "credits") {
     const cost = UNIT_KIND_META[kind]?.cost ?? 0;

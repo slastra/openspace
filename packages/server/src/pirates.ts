@@ -58,8 +58,8 @@ interface Style {
 
 const STYLES: Style[] = [
   { modules: ["armor", "turret", "engine", "armor", "turret", "medbay"], drones: ["repair"], hullShare: 0.9, tactic: "orbit", range: 300, handicap: 0.9 },
-  { modules: ["bay", "armor", "bay", "hull", "engine"], drones: ["gunner", "laser", "gunner", "shielder"], hullShare: 0.5, tactic: "orbit", range: 480 },
-  { modules: ["armor", "engine", "armor", "bay"], drones: ["rammer", "rammer", "rammer", "gunner"], hullShare: 0.65, tactic: "ram", range: 130 },
+  { modules: ["bay", "hull", "hull", "armor", "hull", "hull", "engine"], drones: ["gunner", "laser", "gunner", "shielder"], hullShare: 0.5, tactic: "orbit", range: 480 },
+  { modules: ["armor", "hull", "hull", "engine", "armor", "hull", "bay"], drones: ["rammer", "rammer", "rammer", "gunner"], hullShare: 0.65, tactic: "ram", range: 130 },
   { modules: ["armor", "cannon", "armor", "engine", "armor"], drones: ["gunner", "repair"], hullShare: 0.85, tactic: "runs", range: 380 },
 ];
 
@@ -68,15 +68,15 @@ const STYLES: Style[] = [
  *  columns stern to bow; the core sits where the `@` is. */
 const BOSS_HULL = [
   ".ETAA..",
-  "HBBTKA.",
+  "HBHTKA.",
   ".HM@TKA",
-  "HBBTKA.",
+  "HBHTKA.",
   ".ETAA..",
 ];
 const BOSS_KEY: Record<string, ModuleKindName> = {
   H: "hull", A: "armor", T: "turret", B: "bay", M: "medbay", E: "engine", K: "cannon",
 };
-const BOSS_DRONES = ["gunner", "gunner", "gunner", "gunner", "laser", "laser", "repair", "repair", "rammer", "rammer", "rammer", "rammer"];
+const BOSS_DRONES = ["gunner", "gunner", "gunner", "gunner", "repair", "repair", "rammer", "rammer", "rammer", "rammer"];
 const BOSS_STYLE: Style = { modules: [], drones: [], hullShare: 1, tactic: "orbit", range: 340 };
 const BOSS_NAME = "Dreadnought";
 const BOSS_HP = 500;

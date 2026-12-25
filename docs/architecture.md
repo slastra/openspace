@@ -139,20 +139,21 @@ with the hull.
   returning → docked.
   - *Launch* at 90% HP or more, when the ship has an enemy, rock or damaged
     friendly in reach. Escorts launch while an enemy is within 700u. The
-    core and each finished bay release one drone per 150 ms.
+    core releases one drone per 800 ms, and each finished bay one per
+    400 ms (`launchIntervalMs`).
   - *Return* below 35% HP, after 1 s without a target, past 900u, on dash or
     recall, or when grounded.
   - *Returning* drones shut out for 4 s, usually by an enemy hull pressed
     against the ship, dock from farther and farther away.
   - *Docked* drones have no active body, can't be hit, send no movement, and
     heal 10 HP/s plus the ship's medbays.
-  - *Grounded*: losing a bay grounds the newest drones over the cap.
+  - *Grounded*: losing hull grounds the newest drones over the cap.
 - **Focus targeting**: left-click sets `Player.focusTargetId`. Attack drones
   (rammer, gunner, laser) go after an enemy and miners an asteroid, inside
   the 900u control range. A pulsing crosshair marks the target. The server
   clears it on death or when it no longer resolves.
-- **Modules**: hull (Q) is cheap and light, armor (W) is tough and heavy,
-  turrets (E) are 13 DPS hitscan, bays (R) add 6 supply, medbays (T) heal
+- **Modules**: hull (Q) is cheap and light and adds 2 supply, armor (W) is tough and heavy,
+  turrets (E) are 13 DPS hitscan, bays (R) launch drones, medbays (T) heal
   modules and drones within 200u. Recycling (X) refunds up to 75% of cost,
   scaled by remaining HP, and is refused if it would cut off other modules.
 - **Construction**: a new module does nothing until its `buildSeconds` are

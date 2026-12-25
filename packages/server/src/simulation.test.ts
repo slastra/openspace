@@ -535,7 +535,7 @@ describe("construction", () => {
   }
 
   it("grows HP over the build time and only then adds supply", async () => {
-    const { w, owner, s, meta, buildTicks } = await placed("bay");
+    const { w, owner, s, meta, buildTicks } = await placed("hull");
     const cap = owner.supplyCap;
     for (let i = 0; i < buildTicks - 2; i++) w.tick();
     expect(s.completesAt).toBeGreaterThan(0);
@@ -646,7 +646,7 @@ describe("hull combat", () => {
 
   it("losing a connector sheds everything past it as locked salvage", async () => {
     const { w, ship, link, armor } = await armored();
-    const tip = w.addModule("a", "bay", 3, 0);
+    const tip = w.addModule("a", "hull", 3, 0);
     const kept = w.addModule("a", "turret", 0, 1);
     const cap = ship.supplyCap;
     ship.credits = 0;
@@ -654,9 +654,9 @@ describe("hull combat", () => {
     w.tick();
     expect([...w.state.modules.keys()]).toEqual([kept.id]);
     expect(w.bodyRefs.has(armor.id) || w.bodyRefs.has(tip.id)).toBe(false);
-    expect(ship.supplyCap).toBe(cap - MODULE_KIND_META.bay!.supplyContribution);
+    expect(ship.supplyCap).toBe(cap - 2 * MODULE_KIND_META.hull!.supplyContribution); // the connector and the tip
     const [wreck] = [...w.state.wreckages.values()];
-    const salvage = Math.floor((MODULE_KIND_META.armor!.cost + MODULE_KIND_META.bay!.cost) / 2);
+    const salvage = Math.floor((MODULE_KIND_META.armor!.cost + MODULE_KIND_META.hull!.cost) / 2);
     expect(wreck!.credits).toBe(salvage);
     // Locked while its owner sits on it, then theirs.
     for (let i = 0; i < 80; i++) {

@@ -40,8 +40,8 @@ near an asteroid, and spend what they bring in on modules and drones.
 - **Sections break off.** Destroy a connector and everything beyond it
   drifts away, leaving salvage worth half its cost.
 - **Drones live inside.** They launch when there's something to shoot,
-  mine or fix, and come home to heal. Bays raise your supply cap and
-  launch drones faster.
+  mine or fix, and come home to heal. Every piece of hull makes room for
+  more of them (2 supply), and every bay gets them out faster.
 - **Death** leaves a wreck with your minerals, half your modules' value and
   your drones. The first player to touch it within 30s takes everything.
   You respawn as a bare core with 20s of spawn protection.

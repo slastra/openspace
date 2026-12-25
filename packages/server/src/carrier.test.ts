@@ -28,7 +28,7 @@ describe("carrier drones", () => {
     expect(deployed(w)).toBe(0);
     const foe = w.addPlayer("b", 3500, 3000);
     foe.invulnerableUntil = 1e12;
-    seconds(w, 1);
+    seconds(w, 2);
     expect(deployed(w)).toBe(3);
     foe.hp = 0;
     seconds(w, 4);
@@ -41,13 +41,11 @@ describe("carrier drones", () => {
       const { w } = await carrier("gunner", 12);
       for (let i = 1; i <= bays; i++) w.addModule("a", "bay", -i, 0);
       w.addPlayer("b", 3500, 3000).invulnerableUntil = 1e12;
-      for (let i = 0; i < 10; i++) w.tick();
+      seconds(w, 1.5);
       return deployed(w);
     };
-    const bare = await count(0);
-    expect(bare).toBeGreaterThan(1);
-    expect(bare).toBeLessThan(5);
-    expect(await count(2)).toBe(bare * 3);
+    // The core launches every 800 ms, each bay every 400.
+    expect(await Promise.all([0, 1, 2].map(count))).toEqual([2, 6, 10]);
   });
 
   it("go home hurt, heal inside, and launch again", async () => {
@@ -91,14 +89,15 @@ describe("carrier drones", () => {
     expect(drones[0]).toMatchObject({ x, y });
   });
 
-  it("over the cap after losing a bay are grounded, not lost", async () => {
+  it("over the cap after losing hull are grounded, not lost", async () => {
     const { w, ship } = await carrier("gunner", 5);
-    const bay = w.addModule("a", "bay", 1, 0);
-    ship.supplyCap = 4 + MODULE_KIND_META.bay!.supplyContribution;
+    const hull = [1, 2, 3].map((gx) => w.addModule("a", "hull", gx, 0));
+    for (let i = 1; i <= 3; i++) w.addModule("a", "bay", -i, 0);
+    ship.supplyCap = 4 + 3 * MODULE_KIND_META.hull!.supplyContribution;
     w.addPlayer("b", 3500, 3000).invulnerableUntil = 1e12;
     seconds(w, 1.5);
     expect(deployed(w)).toBe(5);
-    bay.hp = 0;
+    hull[0]!.hp = 0; // and the two past it
     seconds(w, 4);
     expect(w.state.units.size).toBe(5);
     expect(deployed(w) * UNIT_KIND_META.gunner!.supplyCost).toBe(ship.supplyCap);
@@ -106,6 +105,7 @@ describe("carrier drones", () => {
 
   it("escorts hold formation near an enemy and leave when it does", async () => {
     const { w } = await carrier("shielder", 6);
+    for (const gx of [-1, 1]) w.addModule("a", "bay", gx, 0);
     const foe = w.addPlayer("b", 3600, 3000);
     foe.invulnerableUntil = 1e12;
     seconds(w, 3);
@@ -130,7 +130,7 @@ describe("carrier drones", () => {
   it("a dash calls everyone in without burning them", async () => {
     const { w, ship, drones } = await carrier("gunner", 4);
     w.addPlayer("b", 3500, 3000).invulnerableUntil = 1e12;
-    seconds(w, 1);
+    seconds(w, 3);
     expect(deployed(w)).toBe(4);
     for (let i = 0; i < 90; i++) {
       w.pushInput("a", 0, 3000, { dash: true });
