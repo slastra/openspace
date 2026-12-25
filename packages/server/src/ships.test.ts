@@ -118,4 +118,51 @@ describe("ships crashing", () => {
     expect(a.crashCount).toBe(1);
     expect(health(w, a)).toBe(before);
   });
+
+  it("an armored bow gives more than it takes", async () => {
+    const w = await createTestWorld();
+    const ram = w.addPlayer("a", 5700, 6000);
+    const soft = w.addPlayer("b", 6300, 6000);
+    soft.rotation = Math.PI;
+    w.addModule("a", "armor", 1, 0);
+    w.addModule("b", "hull", 1, 0);
+    const before = [health(w, ram), health(w, soft)];
+    for (let t = 0; t < 45; t++) {
+      w.pushInput("a", 12_000, 6000);
+      w.pushInput("b", 0, 6000);
+      w.tick();
+    }
+    const [took, dealt] = [before[0]! - health(w, ram), before[1]! - health(w, soft)];
+    expect(took).toBeGreaterThan(5);
+    // All of it, in fact: the hull it hit broke.
+    expect(dealt).toBeGreaterThan(1.5 * took);
+  });
+});
+
+describe("ships and rocks", () => {
+  async function flyAt(rockY: number, ticks: number) {
+    const w = await createTestWorld();
+    const a = w.addPlayer("a", 6000, 6000);
+    for (const [gx, gy] of BLOCK) w.addModule("a", "armor", gx, gy);
+    w.addAsteroid(6400, rockY, 60, 1e6);
+    const before = health(w, a);
+    for (let t = 0; t < ticks; t++) {
+      w.pushInput("a", 12_000, 6000);
+      w.tick();
+    }
+    return { a, lost: before - health(w, a) };
+  }
+
+  it("one knock for flying straight into one, however long it stays there", async () => {
+    const { a, lost } = await flyAt(6001, 200);
+    expect(a.crashCount).toBe(1);
+    expect(lost).toBeGreaterThan(2);
+    expect(lost).toBeLessThan(25);
+  });
+
+  it("nothing for sliding past", async () => {
+    const { a, lost } = await flyAt(6000 + 60 + 1.5 * MODULE_CELL - 4, 150);
+    expect(a.x).toBeGreaterThan(6500);
+    expect(lost).toBe(0);
+  });
 });

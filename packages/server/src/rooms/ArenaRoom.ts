@@ -151,6 +151,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     hulls: new Map(),
     carriers: new Map(),
     crashedUntil: new Map(),
+    grudges: new Map(),
     pendingEvents: [],
   };
 

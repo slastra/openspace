@@ -19,7 +19,7 @@ export interface ShipView {
   setColor: (hex: string) => void;
   setLocal: (isLocal: boolean) => void;
   /** Name tag over the hull. Your own ship goes without one. */
-  setName: (name: string) => void;
+  setName: (name: string, color: number | string) => void;
   setRotation: (radians: number) => void;
   setHp: (frac: number) => void;
   setShield: (frac: number) => void;
@@ -86,6 +86,7 @@ export function createShipView(): ShipView {
   tag.alpha = 0.8;
   container.addChild(tag);
 
+  let tagColor: number | string = VAGUE.fg;
   let tint = 0xffffff;
   let isLocal = false;
   let hp = 1;
@@ -235,8 +236,11 @@ export function createShipView(): ShipView {
       container.zIndex = value ? 11 : 10;
       redraw();
     },
-    setName(name) {
+    setName(name, color) {
       if (tag.text !== name) tag.text = name;
+      if (tagColor === color) return;
+      tagColor = color;
+      tag.style.fill = color;
     },
     setRotation(r) {
       body.rotation = r;

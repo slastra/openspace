@@ -4,11 +4,11 @@ import {
   Combatant,
   Module,
   WORLD_WIDTH,
-  areAllies,
   isInert,
   teamOf,
 } from "@openspace/shared";
 import type { Unit } from "@openspace/shared";
+import { mayAttack } from "./grudges.js";
 
 /** Cell edge length in world units. Sized just above the largest aggro
  *  radius (~460u) so most queries (target acquire, separation) only touch
@@ -160,6 +160,7 @@ export function rebuildTickGrids(grids: TickGrids, state: ArenaState) {
 
 /** Grid-accelerated equivalent of `nearestEnemy` from shared/combat.ts. */
 export function gridNearestEnemy(
+  state: ArenaState,
   grid: SpatialGrid<Combatant>,
   team: string,
   x: number,
@@ -172,11 +173,10 @@ export function gridNearestEnemy(
   let bestD2 = radius * radius;
   grid.forEachOtherTeamInRadius(team, x, y, radius, (c) => {
     if (c.hp <= 0) return;
-    if (areAllies(teamOf(c), team)) return;
     const dx = c.x - x;
     const dy = c.y - y;
     const d2 = dx * dx + dy * dy;
-    if (d2 < bestD2 && (!accept || accept(c))) {
+    if (d2 < bestD2 && mayAttack(state, team, teamOf(c)) && (!accept || accept(c))) {
       bestD2 = d2;
       best = c;
     }

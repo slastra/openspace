@@ -169,7 +169,7 @@ function scan(state: ArenaState, ship: Player, hull: Hull, ctx: SimContext): Con
     ordered && ordered.hp > 0 && !isInert(ordered) && !areAllies(teamOf(ordered), ship.id) && inControlRange(ship, ordered)
       ? ordered
       : null;
-  const enemy = gridNearestEnemy(ctx.grids.combatants, ship.id, x, y, CONTROL_RANGE);
+  const enemy = gridNearestEnemy(state, ctx.grids.combatants, ship.id, x, y, CONTROL_RANGE);
   const miningRange = UNIT_KIND_META.miner?.miningRange ?? 0;
   const orderedRock = state.asteroids.get(ship.focusTargetId);
   const rock =

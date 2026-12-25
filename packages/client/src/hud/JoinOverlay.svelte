@@ -26,7 +26,7 @@
   // controls a new player needs before their first match.
   const MOVE_KEYS: ReadonlyArray<readonly [string, string]> = [
     ["Mouse", "Steer"],
-    ["Click", "Focus a target"],
+    ["Click", "Attack a ship, or mine a rock"],
     ["Hold Space", "Charge a jump, release to go"],
     ["Right-drag", "Emote wheel"],
     ["X", "Recycle module"],
@@ -45,7 +45,7 @@
   ];
   const TOUCH_CONTROLS: ReadonlyArray<readonly [string, string]> = [
     ["Hold", "Touch and hold anywhere to steer toward your finger"],
-    ["Tap", "Tap an enemy or asteroid to focus your drones on it"],
+    ["Tap", "Tap a ship to attack it, or an asteroid to mine it. Pirates are neutral until you do"],
     ["Pinch", "Zoom in and out"],
     ["Cards", "Tap a module, then tap a cell on your ship to add it. Hold a drone card to keep spawning."],
     ["Jump", "Hold to charge and call your drones in, release to jump the way you're steering"],

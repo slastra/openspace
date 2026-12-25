@@ -90,11 +90,13 @@ export interface ModuleKillEvent {
   y: number;
 }
 
-/** Routed PRIVATELY to a pilot a pirate has just picked as its prey. */
+/** Routed PRIVATELY to a pilot who has just provoked a pirate, and again if
+ *  it runs out of weapons and starts ramming. */
 export interface HuntedEvent {
   kind: "hunted";
   name: string;
   color: string;
+  ramming: boolean;
 }
 
 /** Where the Dreadnought is. Sent to every pilot when it arrives and every

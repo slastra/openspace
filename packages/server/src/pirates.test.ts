@@ -12,6 +12,7 @@ import {
   hullWeight,
 } from "@openspace/shared";
 import { PIRATE_STYLES, Pirates, bossDesign, designPirate, rankOf, shipWorth } from "./pirates.js";
+import { provoke } from "./grudges.js";
 import { hullOf } from "./simulation.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
@@ -64,11 +65,12 @@ describe("designPirate", () => {
 });
 
 describe("Pirates", () => {
-  it("arrive out of sight, then close in on a pilot worth robbing", async () => {
+  it("arrive out of sight, and keep to themselves", async () => {
     const w = await createTestWorld();
     const { pirates, heard, run } = hire(w);
     const me = w.addPlayer("a", 6000, 6000);
     for (let i = 1; i <= 3; i++) w.addModule("a", "armor", i, 0);
+    w.addModule("a", "turret", 0, 1);
     run(20);
     expect(pirates.size).toBe(0);
     run(6);
@@ -76,18 +78,92 @@ describe("Pirates", () => {
     const foe = [...w.state.players.values()].find((p) => p.id !== "a")!;
     expect(Math.hypot(foe.x - me.x, foe.y - me.y)).toBeGreaterThan(1500);
     expect(shipWorth(w.state, foe)).toBeGreaterThan(5);
-    run(8);
-    expect(heard).toContain("a:hunted");
-    expect(Math.hypot(foe.x - me.x, foe.y - me.y)).toBeLessThan(900);
+    run(40);
+    expect(heard).toEqual([]);
+    expect(me.hp).toBe(me.maxHp);
   });
 
-  it("leave a pilot who has nothing alone", async () => {
+  /** An armed pilot with a pirate parked right beside them. */
+  async function neighbors(style = 0, budget = 60) {
+    const w = await createTestWorld();
+    const { pirates, heard } = hire(w);
+    const me = w.addPlayer("a", 6000, 6000);
+    for (const [gx, gy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) w.addModule("a", "turret", gx, gy);
+    w.addUnit("a", "gunner", 6000, 6000).docked = true;
+    const id = pirates.spawn(budget, PIRATE_STYLES[style]!, { x: 6260, y: 6000 })!;
+    const foe = w.state.players.get(id)!;
+    const shots = () => [...w.state.modules.values(), ...w.state.units.values()].reduce((n, m) => n + m.fireCount, 0);
+    const run = (seconds: number, each?: () => void) => {
+      for (let i = 0; i < seconds * 30; i++) {
+        pirates.update();
+        w.tick();
+        each?.();
+      }
+    };
+    return { w, me, foe, id, heard, shots, run };
+  }
+
+  it("and pilots' guns leave each other alone until the pilot orders an attack", async () => {
+    const { w, me, foe, id, heard, shots, run } = await neighbors();
+    run(2);
+    expect(shots()).toBe(0);
+    me.focusTargetId = id;
+    const unhurt = () => {
+      for (const m of w.state.modules.values()) if (m.ownerId === id) m.hp = m.maxHp;
+      foe.hp = foe.maxHp;
+    };
+    run(2, unhurt);
+    expect(foe.foes).toBe("a");
+    expect(heard).toContain("a:hunted");
+    // And now it fights back.
+    const fired = () => [...w.state.modules.values()].some((m) => m.ownerId === id && m.fireCount > 0);
+    run(6, unhurt);
+    expect(fired()).toBe(true);
+  });
+
+  it("calm down when left alone", async () => {
+    const { w, me, foe, run } = await neighbors();
+    provoke(w.state, w.ctx, foe.id, "a");
+    expect(foe.foes).toBe("a");
+    // Out of each other's reach.
+    w.bodyRefs.get("a")!.body.setTranslation({ x: 16_000, y: 16_000 }, true);
+    me.x = me.y = 16_000;
+    run(26);
+    expect(foe.foes).toBe("");
+  });
+
+  it("aim for guns before anything else, and stick with one", async () => {
+    const { w, foe, run } = await neighbors();
+    w.addModule("a", "bay", 2, 0);
+    w.addModule("a", "armor", 0, 2);
+    provoke(w.state, w.ctx, foe.id, "a");
+    const aims: string[] = [];
+    run(4, () => {
+      if (foe.focusTargetId && aims.at(-1) !== foe.focusTargetId) aims.push(foe.focusTargetId);
+    });
+    expect(aims.length).toBeGreaterThan(0);
+    expect(aims.length).toBeLessThan(6);
+    expect(w.state.modules.get(aims[0]!)?.kind ?? "turret").toBe("turret");
+  });
+
+  it("ram whoever provoked them once they have no weapons left", async () => {
     const w = await createTestWorld();
     const { pirates, heard, run } = hire(w);
-    w.addPlayer("a", 6000, 6000);
-    run(45);
-    expect(pirates.size).toBeGreaterThan(0);
-    expect(heard).toEqual([]);
+    const me = w.addPlayer("a", 6000, 6000);
+    for (const [gx, gy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) w.addModule("a", "armor", gx, gy);
+    const id = pirates.spawn(60, PIRATE_STYLES[0]!, { x: 6700, y: 6000 })!;
+    const foe = w.state.players.get(id)!;
+    const disarm = () => {
+      for (const m of w.state.modules.values()) if (m.ownerId === id && m.kind === "turret") m.hp = 0;
+    };
+    disarm();
+    run(8);
+    expect(foe.crashCount).toBe(0); // disarmed, but nobody has touched it
+    provoke(w.state, w.ctx, id, "a");
+    run(12);
+    expect(heard.filter((h) => h === "a:hunted").length).toBeGreaterThan(0);
+    expect(foe.crashCount).toBeGreaterThan(1); // and it comes back for more
+    expect([...w.state.modules.values()].some((m) => m.ownerId === "a" && m.hp < m.maxHp) || me.hp < me.maxHp).toBe(true);
   });
 });
 
@@ -114,6 +190,7 @@ describe("how pirates fly", () => {
     const foe = w.state.players.get(pirates.spawn(budget, PIRATE_STYLES[style]!, { x: 7600, y: 6300 })!)!;
     const step = () => {
       for (const c of [me, foe, ...w.state.modules.values()]) c.hp = c.maxHp;
+      provoke(w.state, w.ctx, foe.id, "a");
       pirates.update();
       w.tick();
     };
@@ -154,7 +231,7 @@ describe("how pirates fly", () => {
       }
       expect(foe.jumpCount > 0).toBe(jumps);
       if (!jumps) continue;
-      expect(warned).toBeGreaterThan(10); // seen coming
+      expect(warned).toBeGreaterThan(7); // seen coming
       const gap = Math.hypot(foe.x - me.x, foe.y - me.y);
       expect(gap).toBeGreaterThan(250);
       expect(gap).toBeLessThan(1100);
@@ -169,9 +246,10 @@ describe("a pirate that got its kill", () => {
     const me = w.addPlayer("a", 6000, 6000);
     for (let i = 1; i <= 3; i++) w.addModule("a", "armor", i, 0);
     const id = pirates.spawn(20, PIRATE_STYLES[0]!, { x: 7000, y: 6000 })!;
+    provoke(w.state, w.ctx, id, "a");
     run(1);
     me.hp = 0;
-    run(3);
+    run(4);
     const foe = w.state.players.get(id)!;
     expect(Math.hypot(foe.x - me.x, foe.y - me.y)).toBeGreaterThan(1300);
     run(6);
@@ -188,7 +266,7 @@ describe("the Dreadnought", () => {
     expect(drones.reduce((s, k) => s + UNIT_KIND_META[k]!.supplyCost, 0)).toBeLessThanOrEqual(supply);
   });
 
-  it("guards its post, and turns on whoever comes close", async () => {
+  it("guards its post, and turns on whoever attacks it", async () => {
     const w = await createTestWorld();
     const { pirates, heard, run } = hire(w);
     const me = w.addPlayer("a", 6000, 6000);
@@ -200,6 +278,9 @@ describe("the Dreadnought", () => {
     expect(Math.hypot(boss.x - 9000, boss.y - 6000)).toBeLessThan(900);
     w.bodyRefs.get("a")!.body.setTranslation({ x: 9000, y: 6000 }, true);
     me.x = 9000;
+    run(2);
+    expect(heard).not.toContain("a:hunted");
+    provoke(w.state, w.ctx, id, "a");
     run(2);
     expect(heard).toContain("a:hunted");
   });

@@ -8,6 +8,7 @@ import {
   cellToWorld,
   hullRadius,
   hullWeight,
+  isPirate,
   jumpChargeFrac,
   resolveHull,
 } from "@openspace/shared";
@@ -18,6 +19,7 @@ import { RemoteInterpolator } from "../interpolation.js";
 import { PlayerSnapshot } from "../net/client.js";
 import type { Hulls } from "./modules.js";
 import type { CircleObstacle } from "@openspace/shared";
+import { INK, VAGUE } from "../render/palette.js";
 import { WHOLE } from "../render/destroy.js";
 
 /**
@@ -166,6 +168,8 @@ export class RemotePlayer {
   deathCount: number;
   jumpCount: number;
   crashCount: number;
+  /** A pirate with no quarrel with you. */
+  peaceful = false;
   invulnerableUntil: number;
   /** The newest snapshot, and how far it moved per tick up to it. */
   private newest: PlayerSnapshot;
@@ -182,6 +186,8 @@ export class RemotePlayer {
     snap: PlayerSnapshot,
     renderer: Renderer,
     private readonly hulls: Hulls,
+    /** Whose screen this is. */
+    private readonly viewerId: string,
   ) {
     this.id = snap.id;
     this.ship = createShipView();
@@ -203,7 +209,7 @@ export class RemotePlayer {
     });
     this.color = snap.color;
     this.name = snap.name;
-    this.ship.setName(snap.name);
+    this.setStance(snap);
     this.hp = snap.hp;
     this.maxHp = snap.maxHp;
     this.deathCount = snap.deathCount;
@@ -241,7 +247,7 @@ export class RemotePlayer {
     });
     this.color = snap.color;
     this.name = snap.name;
-    this.ship.setName(snap.name);
+    this.setStance(snap);
     this.hp = snap.hp;
     this.maxHp = snap.maxHp;
     this.deathCount = snap.deathCount;
@@ -250,6 +256,15 @@ export class RemotePlayer {
     this.hpFraction = snap.maxHp > 0 ? snap.hp / snap.maxHp : 1;
     this.shieldFraction = snap.maxShield > 0 ? snap.shield / snap.maxShield : 0;
     this.ship.setCharge(snap.chargeSeq > 0 ? jumpChargeFrac(snap.lastProcessedInputSeq - snap.chargeSeq) : null);
+  }
+
+  /** Pirates are peaceful until somebody provokes them, and their name says
+   *  whether you have. */
+  private setStance(snap: PlayerSnapshot) {
+    const foe = snap.foes.split(" ").includes(this.viewerId);
+    this.peaceful = isPirate(this.id) && !foe;
+    if (this.peaceful) this.ship.setName(`${snap.name} (neutral)`, VAGUE.comment);
+    else this.ship.setName(snap.name, foe ? INK.danger : VAGUE.fg);
   }
 
   /** `renderTime` is the interpolation time (server now minus the delay);

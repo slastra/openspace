@@ -73,10 +73,15 @@ packages/client/
   Reconcile snaps to authority when drift exceeds a threshold. When an
   input is late the server flies on with the last one and skips one later;
   `Player.coastedSteps` tells the client how many not to replay. Enemy hulls
-  aren't predicted, so bumping one is corrected by reconcile.
+  are solid to the predictor, carried forward from the newest snapshot at
+  the speed they were moving.
 - **Ships push each other apart exactly** (`separateShips` in
-  `simulation.ts`), at most one cell per tick. Turning is set directly, so
-  Rapier alone would let a rotating hull sweep through its neighbor.
+  `simulation.ts`), in 4 small steps per tick. Rapier's solver leaves
+  ship-to-ship contact alone. Bigger steps made interlocked hulls rattle.
+- **A crash is one event per pair of ships** (`crash.ts`, `crashShips`), by how
+  fast they really closed: damage to the cells in front, and a kick both
+  ships' predictors know about (`kickVx/Vy`). The pair can't crash again for
+  1.5 s, only shove. Rocks work the same way without the kick (`hitRock`).
 - **Remote ships and units interpolate** server snapshots an adaptive
   delay behind server time (`InterpolationDelay`: one tick plus the
   recent peak of snapshot lateness, floor two ticks, ~67 ms on a steady
@@ -152,7 +157,7 @@ with the hull.
   (rammer, gunner, laser) go after an enemy and miners an asteroid, inside
   the 900u control range. A pulsing crosshair marks the target. The server
   clears it on death or when it no longer resolves.
-- **Modules**: hull (Q) is cheap and light and adds 2 supply, armor (W) is tough and heavy,
+- **Modules**: hull (Q) is cheap and light and adds 3 supply, armor (W) is tough and heavy,
   turrets (E) are 19 DPS hitscan, bays (R) launch drones, medbays (T) heal
   modules and drones within 200u. Recycling (X) refunds up to 75% of cost,
   scaled by remaining HP, and is refused if it would cut off other modules.
@@ -167,7 +172,7 @@ with the hull.
 - **Weight**: speed is 1 / (1 + weight / 100), floored at 0.35, and turn
   rate falls faster.
 - **Space jump** (`shared/src/jump.ts`): Space held sends `charge` on each
-  input, letting go sends `jump`. 200u to 800u by charge (0.1 to 1 s), at half
+  input, letting go sends `jump`. 200u to 3200u by charge (0.1 to 2.5 s), at half
   speed meanwhile; 5 to 12 s cooldown by weight. Only the landing spot has to
   be clear, and it slides back along the line until it is.
   - Server and predictor both run `stepJump` per input. Progress is stored as
@@ -175,6 +180,8 @@ with the hull.
     while charging or cooling down and replays agree. The server also holds
     both to its own tick count, since clients choose their sequence numbers.
   - Skipped inputs (late packets) still run `stepJump`, or a jump could vanish.
+  - The landing can be far outside the streamed area, so `views.ts` also sends
+    the rocks around it while a ship charges.
   - Clients tell a jump from flight by `jumpCount` and restart interpolation.
   - Enemy drones near the landing are thrown back and can't steer for 0.4 s.
 - **Spawn safety**: ships spawn at the most open of several random points
@@ -211,6 +218,12 @@ are bought from a budget matched to a pilot's own ship (`designPirate`).
 to go, where they are already going, and what is in the way, then turns at a
 limited rate. Summing pushes away from rocks instead made them flip back and
 forth. From Raider rank up they jump, under the same rules as pilots.
+
+They are neutral until hurt. `grudges.ts` keeps who each one is angry at for
+25 s after the last hit, and `mayAttack` is the one test every gun, drone and
+blast goes through. It lets a pilot's own go at a neutral ship only when it is
+their `focusTargetId`. A pirate uses its `focusTargetId` to aim at one part of
+its prey, and rams when `disarmed`.
 
 They use up player slots, because every ship needs an owner bit in physics.
 One slot always stays open, and a joining pilot evicts a pirate if the room

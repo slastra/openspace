@@ -594,7 +594,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     },
     onRemoteAdd(snap) {
       updateOffset(snap.serverTime);
-      remotes.set(snap.id, new RemotePlayer(snap, renderer, hulls));
+      remotes.set(snap.id, new RemotePlayer(snap, renderer, hulls, net.sessionId));
     },
     onRemoteUpdate(snap) {
       updateOffset(snap.serverTime);
@@ -879,7 +879,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         });
         effects.add(createCreditPopup(event.x, event.y, event.reward));
       } else if (event.kind === "hunted") {
-        hud.pushFeedEntry({ kind: "hunted", name: event.name, color: event.color });
+        hud.pushFeedEntry({ kind: "hunted", name: event.name, color: event.color, ramming: event.ramming });
         sfx.play("alarm");
       } else if (event.kind === "boss") {
         minimap.markBoss(event.x, event.y);

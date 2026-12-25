@@ -226,6 +226,12 @@ export const PROJECTILE_LIFETIME_GRACE_MS = 100;
 /** Closing speed (units/s) under which contact is only a nudge. Scraping
  *  along another hull closes slowly, however fast the ships are. */
 export const CRASH_MIN_SPEED = 120;
+/** Share of a crash that armor feels, and the lift it gives what it hits: an
+ *  armored bow is a ram. */
+export const CRASH_ARMOR_TAKES = 0.5;
+export const CRASH_ARMOR_DEALS = 1.5;
+/** Damage per unit/s of speed into a rock. */
+export const ROCK_DAMAGE_PER_SPEED = 0.08;
 /** Damage per unit/s of closing speed, for two ships of equal mass. */
 export const CRASH_DAMAGE_PER_SPEED = 0.15;
 /** Cells on each side that share a crash's damage, deepest contact first. */

@@ -31,7 +31,12 @@ import {
   disconnectedModules,
   areAllies,
   CRASH_AGAIN_TICKS,
+  CRASH_ARMOR_DEALS,
+  CRASH_ARMOR_TAKES,
   CRASH_CELLS,
+  CRASH_MIN_SPEED,
+  ROCK_DAMAGE_PER_SPEED,
+  lerp,
   type Shadow,
   crashEffect,
   decayKick,
@@ -105,6 +110,7 @@ import {
   gridNearestEnemy,
   rebuildTickGrids,
 } from "./spatial.js";
+import { coolGrudges, mayAttack, provoke } from "./grudges.js";
 import type { Player, Module, Unit, UnitKindMeta } from "@openspace/shared";
 
 /** A ship's modules plus the totals derived from them. Rebuilt every tick. */
@@ -207,6 +213,8 @@ export interface SimContext {
    *  every `simulateTick`. */
   /** Pairs of ships that crashed lately, and the tick they can again. */
   crashedUntil: Map<string, number>;
+  /** What each pirate holds against whom, and until when (grudges.ts). */
+  grudges: Map<string, Map<string, number>>;
   grids: TickGrids;
   /** Monotonically increasing tick counter. Used to stagger heavy AI
    *  passes (e.g. target re-acquisition) across ticks so we don't pay the
@@ -242,6 +250,7 @@ export function simulateTick(
   ctx.tickIndex = (ctx.tickIndex + 1) | 0;
   ctx.pendingEvents.length = 0;
   rebuildHulls(state, ctx.hulls);
+  coolGrudges(state, ctx);
   applyPlayerInputs(state, inputQueues, bodyRefs, ctx);
   advanceConstruction(state);
   rebuildTickGrids(ctx.grids, state);
@@ -758,23 +767,98 @@ function crashShips(
   }
   touching.sort((p, q) => q.depth - p.depth);
   if (!areAllies(a.player.id, b.player.id)) {
-    const spread = (parts: Combatant[], total: number, attacker: string) => {
-      const hit = [...new Set(parts)].slice(0, CRASH_CELLS);
-      for (const part of hit) damage(part, total / hit.length, attacker, ctx, state);
-    };
-    spread(touching.map((t) => t.partA), onA.damage, b.player.id);
-    spread(touching.map((t) => t.partB), onB.damage, a.player.id);
+    const front = (parts: Combatant[]) => [...new Set(parts)].slice(0, CRASH_CELLS);
+    const partsHitA = front(touching.map((t) => t.partA));
+    const partsHitB = front(touching.map((t) => t.partB));
+    // Whoever flew into the other started it: a pirate drifting into a pilot
+    // is no reason for the pirate to be angry.
+    const intoB = -(a.player.movedVx * normal.x + a.player.movedVy * normal.y);
+    const aStarted = intoB > closing / 2;
+    const forA = onA.damage * ramming(partsHitB);
+    const forB = onB.damage * ramming(partsHitA);
+    crush(partsHitA, forA, b.player.id, !aStarted, state, ctx);
+    crush(partsHitB, forB, a.player.id, aStarted, state, ctx);
   }
 
   const at = touching[0] ?? a.pose;
   for (const [ship, kick, sign] of [[a.player, onA.kick, 1], [b.player, onB.kick, -1]] as const) {
     ship.kickVx = normal.x * kick * sign;
     ship.kickVy = normal.y * kick * sign;
-    ship.crashCount = (ship.crashCount + 1) & 0xffff;
-    ship.crashX = clamp(Math.round(at.x), 0, WORLD_WIDTH);
-    ship.crashY = clamp(Math.round(at.y), 0, WORLD_HEIGHT);
-    ship.crashSpeed = Math.min(0xffff, Math.round(closing));
+    reportCrash(ship, at, closing);
   }
+}
+
+/** How much harder these cells hit what they run into. */
+function ramming(parts: Combatant[]): number {
+  const armored = parts.filter((p) => isModule(p) && p.kind === "armor").length;
+  return parts.length === 0 ? 1 : lerp(1, CRASH_ARMOR_DEALS, armored / parts.length);
+}
+
+/** Share a crash out over the cells that took it. What is left over from one
+ *  that breaks goes on into the next. */
+function crush(
+  parts: Combatant[],
+  total: number,
+  attacker: string | undefined,
+  provokes: boolean,
+  state: ArenaState,
+  ctx: SimContext,
+) {
+  let left = total;
+  parts.forEach((part, i) => {
+    const takes = isModule(part) && part.kind === "armor" ? CRASH_ARMOR_TAKES : 1;
+    const dealt = left / (parts.length - i);
+    const health = (part.hp + part.shield) / takes;
+    damage(part, dealt * takes, attacker, ctx, state, provokes);
+    left -= Math.min(dealt, health);
+  });
+}
+
+/**
+ * A ship ran into rock: one knock where it touched, by how fast it was going
+ * into it. Sliding along or resting against one costs nothing. `sunk` is where
+ * it would have ended up and `clear` where the rock left it.
+ */
+function hitRock(
+  ship: Player,
+  hull: Hull,
+  sunk: { x: number; y: number },
+  clear: { x: number; y: number },
+  rocks: CircleObstacle[],
+  state: ArenaState,
+  ctx: SimContext,
+) {
+  const key = `${ship.id} rock`;
+  if (ctx.crashedUntil.has(key)) return;
+  const depth = Math.hypot(clear.x - sunk.x, clear.y - sunk.y);
+  const speed = -(ship.movedVx * (clear.x - sunk.x) + ship.movedVy * (clear.y - sunk.y)) / depth;
+  if (speed < CRASH_MIN_SPEED) return;
+  ctx.crashedUntil.set(key, ctx.tickIndex + CRASH_AGAIN_TICKS);
+  let hit: Combatant = ship;
+  let deepest = -Infinity;
+  let at = { x: ship.x, y: ship.y };
+  for (const part of [ship, ...hull.modules]) {
+    if (part.hp <= 0) continue;
+    const p = isModule(part) ? cellToWorld({ ...sunk, rotation: ship.rotation }, part.gx, part.gy) : sunk;
+    for (const r of rocks) {
+      const d = Math.hypot(r.x - p.x, r.y - p.y);
+      const overlap = contactRadiusOf(part) + r.radius - d;
+      if (overlap <= deepest) continue;
+      deepest = overlap;
+      hit = part;
+      at = { x: r.x + ((p.x - r.x) / d) * r.radius, y: r.y + ((p.y - r.y) / d) * r.radius };
+    }
+  }
+  crush([hit], (speed - CRASH_MIN_SPEED / 2) * ROCK_DAMAGE_PER_SPEED, undefined, false, state, ctx);
+  reportCrash(ship, at, speed);
+}
+
+/** Tell clients about it, for the sparks. */
+function reportCrash(ship: Player, at: { x: number; y: number }, speed: number) {
+  ship.crashCount = (ship.crashCount + 1) & 0xffff;
+  ship.crashX = clamp(Math.round(at.x), 0, WORLD_WIDTH);
+  ship.crashY = clamp(Math.round(at.y), 0, WORLD_HEIGHT);
+  ship.crashSpeed = Math.min(0xffff, Math.round(speed));
 }
 
 function moveShips(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimContext) {
@@ -792,6 +876,7 @@ function moveShips(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
       });
       const clear = resolveHull({ ...pos, rotation: player.rotation }, hull.modules, rocks);
       if (clear.x !== pos.x || clear.y !== pos.y) {
+        hitRock(player, hull, pos, clear, rocks, state, ctx);
         setBodyPosition(ref.body, clear.x, clear.y);
         setBodyVelocity(ref.body, (clear.x - player.x) / TICK_DT, (clear.y - player.y) / TICK_DT);
         pos.x = clear.x;
@@ -904,7 +989,7 @@ function resolveCollisions(
     if (aIsAsteroid || bIsAsteroid) {
       const victim = lookupCombatant(state, aIsAsteroid ? idB : idA);
       if (!victim || victim.hp <= 0) return;
-      if (isProtected(state, victim)) return;
+      if (!isUnit(victim)) return; // ships: see hitRock
       const ref = bodyRefs.get(victim.id);
       if (!ref) return;
       const v = bodyVelocity(ref.body);
@@ -916,7 +1001,7 @@ function resolveCollisions(
     const a = lookupCombatant(state, idA);
     const b = lookupCombatant(state, idB);
     if (!a || !b) return;
-    if (areAllies(teamOf(a), teamOf(b))) return;
+    if (!mayAttack(state, teamOf(a), teamOf(b)) && !mayAttack(state, teamOf(b), teamOf(a))) return;
     // Two ships: `separateShips` saw to that, once for the whole hull.
     if (!isUnit(a) && !isUnit(b)) return;
     if (a.hp <= 0 || b.hp <= 0) return;
@@ -962,6 +1047,8 @@ function damage(
   attackerId: string | undefined,
   ctx: SimContext,
   state: ArenaState,
+  /** Whether a pirate takes it personally. */
+  provokes = true,
 ) {
   // Spawn invulnerability — fresh / just-respawned ships fully ignore
   // incoming damage for SPAWN_INVULN_MS. We also skip attribution so a
@@ -969,6 +1056,7 @@ function damage(
   // record for the next time they actually die.
   if (isProtected(state, victim)) return;
   applyDamage(victim, amount);
+  if (attackerId && provokes) provoke(state, ctx, teamOf(victim), attackerId);
   // Players track for the kill toast, modules for the kill bounty.
   if (attackerId && (isPlayer(victim) || isModule(victim))) {
     ctx.lastAttackerByVictim.set(victim.id, attackerId);
@@ -1030,8 +1118,10 @@ function runUnitAbilities(state: ArenaState, ctx: SimContext) {
     const dx = target.x - unit.x;
     const dy = target.y - unit.y;
     if (dx * dx + dy * dy > range * range) continue;
+    // Bullets take a moment to get there: aim at where the target will be.
+    const at = meta.projectileSpeed ? leadPoint(unit, target, meta.projectileSpeed, state) : target;
     // Never through its own ship: it waits until it has flown clear.
-    if (ownShipInTheWay(unit, target, state, ctx)) continue;
+    if (ownShipInTheWay(unit, at, state, ctx)) continue;
 
     if (meta.projectileSpeed && meta.projectileSpeed > 0) {
       const ownerColor = state.players.get(unit.ownerId)?.color ?? "#ffffff";
@@ -1039,8 +1129,8 @@ function runUnitAbilities(state: ArenaState, ctx: SimContext) {
         state,
         ctx,
         { x: unit.x, y: unit.y, ownerId: unit.ownerId, color: ownerColor },
-        target.x,
-        target.y,
+        at.x,
+        at.y,
         meta.projectileSpeed,
         dmg,
         range,
@@ -1075,8 +1165,21 @@ function lineOfFire(from: { x: number; y: number }, target: Combatant, state: Ar
   return hit ? (hit.cell ?? ship) : target;
 }
 
+/** Where to aim a shot of this speed at something on a moving ship. */
+function leadPoint(
+  from: { x: number; y: number },
+  target: Combatant,
+  speed: number,
+  state: ArenaState,
+): { x: number; y: number } {
+  const ship = isUnit(target) ? undefined : state.players.get(teamOf(target));
+  if (!ship) return target;
+  const flight = Math.hypot(target.x - from.x, target.y - from.y) / speed;
+  return { x: target.x + ship.movedVx * flight, y: target.y + ship.movedVy * flight };
+}
+
 /** Whether a drone's shot at `target` would have to go through its own ship. */
-function ownShipInTheWay(unit: Unit, target: Combatant, state: ArenaState, ctx: SimContext): boolean {
+function ownShipInTheWay(unit: Unit, target: { x: number; y: number }, state: ArenaState, ctx: SimContext): boolean {
   const ship = state.players.get(unit.ownerId);
   if (!ship || ship.hp <= 0) return false;
   return firstCellHit(ship, hullOf(ctx, ship.id).modules.filter((m) => m.hp > 0), unit, target) !== null;
@@ -1160,14 +1263,25 @@ function runModuleAbilities(state: ArenaState, ctx: SimContext) {
       shadows ??= shadowsOn(s, hullOf(ctx, s.ownerId).modules.filter((m) => m.hp > 0));
       return !isShadowed(shadows, Math.atan2(c.y - s.y, c.x - s.x) - ship.rotation);
     };
+    // The ship it was ordered onto comes first: the very part, or failing that
+    // whatever of the ship is nearest.
+    const ordered = ship.focusTargetId ? lookupCombatant(state, ship.focusTargetId) : undefined;
     let target: Combatant | null = null;
-    if (s.targetId) {
+    if (ordered && !areAllies(teamOf(ordered), s.ownerId)) {
+      const near = ordered.hp > 0 && !isInert(ordered) && Math.hypot(ordered.x - s.x, ordered.y - s.y) <= range;
+      if (near && inView(ordered)) target = ordered;
+      else {
+        const team = teamOf(ordered);
+        target = gridNearestEnemy(state, ctx.grids.combatants, s.ownerId, s.x, s.y, range, (c) => teamOf(c) === team && inView(c));
+      }
+    }
+    if (!target && s.targetId) {
       const held = lookupCombatant(state, s.targetId);
       if (
         held &&
         held.hp > 0 &&
         !isInert(held) &&
-        !areAllies(teamOf(held), s.ownerId) &&
+        mayAttack(state, s.ownerId, teamOf(held)) &&
         Math.hypot(held.x - s.x, held.y - s.y) <= range * 1.1 &&
         inView(held)
       ) {
@@ -1175,7 +1289,7 @@ function runModuleAbilities(state: ArenaState, ctx: SimContext) {
       }
     }
     if (!target) {
-      target = gridNearestEnemy(ctx.grids.combatants, s.ownerId, s.x, s.y, range, inView);
+      target = gridNearestEnemy(state, ctx.grids.combatants, s.ownerId, s.x, s.y, range, inView);
     }
     s.targetId = target ? target.id : "";
 
@@ -1209,19 +1323,19 @@ function targetAhead(
   const shadows = shadowsOn(gun, hullOf(ctx, ship.id).modules.filter((m) => m.hp > 0));
   let best: { x: number; y: number; angle: number } | null = null;
   let bestScore = Infinity;
+  const ordered = ship.focusTargetId ? lookupCombatant(state, ship.focusTargetId) : undefined;
+  const orderedTeam = ordered ? teamOf(ordered) : "";
   ctx.grids.combatants.forEachOtherTeamInRadius(gun.ownerId, gun.x, gun.y, range, (c) => {
-    if (c.hp <= 0 || isInert(c) || areAllies(teamOf(c), gun.ownerId)) return;
+    if (c.hp <= 0 || isInert(c) || !mayAttack(state, gun.ownerId, teamOf(c))) return;
     const d = Math.hypot(c.x - gun.x, c.y - gun.y);
     if (d > range) return;
     // Lead a moving ship: shells take most of a second to cross the range.
     const team = isPlayer(c) || isModule(c) ? state.players.get(teamOf(c)) : undefined;
-    const flight = d / shellSpeed;
-    const x = c.x + (team?.movedVx ?? 0) * flight;
-    const y = c.y + (team?.movedVy ?? 0) * flight;
+    const { x, y } = leadPoint(gun, c, shellSpeed, state);
     const angle = Math.atan2(y - gun.y, x - gun.x);
     const offBow = shortestAngleDelta(ship.rotation, angle);
     if (Math.abs(offBow) > arc || isShadowed(shadows, offBow)) return;
-    const score = d + (team ? 0 : range);
+    const score = d + (team ? 0 : range) - (teamOf(c) === orderedTeam ? range * 2 : 0);
     if (score >= bestScore) return;
     bestScore = score;
     best = { x, y, angle };
@@ -1294,7 +1408,7 @@ function runExplosions(state: ArenaState, ctx: SimContext) {
       ctx.grids.combatants.forEachOtherTeamInRadius(team, unit.x, unit.y, radius, (c) => {
         if (c.id === unit.id) return;
         if (c.hp <= 0) return;
-        if (areAllies(teamOf(c), team)) return;
+        if (!mayAttack(state, team, teamOf(c))) return;
         if (isInert(c)) return;
         const dx = c.x - unit.x;
         const dy = c.y - unit.y;
@@ -1360,7 +1474,7 @@ function stepProjectiles(state: ArenaState, ctx: SimContext) {
     let victimD2 = Infinity;
     ctx.grids.combatants.forEachOtherTeamInRadius(p.team, p.x, p.y, PROJECTILE_HIT_QUERY_RADIUS, (c) => {
       if (c.hp <= 0) return;
-      if (areAllies(teamOf(c), p.team)) return;
+      if (!mayAttack(state, p.team, teamOf(c))) return;
       if (isInert(c)) return;
       const r = contactRadiusOf(c) + PROJECTILE_RADIUS;
       const dx = c.x - p.x;

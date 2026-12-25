@@ -18,6 +18,7 @@ import {
   gridNearestFriendlyDamaged,
 } from "./spatial.js";
 import { inControlRange } from "./carrier.js";
+import { mayAttack } from "./grudges.js";
 
 export interface Velocity {
   vx: number;
@@ -108,12 +109,13 @@ export function defaultAcquireTarget(
       t &&
       t.hp > 0 &&
       !isInert(t) &&
+      mayAttack(state, teamOf(unit), teamOf(t)) &&
       isHeld(unit, t, state, meta)
     ) {
       return t;
     }
   }
-  return gridNearestEnemy(grids.combatants, teamOf(unit), unit.x, unit.y, meta.aggroRadius);
+  return gridNearestEnemy(state, grids.combatants, teamOf(unit), unit.x, unit.y, meta.aggroRadius);
 }
 
 /** Rammer: charge enemies at full speed; otherwise hold formation. */

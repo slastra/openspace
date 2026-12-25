@@ -16,6 +16,7 @@ import {
   stepPlayer,
   worldToCell,
 } from "@openspace/shared";
+import { provoke } from "./grudges.js";
 import { createTestWorld } from "./testWorld.js";
 
 /** One tick of full-speed travel for a ship with no fleet drag. */
@@ -656,8 +657,9 @@ describe("hull combat", () => {
     for (let i = 0; i < 90; i++) w.tick();
     expect(w.state.projectiles.size).toBe(0);
     for (const p of ships) expect(p.hp).toBe(p.maxHp);
-    // Both still go for a pilot.
+    // Both still go for a pilot who provoked them.
     const pilot = w.addPlayer("c", 3300, 3100);
+    for (const p of ships) provoke(w.state, w.ctx, p.id, "c");
     for (let i = 0; i < 90; i++) w.tick();
     expect(pilot.hp).toBeLessThan(pilot.maxHp);
   });

@@ -57,6 +57,7 @@ export interface PlayerSnapshot {
   /** Player's click-designated focus target (combatant or asteroid id).
    *  Empty string ⇒ no focus. Drives the local crosshair render. */
   focusTargetId: string;
+  foes: string;
   /** Server's tick time when this state was sampled — use for jitter-free interpolation. */
   serverTime: number;
 }
@@ -404,6 +405,7 @@ function toPlayerSnapshot(p: Player, serverTime: number): PlayerSnapshot {
     crashSpeed: p.crashSpeed,
     invulnerableUntil: p.invulnerableUntil,
     focusTargetId: p.focusTargetId,
+    foes: p.foes,
     serverTime,
   };
 }

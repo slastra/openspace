@@ -221,6 +221,8 @@ export interface HuntedFeedEntry {
   kind: "hunted";
   name: string;
   color: string;
+  /** Out of weapons, and coming to ram. */
+  ramming: boolean;
   pushedAt: number;
 }
 

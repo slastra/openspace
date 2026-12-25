@@ -34,10 +34,15 @@ near an asteroid, and spend what they bring in on modules and drones.
 - **Engines carry weight**, so a heavy ship can still move and turn.
 - **Cannons are aimed by flying.** They only fire at what the bow points
   at, but outrange everything a ship can carry.
-- **Pirates hunt you.** They come sized to your ship and get bigger as you
-  do, and the bigger ones can jump after you. Sink one and its wreck is
-  yours, drones included. Every few minutes a
-  Dreadnought arrives and is marked on everyone's map.
+- **Pirates are neutral** until you attack one, by clicking it or flying into
+  it. Then it fights back, aims for your guns first, and rams you once it has
+  nothing left to shoot. They come sized to your ship, and the bigger ones
+  can jump after you. Sink one and its wreck is yours, drones included. Every
+  few minutes a Dreadnought arrives and is marked on everyone's map.
+- **Guns can't shoot through your own ship.** Mount turrets on the outside and
+  keep the cells ahead of a cannon clear. Placing one shows what it can hit.
+- **Ramming works.** Damage goes by speed, and the lighter ship takes more of
+  it. An armored bow takes half and hits harder. Scraping past is harmless.
 - **Sections break off.** Destroy a connector and everything beyond it
   drifts away, leaving salvage worth half its cost.
 - **Drones live inside.** They launch when there's something to shoot,

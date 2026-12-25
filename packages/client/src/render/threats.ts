@@ -13,7 +13,8 @@ const EDGE = 10;
 
 /**
  * Arrows around your ship toward every other ship that is near but off
- * screen, in that ship's color. They grow and brighten as it comes closer.
+ * screen, in that ship's color. They grow and brighten as it comes closer,
+ * and stay faint for a pirate that is at peace with you.
  */
 export class Threats {
   private readonly container = new Container({ label: "threats" });
@@ -41,7 +42,7 @@ export class Threats {
         arrow.position.set(w / 2 + Math.cos(angle) * ring, h / 2 + Math.sin(angle) * ring);
         arrow.rotation = angle;
         arrow.scale.set(0.8 + near * 0.7);
-        arrow.alpha = 0.45 + near * 0.55;
+        arrow.alpha = (0.45 + near * 0.55) * (r.peaceful ? 0.4 : 1);
         arrow.tint = lighten(parseHexColor(r.color), 0.2);
       }
     }

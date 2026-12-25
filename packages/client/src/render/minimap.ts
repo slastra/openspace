@@ -121,7 +121,7 @@ export class Minimap {
 
     for (const r of remotes) {
       if (r.hp <= 0) continue;
-      d.circle(mx(r.renderedX), my(r.renderedY), 2.5).fill({ color: parseHexColor(r.color), alpha: 0.95 });
+      d.circle(mx(r.renderedX), my(r.renderedY), 2.5).fill({ color: parseHexColor(r.color), alpha: r.peaceful ? 0.45 : 0.95 });
     }
 
     if (this.boss && now - this.boss.at < BOSS_STALE_MS) {

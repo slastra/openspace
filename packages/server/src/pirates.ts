@@ -11,6 +11,7 @@ import {
   PIRATE_ID_PREFIX,
   PLAYER_FULL_SPEED_DIST,
   PLAYER_INPUT_DEADZONE,
+  PLAYER_SPEED,
   type Player,
   type PlayerInput,
   STARTING_SUPPLY_CAP,
@@ -20,6 +21,8 @@ import {
   WORLD_WIDTH,
   asteroidRadius,
   clamp,
+  firstCellHit,
+  hullDragFactor,
   isGun,
   isPirate,
   jumpRange,
@@ -96,9 +99,8 @@ const BOSS_HP = 500;
 const BOSS_CREDITS = 200;
 const BOSS_FIRST_SECONDS = 150;
 const BOSS_AGAIN_SECONDS = 180;
-/** It guards the spot where it arrived: attacks pilots this near to it, and
- *  gives up on any who lead it this far from its post. */
-const BOSS_NOTICE_RANGE = 1000;
+/** It guards the spot where it arrived, and gives up on whoever leads it this
+ *  far from there. */
 const BOSS_POST_RANGE = 2200;
 /** How often pilots are told where it is, for their maps. */
 const BOSS_REPORT_TICKS = 60;
@@ -118,12 +120,7 @@ const MAX_BUDGET = 480;
 const BUDGET_SHARE: [low: number, high: number] = [0.5, 1.1];
 const VETERAN_SHARE: [low: number, high: number] = [0.85, 1.35];
 const VETERAN_WORTH = 250;
-/** Pirates leave pilots worth less than this share of themselves alone,
- *  unless those shoot first. High enough that a hunter sized to a pilot's
- *  old ship doesn't farm the bare core they come back as. */
-const PREY_MIN_SHARE = 0.75;
-
-/** A ship worth this much draws two hunters at a time. */
+/** With a pilot worth this much around, more of them come by. */
 const PACK_WORTH = 120;
 
 const MAX_PIRATES = 5;
@@ -133,7 +130,6 @@ const FIRST_SPAWN_SECONDS = 25;
 const SPAWN_SECONDS = 14;
 /** They arrive out of sight of their mark, but not far. */
 const SPAWN_DISTANCE: [number, number] = [2100, 2700];
-const HUNT_RANGE = 3200;
 const LOSE_RANGE = 4200;
 /** A pirate with no pilot this near for a while leaves the arena. */
 const LEASH_RANGE = 5500;
@@ -167,7 +163,27 @@ const PIRATE_JUMP_MAX = 800;
 const JUMP_SHORT_BY = 90;
 const FLEE_HP_FRAC = 0.4;
 const FLEE_SECONDS = 7;
-const GRUDGE_SECONDS = 20;
+
+/** Speed they drift about at while nobody has provoked them. */
+const CRUISE = 0.45;
+/** Room they give pilots they have no quarrel with. */
+const POLITE_SPACING = 220;
+
+/** A pirate with nothing left to shoot rams. After a hit it backs off this
+ *  long for another run-up. */
+const RUN_UP_SECONDS = 1.6;
+/** Farthest ahead it reckons where its target is going. */
+const INTERCEPT_SECONDS = 1.2;
+
+/** What they shoot at, best first. They stay with one part of a ship until it
+ *  is gone, out of sight behind the rest, or this long has passed. */
+const AIM_ORDER = ["cannon", "turret", "bay", "medbay", "engine"];
+const AIM_SECONDS = 6;
+
+interface Point {
+  x: number;
+  y: number;
+}
 
 interface Brain {
   id: string;
@@ -187,14 +203,18 @@ interface Brain {
   closing: boolean;
   fleeUntil: number;
   hasFled: boolean;
-  grudgeUntil: number;
+  /** Nothing left to shoot with: it rams instead. */
+  desperate: boolean;
+  /** Backing off for another run at its prey until then. */
+  runUpUntil: number;
+  crashesSeen: number;
+  aimUntil: number;
   lonelySince: number;
   /** Got its kill: on its way out, which leaves the wreck to its owner. */
   sated: boolean;
   goal: { x: number; y: number };
   /** The boss's: where it stands guard. */
   post: { x: number; y: number } | null;
-  toughness: number;
   /** Spreads the thinking of several pirates over different ticks. */
   phase: number;
   seq: number;
@@ -393,9 +413,9 @@ export class Pirates {
   }
 
   private spawnFor(pilots: Player[]) {
-    // One each while everybody is small, and company once somebody isn't.
+    // A couple around while everybody is small, and more once somebody isn't.
     const grown = pilots.some((p) => shipWorth(this.host.state, p) > PACK_WORTH);
-    const room = Math.min(MAX_PIRATES, pilots.length + (grown ? 2 : 0));
+    const room = Math.min(MAX_PIRATES, pilots.length + (grown ? 3 : 1));
     const roaming = this.brains.size - (this.bossId ? 1 : 0);
     if (roaming >= room || this.host.freeSlots() <= RESERVED_SLOTS) return;
     const marks = pilots.filter((p) => p.hp > 0);
@@ -477,12 +497,14 @@ export class Pirates {
       closing: true,
       fleeUntil: 0,
       hasFled: false,
-      grudgeUntil: 0,
+      desperate: false,
+      runUpUntil: 0,
+      crashesSeen: 0,
+      aimUntil: 0,
       lonelySince: 0,
       sated: false,
       goal: { ...at },
       post: null,
-      toughness: 0,
       phase: this.counter,
       seq: 0,
     });
@@ -512,22 +534,78 @@ export class Pirates {
   /** Pick prey and moods, a few times a second. */
   private rethink(brain: Brain, ship: Player, pilots: Player[], now: number) {
     const { state } = this.host;
-    let toughness = ship.hp;
-    for (const m of this.host.hullOf(brain.id).modules) toughness += m.hp;
-    if (toughness < brain.toughness - 1) brain.grudgeUntil = now + GRUDGE_SECONDS * 1000;
-    brain.toughness = toughness;
+    const before = brain.preyId;
+    const wasDesperate = brain.desperate;
+    const foes = this.foesOf(brain, ship);
+    brain.desperate = foes.length > 0 && this.disarmed(brain.id);
+    if (brain.post) this.guard(brain, ship, foes, brain.post);
+    else this.roam(brain, ship, pilots, foes, now);
+    const prey = state.players.get(brain.preyId);
+    this.takeAim(brain, ship, prey, now);
+    if (prey && (brain.preyId !== before || brain.desperate !== wasDesperate)) {
+      this.host.tell(brain.preyId, { kind: "hunted", name: ship.name, color: ship.color, ramming: brain.desperate });
+    }
+  }
 
-    if (brain.post) {
-      this.guard(brain, ship, pilots, brain.post, now);
+  /** Those who provoked it, nearest first. */
+  private foesOf(brain: Brain, ship: Player): Player[] {
+    const foes: Player[] = [];
+    for (const id of ship.foes.split(" ")) {
+      const p = this.host.state.players.get(id);
+      if (!p || (p.hp <= 0 && id !== brain.preyId)) continue;
+      foes.push(p);
+    }
+    const d = (p: Player) => Math.hypot(p.x - ship.x, p.y - ship.y);
+    return foes.sort((a, b) => d(a) - d(b));
+  }
+
+  /** Whether it has no gun and no fighting drone left. */
+  private disarmed(id: string): boolean {
+    if (this.host.hullOf(id).modules.some((m) => m.hp > 0 && isGun(MODULE_KIND_META[m.kind]))) return false;
+    for (const u of this.host.state.units.values()) {
+      if (u.ownerId !== id || u.hp <= 0) continue;
+      const meta = UNIT_KIND_META[u.kind];
+      if (meta && (meta.role === "attack" || (meta.abilityDamage ?? 0) > 0)) return false;
+    }
+    return true;
+  }
+
+  /** Order its guns and drones onto one part of its prey, the most dangerous
+   *  one that isn't covered by others, and leave them on it for a while. */
+  private takeAim(brain: Brain, ship: Player, prey: Player | undefined, now: number) {
+    if (!prey || prey.hp <= 0) {
+      ship.focusTargetId = "";
       return;
     }
-    if (!brain.hasFled && ship.hp < ship.maxHp * FLEE_HP_FRAC) {
+    const live = this.host.hullOf(prey.id).modules.filter((m) => m.hp > 0);
+    const exposed = (m: { x: number; y: number; id: string }) => {
+      const hit = firstCellHit(prey, live, ship, m);
+      return !hit || hit.cell?.id === m.id;
+    };
+    const held = live.find((m) => m.id === ship.focusTargetId);
+    if (now < brain.aimUntil && (held ? exposed(held) : ship.focusTargetId === prey.id)) return;
+    const rank = (kind: string) => AIM_ORDER.indexOf(kind);
+    const pick = live
+      .filter((m) => rank(m.kind) >= 0 && exposed(m))
+      .sort(
+        (a, b) =>
+          rank(a.kind) - rank(b.kind) ||
+          Math.hypot(a.x - ship.x, a.y - ship.y) - Math.hypot(b.x - ship.x, b.y - ship.y),
+      )[0];
+    ship.focusTargetId = pick?.id ?? prey.id;
+    brain.aimUntil = now + AIM_SECONDS * 1000;
+  }
+
+  /** Any pirate but the boss: about its own business, or after whoever hurt it. */
+  private roam(brain: Brain, ship: Player, pilots: Player[], foes: Player[], now: number) {
+    const { state } = this.host;
+    if (!brain.hasFled && !brain.desperate && ship.hp < ship.maxHp * FLEE_HP_FRAC) {
       brain.hasFled = true;
       brain.fleeUntil = now + FLEE_SECONDS * 1000;
     }
 
     const held = state.players.get(brain.preyId);
-    if (held && held.hp <= 0) brain.sated = true;
+    if (brain.preyId && (!held || held.hp <= 0)) brain.sated = true;
     if (brain.sated) {
       brain.preyId = "";
       const { ship: from, distance } = nearest(ship, pilots);
@@ -539,27 +617,12 @@ export class Pirates {
       brain.goal = { x: ship.x + ((ship.x - from.x) / d) * 1500, y: ship.y + ((ship.y - from.y) / d) * 1500 };
       return;
     }
-    const angry = now < brain.grudgeUntil;
-    const fair = (p: Player) => angry || shipWorth(state, p) >= brain.budget * PREY_MIN_SHARE;
-    if (held && held.hp > 0 && fair(held) && Math.hypot(held.x - ship.x, held.y - ship.y) < LOSE_RANGE) return;
-
-    brain.preyId = "";
-    let best = HUNT_RANGE;
-    for (const p of pilots) {
-      if (p.hp <= 0 || p.invulnerableUntil > now || !fair(p)) continue;
-      // One at a time for the small, two for the big.
-      const hunters = [...this.brains.values()].filter((b) => b.preyId === p.id).length;
-      if (hunters >= (shipWorth(state, p) > PACK_WORTH ? 2 : 1)) continue;
-      const d = Math.hypot(p.x - ship.x, p.y - ship.y);
-      if (d >= best) continue;
-      best = d;
-      brain.preyId = p.id;
-    }
-    if (brain.preyId) {
-      this.host.tell(brain.preyId, { kind: "hunted", name: ship.name, color: ship.color });
-      return;
-    }
-    // Nobody worth it: drift between spots near whoever is around.
+    // It stays with the one it is after while they are in reach.
+    const inReach = (p: Player) => p.hp > 0 && Math.hypot(p.x - ship.x, p.y - ship.y) < LOSE_RANGE;
+    const next = held && foes.includes(held) && inReach(held) ? held : foes.find(inReach);
+    brain.preyId = next?.id ?? "";
+    if (next) return;
+    // At peace: drift between spots near whoever is around.
     if (Math.hypot(brain.goal.x - ship.x, brain.goal.y - ship.y) < 200) {
       const around = nearest(ship, pilots).ship ?? ship;
       const angle = this.random() * Math.PI * 2;
@@ -571,35 +634,31 @@ export class Pirates {
     }
   }
 
-  /** The boss's mind: hold the post, and go for whoever comes too close or
-   *  opened fire. */
-  private guard(brain: Brain, ship: Player, pilots: Player[], post: { x: number; y: number }, now: number) {
+  /** The boss's mind: hold the post, and see off whoever attacks it. */
+  private guard(brain: Brain, ship: Player, foes: Player[], post: { x: number; y: number }) {
     const before = brain.preyId;
-    brain.preyId = "";
-    let best = now < brain.grudgeUntil ? BOSS_NOTICE_RANGE * 1.6 : BOSS_NOTICE_RANGE;
-    for (const p of pilots) {
-      if (p.hp <= 0 || p.invulnerableUntil > now) continue;
-      if (Math.hypot(p.x - post.x, p.y - post.y) > BOSS_POST_RANGE) continue;
-      const d = Math.hypot(p.x - ship.x, p.y - ship.y);
-      if (d >= best) continue;
-      best = d;
-      brain.preyId = p.id;
-    }
-    if (brain.preyId && brain.preyId !== before) {
-      this.host.tell(brain.preyId, { kind: "hunted", name: ship.name, color: ship.color });
-    }
-    if (!brain.preyId && before) brain.goal = { ...post };
+    const prey = foes.find((p) => p.hp > 0 && Math.hypot(p.x - post.x, p.y - post.y) <= BOSS_POST_RANGE);
+    brain.preyId = prey?.id ?? "";
+    if (!prey && before) brain.goal = { ...post };
     if (!brain.preyId && Math.hypot(brain.goal.x - ship.x, brain.goal.y - ship.y) < 200) {
       const angle = this.random() * Math.PI * 2;
       brain.goal = { x: post.x + Math.cos(angle) * 500, y: post.y + Math.sin(angle) * 500 };
     }
   }
 
+  private intercept(ship: Player, prey: Player): Point {
+    const speed = PLAYER_SPEED * hullDragFactor(this.host.hullOf(ship.id).weight);
+    const seconds = Math.min(INTERCEPT_SECONDS, Math.hypot(prey.x - ship.x, prey.y - ship.y) / speed);
+    return { x: prey.x + prey.movedVx * seconds, y: prey.y + prey.movedVy * seconds };
+  }
+
   private fly(brain: Brain, ship: Player, now: number) {
     const queue = this.host.queueOf(brain.id);
     if (!queue) return;
     const { state } = this.host;
-    const prey = state.players.get(brain.preyId);
+    const target = state.players.get(brain.preyId);
+    // To ram a moving ship, fly at where it is going.
+    const prey = target && brain.desperate ? this.intercept(ship, target) : target;
     let vx = brain.goal.x - ship.x;
     let vy = brain.goal.y - ship.y;
     if (prey) {
@@ -610,7 +669,12 @@ export class Pirates {
       // Along the line to the prey: 1 closes in, -1 backs off.
       let pull = 1;
       let circle = 0;
-      if (now < brain.fleeUntil) pull = -1;
+      if (brain.crashesSeen !== ship.crashCount) {
+        brain.crashesSeen = ship.crashCount;
+        brain.runUpUntil = now + RUN_UP_SECONDS * 1000;
+      }
+      if (brain.desperate) pull = now < brain.runUpUntil ? -1 : 1;
+      else if (now < brain.fleeUntil) pull = -1;
       else if (tactic === "orbit") {
         pull = Math.max(-1, Math.min(1, (d - range) / 120));
         circle = brain.spin * (1 - Math.abs(pull) * 0.6);
@@ -626,7 +690,7 @@ export class Pirates {
     const want = Math.atan2(vy, vx);
     const heading = this.steer(brain, ship, want, prey);
     // Something keeps it from circling this way: go round the other way.
-    if (prey && brain.style.tactic === "orbit" && turnBetween(want, heading) > 0.9) {
+    if (prey && !brain.desperate && brain.style.tactic === "orbit" && turnBetween(want, heading) > 0.9) {
       if (++brain.blockedTicks > BLOCKED_TICKS && now >= brain.spinUntil) {
         brain.spinUntil = now + SPIN_SECONDS * 1000;
         brain.spin = brain.spin === 1 ? -1 : 1;
@@ -636,8 +700,8 @@ export class Pirates {
 
     // A rammer eases off to turn onto its prey and to stay on it, where at
     // full speed it would sail past and have to come round again.
-    let throttle = 1;
-    if (prey && brain.style.tactic === "ram" && now >= brain.fleeUntil) {
+    let throttle = prey || brain.sated ? 1 : CRUISE;
+    if (prey && !brain.desperate && brain.style.tactic === "ram" && now >= brain.fleeUntil) {
       const d = Math.hypot(prey.x - ship.x, prey.y - ship.y);
       const near = clamp((d - brain.style.range) / 200, 0, 1);
       throttle = Math.max(0.12, near + (1 - near) * 0.6 * Math.cos(turnBetween(want, heading)) * clamp(d / brain.style.range - 0.6, 0, 1));
@@ -665,7 +729,7 @@ export class Pirates {
    * current heading, and turning at a limited rate, is what keeps it from
    * dithering between two ways round a rock.
    */
-  private steer(brain: Brain, ship: Player, want: number, prey: Player | undefined): number {
+  private steer(brain: Brain, ship: Player, want: number, prey: Point | undefined): number {
     const reach = this.host.hullOf(brain.id).radius;
     // What lies behind the prey isn't in the way.
     const look = prey ? Math.min(LOOK_AHEAD, Math.hypot(prey.x - ship.x, prey.y - ship.y)) : LOOK_AHEAD;
@@ -681,6 +745,10 @@ export class Pirates {
     for (const other of this.brains.values()) {
       const mate = other === brain ? undefined : this.host.state.players.get(other.id);
       if (mate && mate.hp > 0) consider(mate, reach + this.host.hullOf(other.id).radius + PACK_SPACING, 1.2);
+    }
+
+    if (!prey) {
+      for (const p of this.pilots()) if (p.hp > 0) consider(p, reach + this.host.hullOf(p.id).radius + POLITE_SPACING, 2);
     }
 
     let best = want;
@@ -718,7 +786,7 @@ export class Pirates {
   private jump(
     brain: Brain,
     ship: Player,
-    prey: Player | undefined,
+    prey: Point | undefined,
     seq: number,
     now: number,
   ): { angle: number; go: boolean } | null {
@@ -743,6 +811,7 @@ export class Pirates {
   /** How far it would like to jump: toward its prey, away if negative. */
   private jumpWish(brain: Brain, distance: number, now: number): number {
     if (now < brain.fleeUntil) return distance < 900 ? -PIRATE_JUMP_MAX : 0;
+    if (brain.desperate) return now >= brain.runUpUntil && distance > 500 ? Math.min(distance - 250, PIRATE_JUMP_MAX) : 0;
     const { tactic, range } = brain.style;
     // Kept at arm's length by design, so it backs off when crowded.
     if (tactic === "orbit" && range > 400 && distance < range * 0.55) return -Math.max(JUMP_RANGE_MIN, range - distance);

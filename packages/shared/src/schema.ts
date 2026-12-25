@@ -72,6 +72,9 @@ export const Player = schema(
      *  no focus, units fall back to auto-acquire. Cleared on death and
      *  per-tick when the referenced entity no longer exists. */
     focusTargetId: t.string().default(""),
+    /** A pirate's: the ids of the pilots who provoked it, space-separated.
+     *  It leaves everybody else alone (server/grudges.ts). */
+    foes: t.string().default(""),
     /** Live owned-unit count (excludes wreckage orphans). Maintained by
      *  the server alongside `supplyUsed`; server-only, for the unit cap. */
     ownedUnitCount: t.number().noSync().default(0),

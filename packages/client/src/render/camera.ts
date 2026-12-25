@@ -44,8 +44,9 @@ const CLOSE_UP_ZOOM = 1.25;
 const COMFORT_SHORT_SIDE_U = 620;
 /** Decay per second of the view's lag behind a jump: nearly there in 0.2 s. */
 const GLIDE_RATE = 16;
-/** Screen pixels kept clear beyond a point the camera pulled back for. */
-const REACH_MARGIN_PX = 100;
+/** Share of the screen kept clear beyond a point the camera went to show, so
+ *  that it isn't under the HUD. */
+const REACH_MARGIN = 0.2;
 /** Easing per second of that pull. */
 const REACH_RATE = 7;
 
@@ -98,16 +99,17 @@ export function createCamera(
     closeUpMix += ((closeUp ? 1 : 0) - closeUpMix) * (1 - Math.exp(-dt * 14));
     zoom += Math.max(0, CLOSE_UP_ZOOM - zoom) * closeUpMix;
     const fit = Math.min(
-      (w / 2 - REACH_MARGIN_PX) / Math.max(1, Math.abs(reachX)),
-      (h / 2 - REACH_MARGIN_PX) / Math.max(1, Math.abs(reachY)),
+      (w * (0.5 - REACH_MARGIN)) / Math.max(1, Math.abs(reachX)),
+      (h * (0.5 - REACH_MARGIN)) / Math.max(1, Math.abs(reachY)),
     );
     const want = Math.min(1, Math.max(min, fit) / zoom);
     pull += (want - pull) * (1 - Math.exp(-dt * REACH_RATE));
     zoom *= pull;
-    const beyond = (d: number, half: number) => Math.sign(d) * Math.max(0, Math.abs(d) - (half - REACH_MARGIN_PX) / zoom);
+    const beyond = (d: number, size: number) =>
+      Math.sign(d) * Math.max(0, Math.abs(d) - (size * (0.5 - REACH_MARGIN)) / zoom);
     const ease = 1 - Math.exp(-dt * REACH_RATE);
-    panX += (beyond(reachX, w / 2) - panX) * ease;
-    panY += (beyond(reachY, h / 2) - panY) * ease;
+    panX += (beyond(reachX, w) - panX) * ease;
+    panY += (beyond(reachY, h) - panY) * ease;
     let sx = 0;
     let sy = 0;
     if (shakeMag > 0.05) {
