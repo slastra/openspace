@@ -106,8 +106,12 @@ const BUDGET_SHARE: [low: number, high: number] = [0.5, 1.1];
 const VETERAN_SHARE: [low: number, high: number] = [0.85, 1.35];
 const VETERAN_WORTH = 250;
 /** Pirates leave pilots worth less than this share of themselves alone,
- *  unless those shoot first. */
-const PREY_MIN_SHARE = 0.4;
+ *  unless those shoot first. High enough that a hunter sized to a pilot's
+ *  old ship doesn't farm the bare core they come back as. */
+const PREY_MIN_SHARE = 0.75;
+
+/** A ship worth this much draws two hunters at a time. */
+const PACK_WORTH = 120;
 
 const MAX_PIRATES = 5;
 /** Slots pirates never take, so a pilot can always join. */
@@ -121,6 +125,8 @@ const LOSE_RANGE = 4200;
 /** A pirate with no pilot this near for a while leaves the arena. */
 const LEASH_RANGE = 5500;
 const LEASH_SECONDS = 30;
+/** Out of every pilot's sight, so it isn't seen to vanish. */
+const SATED_LEAVES_AT = 1900;
 const RETHINK_TICKS = 12;
 const EDGE_MARGIN = 700;
 /** Clear space pirates like to keep between each other's hulls. */
@@ -142,6 +148,8 @@ interface Brain {
   hasFled: boolean;
   grudgeUntil: number;
   lonelySince: number;
+  /** Got its kill: on its way out, which leaves the wreck to its owner. */
+  sated: boolean;
   goal: { x: number; y: number };
   /** The boss's: where it stands guard. */
   post: { x: number; y: number } | null;
@@ -297,6 +305,7 @@ export class Pirates {
         }
       } else brain.lonelySince = 0;
       if ((this.tick + brain.phase) % RETHINK_TICKS === 0) this.rethink(brain, ship, pilots, now);
+      if (!this.brains.has(brain.id)) continue;
       this.fly(brain, ship, now);
     }
   }
@@ -315,7 +324,9 @@ export class Pirates {
   }
 
   private spawnFor(pilots: Player[]) {
-    const room = Math.min(MAX_PIRATES, pilots.length + 2);
+    // One each while everybody is small, and company once somebody isn't.
+    const grown = pilots.some((p) => shipWorth(this.host.state, p) > PACK_WORTH);
+    const room = Math.min(MAX_PIRATES, pilots.length + (grown ? 2 : 0));
     const roaming = this.brains.size - (this.bossId ? 1 : 0);
     if (roaming >= room || this.host.freeSlots() <= RESERVED_SLOTS) return;
     const marks = pilots.filter((p) => p.hp > 0);
@@ -394,6 +405,7 @@ export class Pirates {
       hasFled: false,
       grudgeUntil: 0,
       lonelySince: 0,
+      sated: false,
       goal: { ...at },
       post: null,
       toughness: 0,
@@ -441,6 +453,18 @@ export class Pirates {
     }
 
     const held = state.players.get(brain.preyId);
+    if (held && held.hp <= 0) brain.sated = true;
+    if (brain.sated) {
+      brain.preyId = "";
+      const { ship: from, distance } = nearest(ship, pilots);
+      if (!from || distance > SATED_LEAVES_AT) {
+        this.remove(brain.id);
+        return;
+      }
+      const d = distance || 1;
+      brain.goal = { x: ship.x + ((ship.x - from.x) / d) * 1500, y: ship.y + ((ship.y - from.y) / d) * 1500 };
+      return;
+    }
     const angry = now < brain.grudgeUntil;
     const fair = (p: Player) => angry || shipWorth(state, p) >= brain.budget * PREY_MIN_SHARE;
     if (held && held.hp > 0 && fair(held) && Math.hypot(held.x - ship.x, held.y - ship.y) < LOSE_RANGE) return;
@@ -449,9 +473,9 @@ export class Pirates {
     let best = HUNT_RANGE;
     for (const p of pilots) {
       if (p.hp <= 0 || p.invulnerableUntil > now || !fair(p)) continue;
-      // One at a time for the small, two for the big, unless provoked.
+      // One at a time for the small, two for the big.
       const hunters = [...this.brains.values()].filter((b) => b.preyId === p.id).length;
-      if (!angry && hunters >= (shipWorth(state, p) > 120 ? 2 : 1)) continue;
+      if (hunters >= (shipWorth(state, p) > PACK_WORTH ? 2 : 1)) continue;
       const d = Math.hypot(p.x - ship.x, p.y - ship.y);
       if (d >= best) continue;
       best = d;

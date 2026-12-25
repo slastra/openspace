@@ -89,6 +89,23 @@ describe("Pirates", () => {
   });
 });
 
+describe("a pirate that got its kill", () => {
+  it("flies off and is gone", async () => {
+    const w = await createTestWorld();
+    const { pirates, run } = hire(w);
+    const me = w.addPlayer("a", 6000, 6000);
+    for (let i = 1; i <= 3; i++) w.addModule("a", "armor", i, 0);
+    const id = pirates.spawn(20, PIRATE_STYLES[0]!, { x: 7000, y: 6000 })!;
+    run(1);
+    me.hp = 0;
+    run(3);
+    const foe = w.state.players.get(id)!;
+    expect(Math.hypot(foe.x - me.x, foe.y - me.y)).toBeGreaterThan(1300);
+    run(6);
+    expect(w.state.players.has(id)).toBe(false);
+  });
+});
+
 describe("the Dreadnought", () => {
   it("is a legal ship, in some order of building", () => {
     const { modules, drones } = bossDesign();
