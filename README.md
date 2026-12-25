@@ -17,7 +17,7 @@ rendering, Colyseus state sync, Svelte 5 HUD.
 | **Left-click** | Focus a target: attack drones go after the picked enemy, miners the picked asteroid, within 900u of your ship. Click empty space to clear. |
 | **Space** (hold) | Charge a space jump toward the cursor and call your drones in. Release to jump |
 | **A / S / D / F / G / H** | Buy a rammer / miner / gunner / laser / repair / shielder drone |
-| **Q / W / E / R / T / Y / U** | Toggle hull / armor / turret / bay / medbay / engine / cannon placement (click a cell next to your ship) |
+| **Q / W / E / R / T / Y / U / I** | Toggle hull / armor / turret / bay / medbay / engine / cannon / sub core placement (click a cell next to your ship, or drag across several) |
 | **X** | Recycle mode: click a module for a partial refund (full refund while it's still being built) |
 | **Esc** or **Right-click tap** | Cancel placement / recycle mode |
 | **Right-click hold + drag** | Open radial emote menu, drag to a wedge to send |
@@ -26,9 +26,12 @@ rendering, Colyseus state sync, Svelte 5 HUD.
 You start as a bare core with 20 minerals. Buy a couple of miners, park
 near an asteroid, and spend what they bring in on modules and drones.
 
-- **Your ship is what you build.** Up to 25 modules go on a grid around
-  the core. Each takes a few seconds to build, and weight slows your
-  flight and turning.
+- **Your ship is what you build.** Modules go on a grid, up to 3
+  cells from the core. Drag to lay several at once. Each takes a few seconds
+  to build, and weight slows your flight and turning.
+- **Sub cores let it grow.** Each opens a new circle to build in, and they
+  can be chained, up to four. Lose one and everything only it reached breaks
+  off, so overlap them or guard them.
 - **Armor blocks shots.** A shot stops at the first module in its way.
   Lose the core and the ship is gone.
 - **Engines carry weight**, so a heavy ship can still move and turn.
@@ -49,7 +52,8 @@ near an asteroid, and spend what they bring in on modules and drones.
   mine or fix, and come home to heal. Every piece of hull makes room for
   more of them (3 supply), and every bay gets them out faster.
 - **Jump out of trouble, or into it.** The longer you charge, the farther
-  you go. Drones aboard come along, any still out are left behind, and
+  you go. A short jump shows where you'll land; a long one only shows the
+  way. Drones aboard come along, any still out are left behind, and
   enemy drones where you land are thrown back. Heavy ships take longer to
   recharge.
 - **Death** leaves a wreck with your minerals, half your modules' value and

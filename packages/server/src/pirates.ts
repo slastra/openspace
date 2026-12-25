@@ -1,6 +1,5 @@
 import {
   type ArenaState,
-  MAX_MODULES_PER_SHIP,
   type GameEvent,
   JUMP_FULL_CHARGE_TICKS,
   JUMP_MIN_CHARGE_TICKS,
@@ -21,6 +20,8 @@ import {
   WORLD_WIDTH,
   asteroidRadius,
   clamp,
+  CORE_REACH,
+  liveCores,
   firstCellHit,
   hullDragFactor,
   isGun,
@@ -80,17 +81,24 @@ const STYLES: Style[] = [
 
 /** The Dreadnought: one ship everybody can see on the map, too tough for a
  *  lone beginner and worth the trouble. Rows run port to starboard and
- *  columns stern to bow; the core sits where the `@` is. Its guns are all on
- *  the outside, with a clear shot. */
+ *  columns stern to bow; the core sits where the `@` is. Each wing hangs on a
+ *  sub core (`S`), so it can be taken apart a wing at a time. Its guns are all
+ *  on the outside, with a clear shot. */
 const BOSS_HULL = [
-  ".ETAT..",
-  ".BHAAK.",
-  "THM@HAK",
-  ".BHAAK.",
-  ".ETAT..",
+  "..T.T..",
+  "..BHA..",
+  ".EHSAK.",
+  "..MHA..",
+  ".HHHAA.",
+  "EHH@HAK",
+  ".HHHAA.",
+  "..MHA..",
+  ".EHSAK.",
+  "..BHA..",
+  "..T.T..",
 ];
 const BOSS_KEY: Record<string, ModuleKindName> = {
-  H: "hull", A: "armor", T: "turret", B: "bay", M: "medbay", E: "engine", K: "cannon",
+  H: "hull", A: "armor", T: "turret", B: "bay", M: "medbay", E: "engine", K: "cannon", S: "subcore",
 };
 const BOSS_DRONES = ["gunner", "gunner", "gunner", "gunner", "repair", "repair", "rammer", "rammer", "rammer", "rammer"];
 const BOSS_STYLE: Style = { modules: [], drones: [], hullShare: 1, tactic: "orbit", range: 340 };
@@ -172,12 +180,29 @@ const POLITE_SPACING = 220;
 /** A pirate with nothing left to shoot rams. After a hit it backs off this
  *  long for another run-up. */
 const RUN_UP_SECONDS = 1.6;
+/** One that gets no farther than this in STUCK_SECONDS is wedged, between its
+ *  prey and a rock say, and pulls back before coming in again. */
+const STUCK_DISTANCE = 14;
+const STUCK_SECONDS = 1;
+const UNSTICK_SECONDS = 1.2;
 /** Farthest ahead it reckons where its target is going. */
 const INTERCEPT_SECONDS = 1.2;
 
+/** Modules a pirate carries at most, and how many more with each sub core. */
+const PIRATE_MODULES = 22;
+const MODULES_PER_SUB_CORE = 11;
+/** They stop at this many: more is for pilots, and the boss. */
+const PIRATE_SUB_CORES = 2;
+/** Modules on the hull before the first sub core goes on. */
+const SUB_CORE_AFTER = 14;
+/** Share of the other modules that go on before the guns. */
+const GUNS_AFTER = 0.7;
+/** Share of its field a gun must have open to be worth its place. */
+const GUN_NEEDS_CLEAR: Record<string, number> = { turret: 0.24, cannon: 0.5 };
+
 /** What they shoot at, best first. They stay with one part of a ship until it
  *  is gone, out of sight behind the rest, or this long has passed. */
-const AIM_ORDER = ["cannon", "turret", "bay", "medbay", "engine"];
+const AIM_ORDER = ["subcore", "cannon", "turret", "bay", "medbay", "engine"];
 const AIM_SECONDS = 6;
 
 interface Point {
@@ -209,6 +234,10 @@ interface Brain {
   runUpUntil: number;
   crashesSeen: number;
   aimUntil: number;
+  /** Where it was when it last got anywhere, and when. */
+  anchor: Point;
+  anchoredAt: number;
+  unstickUntil: number;
   lonelySince: number;
   /** Got its kill: on its way out, which leaves the wreck to its owner. */
   sated: boolean;
@@ -244,21 +273,32 @@ export interface Design {
 /** Where a design puts its next module: near the core, armor toward the bow,
  *  in mirrored pairs, and guns where they can see. */
 function bestCell(kind: string, modules: Design["modules"]): { gx: number; gy: number } | null {
+  const cores = liveCores(modules);
   const gun = isGun(MODULE_KIND_META[kind]);
   const bow = kind === "armor" || kind === "cannon" ? 1 : kind === "bay" || kind === "engine" ? -1 : 0;
   let best: { gx: number; gy: number } | null = null;
   let bestScore = Infinity;
   for (const c of openCells(modules)) {
-    let score = Math.hypot(c.gx, c.gy * 1.1) - bow * c.gx * 0.55;
+    // Sub cores go out at the rim, abeam; the rest gather around whichever core
+    // is nearest, the ship's own first.
+    let score =
+      kind === "subcore"
+        ? Math.abs(Math.hypot(c.gx, c.gy) - CORE_REACH) * 2 +
+          Math.abs(c.gx) +
+          // One on each side.
+          modules.filter((m) => m.kind === "subcore" && Math.sign(m.gy) === Math.sign(c.gy)).length * 20
+        : Math.min(...cores.map((core, i) => Math.hypot(c.gx - core.gx, (c.gy - core.gy) * 1.1) + (i > 0 ? 0.6 : 0))) -
+          bow * c.gx * 0.55;
     if (c.gy !== 0 && modules.some((m) => m.kind === kind && m.gx === c.gx && m.gy === -c.gy)) score -= 1.5;
     if (gun) {
       score += (1 - openShare({ ...c, kind }, modules)) * (kind === "cannon" ? 12 : 8);
-      // Nor in the way of a gun that is already there.
-      for (const m of modules) {
-        if (!isGun(MODULE_KIND_META[m.kind])) continue;
-        if (m.kind === "cannon" && c.gx > m.gx && c.gy === m.gy) score += 12;
-        else if (Math.abs(m.gx - c.gx) + Math.abs(m.gy - c.gy) === 1) score += 3;
-      }
+    }
+    // Nor in the way of a gun that is already there.
+    for (const m of modules) {
+      const ahead = c.gx - m.gx;
+      const aside = Math.abs(c.gy - m.gy);
+      if (m.kind === "cannon" && ahead > 0 && aside <= ahead * 0.3 + 0.7) score += 12;
+      else if (m.kind === "turret" && Math.max(Math.abs(ahead), aside) === 1) score += ahead === 0 || aside === 0 ? 3 : 1.5;
     }
     if (score < bestScore) {
       bestScore = score;
@@ -275,11 +315,20 @@ export function designPirate(style: Style, budget: number): Design {
   let left = budget * style.hullShare;
   let supply = STARTING_SUPPLY_CAP;
   const kinds: ModuleKindName[] = [];
+  let subCores = 0;
   const count = (kind: string) => kinds.filter((k) => k === kind).length;
   for (let skipped = 0, i = 0; skipped < style.modules.length; i++) {
+    if (
+      subCores < PIRATE_SUB_CORES &&
+      kinds.length >= PIRATE_MODULES + subCores * MODULES_PER_SUB_CORE &&
+      left >= MODULE_KIND_META.subcore!.cost
+    ) {
+      subCores++;
+      left -= MODULE_KIND_META.subcore!.cost;
+    }
     const kind = style.modules[i % style.modules.length]!;
     const meta = MODULE_KIND_META[kind]!;
-    if (meta.cost > left || kinds.length >= MAX_MODULES_PER_SHIP || count(kind) >= (meta.maxPerPlayer ?? Infinity)) {
+    if (meta.cost > left || kinds.length >= PIRATE_MODULES + subCores * MODULES_PER_SUB_CORE || count(kind) >= (meta.maxPerPlayer ?? Infinity)) {
       skipped++;
       continue;
     }
@@ -288,11 +337,21 @@ export function designPirate(style: Style, budget: number): Design {
     left -= meta.cost;
     supply += meta.supplyContribution;
   }
-  // Guns go on last, on the outside, where the ship isn't in their way.
+  // Guns go on once there is an outside to mount them on, and the last pieces
+  // around them.
   const guns = kinds.filter((k) => isGun(MODULE_KIND_META[k]));
-  for (const kind of [...kinds.filter((k) => !guns.includes(k)), ...guns]) {
+  const order = kinds.filter((k) => !guns.includes(k));
+  for (let i = 0; i < subCores; i++) order.splice(SUB_CORE_AFTER + i * 4, 0, "subcore");
+  order.splice(Math.ceil(order.length * GUNS_AFTER), 0, ...guns);
+  for (const kind of order) {
     const cell = bestCell(kind, design.modules);
     if (cell) design.modules.push({ kind, ...cell });
+  }
+  // A big one buys more guns than it has clear spots for. Those walled in are
+  // armor instead, which costs less.
+  for (const m of design.modules) {
+    const clear = GUN_NEEDS_CLEAR[m.kind];
+    if (clear !== undefined && openShare(m, design.modules) < clear) m.kind = "armor";
   }
 
   left += budget * (1 - style.hullShare);
@@ -501,6 +560,9 @@ export class Pirates {
       runUpUntil: 0,
       crashesSeen: 0,
       aimUntil: 0,
+      anchor: { ...at },
+      anchoredAt: 0,
+      unstickUntil: 0,
       lonelySince: 0,
       sated: false,
       goal: { ...at },
@@ -659,6 +721,14 @@ export class Pirates {
     const target = state.players.get(brain.preyId);
     // To ram a moving ship, fly at where it is going.
     const prey = target && brain.desperate ? this.intercept(ship, target) : target;
+    if (!target || Math.hypot(ship.x - brain.anchor.x, ship.y - brain.anchor.y) > STUCK_DISTANCE) {
+      brain.anchor = { x: ship.x, y: ship.y };
+      brain.anchoredAt = now;
+    } else if (now - brain.anchoredAt > STUCK_SECONDS * 1000) {
+      brain.unstickUntil = now + UNSTICK_SECONDS * 1000;
+      brain.anchoredAt = now;
+    }
+    const wedged = now < brain.unstickUntil;
     let vx = brain.goal.x - ship.x;
     let vy = brain.goal.y - ship.y;
     if (prey) {
@@ -673,7 +743,8 @@ export class Pirates {
         brain.crashesSeen = ship.crashCount;
         brain.runUpUntil = now + RUN_UP_SECONDS * 1000;
       }
-      if (brain.desperate) pull = now < brain.runUpUntil ? -1 : 1;
+      if (wedged) pull = -1;
+      else if (brain.desperate) pull = now < brain.runUpUntil ? -1 : 1;
       else if (now < brain.fleeUntil) pull = -1;
       else if (tactic === "orbit") {
         pull = Math.max(-1, Math.min(1, (d - range) / 120));
@@ -701,7 +772,7 @@ export class Pirates {
     // A rammer eases off to turn onto its prey and to stay on it, where at
     // full speed it would sail past and have to come round again.
     let throttle = prey || brain.sated ? 1 : CRUISE;
-    if (prey && !brain.desperate && brain.style.tactic === "ram" && now >= brain.fleeUntil) {
+    if (prey && !wedged && !brain.desperate && brain.style.tactic === "ram" && now >= brain.fleeUntil) {
       const d = Math.hypot(prey.x - ship.x, prey.y - ship.y);
       const near = clamp((d - brain.style.range) / 200, 0, 1);
       throttle = Math.max(0.12, near + (1 - near) * 0.6 * Math.cos(turnBetween(want, heading)) * clamp(d / brain.style.range - 0.6, 0, 1));

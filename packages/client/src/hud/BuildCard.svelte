@@ -241,8 +241,8 @@
   }
   .footer {
     position: absolute;
-    left: 2px;
-    right: 2px;
+    left: 0;
+    right: 0;
     bottom: 5px;
     text-align: center;
     white-space: nowrap;
@@ -250,7 +250,7 @@
     font-family: var(--font-ui);
     font-size: 8px;
     font-weight: 500;
-    letter-spacing: 0.08em;
+    letter-spacing: -0.03em;
     text-transform: uppercase;
   }
   .name {

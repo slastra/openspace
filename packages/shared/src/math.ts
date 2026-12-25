@@ -27,7 +27,9 @@ export function lerpAngle(a: number, b: number, t: number): number {
 /** Shortest signed angular delta from `from` → `to`, in (-π, π]. */
 export function shortestAngleDelta(from: number, to: number): number {
   const TAU = Math.PI * 2;
-  let d = (to - from) % TAU;
+  let d = to - from;
+  // Hot path: % on fractions is slow, and most angles are within one turn.
+  if (d >= TAU || d <= -TAU) d %= TAU;
   if (d > Math.PI) d -= TAU;
   else if (d <= -Math.PI) d += TAU;
   return d;

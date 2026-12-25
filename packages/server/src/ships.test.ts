@@ -166,3 +166,23 @@ describe("ships and rocks", () => {
     expect(lost).toBe(0);
   });
 });
+
+describe("a ship with a sub core", () => {
+  it("loses what hung on it, and dents what was beside it", async () => {
+    const w = await createTestWorld();
+    const ship = w.addPlayer("a", 6000, 6000);
+    const inner = [w.addModule("a", "hull", 1, 0), w.addModule("a", "hull", 2, 0)];
+    const core = w.addModule("a", "subcore", 3, 0);
+    w.addModule("a", "hull", 4, 0);
+    w.addModule("a", "armor", 5, 0);
+    w.tick();
+    expect(w.state.modules.size).toBe(5);
+    core.hp = 0;
+    w.tick();
+    expect([...w.state.modules.values()]).toEqual(inner);
+    expect(inner[0]!.hp).toBe(inner[0]!.maxHp);
+    expect(inner[1]!.hp).toBeLessThan(inner[1]!.maxHp);
+    expect(ship.hp).toBe(ship.maxHp);
+    expect(w.state.wreckages.size).toBe(1);
+  });
+});

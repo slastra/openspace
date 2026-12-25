@@ -40,12 +40,16 @@ export const MAX_CELLS_PER_BLAST = 3;
 /** A piece broken off a ship can't be salvaged for this long (ms): its owner
  *  is right there and would always win the race. */
 export const SALVAGE_LOCK_MS = 3000;
-/** Farthest cell from the core, along either axis, that can hold a module. */
-export const HULL_MAX_CELL = 4;
-/** Modules one ship can carry, not counting its core. */
-export const MAX_MODULES_PER_SHIP = 25;
-/** Farthest any part of a hull can be from its core. */
-export const MAX_HULL_RADIUS = Math.SQRT2 * HULL_MAX_CELL * MODULE_CELL + MODULE_RADIUS;
+/** How far (in cells) modules can sit from the ship's core, */
+export const CORE_REACH = 3;
+/** and from a sub core. */
+export const SUB_CORE_REACH = 2.5;
+export const MAX_SUB_CORES = 4;
+/** Upper bound on a hull's radius: every sub core strung out in one line. */
+export const MAX_HULL_RADIUS = (CORE_REACH + MAX_SUB_CORES * SUB_CORE_REACH) * MODULE_CELL + MODULE_RADIUS;
+/** A sub core going up hurts its own ship's modules this near (cells), by this much. */
+export const SUB_CORE_BLAST_REACH = 1.5;
+export const SUB_CORE_BLAST_DAMAGE = 40;
 
 /** Space jump (see jump.ts). Input ticks of charge for the shortest jump, */
 export const JUMP_MIN_CHARGE_TICKS = 3;

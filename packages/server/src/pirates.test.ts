@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_MODULES_PER_SHIP,
   MODULE_KIND_META,
   type Player,
   STARTING_SUPPLY_CAP,
   UNIT_KIND_META,
   cellProblem,
-  disconnectedModules,
+  looseModules,
   openShare,
   shortestAngleDelta,
   hullWeight,
@@ -218,16 +217,21 @@ describe("how pirates fly", () => {
       }
       lastCourse = course;
     }
-    expect(flips).toBeLessThan(30); // under one a second; it was 29
+    expect(flips).toBeLessThan(30); // under one a second; wedged against a rock it was 120
   });
 
   it("jump to close a long gap, from Raider up", async () => {
     for (const [budget, jumps] of [[30, false], [90, true]] as const) {
-      const { me, foe, step } = await against(0, budget);
+      let { me, foe, step } = await against(0, budget);
       let warned = 0;
-      for (let i = 0; i < 240 && foe.jumpCount === 0; i++) {
-        step();
-        if (foe.chargeSeq > 0) warned++;
+      // Whether it jumps is a roll of the dice, so it gets a few approaches.
+      for (let approach = 0; approach < 8 && foe.jumpCount === 0; approach++) {
+        if (approach > 0) ({ me, foe, step } = await against(0, budget));
+        warned = 0;
+        for (let i = 0; i < 240 && foe.jumpCount === 0; i++) {
+          step();
+          if (foe.chargeSeq > 0) warned++;
+        }
       }
       expect(foe.jumpCount > 0).toBe(jumps);
       if (!jumps) continue;
@@ -260,8 +264,8 @@ describe("a pirate that got its kill", () => {
 describe("the Dreadnought", () => {
   it("is a legal ship, in some order of building", () => {
     const { modules, drones } = bossDesign();
-    expect(modules.length).toBeLessThanOrEqual(MAX_MODULES_PER_SHIP);
-    expect(disconnectedModules(modules)).toEqual([]);
+    expect(modules.filter((m) => m.kind === "subcore").length).toBe(2);
+    expect(looseModules(modules)).toEqual([]);
     const supply = modules.reduce((s, m) => s + MODULE_KIND_META[m.kind]!.supplyContribution, STARTING_SUPPLY_CAP);
     expect(drones.reduce((s, k) => s + UNIT_KIND_META[k]!.supplyCost, 0)).toBeLessThanOrEqual(supply);
   });

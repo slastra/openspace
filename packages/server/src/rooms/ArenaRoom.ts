@@ -25,7 +25,7 @@ import {
   asteroidRadius,
   cellProblem,
   cellToWorld,
-  disconnectedModules,
+  looseModules,
   hullReaches,
   RecycleModuleMessage,
   isInert,
@@ -256,7 +256,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       // Only pieces nothing else hangs from: recycling is never a way to
       // drop half a ship by accident.
       const rest = this.modulesOf(client.sessionId).filter((m) => m !== module);
-      if (disconnectedModules(rest).length > 0) return;
+      if (looseModules(rest).length > 0) return;
       // Canceling an unfinished module refunds it in full; a finished
       // one is recycled for scrap scaled by its HP.
       const unfinished = module.completesAt > 0;

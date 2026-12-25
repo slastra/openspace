@@ -1,5 +1,5 @@
 import { Container, Graphics, Text } from "pixi.js";
-import { HullCell, HullPose, MODULE_CELL, openCells } from "@openspace/shared";
+import { HullCell, HullCore, HullPart, HullPose, MODULE_CELL, openCells } from "@openspace/shared";
 import { lighten, parseHexColor } from "./colors.js";
 import { CANVAS_FONT, INK, VAGUE, meterColor } from "./palette.js";
 
@@ -33,6 +33,12 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
 
   const hpBar = opts.bars === false ? null : createHpBar();
   if (hpBar) upright.addChild(hpBar.container);
+  // A sub core takes a lot with it, so a badly hurt one shows from afar.
+  const alarm = kind === "subcore" ? new Graphics().circle(0, 0, 7).fill({ color: INK.danger }) : null;
+  if (alarm) {
+    alarm.visible = false;
+    body.addChild(alarm);
+  }
   const site = createConstructionSite(tint);
 
   let aim = 0;
@@ -45,6 +51,7 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
     container,
     setHp(frac) {
       hpBar?.set(frac);
+      if (alarm) alarm.visible = frac < 0.5;
     },
     setRotation(r) {
       aim = r;
@@ -187,6 +194,23 @@ function drawModule(kind: string, body: Container, tint: number): Container | nu
       g.stroke({ color: line, width: 1.5 });
       return null;
     }
+    case "subcore": {
+      // The ship's own core in small: clipped plate, well, reactor.
+      const h = HALF - 1;
+      const c = h - 6;
+      body.addChild(g);
+      g.poly([-c, -h, c, -h, h, -c, h, c, c, h, -c, h, -h, c, -h, -c])
+        .fill({ color: VAGUE.surface })
+        .stroke({ color: line, width: 1.75 })
+        .circle(0, 0, 9.5)
+        .fill({ color: VAGUE.bg })
+        .stroke({ color: tint, width: 1, alpha: 0.7 })
+        .circle(0, 0, 5.5)
+        .fill({ color: tint })
+        .circle(0, 0, 2.75)
+        .fill({ color: lighten(tint, 0.7) });
+      return null;
+    }
     case "medbay": {
       body.addChild(plate(tint), g);
       g.rect(-2.75, -9, 5.5, 18).rect(-9, -2.75, 18, 5.5).fill({ color: VAGUE.fg, alpha: 0.95 });
@@ -225,9 +249,12 @@ const FIELD_RADIUS = 130;
 export function createPlacementGhost(): {
   container: Container;
   /** The ship's pose, its modules, and the cell under the cursor. */
-  update: (pose: HullPose, modules: readonly HullCell[], cell: HullCell) => void;
+  update: (pose: HullPose, modules: readonly HullPart[], cell: HullCell) => void;
   /** Whether the outlines of open cells show. */
   showOpenCells: (show: boolean) => void;
+  /** The run of modules being laid, how far each core reaches, and the modules
+   *  that hang on the sub core under the cursor. */
+  showPlan: (run: readonly HullCell[], cores: readonly HullCore[], hanging: readonly HullCell[]) => void;
   /** What each gun could hit: the stretches its own ship leaves open. */
   showFields: (fields: GunField[]) => void;
   /** Whether a click here works, and the note under the cell: the reason
@@ -239,6 +266,8 @@ export function createPlacementGhost(): {
   const container = new Container({ zIndex: 20 });
   const open = new Graphics();
   const fields = new Graphics();
+  const reach = new Graphics();
+  const plan = new Graphics();
   const cursor = new Container();
   const body = new Container();
   const g = new Graphics();
@@ -261,12 +290,13 @@ export function createPlacementGhost(): {
   upright.addChild(label);
   body.addChild(g, upright);
   cursor.addChild(body);
-  container.addChild(fields, open, cursor);
+  container.addChild(fields, reach, open, plan, cursor);
 
   let lastNote = "";
   let lastOk = true;
   let lastHull = "";
   let lastFields = "";
+  let lastPlan = "";
   let shake = 0;
 
   const draw = (valid: boolean) => {
@@ -287,7 +317,7 @@ export function createPlacementGhost(): {
       cursor.position.set(cell.gx * SIZE, cell.gy * SIZE);
       // The cursor rests on the core between touches: not a rejected choice.
       cursor.visible = cell.gx !== 0 || cell.gy !== 0;
-      const hull = modules.map((m) => `${m.gx},${m.gy}`).join(" ");
+      const hull = modules.map((m) => `${m.gx},${m.gy},${m.kind}`).join(" ");
       if (hull === lastHull && open.context.instructions.length > 0) return;
       lastHull = hull;
       open.clear();
@@ -298,6 +328,20 @@ export function createPlacementGhost(): {
     },
     showOpenCells(show) {
       open.visible = show;
+    },
+    showPlan(run, cores, hanging) {
+      const key = JSON.stringify([run, cores, hanging.map((m) => [m.gx, m.gy])]);
+      if (key === lastPlan) return;
+      lastPlan = key;
+      reach.clear();
+      for (const c of cores) reach.circle(c.gx * SIZE, c.gy * SIZE, (c.reach + 0.5) * SIZE);
+      reach.stroke({ color: VAGUE.fg, width: 1, alpha: 0.22 });
+      plan.clear();
+      const cellBox = (c: HullCell) => plan.roundRect(c.gx * SIZE - HALF + 1, c.gy * SIZE - HALF + 1, SIZE - 2, SIZE - 2, 3);
+      for (const c of run) cellBox(c);
+      if (run.length > 0) plan.fill({ color: VAGUE.fg, alpha: 0.22 }).stroke({ color: VAGUE.fg, width: 1.5, alpha: 0.8 });
+      for (const c of hanging) cellBox(c);
+      if (hanging.length > 0) plan.fill({ color: INK.danger, alpha: 0.18 }).stroke({ color: INK.danger, width: 1.25, alpha: 0.8 });
     },
     showFields(guns) {
       const key = JSON.stringify(guns);

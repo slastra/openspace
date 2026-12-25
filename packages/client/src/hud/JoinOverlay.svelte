@@ -27,7 +27,7 @@
   const MOVE_KEYS: ReadonlyArray<readonly [string, string]> = [
     ["Mouse", "Steer"],
     ["Click", "Attack a ship, or mine a rock"],
-    ["Hold Space", "Charge a jump, release to go"],
+    ["Hold Space", "Charge a jump, release to go. Long ones go in blind"],
     ["Right-drag", "Emote wheel"],
     ["X", "Recycle module"],
     ["Esc", "Cancel placement"],
@@ -47,7 +47,7 @@
     ["Hold", "Touch and hold anywhere to steer toward your finger"],
     ["Tap", "Tap a ship to attack it, or an asteroid to mine it. Pirates are neutral until you do"],
     ["Pinch", "Zoom in and out"],
-    ["Cards", "Tap a module, then tap a cell on your ship to add it. Hold a drone card to keep spawning."],
+    ["Cards", "Tap a module, then tap a cell on your ship, or drag across several. Hold a drone card to keep spawning."],
     ["Jump", "Hold to charge and call your drones in, release to jump the way you're steering"],
     ["Rank", "Tap your rank to see the other pilots"],
   ];
@@ -57,6 +57,9 @@
     ["E", "Turret"],
     ["R", "Drone bay"],
     ["T", "Medbay"],
+    ["Y", "Engine"],
+    ["U", "Cannon"],
+    ["I", "Sub core"],
   ];
 </script>
 

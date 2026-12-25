@@ -3,13 +3,16 @@ import {
   CellProblem,
   CircleObstacle,
   HullCell,
-  MAX_MODULES_PER_SHIP,
   MODULE_CELL,
   MODULE_RADIUS,
   PLAYER_CONTACT_RADIUS,
   cellProblem,
   cellToWorld,
-  disconnectedModules,
+  type HullPart,
+  inReach,
+  liveCores,
+  looseModules,
+  moduleName,
   moduleRecycleRefund,
   firstCellHit,
   AOI_RADIUS_U,
@@ -38,6 +41,7 @@ import { Projectile, renderProjectiles } from "./entities/projectiles.js";
 import { Hulls, Module } from "./entities/modules.js";
 import { Wreckage, tickWreckages } from "./entities/wreckages.js";
 import { resolveRenderedPosition } from "./entities/lookup.js";
+import { type BuildDrag, createBuildDrag } from "./build-drag.js";
 import { createPlacementGhost } from "./render/modules.js";
 import { EffectManager } from "./effects/manager.js";
 import { createDeathBurst } from "./effects/death.js";
@@ -47,7 +51,7 @@ import { createJumpEffect } from "./effects/jump.js";
 import { createCrashEffect } from "./effects/crash.js";
 import type { PlayerSnapshot } from "./net/client.js";
 import type { MovingShip } from "./prediction.js";
-import { createJumpMarker } from "./render/jump-marker.js";
+import { JUMP_SIGHT, createJumpMarker } from "./render/jump-marker.js";
 import { createDelayedBlast, createDriftingModule } from "./effects/hull-breakup.js";
 import { createBulletPop } from "./effects/bullet-pop.js";
 import { createEmoteBubble } from "./effects/emote-bubble.js";
@@ -100,6 +104,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
   /** True while the player is in recycle mode (X). Click an owned module
    *  to reclaim it for a partial refund. Esc / right-click cancels. */
   let recycling = false;
+  /** Modules being laid by holding the button down (see build-drag.ts). */
+  let drag: BuildDrag | null = null;
+  /** Asked of the server and not on the ship yet. They count as built for the
+   *  next placement, which is why each has a time to give up on it. */
+  const ordered: (HullPart & { until: number })[] = [];
 
   // Modules owned by kind, kept up to date as they come and go.
   const localModuleCounts: Record<string, number> = {};
@@ -224,10 +233,12 @@ export function startGame({ renderer, input, net }: GameDeps) {
     ["KeyT", "medbay"],
     ["KeyY", "engine"],
     ["KeyU", "cannon"],
+    ["KeyI", "subcore"],
   ];
   for (const [key, kind] of BUILD_BINDINGS) {
     input.onKeyTap(key, () => {
       placing = placing === kind ? null : kind;
+      drag = null;
       if (placing) {
         local?.prediction.cancelJump();
         recycling = false;
@@ -239,10 +250,12 @@ export function startGame({ renderer, input, net }: GameDeps) {
     recycling = !recycling;
     local?.prediction.cancelJump();
     placing = null;
+    drag = null;
     placementGhost.container.visible = false;
   });
   const cancelModes = () => {
     placing = null;
+    drag = null;
     placementGhost.container.visible = false;
     recycling = false;
     local?.prediction.cancelJump();
@@ -318,16 +331,23 @@ export function startGame({ renderer, input, net }: GameDeps) {
     const hull = hulls.of(ship.id);
     if (prediction.jumping) {
       const preview = prediction.jumpPreview(target);
-      jumpMarker.show(ship.pose, hull, preview);
-      const { landing } = preview;
-      minimap.landing = preview.ready ? landing : null;
-      if (landing && preview.ready) renderer.camera.setReach(landing.x - ship.pose.x, landing.y - ship.pose.y);
+      const heading = Math.atan2(target.y - ship.pose.y, target.x - ship.pose.x);
+      jumpMarker.show(ship.pose, hull, preview, heading);
+      // Past the pilot's sight, the view and the map stop following: both only
+      // show the way.
+      const blind = preview.range > JUMP_SIGHT;
+      const landing = blind
+        ? { x: ship.pose.x + Math.cos(heading) * JUMP_SIGHT, y: ship.pose.y + Math.sin(heading) * JUMP_SIGHT }
+        : preview.landing;
+      minimap.jump = preview.ready && landing ? { ...landing, blind } : null;
+      if (blind) renderer.camera.setReach(0, 0);
+      else if (landing && preview.ready) renderer.camera.setReach(landing.x - ship.pose.x, landing.y - ship.pose.y);
       else renderer.camera.setReach(0, 0);
       ship.ship.setCharge(preview.ready ? preview.charge : null);
       if (preview.ready) sfx.play("charge", { volume: 0.4 + 0.6 * preview.charge });
     } else {
       jumpMarker.hide();
-      minimap.landing = null;
+      minimap.jump = null;
       ship.ship.setCharge(null);
       renderer.camera.setReach(0, 0);
     }
@@ -404,6 +424,17 @@ export function startGame({ renderer, input, net }: GameDeps) {
       if (!ship) continue; // the whole ship left view, or its pilot left
       const { rotation, x: sx, y: sy } = ship.pose;
       const attached = new Set(["0,0", ...hulls.of(shipId).map((m) => `${m.gx},${m.gy}`)]);
+      const cores = liveCores(hulls.of(shipId));
+      const lostSubCore =
+        shipId === net.sessionId && ship.hp > 0 && gone.some((m) => m.kind === "subcore" && !recycled.has(m.id));
+      if (lostSubCore) {
+        const others = gone.length - 1;
+        hud.pushFeedEntry({
+          kind: "notice",
+          text: others > 0 ? `Sub core lost, and ${others} ${others === 1 ? "module" : "modules"} with it.` : "Sub core lost.",
+        });
+        sfx.play("alarm");
+      }
       let adrift = 0;
       for (const m of gone) {
         const at = { x: m.worldX, y: m.worldY, rotation };
@@ -416,7 +447,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
           effects.add(createDelayedBlast(at, m.kind, m.color, delay, MODULE_BLAST_RADIUS, boom));
         } else if (
           // Shot off: it was touching the hull that remains. Anything else
-          // came away because the piece holding it did.
+          // came away because the piece holding it did, or the sub core.
+          (m.kind === "subcore" || inReach(cores, m.gx, m.gy)) &&
           [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => attached.has(`${m.gx + dx!},${m.gy + dy!}`))
         ) {
           effects.add(createExplosion(at.x, at.y, MODULE_BLAST_RADIUS, m.color));
@@ -427,11 +459,13 @@ export function startGame({ renderer, input, net }: GameDeps) {
         }
       }
       if (adrift > 0 && shipId === net.sessionId) {
-        hud.pushFeedEntry({
-          kind: "notice",
-          text: adrift === 1 ? "A module broke away." : `${adrift} modules broke away.`,
-        });
-        sfx.play("alarm");
+        if (!lostSubCore) {
+          hud.pushFeedEntry({
+            kind: "notice",
+            text: adrift === 1 ? "A module broke away." : `${adrift} modules broke away.`,
+          });
+          sfx.play("alarm");
+        }
         renderer.camera.shake(8);
       }
     }
@@ -517,23 +551,48 @@ export function startGame({ renderer, input, net }: GameDeps) {
       recycled.set(target.id, performance.now() + RECYCLE_WAIT_MS);
       return;
     }
-    if (placing) {
-      if (!local) return;
-      const cell = worldToCell(local.pose, world.x, world.y);
-      if (placeBlock(placing, cell, local, remotes.values(), hulls, asteroids.values())) {
-        placementGhost.reject();
-        sfx.play("deny");
-        return;
-      }
-      // Stays in placement mode, so a run of modules is a run of clicks.
-      net.buildModule(placing, cell.gx, cell.gy);
-      return;
-    }
+    if (placing) return; // see onPress
     // Default click: designate a focus target. Picks the topmost enemy
     // entity (unit > module > remote player) under the cursor, then
     // falls through to asteroids. Empty pick clears the focus.
     const picked = pickTarget(world.x, world.y, units, modules, remotes, asteroids, net.sessionId);
     net.designateTarget(picked?.id ?? "");
+  });
+
+  const blockAt = (kind: ModuleKindName, cell: HullCell, run: readonly HullCell[]): PlaceBlock | null => {
+    if (!local) return "blocked";
+    const own: HullPart[] = [...hulls.of(net.sessionId), ...ordered, ...run.map((c) => ({ ...c, kind }))];
+    let spent = run.length * costOf(kind);
+    for (const o of ordered) spent += costOf(o.kind);
+    return placeBlock(kind, cell, own, local.credits - spent, local, remotes.values(), hulls, asteroids.values());
+  };
+  const cellAt = (sx: number, sy: number): HullCell => {
+    const world = renderer.camera.screenToWorld(sx, sy);
+    return worldToCell(local?.pose ?? { x: 0, y: 0, rotation: 0 }, world.x, world.y);
+  };
+  input.onPress((sx, sy, touch) => {
+    const kind = placing;
+    if (!kind || !local || local.hp <= 0) return;
+    const cell = cellAt(sx, sy);
+    const onShip = (cell.gx === 0 && cell.gy === 0) || hulls.of(net.sessionId).some((m) => m.gx === cell.gx && m.gy === cell.gy);
+    const aim = touch && !onShip && blockAt(kind, cell, []) !== null;
+    drag = createBuildDrag(cell, aim, (c, run) => blockAt(kind, c, run) === null);
+  });
+  input.onRelease((sx, sy, canceled) => {
+    const done = drag;
+    drag = null;
+    if (!done || !placing || canceled) return;
+    done.moveTo(cellAt(sx, sy));
+    if (done.cells.length === 0) {
+      placementGhost.reject();
+      sfx.play("deny");
+      return;
+    }
+    // Stays in placement mode, for the next click or drag.
+    for (const { gx, gy } of done.cells) {
+      net.buildModule(placing, gx, gy);
+      ordered.push({ kind: placing, gx, gy, until: performance.now() + ORDER_WAIT_MS });
+    }
   });
 
   net.setHandlers({
@@ -568,7 +627,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         renderer.camera.shake(14);
         local.ship.container.visible = false;
         jumpMarker.hide();
-        minimap.landing = null;
+        minimap.jump = null;
         renderer.camera.setReach(0, 0);
         hud.jumpCooldown = 0;
         jumpWasCooling = false;
@@ -872,7 +931,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       } else if (event.kind === "module-kill") {
         hud.pushFeedEntry({
           kind: "bounty",
-          moduleLabel: event.moduleKind,
+          moduleLabel: moduleName(event.moduleKind),
           victimName: event.victimName,
           victimColor: event.victimColor,
           reward: event.reward,
@@ -972,6 +1031,13 @@ export function startGame({ renderer, input, net }: GameDeps) {
     }
     showRemovals();
     showRemovedModules();
+    for (let i = ordered.length - 1; i >= 0; i--) {
+      const o = ordered[i]!;
+      const built = hulls.of(net.sessionId).some((m) => m.gx === o.gx && m.gy === o.gy);
+      if (built || now > o.until || !local || local.hp <= 0) ordered.splice(i, 1);
+    }
+    if (!local || local.hp <= 0) drag = null;
+    renderer.camera.setHull(hullRadius(hulls.of(net.sessionId)));
     for (const [id, giveUpAt] of recycled) if (now > giveUpAt) recycled.delete(id);
     renderUnits(units, renderTime, lastSeenServerTime, dt);
     renderProjectiles(projectiles, serverNow);
@@ -1027,12 +1093,23 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const cursor = cursorTarget(local, input, renderer);
       const cell = worldToCell(local.pose, cursor.x, cursor.y);
       placementGhost.update(local.pose, hulls.of(net.sessionId), cell);
-      const block = placeBlock(placing, cell, local, remotes.values(), hulls, asteroids.values());
+      const own = hulls.of(net.sessionId);
+      if (input.active) drag?.moveTo(cell);
+      const kind = placing;
+      const run = drag?.cells ?? [];
+      const planned = run.map((c) => ({ ...c, kind }));
+      const inRun = run.some((c) => c.gx === cell.gx && c.gy === cell.gy);
+      const block = inRun ? null : blockAt(kind, cell, run);
+      const next = inRun || block !== null ? planned : [...planned, { ...cell, kind }];
       placementGhost.showOpenCells(true);
-      placementGhost.showFields(gunFields(hulls.of(net.sessionId), block === null ? { ...cell, kind: placing } : null));
-      const blind =
-        isGun(MODULE_KIND_META[placing]) && openShare({ ...cell, kind: placing }, hulls.of(net.sessionId)) < BLIND_BELOW;
-      placementGhost.setNote(block === null, block ? PLACE_BLOCK_TEXT[block] : blind ? "Your ship blocks its shots" : "");
+      placementGhost.showPlan(planned, liveCores([...own, ...next]), dependents(own, cell));
+      placementGhost.showFields(gunFields(own, next));
+      const blind = isGun(MODULE_KIND_META[kind]) && openShare({ ...cell, kind }, [...own, ...next]) < BLIND_BELOW;
+      const total = run.length > 1 ? `${run.length} for ${run.length * costOf(kind)}` : "";
+      placementGhost.setNote(
+        block === null || run.length > 1,
+        total || (block ? PLACE_BLOCK_TEXT[block] : blind ? "Your ship blocks its shots" : ""),
+      );
     }
     if (recycling && local) {
       const own = hulls.of(net.sessionId);
@@ -1045,6 +1122,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         placementGhost.update(local.pose, own, cell);
         placementGhost.showOpenCells(false);
         placementGhost.showFields([]);
+        placementGhost.showPlan([], liveCores(own), dependents(own, cell));
         placementGhost.setNote(!holds, holds ? "Holds others" : `+${recycleValue(target)}`);
       }
     }
@@ -1073,8 +1151,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
         : "Recycle · click a module to reclaim it · Esc when done"
       : placing
         ? isTouch
-          ? `Add ${placing} · tap, or drag and lift`
-          : `Add ${placing} · click a cell on your ship · Esc when done`
+          ? `Add ${moduleName(placing)} · tap, or drag across cells`
+          : `Add ${moduleName(placing)} · click or drag across cells · Esc when done`
         : "";
 
     const owned: Record<string, number> = {};
@@ -1100,6 +1178,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
 /** How long a recycled module may take to come off before it is treated as
  *  refused. Well past a slow round trip. */
 const RECYCLE_WAIT_MS = 2000;
+/** The same for a module that was asked for and hasn't shown up. */
+const ORDER_WAIT_MS = 1500;
 
 /** Minimum gap between spawn-refused notices across repeated presses. */
 const SPAWN_NOTICE_COOLDOWN_MS = 1500;
@@ -1171,7 +1251,17 @@ const ONBOARDED_KEY = "openspace.onboarded";
 
 /** Whether losing `m` would cut other modules off from the core. */
 function holdsOthers(m: Module, hull: readonly Module[]): boolean {
-  return disconnectedModules(hull.filter((other) => other !== m)).length > 0;
+  return looseModules(hull.filter((other) => other !== m)).length > 0;
+}
+
+/** What would come off with the sub core on this cell, if there is one. */
+function dependents(hull: readonly Module[], cell: HullCell): Module[] {
+  const core = hull.find((m) => m.kind === "subcore" && m.gx === cell.gx && m.gy === cell.gy);
+  return core ? looseModules(hull.filter((m) => m !== core)) : [];
+}
+
+function costOf(kind: string): number {
+  return MODULE_KIND_META[kind]?.cost ?? 0;
 }
 
 /** What recycling `m` pays, as the server works it out. */
@@ -1302,11 +1392,8 @@ function pushHudUpdates(
     if (supplyUsed + meta.supplyCost > supplyCap) blocked[kind] = "supply";
     else if (credits < meta.cost) blocked[kind] = "credits";
   }
-  const moduleTotal = Object.values(moduleCounts).reduce((sum, n) => sum + n, 0);
   for (const [kind, meta] of Object.entries(MODULE_KIND_META)) {
-    if (moduleTotal >= MAX_MODULES_PER_SHIP) {
-      blocked[kind] = "limit";
-    } else if (meta.maxPerPlayer !== undefined && (moduleCounts[kind] ?? 0) >= meta.maxPerPlayer) {
+    if (meta.maxPerPlayer !== undefined && (moduleCounts[kind] ?? 0) >= meta.maxPerPlayer) {
       blocked[kind] = "limit";
     } else if (credits < meta.cost) {
       blocked[kind] = "credits";
@@ -1353,8 +1440,7 @@ type PlaceBlock = CellProblem | "credits" | "limit" | "blocked";
 const PLACE_BLOCK_TEXT: Record<PlaceBlock, string> = {
   credits: "Not enough minerals",
   limit: "Limit reached",
-  full: "Ship is full",
-  range: "Too far from the core",
+  range: "Out of reach of a core",
   occupied: "Occupied",
   detached: "Must touch your ship",
   blocked: "Something in the way",
@@ -1363,6 +1449,9 @@ const PLACE_BLOCK_TEXT: Record<PlaceBlock, string> = {
 function placeBlock(
   kind: ModuleKindName,
   cell: HullCell,
+  /** The ship as it will be by then, and what is left to spend. */
+  own: readonly HullPart[],
+  credits: number,
   local: LocalPlayer,
   remotes: Iterable<RemotePlayer>,
   hulls: Hulls,
@@ -1370,10 +1459,9 @@ function placeBlock(
 ): PlaceBlock | null {
   const meta = MODULE_KIND_META[kind];
   if (!meta) return "limit";
-  const own = hulls.of(local.id);
   const problem = cellProblem(own, cell.gx, cell.gy);
   if (problem) return problem;
-  if (local.credits < meta.cost) return "credits";
+  if (credits < meta.cost) return "credits";
   if (meta.maxPerPlayer !== undefined && own.filter((m) => m.kind === kind).length >= meta.maxPerPlayer) {
     return "limit";
   }
@@ -1404,11 +1492,11 @@ const CRASH_HARDEST = 500;
 const BLIND_BELOW = 0.08;
 
 /** What each gun on the ship can hit, with `added` in place. */
-function gunFields(modules: readonly (HullCell & { kind: string })[], added: (HullCell & { kind: string }) | null) {
-  const hull = added ? [...modules, added] : modules;
+function gunFields(modules: readonly HullPart[], added: readonly HullPart[]) {
+  const hull = [...modules, ...added];
   return hull
     .filter((m) => isGun(MODULE_KIND_META[m.kind]))
-    .map((m) => ({ gx: m.gx, gy: m.gy, open: openField(m, hull), bright: m === added }));
+    .map((m) => ({ gx: m.gx, gy: m.gy, open: openField(m, hull), bright: added.includes(m) }));
 }
 
 const MODULE_BLAST_RADIUS = MODULE_RADIUS * 1.75;

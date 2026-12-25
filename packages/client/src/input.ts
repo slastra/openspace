@@ -27,6 +27,11 @@ export interface InputState {
    * unsubscribe function.
    */
   onClick(handler: (x: number, y: number) => void): () => void;
+  /** The primary button or a lone finger going down on the canvas and coming
+   *  up again. `canceled` when it ended some other way, such as a second
+   *  finger making it a pinch. Positions are CSS pixels, as for clicks. */
+  onPress(handler: (x: number, y: number, touch: boolean) => void): () => void;
+  onRelease(handler: (x: number, y: number, canceled: boolean) => void): () => void;
   /**
    * Subscribe to a secondary-button (right) click on the canvas. The browser
    * context menu is suppressed automatically while at least one handler is
@@ -63,6 +68,8 @@ export function createInput(app: Application): InputState {
   const clickHandlers = new Set<(x: number, y: number) => void>();
   const rightClickHandlers = new Set<() => void>();
   const rightDownHandlers = new Set<(x: number, y: number) => void>();
+  const pressHandlers = new Set<(x: number, y: number, touch: boolean) => void>();
+  const releaseHandlers = new Set<(x: number, y: number, canceled: boolean) => void>();
   const pinchHandlers = new Set<(factor: number) => void>();
 
   // Touch: the first finger steers (like the mouse cursor) while held; a
@@ -88,6 +95,18 @@ export function createInput(app: Application): InputState {
   const fireClick = (x: number, y: number) => {
     for (const fn of clickHandlers) fn(x, y);
   };
+  /** Whether the primary button or first finger is down. */
+  let pressed = false;
+  let rightHeld = false;
+  const firePress = (x: number, y: number, touch: boolean) => {
+    pressed = true;
+    for (const fn of pressHandlers) fn(x, y, touch);
+  };
+  const fireRelease = (x: number, y: number, canceled: boolean) => {
+    if (!pressed) return;
+    pressed = false;
+    for (const fn of releaseHandlers) fn(x, y, canceled);
+  };
   const pinchSpan = () => {
     const [a, b] = [...touches.values()];
     return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
@@ -103,7 +122,9 @@ export function createInput(app: Application): InputState {
       state.screenX = p.x;
       state.screenY = p.y;
       state.active = true;
+      firePress(p.x, p.y, true);
     } else if (touches.size === 2) {
+      fireRelease(p.x, p.y, true);
       steerId = null;
       state.active = false;
       pinchDist = pinchSpan();
@@ -131,6 +152,7 @@ export function createInput(app: Application): InputState {
     touches.delete(ev.pointerId);
     const wasSteer = ev.pointerId === steerId;
     if (wasSteer) {
+      fireRelease(t.x, t.y, ev.type !== "pointerup");
       steerId = null;
       state.active = false;
       const quick =
@@ -157,6 +179,16 @@ export function createInput(app: Application): InputState {
     state.screenX = p.x;
     state.screenY = p.y;
     state.active = true;
+    // With one button already down, a second one comes as a move.
+    const right = (ev.buttons & 2) !== 0;
+    if (right && !rightHeld && pressed) for (const fn of rightClickHandlers) fn();
+    rightHeld = right;
+  };
+  const onUp = (ev: PointerEvent) => {
+    if (ev.pointerType === "touch") return onTouchUp(ev);
+    rightHeld = (ev.buttons & 2) !== 0;
+    const p = local(ev);
+    fireRelease(p.x, p.y, ev.type !== "pointerup");
   };
   const onLeave = (ev: PointerEvent) => {
     if (ev.pointerType === "touch") return;
@@ -195,6 +227,9 @@ export function createInput(app: Application): InputState {
       const rect = canvas.getBoundingClientRect();
       const x = ev.clientX - rect.left;
       const y = ev.clientY - rect.top;
+      // Keeps a drag going when it runs over the HUD.
+      canvas.setPointerCapture(ev.pointerId);
+      firePress(x, y, false);
       for (const fn of clickHandlers) fn(x, y);
     } else if (ev.button === 2) {
       for (const fn of rightClickHandlers) fn();
@@ -213,8 +248,8 @@ export function createInput(app: Application): InputState {
   canvas.addEventListener("pointerenter", onEnter);
   canvas.addEventListener("pointerdown", onClick);
   canvas.addEventListener("contextmenu", onContextMenu);
-  canvas.addEventListener("pointerup", onTouchUp);
-  canvas.addEventListener("pointercancel", onTouchUp);
+  canvas.addEventListener("pointerup", onUp);
+  canvas.addEventListener("pointercancel", onUp);
   // No browser panning/zooming/scrolling over the game.
   canvas.style.touchAction = "none";
   // Listen on window so the page doesn't need focus on the canvas itself.
@@ -253,6 +288,14 @@ export function createInput(app: Application): InputState {
     onClick(handler) {
       clickHandlers.add(handler);
       return () => clickHandlers.delete(handler);
+    },
+    onPress(handler) {
+      pressHandlers.add(handler);
+      return () => pressHandlers.delete(handler);
+    },
+    onRelease(handler) {
+      releaseHandlers.add(handler);
+      return () => releaseHandlers.delete(handler);
     },
     onRightClick(handler) {
       rightClickHandlers.add(handler);

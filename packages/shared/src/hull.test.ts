@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { HULL_MAX_CELL, MAX_MODULES_PER_SHIP, MODULE_CELL, MODULE_RADIUS } from "./constants.js";
+import { CORE_REACH, MAX_HULL_RADIUS, MAX_SUB_CORES, MODULE_CELL, MODULE_RADIUS } from "./constants.js";
 import {
   cellProblem,
   cellToWorld,
-  disconnectedModules,
+  looseModules,
   firstCellHit,
   hullRadius,
   hullReaches,
@@ -13,13 +13,14 @@ import {
   worldToCell,
 } from "./hull.js";
 
-const cell = (gx: number, gy: number) => ({ gx, gy });
+const spot = (gx: number, gy: number) => ({ gx, gy });
+const cell = (gx: number, gy: number, kind = "hull") => ({ gx, gy, kind });
 
 describe("cell transforms", () => {
   it("round-trip at any rotation", () => {
     for (const rotation of [0, 0.7, -2.4, Math.PI]) {
       const pose = { x: 5000, y: 700, rotation };
-      for (const c of [cell(0, 0), cell(3, -2), cell(-4, 4)]) {
+      for (const c of [spot(0, 0), spot(3, -2), spot(-4, 4)]) {
         const p = cellToWorld(pose, c.gx, c.gy);
         expect(worldToCell(pose, p.x, p.y)).toEqual(c);
       }
@@ -41,27 +42,64 @@ describe("cellProblem", () => {
     expect(cellProblem([cell(1, 0)], 1, 0)).toBe("occupied");
   });
   it("rejects cells outside the grid and values that aren't cells", () => {
-    const row = Array.from({ length: HULL_MAX_CELL }, (_, i) => cell(i + 1, 0));
-    expect(cellProblem(row, HULL_MAX_CELL + 1, 0)).toBe("range");
+    const row = Array.from({ length: CORE_REACH }, (_, i) => cell(i + 1, 0));
+    expect(cellProblem(row, CORE_REACH + 1, 0)).toBe("range");
     for (const bad of [NaN, Infinity, 0.5]) expect(cellProblem([], bad, 1)).toBe("range");
   });
-  it("stops at the module cap", () => {
-    const all: { gx: number; gy: number }[] = [];
-    while (all.length < MAX_MODULES_PER_SHIP) all.push(openCells(all)[0]!);
-    expect(openCells(all)).toEqual([]);
+  /** Build on every cell there is, sub cores included as `at` says. */
+  function fill(at: [number, number][] = []) {
+    const all: ReturnType<typeof cell>[] = [];
+    for (let next = openCells(all); next.length > 0; next = openCells(all)) {
+      const c = next.find((o) => at.some(([x, y]) => o.gx === x && o.gy === y)) ?? next[0]!;
+      all.push(cell(c.gx, c.gy, at.some(([x, y]) => c.gx === x && c.gy === y) ? "subcore" : "hull"));
+    }
+    return all;
+  }
+  it("fills a circle around the core, and more with each sub core", () => {
+    expect(fill()).toHaveLength(28);
+    const one = fill([[3, 0]]);
+    expect(one.length).toBeGreaterThan(36);
+    expect(one.length).toBeLessThan(45);
+  });
+  it("lets sub cores chain, within the largest hull there can be", () => {
+    const chain = fill([[3, 0], [5, 1], [7, 2], [9, 3]]);
+    expect(chain.filter((m) => m.kind === "subcore")).toHaveLength(MAX_SUB_CORES);
+    expect(hullRadius(chain)).toBeGreaterThan(10 * MODULE_CELL);
+    expect(hullRadius(chain)).toBeLessThanOrEqual(MAX_HULL_RADIUS);
   });
 });
 
-describe("disconnectedModules", () => {
+describe("looseModules", () => {
   it("finds everything past a missing connector", () => {
     const left = cell(-1, 0);
-    const far = [cell(2, 0), cell(3, 0), cell(3, 1)];
-    expect(disconnectedModules([left, cell(1, 0), ...far])).toEqual([]);
-    expect(disconnectedModules([left, ...far])).toEqual(far);
+    const far = [cell(2, 0), cell(3, 0), cell(2, 1)];
+    expect(looseModules([left, cell(1, 0), ...far])).toEqual([]);
+    expect(looseModules([left, ...far])).toEqual(far);
   });
   it("keeps pieces that have another way around", () => {
     // A ring around the core's corner: losing one side leaves the other.
-    expect(disconnectedModules([cell(0, 1), cell(1, 1)])).toEqual([]);
+    expect(looseModules([cell(0, 1), cell(1, 1)])).toEqual([]);
+  });
+});
+
+describe("losing a sub core", () => {
+  const spine = [cell(1, 0), cell(2, 0), cell(3, 0, "subcore"), cell(4, 0), cell(5, 0)];
+  it("loosens what only it reached, even what is still attached", () => {
+    expect(looseModules(spine)).toEqual([]);
+    const beside = [cell(3, 1), cell(4, 1)];
+    const hull = [...spine, cell(2, 1), ...beside];
+    const without = hull.filter((m) => m.kind !== "subcore");
+    // (3, 1) hangs on at the side, but is out of the core's reach.
+    expect(looseModules(without)).toEqual([cell(4, 0), cell(5, 0), ...beside]);
+  });
+  it("spares what another one reaches too", () => {
+    const hull = [cell(1, 0), cell(2, 0), cell(2, 1), cell(3, 0, "subcore"), cell(2, 2, "subcore"), cell(3, 1), cell(3, 2), cell(4, 0)];
+    expect(looseModules(hull.filter((m) => m.gx !== 3 || m.gy !== 0))).toEqual([cell(4, 0)]);
+  });
+  it("takes sub cores that hung on it along", () => {
+    const hull = [...spine.slice(0, 4), cell(5, 0, "subcore"), cell(6, 0)];
+    const gone = looseModules(hull.map((m) => (m.gx === 3 ? cell(3, 0) : m)));
+    expect(gone).toEqual([cell(4, 0), cell(5, 0, "subcore"), cell(6, 0)]);
   });
 });
 
@@ -89,11 +127,11 @@ describe("resolveHull", () => {
 
 describe("sternCells", () => {
   it("is the core while the ship is bare", () => {
-    expect(sternCells([])).toEqual([cell(0, 0)]);
+    expect(sternCells([])).toEqual([spot(0, 0)]);
   });
   it("follows the back edge and skips rows well forward of it", () => {
-    const hull = [cell(-1, 0), cell(-2, 0), cell(-1, 1), cell(0, 1), cell(0, -1), cell(1, 0)];
-    expect(sternCells(hull)).toEqual([cell(-2, 0), cell(-1, 1)]);
+    const hull = [cell(-1, 0), spot(-2, 0), spot(-1, 1), spot(0, 1), spot(0, -1), spot(1, 0)];
+    expect(sternCells(hull)).toEqual([spot(-2, 0), spot(-1, 1)]);
   });
 });
 

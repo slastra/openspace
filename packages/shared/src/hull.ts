@@ -1,4 +1,4 @@
-import { HULL_MAX_CELL, MAX_MODULES_PER_SHIP, MODULE_CELL, MODULE_RADIUS, PLAYER_CONTACT_RADIUS } from "./constants.js";
+import { CORE_REACH, MODULE_CELL, MODULE_RADIUS, PLAYER_CONTACT_RADIUS, SUB_CORE_REACH } from "./constants.js";
 import { MODULE_KIND_META } from "./modules.js";
 
 /**
@@ -41,61 +41,107 @@ export function worldToCell(pose: HullPose, x: number, y: number): HullCell {
 const NEIGHBORS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 const keyOf = (gx: number, gy: number) => `${gx},${gy}`;
 
-function inBuildArea(gx: number, gy: number): boolean {
-  return (
-    Number.isInteger(gx) &&
-    Number.isInteger(gy) &&
-    Math.abs(gx) <= HULL_MAX_CELL &&
-    Math.abs(gy) <= HULL_MAX_CELL
-  );
+/** A module as far as the hull's rules care. */
+export interface HullPart extends HullCell {
+  kind: string;
+}
+
+/** A core that holds modules around it, out to `reach` cells. */
+export interface HullCore extends HullCell {
+  reach: number;
+}
+
+/** The ship's core, and every sub core that is itself within reach of a core
+ *  on this list. */
+export function liveCores(modules: Iterable<HullPart>): HullCore[] {
+  const cores: HullCore[] = [{ gx: 0, gy: 0, reach: CORE_REACH }];
+  let waiting = [...modules].filter((m) => m.kind === "subcore");
+  for (let i = 0; i < cores.length && waiting.length > 0; i++) {
+    const core = cores[i]!;
+    waiting = waiting.filter((m) => {
+      if (!reaches(core, m.gx, m.gy)) return true;
+      cores.push({ gx: m.gx, gy: m.gy, reach: SUB_CORE_REACH });
+      return false;
+    });
+  }
+  return cores;
+}
+
+function reaches(core: HullCore, gx: number, gy: number): boolean {
+  return Math.hypot(core.gx - gx, core.gy - gy) <= core.reach;
+}
+
+export function inReach(cores: readonly HullCore[], gx: number, gy: number): boolean {
+  return cores.some((core) => reaches(core, gx, gy));
 }
 
 /** Why a cell can't take a new module. */
-export type CellProblem = "range" | "occupied" | "detached" | "full";
+export type CellProblem = "range" | "occupied" | "detached";
 
 /** What stops a module going at (gx, gy) on this hull, or null if it fits.
  *  Also rejects anything that isn't a pair of integers. */
-export function cellProblem(modules: Iterable<HullCell>, gx: number, gy: number): CellProblem | null {
-  if (!inBuildArea(gx, gy)) return "range";
+export function cellProblem(modules: readonly HullPart[], gx: number, gy: number): CellProblem | null {
+  if (!Number.isInteger(gx) || !Number.isInteger(gy)) return "range";
   if (gx === 0 && gy === 0) return "occupied";
-  let count = 0;
   let touching = Math.abs(gx) + Math.abs(gy) === 1; // next to the core
   for (const m of modules) {
-    count++;
     const d = Math.abs(m.gx - gx) + Math.abs(m.gy - gy);
     if (d === 0) return "occupied";
     if (d === 1) touching = true;
   }
-  if (count >= MAX_MODULES_PER_SHIP) return "full";
+  if (!inReach(liveCores(modules), gx, gy)) return "range";
   return touching ? null : "detached";
 }
 
 /** Every cell a new module could go on. */
-export function openCells(modules: readonly HullCell[]): HullCell[] {
+export function openCells(modules: readonly HullPart[]): HullCell[] {
+  const cores = liveCores(modules);
+  const seen = new Set([keyOf(0, 0), ...modules.map((m) => keyOf(m.gx, m.gy))]);
   const out: HullCell[] = [];
-  for (let gx = -HULL_MAX_CELL; gx <= HULL_MAX_CELL; gx++) {
-    for (let gy = -HULL_MAX_CELL; gy <= HULL_MAX_CELL; gy++) {
-      if (cellProblem(modules, gx, gy) === null) out.push({ gx, gy });
+  for (const m of [{ gx: 0, gy: 0 }, ...modules]) {
+    for (const [dx, dy] of NEIGHBORS) {
+      const gx = m.gx + dx;
+      const gy = m.gy + dy;
+      const key = keyOf(gx, gy);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (inReach(cores, gx, gy)) out.push({ gx, gy });
     }
   }
   return out;
 }
 
-/** The modules with no edge-to-edge path back to the core. */
-export function disconnectedModules<T extends HullCell>(modules: readonly T[]): T[] {
-  const loose = new Map<string, T>();
-  for (const m of modules) loose.set(keyOf(m.gx, m.gy), m);
+/** The modules that can't stay on: those with no edge-to-edge path back to
+ *  the core, and those no live core reaches. One can lead to the other, so
+ *  this goes round until nothing more comes off. */
+export function looseModules<T extends HullPart>(modules: readonly T[]): T[] {
+  let kept: T[] = [...modules];
+  for (;;) {
+    const cores = liveCores(kept);
+    const joined = joinedToCore(kept.filter((m) => inReach(cores, m.gx, m.gy)));
+    if (joined.length === kept.length) break;
+    kept = joined;
+  }
+  const stays = new Set(kept);
+  return modules.filter((m) => !stays.has(m));
+}
+
+function joinedToCore<T extends HullCell>(modules: readonly T[]): T[] {
+  const left = new Map<string, T>();
+  for (const m of modules) left.set(keyOf(m.gx, m.gy), m);
+  const joined: T[] = [];
   const frontier: HullCell[] = [{ gx: 0, gy: 0 }];
   for (let cell = frontier.pop(); cell; cell = frontier.pop()) {
     for (const [dx, dy] of NEIGHBORS) {
       const key = keyOf(cell.gx + dx, cell.gy + dy);
-      const next = loose.get(key);
+      const next = left.get(key);
       if (!next) continue;
-      loose.delete(key);
+      left.delete(key);
+      joined.push(next);
       frontier.push(next);
     }
   }
-  return [...loose.values()];
+  return joined;
 }
 
 /** Where the engines go: the rearmost cell of each row, for the rows that
@@ -201,6 +247,9 @@ export interface CircleObstacle {
  *  alive: exactly touching, it would break and re-form (and deal impact
  *  damage) every tick. */
 const CONTACT_SKIN = 0.25;
+/** Gap (units) within which a cell and an obstacle are checked against each
+ *  other for the whole of one call. */
+const PAIR_SLACK = 2 * MODULE_CELL;
 /** Push-out passes: enough to settle a hull wedged between two rocks. */
 const RESOLVE_PASSES = 4;
 
@@ -229,22 +278,32 @@ export function resolveHull(
     const p = cellToWorld({ x: 0, y: 0, rotation: pose.rotation }, m.gx, m.gy);
     circles.push({ dx: p.x, dy: p.y, r: MODULE_RADIUS });
   }
+  // Only pairs near touching can matter, unless the pushes add up to more than
+  // the slack, in which case the rest get their turn on the next tick.
+  const pairs: { o: CircleObstacle; c: { dx: number; dy: number; r: number } }[] = [];
+  for (const o of near) {
+    for (const c of circles) {
+      const reach = c.r + o.radius + PAIR_SLACK;
+      const dx = x + c.dx - o.x;
+      const dy = y + c.dy - o.y;
+      if (dx * dx + dy * dy < reach * reach) pairs.push({ o, c });
+    }
+  }
+  if (pairs.length === 0) return { x, y };
   // Each pass clears the deepest overlap; several cells may touch one rock.
   for (let i = 0; i < RESOLVE_PASSES * near.length; i++) {
     let depth = CONTACT_SKIN + 1e-6;
     let nx = 0;
     let ny = 0;
-    for (const o of near) {
-      for (const c of circles) {
-        const dx = x + c.dx - o.x;
-        const dy = y + c.dy - o.y;
-        const dist = Math.hypot(dx, dy);
-        const overlap = c.r + o.radius - dist;
-        if (overlap <= depth) continue;
-        depth = overlap;
-        nx = dist > 1e-4 ? dx / dist : 1;
-        ny = dist > 1e-4 ? dy / dist : 0;
-      }
+    for (const { o, c } of pairs) {
+      const dx = x + c.dx - o.x;
+      const dy = y + c.dy - o.y;
+      const dist = Math.hypot(dx, dy);
+      const overlap = c.r + o.radius - dist;
+      if (overlap <= depth) continue;
+      depth = overlap;
+      nx = dist > 1e-4 ? dx / dist : 1;
+      ny = dist > 1e-4 ? dy / dist : 0;
     }
     if (nx === 0 && ny === 0) break;
     x += nx * (depth - CONTACT_SKIN);

@@ -18,7 +18,6 @@ import {
   PROJECTILE_RADIUS,
   PlayerInput,
   Projectile,
-  HULL_MAX_CELL,
   MODULE_CELL,
   MODULE_RADIUS,
   SPAWN_AREA_HALF_EXTENT,
@@ -28,7 +27,10 @@ import {
   hullRadius,
   hullReaches,
   hullWeight,
-  disconnectedModules,
+  looseModules,
+  MAX_HULL_RADIUS,
+  SUB_CORE_BLAST_DAMAGE,
+  SUB_CORE_BLAST_REACH,
   areAllies,
   CRASH_AGAIN_TICKS,
   CRASH_ARMOR_DEALS,
@@ -123,6 +125,25 @@ export interface Hull {
 }
 
 const BARE_HULL: Hull = { modules: [], weight: 0, radius: PLAYER_CONTACT_RADIUS };
+
+/** What the rest of its ship casts on each gun, kept until the hull changes. */
+const shadowCache = new WeakMap<Module, { hull: string; shadows: Shadow[] }>();
+/** Which cells a hull fills, worked out once per rebuild. */
+const layouts = new WeakMap<Hull, string>();
+
+function gunShadows(gun: Module, hull: Hull): Shadow[] {
+  let layout = layouts.get(hull);
+  if (layout === undefined) {
+    layout = "";
+    for (const m of hull.modules) if (m.hp > 0) layout += `${m.gx},${m.gy} `;
+    layouts.set(hull, layout);
+  }
+  const kept = shadowCache.get(gun);
+  if (kept?.hull === layout) return kept.shadows;
+  const shadows = shadowsOn(gun, hull.modules.filter((m) => m.hp > 0));
+  shadowCache.set(gun, { hull: layout, shadows });
+  return shadows;
+}
 
 /** The hull `ownerId` flies this tick (a bare core if it has no modules). */
 export function hullOf(ctx: SimContext, ownerId: string): Hull {
@@ -1265,7 +1286,7 @@ function runModuleAbilities(state: ArenaState, ctx: SimContext) {
     if (!ship) continue;
     let shadows: Shadow[] | null = null;
     const inView = (c: Combatant) => {
-      shadows ??= shadowsOn(s, hullOf(ctx, s.ownerId).modules.filter((m) => m.hp > 0));
+      shadows ??= gunShadows(s, hullOf(ctx, s.ownerId));
       return !isShadowed(shadows, Math.atan2(c.y - s.y, c.x - s.x) - ship.rotation);
     };
     // The ship it was ordered onto comes first: the very part, or failing that
@@ -1325,7 +1346,7 @@ function targetAhead(
 ): { x: number; y: number; angle: number } | null {
   const ship = state.players.get(gun.ownerId);
   if (!ship) return null;
-  const shadows = shadowsOn(gun, hullOf(ctx, ship.id).modules.filter((m) => m.hp > 0));
+  const shadows = gunShadows(gun, hullOf(ctx, ship.id));
   let best: { x: number; y: number; angle: number } | null = null;
   let bestScore = Infinity;
   const ordered = ship.focusTargetId ? lookupCombatant(state, ship.focusTargetId) : undefined;
@@ -1817,8 +1838,6 @@ export function removeModule(
 /** How far from a dead ship's core its docked drones reappear. */
 const SPILL_RADIUS = 30;
 
-/** Largest hull there is room for: the far corner of the build grid. */
-const MAX_HULL_RADIUS = Math.hypot(HULL_MAX_CELL, HULL_MAX_CELL) * MODULE_CELL + MODULE_RADIUS;
 const SPAWN_CANDIDATES = 24;
 
 /** A spot near the world center clear of rocks, as far as possible from
@@ -1870,7 +1889,8 @@ function dropWreckage(
 }
 
 /**
- * Shed every module that lost its connection to the core. The pieces are
+ * Shed every module that lost its connection to the core, or the last core in
+ * reach of it. The pieces are
  * gone for good; part of their cost stays behind as one salvage wreck. A
  * ship that died this tick is left alone: its whole hull goes in its wreck.
  */
@@ -1883,7 +1903,7 @@ function breakOff(
 ) {
   const ship = state.players.get(ownerId);
   if (!ship || ship.hp <= 0) return;
-  const loose = disconnectedModules(hullOf(ctx, ownerId).modules.filter((m) => state.modules.has(m.id)));
+  const loose = looseModules(hullOf(ctx, ownerId).modules.filter((m) => state.modules.has(m.id)));
   if (loose.length === 0) return;
   let x = 0;
   let y = 0;
@@ -1893,6 +1913,15 @@ function breakOff(
     removeModule(state, m, bodyRefs, phys, ctx);
   }
   dropWreckage(state, ctx, ship, x, y, salvageValue(loose), SALVAGE_LOCK_MS);
+}
+
+/** A finished sub core goes up as it dies, and hurts what is built against it. */
+function blowSubCore(core: Module, attackerId: string | undefined, state: ArenaState, ctx: SimContext) {
+  for (const m of hullOf(ctx, core.ownerId).modules) {
+    if (m === core || m.hp <= 0) continue;
+    if (Math.hypot(m.gx - core.gx, m.gy - core.gy) > SUB_CORE_BLAST_REACH) continue;
+    damage(m, SUB_CORE_BLAST_DAMAGE, attackerId, ctx, state, false);
+  }
 }
 
 function cullAndRespawn(
@@ -1952,6 +1981,7 @@ function cullAndRespawn(
         });
       }
     }
+    if (s.kind === "subcore" && s.completesAt <= 0) blowSubCore(s, attackerId, state, ctx);
     removeModule(state, s, bodyRefs, phys, ctx);
     brokenShips.add(s.ownerId);
   }

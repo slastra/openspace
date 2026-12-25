@@ -9,7 +9,7 @@ packages/shared/      cross-process source of truth
   schema.ts           Colyseus Schema (ArenaState, Player, Unit, Module, Wreckage, Projectile, Asteroid)
   constants.ts        world dims, tick rate, gameplay tunables
   kinds.ts            UNIT_KIND_META — rammer / miner / gunner / laser / repair / shielder
-  modules.ts          MODULE_KIND_META: hull / armor / turret / bay / medbay / engine / cannon, recycle and salvage math
+  modules.ts          MODULE_KIND_META: hull / armor / turret / bay / medbay / engine / cannon / subcore, recycle and salvage math
   hull.ts             hull grid: cell transforms, placement, break-off, line of fire, push-out
   combat.ts           Combatant union; type guards; targeting helpers
   formation.ts        sunflower-disc formation slot layout
@@ -171,6 +171,11 @@ with the hull.
   animation from what is left of the ship.
 - **Weight**: speed is 1 / (1 + weight / 100), floored at 0.35, and turn
   rate falls faster.
+- **Reach** (`shared/src/hull.ts`): there is no module cap. A cell can be built
+  on when a live core reaches it: 3 cells from the ship's own, 2.5 from a sub
+  core, and a sub core is live only within reach of another live one.
+  `looseModules` finds what comes off when a module dies, by reach and by
+  connection together. A finished sub core also blasts its neighbors.
 - **Space jump** (`shared/src/jump.ts`): Space held sends `charge` on each
   input, letting go sends `jump`. 200u to 3200u by charge (0.1 to 2.5 s), at half
   speed meanwhile; 5 to 12 s cooldown by weight. Only the landing spot has to
@@ -181,7 +186,9 @@ with the hull.
     both to its own tick count, since clients choose their sequence numbers.
   - Skipped inputs (late packets) still run `stepJump`, or a jump could vanish.
   - The landing can be far outside the streamed area, so `views.ts` also sends
-    the rocks around it while a ship charges.
+    the rocks around it while a ship charges. Prediction needs them. The pilot
+    doesn't get to see them: past `JUMP_SIGHT` (900u) the marker, the view and
+    the minimap only show the heading.
   - Clients tell a jump from flight by `jumpCount` and restart interpolation.
   - Enemy drones near the landing are thrown back and can't steer for 0.4 s.
 - **Spawn safety**: ships spawn at the most open of several random points

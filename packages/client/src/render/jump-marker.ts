@@ -1,21 +1,30 @@
 import { Graphics } from "pixi.js";
-import { type HullCell, type HullPose, MODULE_CELL, cellToWorld } from "@openspace/shared";
+import { type HullCell, type HullPose, MODULE_CELL, cellToWorld, hullRadius } from "@openspace/shared";
 import type { JumpPreview } from "../prediction.js";
 import { INK, VAGUE } from "./palette.js";
 
 const HALF = MODULE_CELL / 2 - 1;
+/** How far off the hull the arrowhead of a blind jump sits: near enough to stay
+ *  on a phone screen and clear of the HUD. */
+const ARROW_GAP = 110;
 /** Gap between the dashes of the line out to the landing spot. */
 const DASH = 14;
+
+/** A jump longer than this goes in blind: its pilot sees which way, but not
+ *  where it comes down. */
+export const JUMP_SIGHT = 900;
 
 /**
  * Where your ship would land if you let go now: the outline of your hull at
  * the spot, and a dashed line out to it. Red while the jump is cooling down
- * or nothing along the way has room.
+ * or nothing along the way has room. Beyond JUMP_SIGHT only the line is left,
+ * fading out toward an arrowhead.
  */
 export function createJumpMarker(): {
   graphic: Graphics;
   hide(): void;
-  show(pose: HullPose, hull: readonly HullCell[], preview: JumpPreview): void;
+  /** `heading` is the way it is aimed (radians). */
+  show(pose: HullPose, hull: readonly HullCell[], preview: JumpPreview, heading: number): void;
 } {
   const g = new Graphics({ zIndex: 9 });
   return {
@@ -23,12 +32,27 @@ export function createJumpMarker(): {
     hide() {
       g.visible = false;
     },
-    show(pose, hull, preview) {
+    show(pose, hull, preview, heading) {
       g.visible = true;
       g.clear();
       const color = preview.ready && preview.landing ? VAGUE.fg : INK.danger;
       if (!preview.landing) {
         g.circle(pose.x, pose.y, MODULE_CELL).stroke({ color, width: 2, alpha: 0.7 });
+        return;
+      }
+      if (preview.range > JUMP_SIGHT) {
+        const c = Math.cos(heading);
+        const n = Math.sin(heading);
+        for (let d = MODULE_CELL; d < JUMP_SIGHT; d += DASH * 2) {
+          g.moveTo(pose.x + c * d, pose.y + n * d).lineTo(pose.x + c * (d + DASH), pose.y + n * (d + DASH));
+          g.stroke({ color, width: 1.5, alpha: 0.55 * (1 - (d / JUMP_SIGHT) ** 2) + 0.06 });
+        }
+        const out = hullRadius(hull) + ARROW_GAP;
+        const tip = { x: pose.x + c * out, y: pose.y + n * out };
+        for (const side of [2.5, -2.5]) {
+          g.moveTo(tip.x + Math.cos(heading + side) * 22, tip.y + Math.sin(heading + side) * 22).lineTo(tip.x, tip.y);
+        }
+        g.stroke({ color, width: 2.5, alpha: 0.8 });
         return;
       }
       const dx = preview.landing.x - pose.x;

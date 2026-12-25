@@ -1,5 +1,5 @@
 import { Application, Container, Graphics } from "pixi.js";
-import { WORLD_HEIGHT, WORLD_WIDTH } from "@openspace/shared";
+import { AOI_RADIUS_U, WORLD_HEIGHT, WORLD_WIDTH } from "@openspace/shared";
 import type { Asteroid } from "../entities/asteroids.js";
 import type { LocalPlayer, RemotePlayer } from "../entities/players.js";
 import type { Unit } from "../entities/units.js";
@@ -38,8 +38,9 @@ export class Minimap {
   private lastRenderAt = 0;
   private boss: { x: number; y: number; at: number } | null = null;
   private slot: Element | null = null;
-  /** Where the jump being charged would come down. */
-  landing: { x: number; y: number } | null = null;
+  /** Where the jump being charged would come down, or when it is a blind one,
+   *  a point on the way. */
+  jump: { x: number; y: number; blind: boolean } | null = null;
 
   constructor(app: Application) {
     this.app = app;
@@ -97,6 +98,9 @@ export class Minimap {
     const my = (y: number) => INSET + y * sy;
 
     for (const a of asteroids) {
+      // A long jump streams rocks from beyond the pilot's sight, so prediction
+      // lands where the server does. They would give the place away.
+      if (local && Math.hypot(a.view.container.x - local.pose.x, a.view.container.y - local.pose.y) > AOI_RADIUS_U + a.radius) continue;
       const r = Math.max(1, a.radius * s * 1.1);
       d.circle(mx(a.view.container.x), my(a.view.container.y), r);
     }
@@ -142,12 +146,12 @@ export class Minimap {
       alpha: 0.35,
     });
 
-    if (local && this.landing) {
-      const lx = mx(this.landing.x);
-      const ly = my(this.landing.y);
+    if (local && this.jump) {
+      const lx = mx(this.jump.x);
+      const ly = my(this.jump.y);
       d.moveTo(mx(local.prediction.position.x), my(local.prediction.position.y)).lineTo(lx, ly);
       d.stroke({ color: VAGUE.fg, width: 1, alpha: 0.5 });
-      d.circle(lx, ly, 3).stroke({ color: VAGUE.fg, width: 1.25 });
+      if (!this.jump.blind) d.circle(lx, ly, 3).stroke({ color: VAGUE.fg, width: 1.25 });
     }
 
     if (local && local.hp > 0) {

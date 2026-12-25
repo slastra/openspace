@@ -19,6 +19,7 @@
     { kind: "medbay", label: "Medbay", hotkey: "T" },
     { kind: "engine", label: "Engine", hotkey: "Y" },
     { kind: "cannon", label: "Cannon", hotkey: "U" },
+    { kind: "subcore", label: "Sub core", hotkey: "I" },
   ];
   const UNIT_CARDS = [
     { kind: "rammer", label: "Rammer", hotkey: "A" },
@@ -85,7 +86,7 @@
   .build-hud {
     /* Card size scales down on short or narrow windows so the bar never
      * crowds the ship's formation or the minimap. */
-    --card-w: clamp(56px, 4.6vw, 68px);
+    --card-w: clamp(50px, 4vw, 68px);
     --card-h: clamp(66px, 8.4vh, 76px);
     position: absolute;
     left: 50%;
@@ -172,6 +173,9 @@
     .group-label {
       display: none;
     }
+    .g-build {
+      --card-w: calc((100vw - 2 * var(--gutter-x) - 12px - 7 * 4px) / 8);
+    }
     .cards {
       justify-content: center;
     }
@@ -180,7 +184,7 @@
     /* Both groups in one unlabeled row, between the thumbs. */
     .build-hud {
       /* Leave the Jump button's width free on both sides of the centered row. */
-      --card-w: clamp(38px, calc((100vw - 2 * var(--gutter-x) - 2 * var(--thumb-lane) - 56px) / 11), 52px);
+      --card-w: clamp(38px, calc((100vw - 2 * var(--gutter-x) - 2 * var(--thumb-lane) - 56px) / 14), 52px);
       --card-h: 56px;
       gap: 10px;
       padding: 5px;

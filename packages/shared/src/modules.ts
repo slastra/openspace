@@ -1,3 +1,5 @@
+import { MAX_SUB_CORES } from "./constants.js";
+
 /**
  * Per-kind stats for the modules a player builds onto their ship. Mirrors
  * the unit-kind pattern (`UNIT_KIND_META`): a new kind is an entry here plus
@@ -36,7 +38,7 @@ export interface ModuleKindMeta {
   shellSpeed?: number;
   /** Half-angle (radians) off the bow a fixed gun can still hit. */
   fireArc?: number;
-  /** Cap on this kind per ship. Omitted = only MAX_MODULES_PER_SHIP applies. */
+  /** Cap on this kind per ship. Omitted = as many as fit. */
   maxPerPlayer?: number;
   /** HP/sec restored to every friendly Combatant in `healRange`. Stacks with
    *  repair-drone heals on the same target up to maxHp. */
@@ -133,6 +135,19 @@ export const MEDBAY: ModuleKindMeta = {
   healRange: 200,
 };
 
+/** Sub core: modules can be built around it as they can around the core, so it
+ *  is how a ship outgrows its first circle. Whatever only it reaches comes
+ *  off when it goes. */
+export const SUB_CORE: ModuleKindMeta = {
+  cost: 30,
+  hp: 180,
+  weight: 6,
+  supplyContribution: 0,
+  buildSeconds: 10,
+  killBounty: 30,
+  maxPerPlayer: MAX_SUB_CORES,
+};
+
 export const MODULE_KIND_META: Record<string, ModuleKindMeta> = {
   hull: HULL,
   armor: ARMOR,
@@ -141,9 +156,15 @@ export const MODULE_KIND_META: Record<string, ModuleKindMeta> = {
   medbay: MEDBAY,
   engine: ENGINE,
   cannon: CANNON,
+  subcore: SUB_CORE,
 };
 
 export type ModuleKindName = keyof typeof MODULE_KIND_META;
+
+/** What to call a kind in a sentence. */
+export function moduleName(kind: string): string {
+  return kind === "subcore" ? "sub core" : kind;
+}
 
 export function isKnownModuleKind(kind: string): kind is ModuleKindName {
   return Object.prototype.hasOwnProperty.call(MODULE_KIND_META, kind);

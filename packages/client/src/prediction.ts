@@ -58,6 +58,8 @@ export interface PredictedJump {
 export interface JumpPreview {
   /** Null when nothing along the way has room. */
   landing: { x: number; y: number } | null;
+  /** How far it would go with nothing in the way. */
+  range: number;
   /** 0 to 1. */
   charge: number;
   /** False while cooling down: holding on starts the charge when it's done. */
@@ -284,12 +286,14 @@ export class LocalPrediction {
     const { chargeSeq } = this.jump;
     const ticks = chargeSeq > 0 ? this.nextSeq - chargeSeq : 0;
     const pose = { x: this.displayX, y: this.displayY, rotation: this.displayRot };
+    const range = chargeSeq > 0 ? jumpRange(ticks) : JUMP_RANGE_MIN;
     return {
+      range,
       landing: jumpLanding(
         pose,
         target.x,
         target.y,
-        chargeSeq > 0 ? jumpRange(ticks) : JUMP_RANGE_MIN,
+        range,
         this.world.hull(),
         this.world.obstacles(),
       ),
