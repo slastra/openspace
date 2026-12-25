@@ -932,7 +932,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     if (!sameRecord(hud.launchedCounts, launched)) hud.launchedCounts = launched;
     pushHudUpdates(owned, localModuleCounts, fleet, local, placing);
     hud.wreckPointer = local && local.hp > 0 ? pointToWreck(local.pose, serverNow) : null;
-    hud.hint = onboarding.step(local, hulls.of(net.sessionId).length, fleet, placing !== null || recycling);
+    hud.hint = onboarding.step(local, hulls.of(net.sessionId).length, fleet, Object.keys(launched).length > 0, placing !== null || recycling);
     pushLeaderboard(net);
     hud.isDead = local !== null && local.hp <= 0;
     hud.pruneFeed(now);
@@ -972,24 +972,31 @@ function recycleValue(m: Module): number {
 }
 
 /**
- * First-session coaching: a short hint per step (spawn drones, then add a
- * module) until the pilot has done both, then never
- * again on this browser.
+ * First-session coaching: a short hint per step (buy miners, take them to a
+ * rock, add a module) until the pilot has done it all, then never again on
+ * this browser.
  */
 function createOnboarding() {
   let done = false;
+  let hasLaunched = false;
   try {
     done = localStorage.getItem(ONBOARDED_KEY) === "1";
   } catch {
     // Storage blocked: just coach every session.
   }
   return {
-    step(local: LocalPlayer | null, modules: number, fleet: number, busy: boolean): string {
+    step(local: LocalPlayer | null, modules: number, fleet: number, launched: boolean, busy: boolean): string {
+      if (launched) hasLaunched = true;
       if (done || !local || local.hp <= 0 || busy) return "";
       if (fleet < 2 && modules === 0) {
         return isTouch
-          ? "Tap Miner twice, then touch and hold to steer to an asteroid. Your miners launch when it's close."
-          : "Press S twice for two miners, then steer to an asteroid. They launch when it's close.";
+          ? "Tap Miner twice to put two miners aboard."
+          : "Press S twice to put two miners aboard.";
+      }
+      if (modules === 0 && !hasLaunched) {
+        return isTouch
+          ? "Touch and hold to steer to an asteroid. Your miners launch when it's close."
+          : "Steer to an asteroid with the mouse. Your miners launch when it's close.";
       }
       if (modules === 0) {
         return isTouch
