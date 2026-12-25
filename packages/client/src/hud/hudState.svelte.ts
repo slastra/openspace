@@ -62,6 +62,9 @@ class HudState {
   /** Per-kind owned counts. Indexed by kind name (rammer/miner/...). */
   unitCounts = $state<Record<string, number>>({});
 
+  /** Points at the pilot's own wreck while it is off screen. */
+  wreckPointer = $state<WreckPointer | null>(null);
+
   /** Of those, the drones outside the ship right now. */
   launchedCounts = $state<Record<string, number>>({});
 
@@ -221,6 +224,14 @@ export interface DebugMetrics {
 
 /** A ship kill is worth this many units on the leaderboard. */
 export const SCORE_PER_KILL = 10;
+
+export interface WreckPointer {
+  /** Direction from the ship, radians. */
+  angle: number;
+  /** World units, rounded. */
+  distance: number;
+  secondsLeft: number;
+}
 
 /** Why a build card is greyed out. */
 export type BlockReason = "limit" | "supply" | "credits";

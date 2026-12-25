@@ -12,6 +12,7 @@
   import OnboardingHint from "./OnboardingHint.svelte";
   import SoundToggle from "./SoundToggle.svelte";
   import ActionRail from "./ActionRail.svelte";
+  import WreckPointer from "./WreckPointer.svelte";
   import SteerRing from "./SteerRing.svelte";
   import { isTouch } from "./device.js";
 
@@ -35,6 +36,7 @@
   <SteerRing />
 {/if}
 <BuildHud {onPress} {onRelease} />
+<WreckPointer />
 <Status />
 <OnboardingHint />
 <EventFeed />

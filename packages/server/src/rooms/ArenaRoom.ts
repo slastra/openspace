@@ -690,7 +690,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         const dy = w.y - player.y;
         const d2 = dx * dx + dy * dy;
         const wasVisible = prev.has(id);
-        const visible = wasVisible ? d2 <= outerSq : d2 <= radiusSq;
+        // Your own stays in view at any distance, so you can find it again.
+        const visible = w.ownerId === sessionId || d2 <= (wasVisible ? outerSq : radiusSq);
         if (!visible) continue;
         if (!wasVisible) view.add(w);
         next.add(id);

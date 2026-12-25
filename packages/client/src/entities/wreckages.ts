@@ -10,12 +10,16 @@ import { WreckageSnapshot } from "../net/client.js";
 export class Wreckage {
   readonly id: string;
   readonly view: WreckageView;
+  readonly ownerId: string;
+  readonly expiresAt: number;
   credits: number;
   /** Server time from which it can be picked up. */
   private readonly claimableAt: number;
 
   constructor(snap: WreckageSnapshot, renderer: Renderer) {
     this.id = snap.id;
+    this.ownerId = snap.ownerId;
+    this.expiresAt = snap.expiresAt;
     this.credits = snap.credits;
     this.claimableAt = snap.claimableAt;
     this.view = createWreckageView(snap.color, snap.ownerName, snap.halfSize);

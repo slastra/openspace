@@ -57,6 +57,7 @@ export interface WreckageSnapshot {
   x: number;
   y: number;
   color: string;
+  ownerId: string;
   ownerName: string;
   credits: number;
   halfSize: number;
@@ -139,6 +140,8 @@ export interface UnitSnapshot {
   fireCount: number;
   targetId: string;
   docked: boolean;
+  /** Its ship is dead: it belongs to a wreck until someone claims it. */
+  orphaned: boolean;
   serverTime: number;
 }
 
@@ -398,6 +401,7 @@ function toWreckageSnapshot(w: Wreckage, id: string): WreckageSnapshot {
     x: w.x,
     y: w.y,
     color: w.color,
+    ownerId: w.ownerId,
     ownerName: w.ownerName,
     credits: w.credits,
     halfSize: w.halfSize,
@@ -489,6 +493,7 @@ function toUnitSnapshot(
     fireCount: u.fireCount,
     targetId: u.targetId,
     docked: u.docked,
+    orphaned: u.wreckageId !== "",
     serverTime,
   };
 }

@@ -1408,6 +1408,7 @@ function dropWreckage(
   w.x = x;
   w.y = y;
   w.color = from.color;
+  w.ownerId = from.id;
   w.ownerName = from.name;
   w.credits = credits;
   w.halfSize = wreckageHalfSize(credits);

@@ -50,7 +50,7 @@ import { DebugOverlay } from "./debug/overlay.js";
 import { HealTetherLayer } from "./render/heal-tether.js";
 import { MiningParticleLayer } from "./render/mining-particles.js";
 import { Minimap } from "./render/minimap.js";
-import { hud, SCORE_PER_KILL, type BlockReason, type LeaderboardEntry, type DebugMetrics } from "./hud/hudState.svelte.js";
+import { hud, SCORE_PER_KILL, type BlockReason, type LeaderboardEntry, type DebugMetrics, type WreckPointer } from "./hud/hudState.svelte.js";
 
 export interface GameDeps {
   renderer: Renderer;
@@ -85,13 +85,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
    *  to reclaim it for a partial refund. Esc / right-click cancels. */
   let recycling = false;
 
-  // Incremental kind counters for the local player. Updated only on
-  // entity add/remove, read each frame by the
-  // build HUD. Replaces the per-frame walk over the AOI-trimmed local
-  // state — same result, no allocation churn or filter re-traversal.
-  // Other-player counts aren't tracked here; the build HUD only ever
-  // shows local owned counts.
-  const localUnitCounts: Record<string, number> = {};
+  // Modules owned by kind, kept up to date as they come and go.
   const localModuleCounts: Record<string, number> = {};
 
   // Local crosshair state: the most-recent focusTargetId we've rendered
@@ -104,7 +98,6 @@ export function startGame({ renderer, input, net }: GameDeps) {
    *  visible (out of AOI). Sized for "small ship" so the ring still
    *  reads as a target marker until the real radius comes back. */
   const FOCUS_FALLBACK_RADIUS = 24;
-  let localUnitTotal = 0;
 
   // Effects layer lives in world space (above the entities) so explosions
   // and spawn pulses pan with the camera.
@@ -338,11 +331,24 @@ export function startGame({ renderer, input, net }: GameDeps) {
     }
   }
 
-  function countLocalUnit(kind: string, change: 1 | -1) {
-    const next = (localUnitCounts[kind] ?? 0) + change;
-    if (next > 0) localUnitCounts[kind] = next;
-    else delete localUnitCounts[kind];
-    localUnitTotal += change;
+  /** Which way the pilot's own richest wreck lies, while it is off screen. */
+  function pointToWreck(from: { x: number; y: number }, serverNow: number): WreckPointer | null {
+    let wreck: Wreckage | null = null;
+    for (const w of wreckages.values()) {
+      if (w.ownerId === net.sessionId && w.expiresAt > serverNow && w.credits > (wreck?.credits ?? -1)) wreck = w;
+    }
+    if (!wreck) return null;
+    const { x, y } = wreck.view.container;
+    const { camera } = renderer;
+    const { width, height } = renderer.app.screen;
+    const onScreen =
+      Math.abs(x - camera.x) * camera.zoom < width / 2 - 40 && Math.abs(y - camera.y) * camera.zoom < height / 2 - 40;
+    if (onScreen) return null;
+    return {
+      angle: Math.atan2(y - from.y, x - from.x),
+      distance: Math.round(Math.hypot(x - from.x, y - from.y) / 10) * 10,
+      secondsLeft: Math.ceil((wreck.expiresAt - serverNow) / 1000),
+    };
   }
 
   /** Reconcile the active crosshair to the server's focusTargetId.
@@ -507,7 +513,6 @@ export function startGame({ renderer, input, net }: GameDeps) {
       units.set(snap.id, new Unit(snap, renderer));
       if (snap.ownerId === net.sessionId) {
         sfx.play("spawn", { volume: 0.7 });
-        countLocalUnit(snap.kind, 1);
       }
     },
     onUnitUpdate(snap) {
@@ -516,8 +521,6 @@ export function startGame({ renderer, input, net }: GameDeps) {
       if (!u) return;
       if (u.ownerId !== snap.ownerId) {
         // Claimed from a wreck: it flies for someone else now, in their color.
-        if (u.ownerId === net.sessionId) countLocalUnit(u.kind, -1);
-        if (snap.ownerId === net.sessionId) countLocalUnit(u.kind, 1);
         u.destroy(renderer);
         u = new Unit(snap, renderer);
         units.set(snap.id, u);
@@ -550,7 +553,6 @@ export function startGame({ renderer, input, net }: GameDeps) {
         effects.add(createExplosion(x, y, radius, u.color));
         sfx.play("explode", { x, y, volume: radius > 0 ? 1 : 0.5 });
       }
-      if (u.ownerId === net.sessionId) countLocalUnit(u.kind, -1);
       u.destroy(renderer);
       units.delete(id);
     },
@@ -893,13 +895,19 @@ export function startGame({ renderer, input, net }: GameDeps) {
           : `Add ${placing} · click a cell on your ship · Esc when done`
         : "";
 
+    const owned: Record<string, number> = {};
     const launched: Record<string, number> = {};
+    let fleet = 0;
     for (const u of units.values()) {
-      if (u.ownerId === net.sessionId && !u.docked) launched[u.kind] = (launched[u.kind] ?? 0) + 1;
+      if (u.ownerId !== net.sessionId || u.orphaned) continue;
+      fleet++;
+      owned[u.kind] = (owned[u.kind] ?? 0) + 1;
+      if (!u.docked) launched[u.kind] = (launched[u.kind] ?? 0) + 1;
     }
     if (!sameRecord(hud.launchedCounts, launched)) hud.launchedCounts = launched;
-    pushHudUpdates(localUnitCounts, localModuleCounts, localUnitTotal, local, placing);
-    hud.hint = onboarding.step(local, hulls.of(net.sessionId).length, localUnitTotal, placing !== null || recycling);
+    pushHudUpdates(owned, localModuleCounts, fleet, local, placing);
+    hud.wreckPointer = local && local.hp > 0 ? pointToWreck(local.pose, serverNow) : null;
+    hud.hint = onboarding.step(local, hulls.of(net.sessionId).length, fleet, placing !== null || recycling);
     pushLeaderboard(net);
     hud.isDead = local !== null && local.hp <= 0;
     hud.pruneFeed(now);
@@ -1023,10 +1031,7 @@ function sameRecord<T>(a: Record<string, T>, b: Record<string, T>): boolean {
 }
 
 /**
- * Per-frame: push owned counts (kept incrementally up-to-date by the
- * onUnitAdd/Remove + onModuleAdd/Remove listeners), affordability,
- * and stats into the HUD. No state-map walks here — the side-tables are
- * authoritative for the local player's totals.
+ * Per-frame: push owned counts, affordability and stats into the HUD.
  */
 function pushHudUpdates(
   unitCounts: Record<string, number>,

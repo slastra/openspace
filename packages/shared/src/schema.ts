@@ -203,6 +203,7 @@ export const Wreckage = schema(
     x: t.int16().default(0),
     y: t.int16().default(0),
     color: t.string().default("#ffffff"),
+    ownerId: t.string().default(""),
     ownerName: t.string().default(""),
     credits: t.uint32().default(0),
     /** Visual + claim-hitbox half-extent. Scaled from credits at spawn so a

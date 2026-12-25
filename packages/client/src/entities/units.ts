@@ -26,6 +26,8 @@ export class Unit {
   targetId: string;
   /** Inside its ship: not drawn, and nothing on screen should point at it. */
   docked: boolean;
+  /** Circling a wreck, so nobody's for now. */
+  orphaned: boolean;
   /** Seconds since it left its bay; it grows to full size as it emerges. */
   private launchAge = LAUNCH_POP_SECONDS;
   /** Last fireCount seen from server. An increase is a fire event. */
@@ -58,6 +60,7 @@ export class Unit {
     this.maxShield = snap.maxShield;
     this.targetId = snap.targetId;
     this.docked = snap.docked;
+    this.orphaned = snap.orphaned;
     this.lastFireCount = snap.fireCount;
     this.view.container.visible = !snap.docked;
   }
@@ -85,6 +88,7 @@ export class Unit {
     this.shield = snap.shield;
     this.maxShield = snap.maxShield;
     this.targetId = snap.targetId;
+    this.orphaned = snap.orphaned;
   }
 
   render(renderTime: number, latestSnapshotT: number, dt: number) {
