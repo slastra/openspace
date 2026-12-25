@@ -57,10 +57,10 @@ interface Style {
 }
 
 const STYLES: Style[] = [
-  { modules: ["armor", "turret", "engine", "armor", "turret", "medbay"], drones: ["repair"], hullShare: 0.9, tactic: "orbit", range: 300, handicap: 0.75 },
+  { modules: ["armor", "turret", "engine", "armor", "turret", "medbay"], drones: ["repair"], hullShare: 0.9, tactic: "orbit", range: 300, handicap: 0.9 },
   { modules: ["bay", "armor", "bay", "hull", "engine"], drones: ["gunner", "laser", "gunner", "shielder"], hullShare: 0.5, tactic: "orbit", range: 480 },
   { modules: ["armor", "engine", "armor", "bay"], drones: ["rammer", "rammer", "rammer", "gunner"], hullShare: 0.65, tactic: "ram", range: 130 },
-  { modules: ["cannon", "engine", "armor", "cannon", "armor"], drones: ["gunner", "repair"], hullShare: 0.85, tactic: "runs", range: 240 },
+  { modules: ["armor", "cannon", "armor", "engine", "armor"], drones: ["gunner", "repair"], hullShare: 0.85, tactic: "runs", range: 380 },
 ];
 
 /** The Dreadnought: one ship everybody can see on the map, too tough for a
@@ -511,7 +511,7 @@ export class Pirates {
         circle = brain.spin * (1 - Math.abs(pull) * 0.6);
       } else if (tactic === "runs") {
         if (brain.closing && d < range) brain.closing = false;
-        else if (!brain.closing && d > range * 2.6) brain.closing = true;
+        else if (!brain.closing && d > range * 1.7) brain.closing = true;
         pull = brain.closing ? 1 : -0.8;
         circle = brain.closing ? 0 : brain.spin * 0.6;
       } else if (d < range) pull = 0.3;

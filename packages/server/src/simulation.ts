@@ -914,7 +914,7 @@ function runModuleAbilities(state: ArenaState, ctx: SimContext) {
     if (dmg <= 0 || range <= 0 || cd <= 0) continue;
     if (meta.shellSpeed) {
       if (cooldown > 0) continue;
-      const aim = targetAhead(state, ctx, s, range, meta.fireArc ?? 0);
+      const aim = targetAhead(state, ctx, s, range, meta.fireArc ?? 0, meta.shellSpeed);
       if (!aim) continue;
       const muzzle = {
         x: s.x + Math.cos(aim.angle) * MODULE_RADIUS,
@@ -969,6 +969,7 @@ function targetAhead(
   gun: Module,
   range: number,
   arc: number,
+  shellSpeed: number,
 ): { x: number; y: number; angle: number } | null {
   const ship = state.players.get(gun.ownerId);
   if (!ship) return null;
@@ -978,12 +979,17 @@ function targetAhead(
     if (c.hp <= 0 || isInert(c)) return;
     const d = Math.hypot(c.x - gun.x, c.y - gun.y);
     if (d > range) return;
-    const angle = Math.atan2(c.y - gun.y, c.x - gun.x);
+    // Lead a moving ship: shells take most of a second to cross the range.
+    const team = isPlayer(c) || isModule(c) ? state.players.get(teamOf(c)) : undefined;
+    const flight = d / shellSpeed;
+    const x = c.x + (team?.movedVx ?? 0) * flight;
+    const y = c.y + (team?.movedVy ?? 0) * flight;
+    const angle = Math.atan2(y - gun.y, x - gun.x);
     if (Math.abs(shortestAngleDelta(ship.rotation, angle)) > arc) return;
-    const score = d + (isPlayer(c) || isModule(c) ? 0 : range);
+    const score = d + (team ? 0 : range);
     if (score >= bestScore) return;
     bestScore = score;
-    best = { x: c.x, y: c.y, angle };
+    best = { x, y, angle };
   });
   return best;
 }

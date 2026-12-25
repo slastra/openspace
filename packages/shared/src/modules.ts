@@ -62,32 +62,32 @@ export const ARMOR: ModuleKindMeta = {
   killBounty: 6,
 };
 
-/** Turret: fires a hitscan laser at the nearest enemy in range (16 DPS). */
+/** Turret: fires a hitscan laser at the nearest enemy in range (13 DPS). */
 export const TURRET: ModuleKindMeta = {
-  cost: 18,
+  cost: 20,
   hp: 80,
   weight: 3,
   supplyContribution: 0,
   buildSeconds: 12,
-  killBounty: 18,
-  abilityRange: 440,
-  abilityDamage: 12,
+  killBounty: 20,
+  abilityRange: 400,
+  abilityDamage: 10,
   abilityCooldownSeconds: 0.75,
 };
 
-/** Cannon: heavy shells straight ahead. The pilot aims it by turning the
- *  ship, and armor or anything else in the way takes the hit (25 DPS). */
+/** Cannon: heavy shells straight ahead, from beyond a turret's reach. The pilot aims it by turning the
+ *  ship, and armor or anything else in the way takes the hit (28 DPS). */
 export const CANNON: ModuleKindMeta = {
-  cost: 22,
-  hp: 90,
+  cost: 20,
+  hp: 110,
   weight: 5,
   supplyContribution: 0,
   buildSeconds: 12,
-  killBounty: 22,
-  abilityRange: 560,
-  abilityDamage: 45,
+  killBounty: 20,
+  abilityRange: 640,
+  abilityDamage: 50,
   abilityCooldownSeconds: 1.8,
-  shellSpeed: 620,
+  shellSpeed: 760,
   fireArc: 0.3,
 };
 

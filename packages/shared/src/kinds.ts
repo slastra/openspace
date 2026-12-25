@@ -161,7 +161,7 @@ export const GUNNER: UnitKindMeta = {
   role: "attack",
   cost: 9,
   supplyCost: 2,
-  maxHp: 35,
+  maxHp: 45,
   maxShield: 0,
   contactRadius: 9,
   attackSpeed: 300,

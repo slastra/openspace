@@ -17,7 +17,7 @@ rendering, Colyseus state sync, Svelte 5 HUD.
 | **Left-click** | Focus a target: attack drones go after the picked enemy, miners the picked asteroid, within 900u of your ship. Click empty space to clear. |
 | **Space** (hold) | Recall drones and dash (burns your core while held) |
 | **A / S / D / F / G / H** | Buy a rammer / miner / gunner / laser / repair / shielder drone |
-| **Q / W / E / R / T** | Toggle hull / armor / turret / bay / medbay placement (click a cell next to your ship) |
+| **Q / W / E / R / T / Y / U** | Toggle hull / armor / turret / bay / medbay / engine / cannon placement (click a cell next to your ship) |
 | **X** | Recycle mode: click a module for a partial refund (full refund while it's still being built) |
 | **Esc** or **Right-click tap** | Cancel placement / recycle mode |
 | **Right-click hold + drag** | Open radial emote menu, drag to a wedge to send |
@@ -31,6 +31,12 @@ near an asteroid, and spend what they bring in on modules and drones.
   flight and turning.
 - **Armor blocks shots.** A shot stops at the first module in its way.
   Lose the core and the ship is gone.
+- **Engines carry weight**, so a heavy ship can still move and turn.
+- **Cannons are aimed by flying.** They only fire at what the bow points
+  at, but outrange everything a ship can carry.
+- **Pirates hunt you.** They come sized to your ship and get bigger as you
+  do. Sink one and its wreck is yours, drones included. Every few minutes a
+  Dreadnought arrives and is marked on everyone's map.
 - **Sections break off.** Destroy a connector and everything beyond it
   drifts away, leaving salvage worth half its cost.
 - **Drones live inside.** They launch when there's something to shoot,

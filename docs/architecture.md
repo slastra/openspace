@@ -9,7 +9,7 @@ packages/shared/      cross-process source of truth
   schema.ts           Colyseus Schema (ArenaState, Player, Unit, Module, Wreckage, Projectile, Asteroid)
   constants.ts        world dims, tick rate, gameplay tunables
   kinds.ts            UNIT_KIND_META — rammer / miner / gunner / laser / repair / shielder
-  modules.ts          MODULE_KIND_META: hull / armor / turret / bay / medbay, recycle and salvage math
+  modules.ts          MODULE_KIND_META: hull / armor / turret / bay / medbay / engine / cannon, recycle and salvage math
   hull.ts             hull grid: cell transforms, placement, break-off, line of fire, push-out
   combat.ts           Combatant union; type guards; targeting helpers
   formation.ts        sunflower-disc formation slot layout
@@ -24,6 +24,7 @@ packages/server/
                       mining → abilities → repairs → shields → projectiles →
                       dash burn → explosions → wreckage claim → cull/break-off,
                       with a transient event channel (kills, module bounties)
+  pirates.ts          ships without a pilot: designs, arrivals, hunting, the Dreadnought
   carrier.ts          drone launch, recall, docking and docked healing
   behaviors.ts        per-kind targeting + engage-velocity registry
   formation.ts        per-anchor formation frame, slot assignment, steering
@@ -151,7 +152,7 @@ with the hull.
   the 900u control range. A pulsing crosshair marks the target. The server
   clears it on death or when it no longer resolves.
 - **Modules**: hull (Q) is cheap and light, armor (W) is tough and heavy,
-  turrets (E) are 16 DPS hitscan, bays (R) add 6 supply, medbays (T) heal
+  turrets (E) are 13 DPS hitscan, bays (R) add 6 supply, medbays (T) heal
   modules and drones within 200u. Recycling (X) refunds up to 75% of cost,
   scaled by remaining HP, and is refused if it would cut off other modules.
 - **Construction**: a new module does nothing until its `buildSeconds` are
@@ -186,3 +187,18 @@ not synced state) for one-shot signals:
   a top-center toast AND a world-space bubble that pops above the
   sender's ship and floats up over ~2s.
 - **Module bounties** go privately to the player who destroyed the module.
+
+## Pirates
+
+A pirate is an ordinary `Player` in the state whose id starts with
+`pirate:`. The room asks `Pirates.update()` to fly them right before each
+simulation step, and it does so by queueing the same inputs a client sends,
+so damage, break-off, salvage and drones need no special cases. Their hulls
+are bought from a budget matched to a pilot's own ship (`designPirate`).
+
+They use up player slots, because every ship needs an owner bit in physics.
+One slot always stays open, and a joining pilot evicts a pirate if the room
+is full. The leaderboard panel leaves them out. The Dreadnought is mostly
+outside everyone's view, so its position reaches the minimap as a `boss`
+event every couple of seconds. Start the server with `PIRATES=0` to turn
+them all off.
