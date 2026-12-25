@@ -5,14 +5,18 @@
   let { onRespawn }: { onRespawn: () => void } = $props();
 
   let now = $state(performance.now());
+  /** Hold the panel back so the pilot sees their ship come apart. */
+  const REVEAL_DELAY_MS = 1100;
+  let revealed = $state(false);
 
   // While dead: tick the wreck countdown and accept Enter/Space to respawn.
   $effect(() => {
     if (!hud.isDead) return;
     now = performance.now();
+    const reveal = window.setTimeout(() => (revealed = true), REVEAL_DELAY_MS);
     const timer = window.setInterval(() => (now = performance.now()), 250);
     const onKey = (ev: KeyboardEvent) => {
-      if (ev.repeat) return;
+      if (ev.repeat || !revealed) return;
       if (ev.code === "Enter" || ev.code === "Space") {
         ev.preventDefault();
         onRespawn();
@@ -21,6 +25,8 @@
     window.addEventListener("keydown", onKey);
     return () => {
       window.clearInterval(timer);
+      window.clearTimeout(reveal);
+      revealed = false;
       window.removeEventListener("keydown", onKey);
     };
   });
@@ -30,7 +36,7 @@
   );
 </script>
 
-{#if hud.isDead}
+{#if hud.isDead && revealed}
   <div class="scrim death">
     <div class="modal panel">
       <div class="kicker">Ship destroyed</div>

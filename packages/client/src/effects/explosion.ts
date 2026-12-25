@@ -26,7 +26,7 @@ export function createExplosion(
   const bright = lighten(tint, 0.7);
 
   const flash = new Graphics();
-  flash.circle(0, 0, Math.max(8, radius * 0.35)).fill({ color: bright, alpha: 0.95 });
+  flash.circle(0, 0, Math.max(7, radius * 0.2)).fill({ color: bright, alpha: 0.95 });
   container.addChild(flash);
 
   const ring = new Graphics();
@@ -67,7 +67,7 @@ export function createExplosion(
           .stroke({ color: bright, width: 2, alpha: ringAlpha });
       }
       // Flash blooms then collapses.
-      flash.alpha = 1 - t * t;
+      flash.alpha = (1 - t) ** 2;
       flash.scale.set(1 + t * 1.6);
       // Shards fly outward with drag.
       const drag = 1 - Math.min(0.85, t * 0.9);

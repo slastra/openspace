@@ -116,13 +116,11 @@ export class LocalPlayer {
   }
 }
 
-/** Pulsing alpha applied to a ship's container while spawn-invulnerable
- *  so the visual is unmistakable. 0.85..1 amplitude with a 5Hz pulse —
- *  noticeable without being distracting. Returns 1 (full opacity) when
- *  the window has elapsed. */
+/** Alpha of a spawn-protected ship: a slow, clear pulse that never drops so
+ *  low that the hull is hard to read while you build on it. */
 export function spawnInvulnAlpha(invulnerableUntil: number, serverNow: number): number {
   if (invulnerableUntil <= serverNow) return 1;
-  return 0.55 + 0.3 * Math.sin(serverNow / 60);
+  return 0.75 + 0.2 * Math.sin(serverNow / 160);
 }
 
 /**
