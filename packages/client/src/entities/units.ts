@@ -4,6 +4,9 @@ import { RemoteInterpolator } from "../interpolation.js";
 import { UnitSnapshot } from "../net/client.js";
 
 const LAUNCH_POP_SECONDS = 0.18;
+/** How long a drone takes to shrink into its bay. It is drawn a little
+ *  behind the server, so this also lets it finish flying there. */
+const DOCK_SECONDS = 0.16;
 
 /**
  * Client-side mirror of a server Unit. Server-authoritative position lives
@@ -24,12 +27,14 @@ export class Unit {
   shield: number;
   maxShield: number;
   targetId: string;
-  /** Inside its ship: not drawn, and nothing on screen should point at it. */
+  /** Inside its ship: not drawn once it has slipped in, and nothing on screen
+   *  should point at it. */
   docked: boolean;
   /** Circling a wreck, so nobody's for now. */
   orphaned: boolean;
   /** Seconds since it left its bay; it grows to full size as it emerges. */
   private launchAge = LAUNCH_POP_SECONDS;
+  private dockAge = DOCK_SECONDS;
   /** Last fireCount seen from server. An increase is a fire event. */
   lastFireCount: number;
 
@@ -68,11 +73,13 @@ export class Unit {
   applyServerUpdate(snap: UnitSnapshot) {
     if (this.docked !== snap.docked) {
       this.docked = snap.docked;
-      this.view.container.visible = !snap.docked;
-      if (!snap.docked) {
+      if (snap.docked) {
+        this.dockAge = 0;
+      } else {
         // Launched: start from the bay, not from where it last docked.
         this.interp = new RemoteInterpolator();
         this.launchAge = 0;
+        this.view.container.visible = true;
       }
     }
     this.interp.push({
@@ -92,11 +99,20 @@ export class Unit {
   }
 
   render(renderTime: number, latestSnapshotT: number, dt: number) {
-    if (this.docked) return;
+    if (this.docked) {
+      if (!this.view.container.visible) return;
+      this.dockAge += dt;
+      if (this.dockAge >= DOCK_SECONDS) {
+        this.view.container.visible = false;
+        return;
+      }
+    }
     const sample = this.interp.sample(renderTime, latestSnapshotT);
     if (!sample) return;
     this.view.container.position.set(sample.x, sample.y);
-    if (this.launchAge < LAUNCH_POP_SECONDS) {
+    if (this.docked) {
+      this.view.container.scale.set(1 - 0.7 * (this.dockAge / DOCK_SECONDS));
+    } else if (this.launchAge < LAUNCH_POP_SECONDS) {
       this.launchAge = Math.min(LAUNCH_POP_SECONDS, this.launchAge + dt);
       this.view.container.scale.set(0.3 + 0.7 * (this.launchAge / LAUNCH_POP_SECONDS));
     }
