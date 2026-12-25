@@ -492,6 +492,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         hud.diedAt = performance.now();
       }
       if (justRespawned) {
+        cancelModes(); // a build key pressed while dead
         effects.add(createRespawnPulse(snap.x, snap.y, snap.color));
         local.ship.container.visible = true;
         sfx.play("respawn");
