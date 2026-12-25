@@ -61,6 +61,11 @@ const LAUNCH_SPEED = 160;
 export const RECALL_HOLD_MS = 2500;
 /** A returning drone docks within this distance of a dock point. */
 const DOCK_DISTANCE = 22;
+/** One still outside after this long is probably shut out by an enemy hull
+ *  pressed against the ship, so its docking distance grows until it is in. */
+const DOCK_PATIENCE_SECONDS = 4;
+const DOCK_REACH_GROWTH = 60;
+const DOCK_REACH_MAX = 200;
 /** HP/s a docked drone regains; finished medbays add theirs on top. */
 const DOCK_HEAL_HPS = 10;
 
@@ -139,8 +144,9 @@ export function runCarriers(
       if (!unit.returning) unit.returning = recalled || shouldReturn(unit, meta, ship, escorting);
       if (!unit.returning) continue;
       unit.targetId = "";
+      unit.returnSeconds += TICK_DT;
       const dock = nearestDock(unit, docks);
-      if (Math.hypot(dock.x - unit.x, dock.y - unit.y) <= DOCK_DISTANCE) dockUnit(unit, bodyRefs);
+      if (Math.hypot(dock.x - unit.x, dock.y - unit.y) <= dockReach(unit)) dockUnit(unit, bodyRefs);
     }
   }
 }
@@ -250,6 +256,7 @@ function launch(unit: Unit, targetId: string, from: DockPoint, ship: Player, bod
 export function undock(unit: Unit, x: number, y: number, bodyRefs: Map<string, BodyRef>) {
   unit.docked = false;
   unit.returning = false;
+  unit.returnSeconds = 0;
   unit.idleSeconds = 0;
   unit.x = x;
   unit.y = y;
@@ -265,6 +272,7 @@ export function undock(unit: Unit, x: number, y: number, bodyRefs: Map<string, B
 export function dockUnit(unit: Unit, bodyRefs: Map<string, BodyRef>) {
   unit.docked = true;
   unit.returning = false;
+  unit.returnSeconds = 0;
   unit.targetId = "";
   const ref = bodyRefs.get(unit.id);
   if (!ref) return;
@@ -283,6 +291,11 @@ function nearestDock(unit: Unit, docks: DockPoint[]): DockPoint {
     }
   }
   return best;
+}
+
+function dockReach(unit: Unit): number {
+  const late = Math.max(0, unit.returnSeconds - DOCK_PATIENCE_SECONDS);
+  return Math.min(DOCK_REACH_MAX, DOCK_DISTANCE + late * DOCK_REACH_GROWTH);
 }
 
 /** Where a returning drone steers: its nearest dock, moving with the ship. */

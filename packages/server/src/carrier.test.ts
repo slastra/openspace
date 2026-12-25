@@ -209,6 +209,26 @@ describe("carrier drones", () => {
     for (const u of drones) expect(u.docked).toBe(true);
   });
 
+  it("get in even when something keeps them from the bay", async () => {
+    const { w, drones } = await carrier("gunner", 1);
+    const [u] = drones as [Unit];
+    const { body } = w.bodyRefs.get(u.id)!;
+    const foe = w.addPlayer("b", 3500, 3000);
+    foe.invulnerableUntil = 1e12;
+    seconds(w, 1);
+    foe.hp = 0;
+    const heldFor = (s: number) => {
+      for (let i = 0; i < s * TICK_RATE_HZ && !u.docked; i++) {
+        body.setTranslation({ x: 3130, y: 3000 }, true);
+        w.tick();
+      }
+    };
+    heldFor(4);
+    expect(u.docked).toBe(false);
+    heldFor(5);
+    expect(u.docked).toBe(true);
+  });
+
   it.each(["miner", "repair"])("a %s launched at the edge of its ship's reach stays on the job", async (kind) => {
     const { w, ship, drones } = await carrier(kind, 1);
     ship.rotation = 2;

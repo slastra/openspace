@@ -111,6 +111,8 @@ export const Unit = schema(
     docked: t.boolean().default(false),
     /** Server-only. On its way back to a bay (see server/src/carrier.ts). */
     returning: t.boolean().noSync().default(false),
+    /** Server-only. Seconds it has been on its way back. */
+    returnSeconds: t.number().noSync().default(0),
     /** Server-only. Seconds deployed without a target. */
     idleSeconds: t.number().noSync().default(0),
     /** Server-only. Over the supply cap: stays docked until there is room. */

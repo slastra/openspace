@@ -138,6 +138,8 @@ with the hull.
     core and each finished bay release one drone per 150 ms.
   - *Return* below 35% HP, after 1 s without a target, past 900u, on dash or
     recall, or when grounded.
+  - *Returning* drones shut out for 4 s, usually by an enemy hull pressed
+    against the ship, dock from farther and farther away.
   - *Docked* drones have no active body, can't be hit, send no movement, and
     heal 10 HP/s plus the ship's medbays.
   - *Grounded*: losing a bay grounds the newest drones over the cap.
