@@ -73,6 +73,9 @@ packages/client/
   input is late the server flies on with the last one and skips one later;
   `Player.coastedSteps` tells the client how many not to replay. Enemy hulls
   aren't predicted, so bumping one is corrected by reconcile.
+- **Ships push each other apart exactly** (`separateShips` in
+  `simulation.ts`), at most one cell per tick. Turning is set directly, so
+  Rapier alone would let a rotating hull sweep through its neighbor.
 - **Remote ships and units interpolate** server snapshots an adaptive
   delay behind server time (`InterpolationDelay`: one tick plus the
   recent peak of snapshot lateness, floor two ticks, ~67 ms on a steady

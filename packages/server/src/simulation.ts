@@ -24,6 +24,7 @@ import {
   SPAWN_AREA_HALF_EXTENT,
   STARTING_CREDITS,
   cellToWorld,
+  type HullPose,
   hullRadius,
   hullReaches,
   hullWeight,
@@ -515,6 +516,47 @@ function applySeparation(
   return { vx: desired.vx + sx * blend, vy: desired.vy + sy * blend };
 }
 
+/** Farthest two ships are pushed apart in one tick, so a hull wedged into a
+ *  pileup slides out instead of jumping. */
+const MAX_SHIP_PUSH = MODULE_CELL;
+
+/**
+ * Push ships that overlap apart, the lighter one farther. Rapier stops
+ * them driving into each other, but turning is set directly, so a hull
+ * rotating against another would sweep its cells right through it.
+ */
+function separateShips(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimContext) {
+  const ships: { body: BodyRef["body"]; pose: HullPose; hull: Hull }[] = [];
+  for (const [id, player] of state.players) {
+    const ref = bodyRefs.get(id);
+    if (!ref || player.hp <= 0) continue;
+    ships.push({ body: ref.body, pose: { ...bodyPosition(ref.body), rotation: player.rotation }, hull: hullOf(ctx, id) });
+  }
+  for (let i = 0; i < ships.length; i++) {
+    for (let j = i + 1; j < ships.length; j++) {
+      const a = ships[i]!;
+      const b = ships[j]!;
+      const reach = a.hull.radius + b.hull.radius;
+      if (Math.hypot(a.pose.x - b.pose.x, a.pose.y - b.pose.y) >= reach) continue;
+      const cells: CircleObstacle[] = [{ x: b.pose.x, y: b.pose.y, radius: PLAYER_CONTACT_RADIUS }];
+      for (const m of b.hull.modules) cells.push({ ...cellToWorld(b.pose, m.gx, m.gy), radius: MODULE_RADIUS });
+      const clear = resolveHull(a.pose, a.hull.modules, cells);
+      const depth = Math.hypot(clear.x - a.pose.x, clear.y - a.pose.y);
+      if (depth === 0) continue;
+      const push = Math.min(depth, MAX_SHIP_PUSH) / depth;
+      const dx = (clear.x - a.pose.x) * push;
+      const dy = (clear.y - a.pose.y) * push;
+      const share = (b.hull.modules.length + 1) / (a.hull.modules.length + b.hull.modules.length + 2);
+      a.pose.x += dx * share;
+      a.pose.y += dy * share;
+      b.pose.x -= dx * (1 - share);
+      b.pose.y -= dy * (1 - share);
+      setBodyPosition(a.body, a.pose.x, a.pose.y);
+      setBodyPosition(b.body, b.pose.x, b.pose.y);
+    }
+  }
+}
+
 /**
  * Take each ship's position from the physics step, move its hull out of any
  * rock it ran or turned into, and carry its modules along. Rocks are
@@ -522,6 +564,7 @@ function applySeparation(
  * predictor run the same code (see SHIP_SOLVER_GROUPS).
  */
 function moveShips(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimContext) {
+  separateShips(state, bodyRefs, ctx);
   for (const [sessionId, player] of state.players) {
     const ref = bodyRefs.get(sessionId);
     if (!ref) continue;
