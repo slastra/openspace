@@ -1,3 +1,4 @@
+import { SALVAGE_LOCK_MS, clamp } from "@openspace/shared";
 import { Renderer } from "../render/renderer.js";
 import { WreckageView, createWreckageView } from "../render/wreckages.js";
 import { WreckageSnapshot } from "../net/client.js";
@@ -10,10 +11,13 @@ export class Wreckage {
   readonly id: string;
   readonly view: WreckageView;
   credits: number;
+  /** Server time from which it can be picked up. */
+  private readonly claimableAt: number;
 
   constructor(snap: WreckageSnapshot, renderer: Renderer) {
     this.id = snap.id;
     this.credits = snap.credits;
+    this.claimableAt = snap.claimableAt;
     this.view = createWreckageView(snap.color, snap.ownerName, snap.halfSize);
     this.view.container.x = snap.x;
     this.view.container.y = snap.y;
@@ -28,8 +32,8 @@ export class Wreckage {
     }
   }
 
-  tick(dt: number) {
-    this.view.tick(dt);
+  tick(dt: number, serverNow: number) {
+    this.view.tick(dt, clamp((this.claimableAt - serverNow) / SALVAGE_LOCK_MS, 0, 1));
   }
 
   destroy(renderer: Renderer) {
@@ -38,6 +42,6 @@ export class Wreckage {
   }
 }
 
-export function tickWreckages(wreckages: Map<string, Wreckage>, dt: number) {
-  for (const w of wreckages.values()) w.tick(dt);
+export function tickWreckages(wreckages: Map<string, Wreckage>, dt: number, serverNow: number) {
+  for (const w of wreckages.values()) w.tick(dt, serverNow);
 }

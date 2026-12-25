@@ -27,6 +27,10 @@ import {
   hullRadius,
   hullReaches,
   hullWeight,
+  disconnectedModules,
+  firstCellHit,
+  MAX_CELLS_PER_BLAST,
+  SALVAGE_LOCK_MS,
   CircleObstacle,
   resolveHull,
   salvageValue,
@@ -608,8 +612,7 @@ function readBackUnits(state: ArenaState, bodyRefs: Map<string, BodyRef>) {
     let aimY: number | null = null;
     if (unit.targetId) {
       const t =
-        state.players.get(unit.targetId) ??
-        state.units.get(unit.targetId) ??
+        lookupCombatant(state, unit.targetId) ??
         state.asteroids.get(unit.targetId);
       if (t) {
         aimX = t.x - pos.x;
@@ -835,13 +838,23 @@ function runUnitAbilities(state: ArenaState, ctx: SimContext) {
           continue;
         }
       }
-      damage(target, dmg, unit.ownerId, ctx, state);
+      damage(lineOfFire(unit, target, state, ctx), dmg, unit.ownerId, ctx, state);
     }
     ctx.unitCooldownById.set(unit.id, cd);
     // Wrap to keep uint16 range; client only watches for "value increased"
     // so the rollover boundary doesn't matter.
     unit.fireCount = (unit.fireCount + 1) & 0xffff;
   }
+}
+
+/** What an instant shot at `target` really hits: the first live cell of the
+ *  target's ship that is in the way, or the target itself. */
+function lineOfFire(from: { x: number; y: number }, target: Combatant, state: ArenaState, ctx: SimContext): Combatant {
+  const ship = state.players.get(teamOf(target));
+  if (!ship || ship.hp <= 0) return target;
+  const live = hullOf(ctx, ship.id).modules.filter((m) => m.hp > 0);
+  const hit = firstCellHit(ship, live, from, target);
+  return hit ? (hit.cell ?? ship) : target;
 }
 
 /** Hitscan kinds with `rotationRateRadPerSec` only fire when their facing is
@@ -926,7 +939,7 @@ function runModuleAbilities(state: ArenaState, ctx: SimContext) {
     const dx = target.x - s.x;
     const dy = target.y - s.y;
     if (dx * dx + dy * dy > range * range) continue;
-    damage(target, dmg, s.ownerId, ctx, state);
+    damage(lineOfFire(s, target, state, ctx), dmg, s.ownerId, ctx, state);
     ctx.moduleCooldownById.set(s.id, cd);
     s.fireCount = (s.fireCount + 1) & 0xffff;
   }
@@ -1020,6 +1033,7 @@ function runExplosions(state: ArenaState, ctx: SimContext) {
       if (radius <= 0 || dmg <= 0) continue;
       const radSq = radius * radius;
       const team = teamOf(unit);
+      const cellsByShip = new Map<string, { c: Combatant; d2: number }[]>();
       ctx.grids.combatants.forEachOtherTeamInRadius(team, unit.x, unit.y, radius, (c) => {
         if (c.id === unit.id) return;
         if (c.hp <= 0) return;
@@ -1027,9 +1041,20 @@ function runExplosions(state: ArenaState, ctx: SimContext) {
         if (isNeutral(c)) return;
         const dx = c.x - unit.x;
         const dy = c.y - unit.y;
-        if (dx * dx + dy * dy > radSq) return;
-        damage(c, dmg, unit.ownerId, ctx, state);
+        const d2 = dx * dx + dy * dy;
+        if (d2 > radSq) return;
+        if (isUnit(c)) {
+          damage(c, dmg, unit.ownerId, ctx, state);
+          return;
+        }
+        const cells = cellsByShip.get(teamOf(c));
+        if (cells) cells.push({ c, d2 });
+        else cellsByShip.set(teamOf(c), [{ c, d2 }]);
       });
+      for (const cells of cellsByShip.values()) {
+        cells.sort((a, b) => a.d2 - b.d2);
+        for (const { c } of cells.slice(0, MAX_CELLS_PER_BLAST)) damage(c, dmg, unit.ownerId, ctx, state);
+      }
       progressed = true;
     }
   }
@@ -1068,9 +1093,13 @@ function stepProjectiles(state: ArenaState, ctx: SimContext) {
       removed.push(id);
       continue;
     }
+    // Several cells of one hull can be in reach: hit the one nearest to where
+    // the shot came from, not whichever the grid lists first.
+    const fromX = p.x - p.vx * TICK_DT;
+    const fromY = p.y - p.vy * TICK_DT;
     let victim = null as Combatant | null;
+    let victimD2 = Infinity;
     ctx.grids.combatants.forEachOtherTeamInRadius(p.team, p.x, p.y, PROJECTILE_HIT_QUERY_RADIUS, (c) => {
-      if (victim) return;
       if (c.hp <= 0) return;
       if (teamOf(c) === p.team) return;
       if (isNeutral(c)) return;
@@ -1078,6 +1107,9 @@ function stepProjectiles(state: ArenaState, ctx: SimContext) {
       const dx = c.x - p.x;
       const dy = c.y - p.y;
       if (dx * dx + dy * dy > r * r) return;
+      const d2 = (c.x - fromX) ** 2 + (c.y - fromY) ** 2;
+      if (d2 >= victimD2) return;
+      victimD2 = d2;
       victim = c;
     });
     if (victim) {
@@ -1313,6 +1345,8 @@ function claimWreckages(
       continue;
     }
 
+    if (now < w.claimableAt) continue;
+
     let claimerId = "";
     let claimer: Player | null = null;
     for (const [pid, p] of state.players) {
@@ -1424,6 +1458,55 @@ export function openSpawnPoint(state: ArenaState): { x: number; y: number } {
   return best;
 }
 
+function dropWreckage(
+  state: ArenaState,
+  ctx: SimContext,
+  from: Player,
+  x: number,
+  y: number,
+  credits: number,
+  lockMs: number,
+): Wreckage {
+  const w = new Wreckage();
+  w.id = ctx.allocWreckageId();
+  w.x = x;
+  w.y = y;
+  w.color = from.color;
+  w.ownerName = from.name;
+  w.credits = credits;
+  w.halfSize = wreckageHalfSize(credits);
+  w.claimableAt = state.serverTime + lockMs;
+  w.expiresAt = state.serverTime + WRECKAGE_LIFETIME_MS;
+  state.wreckages.set(w.id, w);
+  return w;
+}
+
+/**
+ * Shed every module that lost its connection to the core. The pieces are
+ * gone for good; part of their cost stays behind as one salvage wreck. A
+ * ship that died this tick is left alone: its whole hull goes in its wreck.
+ */
+function breakOff(
+  state: ArenaState,
+  ownerId: string,
+  bodyRefs: Map<string, BodyRef>,
+  phys: PhysicsWorld,
+  ctx: SimContext,
+) {
+  const ship = state.players.get(ownerId);
+  if (!ship || ship.hp <= 0) return;
+  const loose = disconnectedModules(hullOf(ctx, ownerId).modules.filter((m) => state.modules.has(m.id)));
+  if (loose.length === 0) return;
+  let x = 0;
+  let y = 0;
+  for (const m of loose) {
+    x += m.x / loose.length;
+    y += m.y / loose.length;
+    removeModule(state, m, bodyRefs, phys, ctx);
+  }
+  dropWreckage(state, ctx, ship, x, y, salvageValue(loose), SALVAGE_LOCK_MS);
+}
+
 function cullAndRespawn(
   state: ArenaState,
   bodyRefs: Map<string, BodyRef>,
@@ -1453,6 +1536,7 @@ function cullAndRespawn(
     forgetUnit(ctx, id);
   }
 
+  const brokenShips = new Set<string>();
   const deadModules: string[] = [];
   for (const [id, s] of state.modules) {
     if (s.hp <= 0) deadModules.push(id);
@@ -1483,7 +1567,9 @@ function cullAndRespawn(
       }
     }
     removeModule(state, s, bodyRefs, phys, ctx);
+    brokenShips.add(s.ownerId);
   }
+  for (const id of brokenShips) breakOff(state, id, bodyRefs, phys, ctx);
 
   // Mined-out asteroids → removed. Credit reward already streamed during
   // mining (see mineAsteroids); destruction itself awards nothing extra.
@@ -1543,17 +1629,7 @@ function cullAndRespawn(
       const loot = player.credits + salvageValue(lost);
       for (const m of lost) removeModule(state, m, bodyRefs, phys, ctx);
       if (loot > 0 || hasFleet) {
-        const wid = ctx.allocWreckageId();
-        const w = new Wreckage();
-        w.id = wid;
-        w.x = player.x;
-        w.y = player.y;
-        w.color = player.color;
-        w.ownerName = player.name;
-        w.credits = loot;
-        w.halfSize = wreckageHalfSize(loot);
-        w.expiresAt = state.serverTime + WRECKAGE_LIFETIME_MS;
-        state.wreckages.set(wid, w);
+        const wid = dropWreckage(state, ctx, player, player.x, player.y, loot, 0).id;
         player.credits = 0;
         for (const u of state.units.values()) {
           if (u.ownerId === id && !u.wreckageId) {

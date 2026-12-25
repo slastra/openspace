@@ -60,6 +60,7 @@ export interface WreckageSnapshot {
   ownerName: string;
   credits: number;
   halfSize: number;
+  claimableAt: number;
   expiresAt: number;
 }
 
@@ -400,6 +401,7 @@ function toWreckageSnapshot(w: Wreckage, id: string): WreckageSnapshot {
     ownerName: w.ownerName,
     credits: w.credits,
     halfSize: w.halfSize,
+    claimableAt: w.claimableAt,
     expiresAt: w.expiresAt,
   };
 }

@@ -202,6 +202,8 @@ export const Wreckage = schema(
     /** Visual + claim-hitbox half-extent. Scaled from credits at spawn so a
      *  fat wreck visibly screams "claim me" while a tiny one is a quick grab. */
     halfSize: t.uint8().default(0),
+    /** Server time (ms) from which it can be claimed. */
+    claimableAt: t.number().default(0),
     /** Server time (ms) at which this wreckage despawns if unclaimed. */
     expiresAt: t.number().default(0),
   },

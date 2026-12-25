@@ -9,6 +9,8 @@ import {
   cellProblem,
   cellToWorld,
   disconnectedModules,
+  firstCellHit,
+  AOI_RADIUS_U,
   salvageValue,
   worldToCell,
   MODULE_KIND_META,
@@ -32,6 +34,7 @@ import { EffectManager } from "./effects/manager.js";
 import { createDeathBurst } from "./effects/death.js";
 import { createRespawnPulse } from "./effects/respawn.js";
 import { createBeam } from "./effects/beam.js";
+import { createDelayedBlast, createDriftingModule } from "./effects/hull-breakup.js";
 import { createBulletPop } from "./effects/bullet-pop.js";
 import { createEmoteBubble } from "./effects/emote-bubble.js";
 import { createExplosion } from "./effects/explosion.js";
@@ -254,6 +257,87 @@ export function startGame({ renderer, input, net }: GameDeps) {
     hud.emoteMenu = { x: rect.left + x, y: rect.top + y };
   });
 
+  /** Draw an instant shot. It ends on the first cell of the target's ship in
+   *  its way, which is also what the server damaged. */
+  function fireBeam(
+    from: { x: number; y: number },
+    targetId: string,
+    range: number,
+    color: string,
+    volume: number,
+  ) {
+    const target = resolveRenderedPosition(targetId, local, net.sessionId, remotes, units, modules);
+    if (!target) return;
+    const shipId = modules.get(targetId)?.ownerId ?? units.get(targetId)?.ownerId ?? targetId;
+    const ship = shipId === net.sessionId ? local : remotes.get(shipId);
+    const end = (ship && ship.hp > 0 && firstCellHit(ship.pose, hulls.of(shipId), from, target)) || target;
+    // Long shots look wispy, but never so faint they can't be seen.
+    const dist = Math.hypot(end.x - from.x, end.y - from.y);
+    const intensity = range > 0 ? Math.max(0.3, 1 - 0.7 * (dist / range)) : 1;
+    effects.add(createBeam(from.x, from.y, end.x, end.y, color, intensity));
+    sfx.play("laser", { x: from.x, y: from.y, volume });
+  }
+
+  /** Whether something removed at (x, y) just went out of view: the server
+   *  stops streaming things this far away, and they shouldn't go bang. */
+  function leftView(x: number, y: number): boolean {
+    const { camera } = renderer;
+    return Math.hypot(x - camera.x, y - camera.y) > AOI_RADIUS_U - VIEW_EDGE_MARGIN;
+  }
+
+  /** Modules removed since the last frame. How each one goes depends on what
+   *  is left of its ship, known once the whole patch is in. */
+  const removedModules: Module[] = [];
+  /** Modules this player recycled, which come off without a bang. */
+  const recycled = new Set<string>();
+
+  function showRemovedModules() {
+    if (removedModules.length === 0) return;
+    const byShip = new Map<string, Module[]>();
+    for (const m of removedModules) {
+      const list = byShip.get(m.ownerId);
+      if (list) list.push(m);
+      else byShip.set(m.ownerId, [m]);
+    }
+    removedModules.length = 0;
+    for (const [shipId, gone] of byShip) {
+      const ship = shipId === net.sessionId ? local : remotes.get(shipId);
+      if (!ship) continue; // the whole ship left view, or its pilot left
+      const { rotation, x: sx, y: sy } = ship.pose;
+      const attached = new Set(["0,0", ...hulls.of(shipId).map((m) => `${m.gx},${m.gy}`)]);
+      let adrift = 0;
+      for (const m of gone) {
+        const at = { x: m.worldX, y: m.worldY, rotation };
+        const boom = () => sfx.play("explode", { x: at.x, y: at.y, volume: 1.5 });
+        if (recycled.delete(m.id)) {
+          effects.add(createBulletPop(at.x, at.y, "#e8b589"));
+        } else if (ship.hp <= 0) {
+          // The blast travels outward from the core.
+          const delay = Math.hypot(m.gx, m.gy) * 0.11 + Math.random() * 0.08;
+          effects.add(createDelayedBlast(at, m.kind, m.color, delay, MODULE_BLAST_RADIUS, boom));
+        } else if (
+          // Shot off: it was touching the hull that remains. Anything else
+          // came away because the piece holding it did.
+          [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => attached.has(`${m.gx + dx!},${m.gy + dy!}`))
+        ) {
+          effects.add(createExplosion(at.x, at.y, MODULE_BLAST_RADIUS, m.color));
+          boom();
+        } else {
+          effects.add(createDriftingModule(at, m.kind, m.color, { x: sx, y: sy }));
+          adrift++;
+        }
+      }
+      if (adrift > 0 && shipId === net.sessionId) {
+        hud.pushFeedEntry({
+          kind: "notice",
+          text: adrift === 1 ? "A module broke away." : `${adrift} modules broke away.`,
+        });
+        sfx.play("alarm");
+        renderer.camera.shake(8);
+      }
+    }
+  }
+
   /** Reconcile the active crosshair to the server's focusTargetId.
    *  Called from each `onLocalUpdate` snapshot. Spawns a new crosshair
    *  on focus change, requests fadeout on the prior one, and no-ops
@@ -307,6 +391,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         return;
       }
       net.recycleModule(target.id);
+      recycled.add(target.id);
       cancelModes();
       return;
     }
@@ -398,8 +483,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
     onRemoteRemove(sessionId) {
       const r = remotes.get(sessionId);
       if (!r) return;
-      // Player permanently left — fire one death burst at last seen pos.
-      effects.add(createDeathBurst(r.renderedX, r.renderedY, r.color));
+      // The player left the game: fire one death burst at last seen pos.
+      if (!leftView(r.renderedX, r.renderedY)) {
+        effects.add(createDeathBurst(r.renderedX, r.renderedY, r.color));
+      }
       r.destroy(renderer);
       remotes.delete(sessionId);
     },
@@ -428,36 +515,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const meta = UNIT_KIND_META[u.kind];
       const isHitscan = !!meta && meta.abilityRange !== undefined && !meta.projectileSpeed;
       if (isHitscan && snap.fireCount !== u.lastFireCount && snap.targetId) {
-        const tgt = resolveRenderedPosition(
-          snap.targetId,
-          local,
-          net.sessionId,
-          remotes,
-          units,
-          modules,
-        );
-        if (tgt) {
-          // Fade beam alpha with shot distance so edge-of-range shots look
-          // wispy and point-blank shots look full-strength. Floor at 0.3
-          // so a max-range hit is still visible.
-          const range = meta.abilityRange ?? 0;
-          const dx = tgt.x - u.view.container.x;
-          const dy = tgt.y - u.view.container.y;
-          const dist = Math.hypot(dx, dy);
-          const intensity =
-            range > 0 ? Math.max(0.3, 1 - 0.7 * (dist / range)) : 1;
-          effects.add(
-            createBeam(
-              u.view.container.x,
-              u.view.container.y,
-              tgt.x,
-              tgt.y,
-              u.color,
-              intensity,
-            ),
-          );
-          sfx.play("laser", { x: u.view.container.x, y: u.view.container.y });
-        }
+        fireBeam(u.view.container, snap.targetId, meta.abilityRange ?? 0, u.color, 1);
       }
       if (snap.hp < u.hp) hitFeedback(u.view.container.x, u.view.container.y, u.color);
       u.applyServerUpdate(snap);
@@ -469,8 +527,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // Visual explosion sized to the kind's actual AOE radius — players can
       // see exactly how much area each death threatens.
       const radius = UNIT_KIND_META[u.kind]?.explodeRadius ?? 0;
-      effects.add(createExplosion(u.view.container.x, u.view.container.y, radius, u.color));
-      sfx.play("explode", { x: u.view.container.x, y: u.view.container.y, volume: radius > 0 ? 1 : 0.5 });
+      const { x, y } = u.view.container;
+      if (!leftView(x, y)) {
+        effects.add(createExplosion(x, y, radius, u.color));
+        sfx.play("explode", { x, y, volume: radius > 0 ? 1 : 0.5 });
+      }
       if (u.ownerId === net.sessionId) {
         const next = (localUnitCounts[u.kind] ?? 0) - 1;
         if (next > 0) localUnitCounts[u.kind] = next;
@@ -493,7 +554,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
       if (!a) return;
       // Asteroid colour palette differs from player colours; pick a warm
       // earthy hex so the burst looks like dust+rock, not team paint.
-      effects.add(createDeathBurst(a.view.container.x, a.view.container.y, "#878787"));
+      if (!leftView(a.view.container.x, a.view.container.y)) {
+        effects.add(createDeathBurst(a.view.container.x, a.view.container.y, "#878787"));
+      }
       a.destroy(renderer);
       asteroids.delete(id);
     },
@@ -541,34 +604,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // as the laser unit (see onUnitUpdate); spawn the beam at the
       // module's current position to the target's rendered spot.
       if (snap.fireCount !== s.lastFireCount && snap.targetId) {
-        const tgt = resolveRenderedPosition(
-          snap.targetId,
-          local,
-          net.sessionId,
-          remotes,
-          units,
-          modules,
-        );
-        if (tgt) {
-          const meta = MODULE_KIND_META[s.kind];
-          const range = meta?.abilityRange ?? 0;
-          const dx = tgt.x - s.worldX;
-          const dy = tgt.y - s.worldY;
-          const dist = Math.hypot(dx, dy);
-          const intensity =
-            range > 0 ? Math.max(0.3, 1 - 0.7 * (dist / range)) : 1;
-          effects.add(
-            createBeam(
-              s.worldX,
-              s.worldY,
-              tgt.x,
-              tgt.y,
-              s.color,
-              intensity,
-            ),
-          );
-          sfx.play("laser", { x: s.worldX, y: s.worldY, volume: 1.3 });
-        }
+        const range = MODULE_KIND_META[s.kind]?.abilityRange ?? 0;
+        fireBeam({ x: s.worldX, y: s.worldY }, snap.targetId, range, s.color, 1.3);
       }
       if (snap.hp < s.hp) hitFeedback(s.worldX, s.worldY, s.color);
       s.applyServerUpdate(snap);
@@ -577,8 +614,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     onModuleRemove(id) {
       const s = modules.get(id);
       if (!s) return;
-      effects.add(createExplosion(s.worldX, s.worldY, MODULE_RADIUS * 1.75, s.color));
-      sfx.play("explode", { x: s.worldX, y: s.worldY, volume: 1.5 });
+      removedModules.push(s);
       if (s.ownerId === net.sessionId) {
         const next = (localModuleCounts[s.kind] ?? 0) - 1;
         if (next > 0) localModuleCounts[s.kind] = next;
@@ -759,10 +795,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
     for (const r of remotes.values()) {
       hulls.setPose(r.id, r.pose, spawnInvulnAlpha(r.invulnerableUntil, serverNow), r.hp > 0);
     }
+    showRemovedModules();
     renderUnits(units, renderTime, lastSeenServerTime);
     renderProjectiles(projectiles, serverNow);
     tickAsteroids(asteroids, dt);
-    tickWreckages(wreckages, dt);
+    tickWreckages(wreckages, dt, serverNow);
     healTethers.render(units, modules, local, remotes, net.sessionId, now / 1000);
     miningParticles.render(asteroids, units, local, remotes.values(), hulls, dt);
     minimap.render(
@@ -1072,6 +1109,11 @@ function* rockObstacles(asteroids: Iterable<Asteroid>): Iterable<CircleObstacle>
     yield { x: a.view.container.x, y: a.view.container.y, radius: a.radius };
   }
 }
+
+const MODULE_BLAST_RADIUS = MODULE_RADIUS * 1.75;
+/** Removals this close to the streaming range count as leaving view. It is
+ *  more than anything moves between two patches, and well off screen. */
+const VIEW_EDGE_MARGIN = 80;
 
 /** Slack on click radii — small units (~9u) are hard to nail at zoom-out,
  *  so each candidate's hit radius is multiplied by this. */

@@ -4,8 +4,9 @@ import { CANVAS_FONT, INK, VAGUE } from "./palette.js";
 export interface WreckageView {
   container: Container;
   setCredits: (n: number) => void;
-  /** Drives the breathing-glow animation (pass elapsed seconds). */
-  tick: (dt: number) => void;
+  /** Drives the breathing glow. `locked` runs from 1 to 0 while fresh
+   *  salvage can't be claimed yet: it stays dim inside a closing ring. */
+  tick: (dt: number, locked: number) => void;
 }
 
 const MINERAL_GOLD = INK.mineral;
@@ -66,8 +67,17 @@ export function createWreckageView(
   container.addChild(creditsLabel);
 
   let elapsed = 0;
-  const drawAura = () => {
+  const drawAura = (locked: number) => {
     aura.clear();
+    square.alpha = locked > 0 ? 0.4 : 1;
+    if (locked > 0) {
+      const ring = halfSize * 1.6;
+      aura
+        .moveTo(0, -ring)
+        .arc(0, 0, ring, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * locked)
+        .stroke({ color: MINERAL_BRIGHT, width: 1.5, alpha: 0.7 });
+      return;
+    }
     const pulse = 0.5 + 0.5 * Math.sin(elapsed * 3);
     const r = halfSize * 1.6;
     aura
@@ -77,7 +87,7 @@ export function createWreckageView(
       .circle(0, 0, r * 0.7)
       .stroke({ color: MINERAL_BRIGHT, width: 1, alpha: 0.25 + 0.25 * pulse });
   };
-  drawAura();
+  drawAura(0);
 
   return {
     container,
@@ -85,9 +95,9 @@ export function createWreckageView(
       const str = String(n);
       if (creditsLabel.text !== str) creditsLabel.text = str;
     },
-    tick(dt) {
+    tick(dt, locked) {
       elapsed += dt;
-      drawAura();
+      drawAura(locked);
     },
   };
 }

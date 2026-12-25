@@ -4,6 +4,7 @@ import {
   cellProblem,
   cellToWorld,
   disconnectedModules,
+  firstCellHit,
   hullRadius,
   hullReaches,
   openCells,
@@ -93,5 +94,27 @@ describe("sternCells", () => {
   it("follows the back edge and skips rows well forward of it", () => {
     const hull = [cell(-1, 0), cell(-2, 0), cell(-1, 1), cell(0, 1), cell(0, -1), cell(1, 0)];
     expect(sternCells(hull)).toEqual([cell(-2, 0), cell(-1, 1)]);
+  });
+});
+
+describe("firstCellHit", () => {
+  const wall = [cell(1, 0), cell(2, 0), cell(2, 1)];
+  it("stops at the outermost cell in the way, at its face", () => {
+    const pose = { x: 1000, y: 1000, rotation: 0 };
+    const hit = firstCellHit(pose, wall, { x: 1300, y: 1000 }, pose)!;
+    expect(hit.cell).toBe(wall[1]);
+    expect(hit.x).toBeCloseTo(1000 + 2.5 * MODULE_CELL, 6);
+    expect(hit.y).toBeCloseTo(1000, 6);
+  });
+  it("turns with the hull", () => {
+    const pose = { x: 1000, y: 1000, rotation: Math.PI / 2 };
+    expect(firstCellHit(pose, wall, { x: 1000, y: 1300 }, pose)!.cell).toBe(wall[1]);
+    // From astern nothing covers the core.
+    expect(firstCellHit(pose, wall, { x: 1000, y: 700 }, pose)!.cell).toBeNull();
+  });
+  it("misses when the shot passes by or stops short", () => {
+    const pose = { x: 1000, y: 1000, rotation: 0.3 };
+    expect(firstCellHit(pose, wall, { x: 1300, y: 700 }, { x: 1400, y: 1300 })).toBeNull();
+    expect(firstCellHit(pose, wall, { x: 1300, y: 1000 }, { x: 1200, y: 1000 })).toBeNull();
   });
 });

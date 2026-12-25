@@ -80,7 +80,7 @@ export function defaultAcquireTarget(
   if (focus) return focus;
 
   if (unit.targetId) {
-    const t = state.players.get(unit.targetId) ?? state.units.get(unit.targetId);
+    const t = lookupCombatant(state, unit.targetId);
     // isNeutral guard: when the held target was a unit whose owner died,
     // it becomes a wreckage orphan (neutral). Projectiles pass through
     // neutrals (see stepProjectiles), so without this the shooter would

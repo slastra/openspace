@@ -142,6 +142,54 @@ export function hullReaches(
   return false;
 }
 
+/**
+ * Line of fire: the first cell of a hull that a straight shot from one point
+ * to another enters, and where. Cells block with their full square, as they
+ * are drawn, so a shot can't slip between two neighbors. `cell` is null when
+ * the core is hit; the whole result is null when the shot misses the hull.
+ */
+export function firstCellHit<T extends HullCell>(
+  pose: HullPose,
+  modules: Iterable<T>,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): { cell: T | null; x: number; y: number } | null {
+  // Work in the hull's frame with one cell = 1 unit; cells are then boxes.
+  const c = Math.cos(pose.rotation) / MODULE_CELL;
+  const s = Math.sin(pose.rotation) / MODULE_CELL;
+  const local = (p: { x: number; y: number }) => {
+    const dx = p.x - pose.x;
+    const dy = p.y - pose.y;
+    return { x: dx * c + dy * s, y: dy * c - dx * s };
+  };
+  const a = local(from);
+  const b = local(to);
+  let best = Infinity;
+  let cell: T | null = null;
+  const test = (gx: number, gy: number, hit: T | null) => {
+    const x = slab(a.x - gx, b.x - gx);
+    const y = slab(a.y - gy, b.y - gy);
+    const enter = Math.max(x[0], y[0], 0);
+    if (enter > Math.min(x[1], y[1], 1) || enter >= best) return;
+    best = enter;
+    cell = hit;
+  };
+  test(0, 0, null);
+  for (const m of modules) test(m.gx, m.gy, m);
+  if (best === Infinity) return null;
+  return { cell, x: from.x + (to.x - from.x) * best, y: from.y + (to.y - from.y) * best };
+}
+
+/** When a line going from `a` to `b` is within half a unit of zero, as
+ *  fractions of its length. */
+function slab(a: number, b: number): [number, number] {
+  const d = b - a;
+  if (Math.abs(d) < 1e-9) return Math.abs(a) <= 0.5 ? [-Infinity, Infinity] : [Infinity, -Infinity];
+  const t0 = (-0.5 - a) / d;
+  const t1 = (0.5 - a) / d;
+  return t0 < t1 ? [t0, t1] : [t1, t0];
+}
+
 export interface CircleObstacle {
   x: number;
   y: number;

@@ -34,6 +34,12 @@ export const DEV_SANDBOX_SUPPLY_CAP = 2_000;
 export const MODULE_CELL = 32;
 /** Collision radius of a module: a ball filling its cell. */
 export const MODULE_RADIUS = MODULE_CELL / 2;
+/** One explosion hits at most this many cells of a ship (the nearest ones).
+ *  Packed cells would otherwise multiply every blast by the hull's size. */
+export const MAX_CELLS_PER_BLAST = 3;
+/** A piece broken off a ship can't be salvaged for this long (ms): its owner
+ *  is right there and would always win the race. */
+export const SALVAGE_LOCK_MS = 3000;
 /** Farthest cell from the core, along either axis, that can hold a module. */
 export const HULL_MAX_CELL = 4;
 /** Modules one ship can carry, not counting its core. */

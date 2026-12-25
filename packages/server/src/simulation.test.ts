@@ -562,3 +562,105 @@ describe("construction", () => {
     expect(ev).toMatchObject({ targetSessionId: "b", event: { reward: raider.credits } });
   });
 });
+
+describe("hull combat", () => {
+  /** A ship at 3000,3000 facing +x with armor in front of its core. */
+  async function armored() {
+    const w = await createTestWorld();
+    const ship = w.addPlayer("a", 3000, 3000);
+    const raider = w.addPlayer("b", 3000, 6000);
+    const link = w.addModule("a", "hull", 1, 0);
+    const armor = w.addModule("a", "armor", 2, 0);
+    return { w, ship, raider, link, armor };
+  }
+
+  /** Tick with a drone pinned where it is, so it can't fly round the armor. */
+  function tickPinned(w: Awaited<ReturnType<typeof createTestWorld>>, u: { id: string; x: number; y: number }, ticks: number) {
+    const at = { x: u.x, y: u.y };
+    for (let i = 0; i < ticks; i++) {
+      w.bodyRefs.get(u.id)!.body.setTranslation(at, true);
+      w.tick();
+    }
+  }
+
+  it("armor stops a laser aimed at the core", async () => {
+    const { w, ship, raider, armor, link } = await armored();
+    const drone = w.addUnit("b", "laser", 3300, 3000);
+    raider.focusTargetId = "a";
+    tickPinned(w, drone, 90);
+    expect(ship.hp).toBe(ship.maxHp);
+    expect(link.hp).toBe(link.maxHp);
+    expect(armor.hp).toBeLessThan(armor.maxHp);
+  });
+
+  it("the core is open from an uncovered side", async () => {
+    const { w, ship, raider, armor } = await armored();
+    const drone = w.addUnit("b", "laser", 2700, 3000);
+    raider.focusTargetId = "a";
+    tickPinned(w, drone, 90);
+    expect(ship.hp).toBeLessThan(ship.maxHp);
+    expect(armor.hp).toBe(armor.maxHp);
+  });
+
+  it("projectiles hit the nearest cell", async () => {
+    const { w, ship, raider, armor, link } = await armored();
+    const drone = w.addUnit("b", "gunner", 3330, 3000);
+    raider.focusTargetId = "a";
+    tickPinned(w, drone, 60);
+    expect(armor.hp).toBeLessThan(armor.maxHp);
+    expect(link.hp).toBe(link.maxHp);
+    expect(ship.hp).toBe(ship.maxHp);
+  });
+
+  it("one blast damages at most three cells of a dense hull", async () => {
+    const w = await createTestWorld();
+    w.addPlayer("a", 3000, 3000);
+    w.addPlayer("b", 3000, 6000);
+    const cells = [];
+    for (let gx = 0; gx < 4; gx++) for (let gy = 0; gy < 3; gy++) if (gx || gy) cells.push(w.addModule("a", "armor", gx, gy));
+    const bomb = w.addUnit("b", "rammer", 3048, 3120);
+    bomb.hp = 0;
+    w.tick();
+    expect(cells.filter((m) => m.hp < m.maxHp)).toHaveLength(3);
+  });
+
+  it("losing a connector sheds everything past it as locked salvage", async () => {
+    const { w, ship, link, armor } = await armored();
+    const tip = w.addModule("a", "bay", 3, 0);
+    const kept = w.addModule("a", "turret", 0, 1);
+    const cap = ship.supplyCap;
+    ship.credits = 0;
+    link.hp = 0;
+    w.tick();
+    expect([...w.state.modules.keys()]).toEqual([kept.id]);
+    expect(w.bodyRefs.has(armor.id) || w.bodyRefs.has(tip.id)).toBe(false);
+    expect(ship.supplyCap).toBe(cap - MODULE_KIND_META.bay!.supplyContribution);
+    const [wreck] = [...w.state.wreckages.values()];
+    const salvage = Math.floor((MODULE_KIND_META.armor!.cost + MODULE_KIND_META.bay!.cost) / 2);
+    expect(wreck!.credits).toBe(salvage);
+    // Locked while its owner sits on it, then theirs.
+    for (let i = 0; i < 80; i++) {
+      w.pushInput("a", 9000, 3000);
+      w.tick();
+      if (ship.x > 3060) break;
+    }
+    expect(w.state.wreckages.size).toBe(1);
+    for (let i = 0; i < 100; i++) {
+      w.pushInput("a", wreck!.x, wreck!.y);
+      w.tick();
+    }
+    expect(w.state.wreckages.size).toBe(0);
+    expect(ship.credits).toBeGreaterThanOrEqual(salvage);
+  });
+
+  it("a dying ship leaves one wreck with its minerals and half its hull", async () => {
+    const { w, ship } = await armored();
+    ship.credits = 10;
+    ship.hp = 0;
+    w.tick();
+    expect(w.state.modules.size).toBe(0);
+    const wrecks = [...w.state.wreckages.values()];
+    expect(wrecks).toHaveLength(1);
+    expect(wrecks[0]!.credits).toBe(10 + Math.floor((MODULE_KIND_META.hull!.cost + MODULE_KIND_META.armor!.cost) / 2));
+  });
+});
