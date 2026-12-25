@@ -2,7 +2,7 @@ import {
   ArenaState,
   Asteroid,
   Combatant,
-  Structure,
+  Module,
   WORLD_WIDTH,
   isNeutral,
   teamOf,
@@ -114,14 +114,14 @@ interface Cell<T> {
  */
 export interface TickGrids {
   /** All hostile-targetable entities (live players + non-orphan units +
-   *  live structures). Used for target acquisition. */
+   *  live modules). Used for target acquisition. */
   combatants: SpatialGrid<Combatant>;
   /** Live non-orphan units only. Used for unit-vs-unit separation. */
   units: SpatialGrid<Unit>;
   /** Live asteroids. Used for miner targeting + ship mining reach. */
   asteroids: SpatialGrid<Asteroid>;
-  /** Live structures. Used for formation obstacle avoidance. */
-  structures: SpatialGrid<Structure>;
+  /** Live modules. Used for formation obstacle avoidance. */
+  modules: SpatialGrid<Module>;
 }
 
 export function createTickGrids(): TickGrids {
@@ -129,7 +129,7 @@ export function createTickGrids(): TickGrids {
     combatants: new SpatialGrid<Combatant>(teamOf),
     units: new SpatialGrid<Unit>(teamOf),
     asteroids: new SpatialGrid<Asteroid>(),
-    structures: new SpatialGrid<Structure>(),
+    modules: new SpatialGrid<Module>(),
   };
 }
 
@@ -137,7 +137,7 @@ export function rebuildTickGrids(grids: TickGrids, state: ArenaState) {
   grids.combatants.clear();
   grids.units.clear();
   grids.asteroids.clear();
-  grids.structures.clear();
+  grids.modules.clear();
   for (const p of state.players.values()) {
     if (p.hp > 0) grids.combatants.insert(p);
   }
@@ -147,10 +147,10 @@ export function rebuildTickGrids(grids: TickGrids, state: ArenaState) {
     grids.combatants.insert(u);
     grids.units.insert(u);
   }
-  for (const s of state.structures.values()) {
+  for (const s of state.modules.values()) {
     if (s.hp <= 0) continue;
     grids.combatants.insert(s);
-    grids.structures.insert(s);
+    grids.modules.insert(s);
   }
   for (const a of state.asteroids.values()) {
     if (a.hp > 0) grids.asteroids.insert(a);

@@ -81,7 +81,7 @@
         {#if entry.victimName}
           <span class="name" style="color: {entry.victimColor}">{entry.victimName}'s</span>
         {/if}
-        <span>{entry.structureLabel}</span>
+        <span>{entry.moduleLabel}</span>
         <span class="reward">+{entry.reward}</span>
       {:else if entry.kind === "notice"}
         <span>{entry.text}</span>

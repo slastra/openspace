@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { STRUCTURE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
+  import { MODULE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
   import BuildCard from "./BuildCard.svelte";
   import { hud } from "./hudState.svelte.js";
 
@@ -11,7 +11,7 @@
    * key bindings actually do, so renaming a kind here doesn't drift from
    * the input wiring.
    */
-  const STRUCTURE_CARDS = [
+  const MODULE_CARDS = [
     { kind: "base", label: "Base", hotkey: "Q" },
     { kind: "supply", label: "Supply", hotkey: "W" },
     { kind: "turret", label: "Turret", hotkey: "E" },
@@ -28,7 +28,7 @@
   ];
 
   // Portrait phones show one group at a time. Follow the game by default:
-  // structures until there is a base, units once there is one. The player
+  // modules until there is a base, units once there is one. The player
   // can switch whenever they like.
   let tab = $state<"build" | "units">("build");
   let hasBase = $derived((hud.unitCounts["base"] ?? 0) > 0);
@@ -55,12 +55,12 @@
   <div class="group g-build">
     <span class="hud-label group-label build">Build</span>
     <div class="cards">
-      {#each STRUCTURE_CARDS as c (c.kind)}
+      {#each MODULE_CARDS as c (c.kind)}
         <BuildCard
           kind={c.kind}
           label={c.label}
           hotkey={c.hotkey}
-          cost={STRUCTURE_KIND_META[c.kind]?.cost ?? 0}
+          cost={MODULE_KIND_META[c.kind]?.cost ?? 0}
           {onPress}
           {onRelease}
         />

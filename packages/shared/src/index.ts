@@ -5,7 +5,7 @@ export * from "./schema.js";
 export * from "./movement.js";
 export * from "./asteroids.js";
 export * from "./kinds.js";
-export * from "./structures.js";
+export * from "./modules.js";
 export * from "./combat.js";
 export * from "./formation.js";
 export * from "./build-info.js";

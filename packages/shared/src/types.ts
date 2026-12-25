@@ -19,21 +19,21 @@ export interface SpawnUnitMessage {
   kind: string;
 }
 
-export interface BuildStructureMessage {
+export interface BuildModuleMessage {
   kind: string;
-  /** World-space target. Server snaps to STRUCTURE_GRID_SNAP. */
+  /** World-space target. Server snaps to MODULE_GRID_SNAP. */
   x: number;
   y: number;
 }
 
-export interface RecycleStructureMessage {
-  /** Schema id of the structure being recycled. Server validates ownership. */
+export interface RecycleModuleMessage {
+  /** Schema id of the module being recycled. Server validates ownership. */
   id: string;
 }
 
 /**
  * Click-to-designate focus target. The id is either a combatant
- * (player/unit/structure) or an asteroid; empty string clears focus.
+ * (player/unit/module) or an asteroid; empty string clears focus.
  * Server validates ownership/team rules and writes through to
  * `Player.focusTargetId`, where unit AI overrides auto-acquire to pursue.
  */
@@ -50,7 +50,7 @@ export interface DesignateTargetMessage {
  * Discriminated union on `kind`. Add new event kinds here as features
  * land (base destroyed, killstreak, etc.).
  */
-export type GameEvent = KillEvent | EmoteEvent | BaseAttackEvent | StructureKillEvent;
+export type GameEvent = KillEvent | EmoteEvent | BaseAttackEvent | ModuleKillEvent;
 
 export interface KillEvent {
   kind: "kill";
@@ -82,11 +82,11 @@ export interface BaseAttackEvent {
 }
 
 /** Routed PRIVATELY to the player credited with destroying an enemy
- *  structure, so their HUD can show the bounty they just earned. */
-export interface StructureKillEvent {
-  kind: "structure-kill";
-  structureKind: string;
-  /** Owner of the destroyed structure. */
+ *  module, so their HUD can show the bounty they just earned. */
+export interface ModuleKillEvent {
+  kind: "module-kill";
+  moduleKind: string;
+  /** Owner of the destroyed module. */
   victimName: string;
   victimColor: string;
   /** Credits paid to the recipient. */

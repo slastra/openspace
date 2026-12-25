@@ -3,7 +3,7 @@ import { PLAYER_CONTACT_RADIUS, UNIT_KIND_META } from "@openspace/shared";
 import type { LocalPlayer, RemotePlayer } from "../entities/players.js";
 import type { Unit } from "../entities/units.js";
 import type { Asteroid } from "../entities/asteroids.js";
-import type { Structure } from "../entities/structures.js";
+import type { Module } from "../entities/modules.js";
 import { resolveRenderedPosition } from "../entities/lookup.js";
 import { VAGUE } from "../render/palette.js";
 
@@ -52,7 +52,7 @@ export class DebugOverlay {
     remotes: Map<string, RemotePlayer>,
     units: Map<string, Unit>,
     asteroids: Map<string, Asteroid>,
-    structures: Map<string, Structure>,
+    modules: Map<string, Module>,
     localSessionId: string,
   ) {
     if (!this.enabled) return;
@@ -104,7 +104,7 @@ export class DebugOverlay {
           localSessionId,
           remotes,
           units,
-          structures,
+          modules,
         );
         if (target) {
           this.g

@@ -36,7 +36,7 @@ export class Unit {
     this.view.container.y = snap.y;
     this.view.setHp(snap.maxHp > 0 ? snap.hp / snap.maxHp : 1);
     this.view.setShield(snap.maxShield > 0 ? snap.shield / snap.maxShield : 0);
-    // Units have their own layer, under ships and structures.
+    // Units have their own layer, under ships and modules.
     renderer.units.addChild(this.view.container);
 
     this.interp = new RemoteInterpolator();

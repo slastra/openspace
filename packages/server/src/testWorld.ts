@@ -10,8 +10,8 @@ import {
   PLAYER_MAX_HP,
   Player,
   PlayerInput,
-  STRUCTURE_KIND_META,
-  Structure,
+  MODULE_KIND_META,
+  Module,
   TICK_MS,
   UNIT_KIND_META,
   Unit,
@@ -20,7 +20,7 @@ import {
   PhysicsWorld,
   addAsteroidBody,
   addCombatantBody,
-  addStructureBody,
+  addModuleBody,
   createPhysicsWorld,
   initPhysics,
 } from "./physics.js";
@@ -36,7 +36,7 @@ export interface TestWorld {
   ownerBits: Map<string, number>;
   addPlayer(id: string, x: number, y: number): Player;
   addUnit(ownerId: string, kind: string, x: number, y: number): Unit;
-  addStructure(ownerId: string, kind: string, x: number, y: number): Structure;
+  addModule(ownerId: string, kind: string, x: number, y: number): Module;
   addAsteroid(x: number, y: number, radius: number, hp?: number): Asteroid;
   /** Queue an input for `playerId` with the next sequence number. `fleet`
    *  defaults to the player's current ownedUnitCount, as an honest client
@@ -73,7 +73,7 @@ export async function createTestWorld(): Promise<TestWorld> {
     grids: createTickGrids(),
     tickIndex: 0,
     unitCooldownById: new Map(),
-    structureCooldownById: new Map(),
+    moduleCooldownById: new Map(),
     ownerBitOf: (id) => ownerBits.get(id),
     pendingEvents: [],
     lastBaseAlertAt: new Map(),
@@ -141,9 +141,9 @@ export async function createTestWorld(): Promise<TestWorld> {
       );
       return u;
     },
-    addStructure(ownerId, kind, x, y) {
-      const meta = STRUCTURE_KIND_META[kind]!;
-      const s = new Structure();
+    addModule(ownerId, kind, x, y) {
+      const meta = MODULE_KIND_META[kind]!;
+      const s = new Module();
       s.id = `s${++counter}`;
       s.ownerId = ownerId;
       s.kind = kind;
@@ -152,10 +152,10 @@ export async function createTestWorld(): Promise<TestWorld> {
       s.hp = meta.hp;
       s.maxHp = meta.hp;
       s.contactRadius = meta.halfExtent;
-      state.structures.set(s.id, s);
+      state.modules.set(s.id, s);
       bodyRefs.set(
         s.id,
-        addStructureBody(phys, {
+        addModuleBody(phys, {
           entityId: s.id,
           x,
           y,

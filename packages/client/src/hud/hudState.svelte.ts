@@ -1,4 +1,4 @@
-import type { BuildInfo, StructureKindName } from "@openspace/shared";
+import type { BuildInfo, ModuleKindName } from "@openspace/shared";
 
 /**
  * One row in the leaderboard panel. Pushed each frame from the game loop.
@@ -46,7 +46,7 @@ class HudState {
 
   /** Disconnect / error notice text. Empty by default. */
   status = $state("");
-  /** Transient-mode hint (e.g. "RECYCLE — click an owned structure"). */
+  /** Transient-mode hint (e.g. "RECYCLE — click an owned module"). */
   modeHint = $state("");
   /** Compact screens only: the pilot list is open (toggled by the rank
    *  button in the status strip). Wide screens always show the list. */
@@ -66,8 +66,8 @@ class HudState {
    *  be built/spawned right now. */
   blocked = $state<Record<string, BlockReason>>({});
 
-  /** Active build mode: structure kind being placed, or null. */
-  placing = $state<StructureKindName | null>(null);
+  /** Active build mode: module kind being placed, or null. */
+  placing = $state<ModuleKindName | null>(null);
 
   /** Build-card art keyed by kind. Set once at startup from the Pixi extracts. */
   buildIcons: Map<string, HTMLCanvasElement> = new Map();
@@ -184,11 +184,11 @@ export interface BaseAttackFeedEntry {
   pushedAt: number;
 }
 
-/** You destroyed an enemy structure and were paid for it. */
+/** You destroyed an enemy module and were paid for it. */
 export interface BountyFeedEntry {
   kind: "bounty";
-  /** Display name of the destroyed structure's kind. */
-  structureLabel: string;
+  /** Display name of the destroyed module's kind. */
+  moduleLabel: string;
   victimName: string;
   victimColor: string;
   reward: number;

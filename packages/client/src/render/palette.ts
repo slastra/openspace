@@ -9,7 +9,7 @@
 export const VAGUE = {
   /** Page and world background. */
   bg: 0x141415,
-  /** Raised surfaces: structure and panel fills. */
+  /** Raised surfaces: module and panel fills. */
   surface: 0x1c1c24,
   /** Hairlines and minor grid. */
   line: 0x252530,

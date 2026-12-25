@@ -152,7 +152,7 @@ describe("lookupCombatant + allCombatants", () => {
     expect(lookupCombatant(state, "missing")).toBeNull();
   });
 
-  it("allCombatants iterates players, units, and structures", () => {
+  it("allCombatants iterates players, units, and modules", () => {
     const state = new ArenaState();
     state.players.set("p1", makePlayer("p1", 0, 0));
     state.units.set("u1", makeUnit("u1", "p1", "rammer", 5, 5));

@@ -89,7 +89,7 @@ export interface BodyOptions {
   /** When set with `ownerBit`, also exclude same-owner pairs from
    *  collision. Used for AI units so a dense swarm doesn't thrash the
    *  solver. The body still collides with cross-team units, walls of
-   *  other owners, asteroids, and other-owner structures. */
+   *  other owners, asteroids, and other-owner modules. */
   passSameOwner?: boolean;
 }
 
@@ -99,7 +99,7 @@ export interface BodyOptions {
  *   `(A.memberships & B.filter) != 0 && (B.memberships & A.filter) != 0`.
  *
  * Owner-passthrough plan: every player gets one of bits 0..14 as their
- * "owner bit." Structures owned by player X have a filter that EXCLUDES
+ * "owner bit." Modules owned by player X have a filter that EXCLUDES
  * X's bit, so any dynamic body whose membership equals X's bit (X's own
  * units / ship) doesn't collide. Enemy bodies have different bits and
  * still collide normally.
@@ -129,7 +129,7 @@ function unitOwnerGroups(ownerBit: number): number {
   return makeGroups(1 << ownerBit, PLAYER_BITS_MASK & ~(1 << ownerBit));
 }
 
-/** Structure filter excludes its owner's bit so the owner's units / ship
+/** Module filter excludes its owner's bit so the owner's units / ship
  *  pass through every building they own. Non-owner dynamic bodies have
  *  other membership bits and are still blocked. */
 function ownerPassthroughGroups(ownerBit: number): number {
@@ -173,17 +173,17 @@ export function addCombatantBody(
 }
 
 /**
- * Static collider for a player-built structure. Default ball shape matches
+ * Static collider for a player-built module. Default ball shape matches
  * the asteroid model — ball-vs-ball contacts produce smoother solver
  * behavior than ball-vs-cuboid (no normal flip at corners) and keep the
- * local-player predictor in lockstep with the server. Wall structures opt
+ * local-player predictor in lockstep with the server. Wall modules opt
  * into "cuboid" so adjacent placements form a continuous barrier (ball
  * walls on the 100u grid leave diagonal gaps a unit can slip through).
  *
- * `radius` is the structure's `halfExtent` — for a ball it's the radius,
+ * `radius` is the module's `halfExtent` — for a ball it's the radius,
  * for a cuboid it's the (square) half-edge length.
  */
-export function addStructureBody(
+export function addModuleBody(
   phys: PhysicsWorld,
   opts: {
     entityId: string;
@@ -192,7 +192,7 @@ export function addStructureBody(
     radius: number;
     shape?: "ball" | "cuboid";
     /** Owner slot bit. The owner's ship and units pass through the
-     *  structure; everyone else collides with it. */
+     *  module; everyone else collides with it. */
     ownerBit?: number;
   },
 ): { body: RAPIER.RigidBody; colliderHandle: number } {
@@ -203,7 +203,7 @@ export function addStructureBody(
     shape === "cuboid"
       ? RAPIER.ColliderDesc.cuboid(opts.radius, opts.radius)
       : RAPIER.ColliderDesc.ball(opts.radius);
-  // Every owned structure lets its owner through: units orbiting at home
+  // Every owned module lets its owner through: units orbiting at home
   // used to grind against their own base, and fresh units spawned inside
   // its collider.
   const groups =

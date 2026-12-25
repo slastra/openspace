@@ -1,10 +1,10 @@
 import type { LocalPlayer, RemotePlayer } from "./players.js";
-import type { Structure } from "./structures.js";
+import type { Module } from "./modules.js";
 import type { Unit } from "./units.js";
 
 /**
  * Resolve an entity id to its currently-rendered world position. Searches
- * (in order) the local player, remote players, AI units, and structures.
+ * (in order) the local player, remote players, AI units, and modules.
  * Used by anything that needs to anchor a visual to "wherever entity X is
  * on screen right now" — beam endpoints, heal tethers, debug overlay
  * target lines.
@@ -23,7 +23,7 @@ export function resolveRenderedPosition(
   localSessionId: string,
   remotes: Map<string, RemotePlayer>,
   units: Map<string, Unit>,
-  structures: Map<string, Structure>,
+  modules: Map<string, Module>,
 ): { x: number; y: number } | null {
   if (local && id === localSessionId) {
     return { x: local.prediction.position.x, y: local.prediction.position.y };
@@ -32,7 +32,7 @@ export function resolveRenderedPosition(
   if (r) return { x: r.renderedX, y: r.renderedY };
   const u = units.get(id);
   if (u) return { x: u.view.container.x, y: u.view.container.y };
-  const s = structures.get(id);
+  const s = modules.get(id);
   if (s) return { x: s.view.container.x, y: s.view.container.y };
   return null;
 }

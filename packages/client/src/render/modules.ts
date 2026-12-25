@@ -1,52 +1,52 @@
 import { Container, Graphics, Text } from "pixi.js";
 import {
   BASE_CLAIM_RADIUS_U,
-  STRUCTURE_GRID_SNAP,
-  STRUCTURE_KIND_META,
+  MODULE_GRID_SNAP,
+  MODULE_KIND_META,
 } from "@openspace/shared";
 import { lighten, parseHexColor } from "./colors.js";
 import { CANVAS_FONT, INK, VAGUE, meterColor } from "./palette.js";
 
-export interface StructureView {
+export interface ModuleView {
   container: Container;
   /** Update the HP bar (hidden at full HP for clean visual). */
   setHp: (frac: number) => void;
-  /** Rotate the dynamic part (turret barrel). No-op for static structures. */
+  /** Rotate the dynamic part (turret barrel). No-op for static modules. */
   setRotation: (radians: number) => void;
-  /** Construction progress in [0, 1]: below 1 the structure draws as a
+  /** Construction progress in [0, 1]: below 1 the module draws as a
    *  faded blueprint inside scaffold brackets with a progress bar under it;
    *  1 shows it finished. */
   setConstruction: (progress: number) => void;
 }
 
-const SIZE = STRUCTURE_GRID_SNAP * 0.7;
+const SIZE = MODULE_GRID_SNAP * 0.7;
 
 /**
- * Build the visual for a player-placed structure. Currently only "supply"
+ * Build the visual for a player-placed module. Currently only "supply"
  * exists — a stout boxy depot with a stacked-crates motif and a player-tinted
  * frame so allegiance reads at a glance. Visuals sit below the unit layer
  * (set by game.ts on add) so ships and drones draw on top.
  */
-export interface CreateStructureViewOptions {
-  /** Include the HP bar above the structure. Defaults to true; pass false
+export interface CreateModuleViewOptions {
+  /** Include the HP bar above the module. Defaults to true; pass false
    *  for icon snapshots so an empty bar doesn't show. */
   bars?: boolean;
   /** Include in-world decorations (e.g. base claim ring) that wouldn't
    *  fit in an HUD icon. Defaults to true; pass false when generating
    *  build-card icons so the icon auto-fit doesn't shrink the actual
-   *  structure shape down to a speck inside a 1200u-diameter ring. */
+   *  module shape down to a speck inside a 1200u-diameter ring. */
   decorations?: boolean;
 }
 
-export function createStructureView(
+export function createModuleView(
   kind: string,
   color: string,
-  opts: CreateStructureViewOptions = {},
-): StructureView {
+  opts: CreateModuleViewOptions = {},
+): ModuleView {
   const bars = opts.bars !== false;
   const decorations = opts.decorations !== false;
   const container = new Container();
-  // The structure itself, apart from its bars, so construction can fade it.
+  // The module itself, apart from its bars, so construction can fade it.
   const body = new Container();
   container.addChild(body);
   let setRotation: (r: number) => void = () => {};
@@ -59,7 +59,7 @@ export function createStructureView(
     case "wall": {
       // Wall visual matches its actual collider footprint (halfExtent * 2)
       // so adjacent walls visually touch the way they physically do.
-      visualSize = (STRUCTURE_KIND_META.wall?.halfExtent ?? 50) * 2;
+      visualSize = (MODULE_KIND_META.wall?.halfExtent ?? 50) * 2;
       buildWall(body, color, visualSize);
       break;
     }
@@ -79,7 +79,7 @@ export function createStructureView(
   const site = createConstructionSite(visualSize, parseHexColor(color));
   let hpBar: BarHandle | null = null;
   if (bars) {
-    hpBar = createStructureHpBar(visualSize * 0.85);
+    hpBar = createModuleHpBar(visualSize * 0.85);
     hpBar.container.position.set(0, -visualSize / 2 - 8);
     container.addChild(hpBar.container);
   }
@@ -155,7 +155,7 @@ interface BarHandle {
 }
 
 /** Slim HP bar that hides at full health, mirrors the asteroid bar style. */
-function createStructureHpBar(width: number): BarHandle {
+function createModuleHpBar(width: number): BarHandle {
   const container = new Container();
   const bg = new Graphics();
   const fg = new Graphics();
@@ -379,14 +379,14 @@ function buildBase(container: Container, color: string, decorations: boolean) {
 /**
  * Medbay — passive heal aura. Reads as a medical pad: rounded owner-
  * tinted hull, soft greenish-white pulse halo (drawn statically here;
- * a per-frame pulse would mean adding state on the structure entity),
+ * a per-frame pulse would mean adding state on the module entity),
  * bold white cross at the center for the universal "healing" cue.
  */
 function buildMedbay(container: Container, color: string) {
   const tint = parseHexColor(color);
   const half = SIZE / 2;
 
-  // Soft halo — hint of "aura active" without overlapping nearby structures.
+  // Soft halo — hint of "aura active" without overlapping nearby modules.
   const halo = new Graphics();
   halo
     .circle(0, 0, half * 1.05)
@@ -447,7 +447,7 @@ function buildSupply(container: Container, color: string) {
  * Translucent ghost rendered at the snapped grid cell while the player is
  * in placement mode. Green when the spot is legal; red with a reason label
  * underneath when it isn't. `reject()` shakes it after a refused click.
- * `setKind` resizes the ghost to match the chosen structure's footprint
+ * `setKind` resizes the ghost to match the chosen module's footprint
  * so a wall ghost (100u) doesn't visually under-represent the actual
  * placement.
  */
@@ -529,7 +529,7 @@ export function createPlacementGhost(): {
       // Kinds with an explicit cuboid footprint draw at full halfExtent×2;
       // ball-collider kinds keep the legacy SIZE so the existing supply/
       // turret ghosts look unchanged.
-      const meta = STRUCTURE_KIND_META[kind];
+      const meta = MODULE_KIND_META[kind];
       size =
         meta?.colliderShape === "cuboid" && meta.halfExtent
           ? meta.halfExtent * 2

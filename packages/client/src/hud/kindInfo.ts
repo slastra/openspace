@@ -1,4 +1,4 @@
-import { STRUCTURE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
+import { MODULE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
 
 /** One-line role blurb plus a few stat chips for a build card tooltip. */
 export interface KindInfo {
@@ -41,7 +41,7 @@ export function kindInfo(kind: string): KindInfo {
     if (u.shieldGrant) stats.push(["Shield", fmt(u.shieldGrant)]);
     return { blurb, stats };
   }
-  const s = STRUCTURE_KIND_META[kind];
+  const s = MODULE_KIND_META[kind];
   if (!s) return { blurb, stats: [] };
   const stats: KindInfo["stats"] = [["HP", fmt(s.hp)]];
   if (s.supplyContribution) stats.push(["Supply", `+${s.supplyContribution}`]);

@@ -18,9 +18,9 @@ import {
   PlayerInput,
   Projectile,
   STARTING_CREDITS,
-  structureBuildProgress,
-  structureKillBounty,
-  STRUCTURE_BUILD_START_HP_FRAC,
+  moduleBuildProgress,
+  moduleKillBounty,
+  MODULE_BUILD_START_HP_FRAC,
   TICK_DT,
   WORLD_HEIGHT,
   WORLD_WIDTH,
@@ -28,7 +28,7 @@ import {
   Wreckage,
   wreckageHalfSize,
   DASH_FLEET_BURN_DPS,
-  STRUCTURE_KIND_META,
+  MODULE_KIND_META,
   Combatant,
   applyDamage,
   clamp,
@@ -38,7 +38,7 @@ import {
   BASE_ATTACK_COOLDOWN_MS,
   GameEvent,
   isInvulnerable,
-  isStructure,
+  isModule,
   isUnit,
   lookupCombatant,
   playerDesiredVelocity,
@@ -71,7 +71,7 @@ import {
   gridNearestEnemy,
   rebuildTickGrids,
 } from "./spatial.js";
-import type { Player, Structure, Unit, UnitKindMeta } from "@openspace/shared";
+import type { Player, Module, Unit, UnitKindMeta } from "@openspace/shared";
 
 /**
  * Side-table of physics references for an entity. Schema entities can't hold
@@ -156,8 +156,8 @@ export interface SimContext {
    *  every-tick decrement doesn't dirty the network state — only
    *  `Unit.fireCount` goes on the wire, and only when it actually fires. */
   unitCooldownById: Map<string, number>;
-  /** Per-structure fire-cooldown clock (seconds). Same role as above. */
-  structureCooldownById: Map<string, number>;
+  /** Per-module fire-cooldown clock (seconds). Same role as above. */
+  moduleCooldownById: Map<string, number>;
   /** Owner-bit lookup from sessionId — drives the wall-passthrough
    *  collision filter. Optional so existing test SimContexts that don't
    *  build the room scaffolding still construct cleanly. */
@@ -196,7 +196,7 @@ export function simulateTick(
   rebuildTickGrids(ctx.grids, state);
   mineAsteroids(state, ctx.creditAccrual, ctx.grids, phys, bodyRefs);
   runUnitAbilities(state, ctx);
-  runStructureAbilities(state, ctx);
+  runModuleAbilities(state, ctx);
   runRepairs(state);
   runMedbays(state, ctx);
   runShieldAuras(state, ctx);
@@ -609,14 +609,14 @@ function resolveCollisions(
     if (aIsWall && bIsWall) return;
     if (aIsWall || bIsWall) {
       const victim = lookupCombatant(state, aIsWall ? idB : idA);
-      // Structures are static and may live next to walls — skip wall instakill
+      // Modules are static and may live next to walls — skip wall instakill
       // for them. Players & units (mobile) still get insta-popped on impact.
       // Spawn-invuln players also get a pass — otherwise a fresh ship that
       // glides into the perimeter during their grace window dies anyway.
       if (
         victim &&
         victim.hp > 0 &&
-        !isStructure(victim) &&
+        !isModule(victim) &&
         !isInvulnerable(victim, state.serverTime)
       ) {
         victim.shield = 0;
@@ -686,7 +686,7 @@ function resolveCollisions(
 /**
  * Apply damage and credit the kill: any player victim records `attackerId`
  * as their most-recent attacker so cullAndRespawn can pay the bounty.
- * Non-player victims (units, structures) skip attribution since they
+ * Non-player victims (units, modules) skip attribution since they
  * don't pay bounties.
  */
 function damage(
@@ -703,16 +703,16 @@ function damage(
   if (isInvulnerable(victim, now)) return;
   applyDamage(victim, amount);
   // Players track for the kill-toast + bounty on respawn wreckage,
-  // structures for the kill-bounty refund (see structureKillBounty).
-  if (attackerId && (isPlayer(victim) || isStructure(victim))) {
+  // modules for the kill-bounty refund (see moduleKillBounty).
+  if (attackerId && (isPlayer(victim) || isModule(victim))) {
     ctx.lastAttackerByVictim.set(victim.id, attackerId);
   }
-  // Base-under-attack alert. Fires when a base structure takes damage,
+  // Base-under-attack alert. Fires when a base module takes damage,
   // routed PRIVATELY to the base owner (TickEvent.targetSessionId), and
   // suppressed by BASE_ATTACK_COOLDOWN_MS so a sustained attack only
   // produces ONE toast every 30s instead of one per damaging hit.
   // Uses a minimal duck-type check on `kind` to avoid pulling in
-  // isStructure (which would require another import shuffle and the
+  // isModule (which would require another import shuffle and the
   // string comparison is cheaper anyway).
   if ((victim as { kind?: string }).kind === "base") {
     const baseOwner = (victim as { ownerId?: string }).ownerId;
@@ -816,49 +816,49 @@ function runUnitAbilities(state: ArenaState, ctx: SimContext) {
 const FIRE_ALIGNMENT_TOLERANCE = 0.15;
 
 /**
- * Construction. An unfinished structure (completesAt > 0) gains HP at the
- * rate that takes it from STRUCTURE_BUILD_START_HP_FRAC to full over its
+ * Construction. An unfinished module (completesAt > 0) gains HP at the
+ * rate that takes it from MODULE_BUILD_START_HP_FRAC to full over its
  * build time; damage taken along the way stays taken. At completesAt it is
  * finished: it starts working and adds its supply to the owner's cap.
  */
 function advanceConstruction(state: ArenaState) {
   const now = state.serverTime;
-  for (const s of state.structures.values()) {
+  for (const s of state.modules.values()) {
     if (s.completesAt <= 0 || s.hp <= 0) continue;
-    const meta = STRUCTURE_KIND_META[s.kind];
+    const meta = MODULE_KIND_META[s.kind];
     if (meta && meta.buildSeconds > 0) {
-      const perTick = (s.maxHp * (1 - STRUCTURE_BUILD_START_HP_FRAC) * TICK_DT) / meta.buildSeconds;
+      const perTick = (s.maxHp * (1 - MODULE_BUILD_START_HP_FRAC) * TICK_DT) / meta.buildSeconds;
       s.hp = Math.min(s.maxHp, s.hp + perTick);
     }
-    if (!meta || meta.buildSeconds <= 0 || now >= s.completesAt) completeStructure(state, s);
+    if (!meta || meta.buildSeconds <= 0 || now >= s.completesAt) completeModule(state, s);
   }
 }
 
-function completeStructure(state: ArenaState, s: Structure) {
+function completeModule(state: ArenaState, s: Module) {
   s.completesAt = 0;
-  const meta = STRUCTURE_KIND_META[s.kind];
+  const meta = MODULE_KIND_META[s.kind];
   if (!meta || meta.supplyContribution <= 0) return;
   const owner = state.players.get(s.ownerId);
   if (owner) owner.supplyCap += meta.supplyContribution;
 }
 
 /**
- * Per-tick combat-structure pass. Each structure with `abilityRange +
+ * Per-tick combat-module pass. Each module with `abilityRange +
  * abilityDamage + abilityCooldownSeconds` set acquires the nearest enemy
  * combatant in range (sticky to a small over-range so it doesn't twitch
  * between targets), faces it, and fires when the cooldown clears. Same
  * cooldown-rising-edge wire signal as units — the client renders a beam
- * from the structure's position to the target.
+ * from the module's position to the target.
  */
-function runStructureAbilities(state: ArenaState, ctx: SimContext) {
-  for (const s of state.structures.values()) {
-    let cooldown = ctx.structureCooldownById.get(s.id) ?? 0;
+function runModuleAbilities(state: ArenaState, ctx: SimContext) {
+  for (const s of state.modules.values()) {
+    let cooldown = ctx.moduleCooldownById.get(s.id) ?? 0;
     if (cooldown > 0) {
       cooldown = Math.max(0, cooldown - TICK_DT);
-      ctx.structureCooldownById.set(s.id, cooldown);
+      ctx.moduleCooldownById.set(s.id, cooldown);
     }
     if (s.hp <= 0 || s.completesAt > 0) continue;
-    const meta = STRUCTURE_KIND_META[s.kind];
+    const meta = MODULE_KIND_META[s.kind];
     if (!meta) continue;
     const dmg = meta.abilityDamage ?? 0;
     const range = meta.abilityRange ?? 0;
@@ -892,7 +892,7 @@ function runStructureAbilities(state: ArenaState, ctx: SimContext) {
     const dy = target.y - s.y;
     if (dx * dx + dy * dy > range * range) continue;
     damage(target, dmg, s.ownerId, ctx, state.serverTime);
-    ctx.structureCooldownById.set(s.id, cd);
+    ctx.moduleCooldownById.set(s.id, cd);
     s.fireCount = (s.fireCount + 1) & 0xffff;
   }
 }
@@ -1011,7 +1011,7 @@ function runExplosions(state: ArenaState, ctx: SimContext) {
 const MAX_CONTACT_RADIUS = Math.max(
   PLAYER_CONTACT_RADIUS,
   ...Object.values(UNIT_KIND_META).map((m) => m.contactRadius),
-  ...Object.values(STRUCTURE_KIND_META).map((m) => m.halfExtent),
+  ...Object.values(MODULE_KIND_META).map((m) => m.halfExtent),
 );
 const PROJECTILE_HIT_QUERY_RADIUS = MAX_CONTACT_RADIUS + PROJECTILE_RADIUS;
 
@@ -1095,17 +1095,17 @@ function runShieldAuras(state: ArenaState, ctx: SimContext) {
 }
 
 /**
- * Per-tick medbay heal aura. For every structure with `healHps + healRange`
+ * Per-tick medbay heal aura. For every module with `healHps + healRange`
  * set, restore that HPS to every friendly Combatant (player ship, unit,
- * structure) within range. Uses the spatial grid for the candidate scan
+ * module) within range. Uses the spatial grid for the candidate scan
  * so the inner cost is local-density × #medbays. Heals stack with repair
  * drones on the same target — both share the standard `c.hp += amount`
  * path with maxHp clamp.
  */
 function runMedbays(state: ArenaState, ctx: SimContext) {
-  for (const s of state.structures.values()) {
+  for (const s of state.modules.values()) {
     if (s.hp <= 0 || s.completesAt > 0) continue;
-    const meta = STRUCTURE_KIND_META[s.kind];
+    const meta = MODULE_KIND_META[s.kind];
     const hps = meta?.healHps ?? 0;
     const range = meta?.healRange ?? 0;
     if (hps <= 0 || range <= 0) continue;
@@ -1128,7 +1128,7 @@ function runMedbays(state: ArenaState, ctx: SimContext) {
  * Per-tick repair pass. For every unit with `repairHps + repairRange` set
  * and a friendly target in range, restore `repairHps * TICK_DT` HP capped
  * at maxHp. Multiple repair drones on one target stack linearly. Includes
- * structures — `lookupCombatant` walks players + units + structures so
+ * modules — `lookupCombatant` walks players + units + modules so
  * walls / supplies / bases damaged in a fight can be patched up by the
  * same drone that heals units.
  */
@@ -1380,39 +1380,39 @@ function cullAndRespawn(
     forgetUnit(ctx, id);
   }
 
-  // Destroyed structures → remove body + state, drop owner's supply cap by
-  // the structure's contribution. Cap floor is 0; we don't compress below
+  // Destroyed modules → remove body + state, drop owner's supply cap by
+  // the module's contribution. Cap floor is 0; we don't compress below
   // the player's currently-used supply (existing units survive the cap loss
   // but new spawns gate on the lowered cap until units die).
-  const deadStructures: string[] = [];
-  for (const [id, s] of state.structures) {
-    if (s.hp <= 0) deadStructures.push(id);
+  const deadModules: string[] = [];
+  for (const [id, s] of state.modules) {
+    if (s.hp <= 0) deadModules.push(id);
   }
-  for (const id of deadStructures) {
-    const s = state.structures.get(id)!;
-    const meta = STRUCTURE_KIND_META[s.kind];
-    // An unfinished structure never added its supply, so it has none to take back.
+  for (const id of deadModules) {
+    const s = state.modules.get(id)!;
+    const meta = MODULE_KIND_META[s.kind];
+    // An unfinished module never added its supply, so it has none to take back.
     if (meta && meta.supplyContribution > 0 && s.completesAt <= 0) {
       const owner = state.players.get(s.ownerId);
       if (owner) {
         owner.supplyCap = Math.max(0, owner.supplyCap - meta.supplyContribution);
       }
     }
-    // Recycling uses structureRecycleRefund and never reaches this
+    // Recycling uses moduleRecycleRefund and never reaches this
     // loop; this path is enemy-kill bounties only.
     const attackerId = lastAttackerByVictim.get(id);
     const attacker = attackerId ? state.players.get(attackerId) : undefined;
     if (attacker && meta && attacker.id !== s.ownerId) {
-      const progress = structureBuildProgress(meta, s.completesAt, state.serverTime);
-      const reward = structureKillBounty(meta, progress);
+      const progress = moduleBuildProgress(meta, s.completesAt, state.serverTime);
+      const reward = moduleKillBounty(meta, progress);
       if (reward > 0) {
         attacker.credits += reward;
         const owner = state.players.get(s.ownerId);
         ctx.pendingEvents.push({
           targetSessionId: attacker.id,
           event: {
-            kind: "structure-kill",
-            structureKind: s.kind,
+            kind: "module-kill",
+            moduleKind: s.kind,
             victimName: owner?.name ?? "",
             victimColor: owner?.color ?? s.color,
             reward,
@@ -1426,8 +1426,8 @@ function cullAndRespawn(
     const ref = bodyRefs.get(id);
     if (ref) removeCombatantBody(phys, ref.body, ref.colliderHandle);
     bodyRefs.delete(id);
-    state.structures.delete(id);
-    ctx.structureCooldownById.delete(id);
+    state.modules.delete(id);
+    ctx.moduleCooldownById.delete(id);
   }
 
   // Mined-out asteroids → removed. Credit reward already streamed during
@@ -1524,7 +1524,7 @@ function cullAndRespawn(
     // player's literal home. Falls back to world center when the base
     // has been lost (or first-spawn before any base is built).
     let baseAnchor: { x: number; y: number } | null = null;
-    for (const s of state.structures.values()) {
+    for (const s of state.modules.values()) {
       if (s.kind !== "base") continue;
       if (s.ownerId !== id) continue;
       if (s.hp <= 0) continue;
@@ -1548,7 +1548,7 @@ function cullAndRespawn(
     // out from the (likely camped) wreckage / base before taking hits.
     player.invulnerableUntil = state.serverTime + SPAWN_INVULN_MS;
     let supplyOwned = 0;
-    for (const s of state.structures.values()) {
+    for (const s of state.modules.values()) {
       if (s.ownerId === id && s.kind === "supply") supplyOwned++;
     }
     player.credits = STARTING_CREDITS + supplyOwned;

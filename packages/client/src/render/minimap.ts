@@ -2,7 +2,7 @@ import { Application, Container, Graphics } from "pixi.js";
 import { SPAWN_BUBBLE_RADIUS_U, WORLD_HEIGHT, WORLD_WIDTH } from "@openspace/shared";
 import type { Asteroid } from "../entities/asteroids.js";
 import type { LocalPlayer, RemotePlayer } from "../entities/players.js";
-import type { Structure } from "../entities/structures.js";
+import type { Module } from "../entities/modules.js";
 import type { Unit } from "../entities/units.js";
 import type { Wreckage } from "../entities/wreckages.js";
 import type { Camera } from "./camera.js";
@@ -24,7 +24,7 @@ const MIN_RENDER_INTERVAL_MS = 100;
 /**
  * Bottom-right minimap, pinned to screen space (on app.stage, not the
  * camera-transformed world). Shows the arena edge and spawn ring, the
- * camera's view rectangle, asteroids, structures, wrecks, ships, and the
+ * camera's view rectangle, asteroids, modules, wrecks, ships, and the
  * local fleet as faint dots.
  *
  * Server-side AOI already limits what's in local state to roughly vision
@@ -69,7 +69,7 @@ export class Minimap {
 
   render(
     asteroids: Iterable<Asteroid>,
-    structures: Iterable<Structure>,
+    modules: Iterable<Module>,
     units: Iterable<Unit>,
     wreckages: Iterable<Wreckage>,
     local: LocalPlayer | null,
@@ -108,7 +108,7 @@ export class Minimap {
     }
     if (anyUnit) d.fill({ color: fleetColor, alpha: 0.55 });
 
-    for (const st of structures) {
+    for (const st of modules) {
       const px = mx(st.view.container.x);
       const py = my(st.view.container.y);
       const size = st.kind === "base" ? 5 : 3;

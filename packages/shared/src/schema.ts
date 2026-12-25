@@ -37,7 +37,7 @@ export const Player = schema(
     lastProcessedInputSeq: t.uint32().default(0),
     /** Resource counter — accrued by mining asteroids with owned miner units. */
     credits: t.uint32().default(0),
-    /** Max supply this player can field. Increases with built supply structures. */
+    /** Max supply this player can field. Increases with built supply modules. */
     supplyCap: t.uint16().default(0),
     /** Supply currently consumed by living owned units. Decrements on unit death. */
     supplyUsed: t.uint16().default(0),
@@ -150,12 +150,12 @@ export const Projectile = schema(
 export type Projectile = SchemaType<typeof Projectile>;
 
 /**
- * Static player-built structure. Grid-snapped, with a fixed collider its
+ * Static player-built module. Grid-snapped, with a fixed collider its
  * owner passes through. Satisfies the Combatant shape so every damage /
  * heal / shield path applies uniformly — laser drones can target it,
  * repair drones can mend it, shielders can buff it.
  */
-export const Structure = schema(
+export const Module = schema(
   {
     id: t.string().default(""),
     ownerId: t.string().default(""),
@@ -169,21 +169,21 @@ export const Structure = schema(
     maxShield: t.uint16().default(0),
     /** Used by `contactRadiusOf` for projectile hit checks. */
     contactRadius: t.uint8().default(0),
-    /** Combat structures only: barrel facing in radians, derived from current target. */
+    /** Combat modules only: barrel facing in radians, derived from current target. */
     rotation: t.number().default(0),
     /** Per-fire signal — see Unit.fireCount. Internal cooldown lives in
      *  SimContext side maps; only this counter goes on the wire. */
     fireCount: t.uint16().default(0),
-    /** Combat structures only: id of currently-acquired target (empty if none). */
+    /** Combat modules only: id of currently-acquired target (empty if none). */
     targetId: t.string().default(""),
-    /** Server time construction finishes; 0 once the structure is complete.
+    /** Server time construction finishes; 0 once the module is complete.
      *  Clients derive the progress bar from it and the kind's buildSeconds,
      *  so construction costs no per-tick traffic beyond the rising hp. */
     completesAt: t.number().default(0),
   },
-  "Structure",
+  "Module",
 );
-export type Structure = SchemaType<typeof Structure>;
+export type Module = SchemaType<typeof Module>;
 
 /**
  * A dead player's loot drop. Holds the credits they had at death and any
@@ -243,7 +243,7 @@ export const ArenaState = schema(
     units: t.map(Unit).view(),
     asteroids: t.map(Asteroid).view(),
     projectiles: t.map(Projectile).view(),
-    structures: t.map(Structure).view(),
+    modules: t.map(Module).view(),
     wreckages: t.map(Wreckage).view(),
     /** Always-visible per-player roll-up; survives AOI filtering. */
     leaderboard: t.map(LeaderboardEntry),

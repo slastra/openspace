@@ -21,21 +21,21 @@ export const PLAYER_FULL_SPEED_DIST = 180;
 export const UNIT_SIZE = 18;
 /** Smallest interval (ms) between unit-spawn requests honored per player. */
 export const UNIT_SPAWN_COOLDOWN_MS = 250;
-/** Credits a fresh player joins with. The base structure that gates all
+/** Credits a fresh player joins with. The base module that gates all
  *  unit production is free, so this seeds the very first miner / wall
  *  buy without forcing the player to mine with the ship before they can
  *  do anything. */
 export const STARTING_CREDITS = 20;
-/** Supply cap a player joins with — enough for a starter swarm before any structures. */
+/** Supply cap a player joins with — enough for a starter swarm before any modules. */
 export const STARTING_SUPPLY_CAP = 4;
 /** Dev sandbox (server started with DEV_SANDBOX=1, which only the
  *  `pnpm dev` script sets): joining players get these instead, so a big
  *  swarm can be fielded immediately for testing. Never set in production. */
 export const DEV_SANDBOX_CREDITS = 100_000;
 export const DEV_SANDBOX_SUPPLY_CAP = 2_000;
-/** All structures snap to this world-grid spacing on placement. Reuses the visual GRID_SPACING. */
-export const STRUCTURE_GRID_SNAP = 100;
-/** Sight range (world units) of a friendly entity for revealing enemy structures on the minimap. */
+/** All modules snap to this world-grid spacing on placement. Reuses the visual GRID_SPACING. */
+export const MODULE_GRID_SNAP = 100;
+/** Sight range (world units) of a friendly entity for revealing enemy modules on the minimap. */
 export const VISION_RADIUS = 450;
 
 /** Speed multiplier applied to the player ship while sustained dash is held. */
@@ -83,7 +83,7 @@ export const ROOM_NAME = "arena";
 export const SERVER_PORT = 2567;
 
 /** Per-player live unit cap. Worst-case room load is MAX_PLAYERS_PER_ROOM ×
- *  MAX_UNITS_PER_PLAYER + asteroids + projectiles + structures. The schema
+ *  MAX_UNITS_PER_PLAYER + asteroids + projectiles + modules. The schema
  *  encodes Unit slot indexes in a uint8, which also caps this at 255. */
 export const MAX_UNITS_PER_PLAYER = 255;
 /** Hard cap on concurrent players per ArenaRoom. Wired into Room.maxClients
@@ -92,9 +92,9 @@ export const MAX_PLAYERS_PER_ROOM = 15;
 /** Total live projectiles allowed per room. Prevents gunner-spam DoS where
  *  an alt swarm flooding the snapshot stream starves everyone else. */
 export const MAX_PROJECTILES_PER_ROOM = 600;
-/** Per-player structure cap. The supply economy already bounds this loosely;
+/** Per-player module cap. The supply economy already bounds this loosely;
  *  the explicit cap is a guardrail against placement-spam griefing. */
-export const MAX_STRUCTURES_PER_PLAYER = 64;
+export const MAX_MODULES_PER_PLAYER = 64;
 
 /** Area-of-interest radius (world units) for per-client snapshot filtering.
  *  An entity within this distance of the player ship is included in that
@@ -107,9 +107,9 @@ export const AOI_RADIUS_U = 1500;
 export const AOI_HYSTERESIS_U = 300;
 
 /** Radius (world units) of the territorial claim projected by an owned
- *  base. Enemy players cannot place ANY structure within this radius of
+ *  base. Enemy players cannot place ANY module within this radius of
  *  your live base; you can build freely inside your own claim. Existing
- *  enemy structures already in the radius when a base is planted are
+ *  enemy modules already in the radius when a base is planted are
  *  unaffected — claim only blocks new placements. */
 export const BASE_CLAIM_RADIUS_U = 600;
 

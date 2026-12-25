@@ -63,7 +63,7 @@
     {#if isTouch}{@render icon("emote")}{:else}<span class="keycap">Right-drag</span>{/if}
     <span class="name">Emote</span>
   </button>
-  <button type="button" class="act" onpointerdown={tap("KeyX")} aria-label="Recycle a structure">
+  <button type="button" class="act" onpointerdown={tap("KeyX")} aria-label="Recycle a module">
     {#if isTouch}{@render icon("recycle")}{:else}<span class="keycap">X</span>{/if}
     <span class="name">Recycle</span>
   </button>

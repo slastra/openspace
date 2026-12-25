@@ -5,9 +5,9 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
   PLAYER_CONTACT_RADIUS,
-  STRUCTURE_KIND_META,
+  MODULE_KIND_META,
   UNIT_SPAWN_COOLDOWN_MS,
-  StructureKindName,
+  ModuleKindName,
   UNIT_KIND_META,
   snapToGrid,
 } from "@openspace/shared";
@@ -19,10 +19,10 @@ import { Unit, renderUnits } from "./entities/units.js";
 import { InterpolationDelay } from "./interpolation.js";
 import { Asteroid, tickAsteroids } from "./entities/asteroids.js";
 import { Projectile, renderProjectiles } from "./entities/projectiles.js";
-import { Structure } from "./entities/structures.js";
+import { Module } from "./entities/modules.js";
 import { Wreckage, tickWreckages } from "./entities/wreckages.js";
 import { resolveRenderedPosition } from "./entities/lookup.js";
-import { createPlacementGhost } from "./render/structures.js";
+import { createPlacementGhost } from "./render/modules.js";
 import { EffectManager } from "./effects/manager.js";
 import { createDeathBurst } from "./effects/death.js";
 import { createRespawnPulse } from "./effects/respawn.js";
@@ -64,25 +64,25 @@ export function startGame({ renderer, input, net }: GameDeps) {
   const units = new Map<string, Unit>();
   const asteroids = new Map<string, Asteroid>();
   const projectiles = new Map<string, Projectile>();
-  const structures = new Map<string, Structure>();
-  /** Structures still under construction; ticked each frame for their bar. */
-  const unfinished = new Set<Structure>();
+  const modules = new Map<string, Module>();
+  /** Modules still under construction; ticked each frame for their bar. */
+  const unfinished = new Set<Module>();
   const wreckages = new Map<string, Wreckage>();
   let local: LocalPlayer | null = null;
-  /** Active build mode: structure kind name to place on next click, or null. */
-  let placing: StructureKindName | null = null;
-  /** True while the player is in recycle mode (X). Click an owned structure
+  /** Active build mode: module kind name to place on next click, or null. */
+  let placing: ModuleKindName | null = null;
+  /** True while the player is in recycle mode (X). Click an owned module
    *  to reclaim it for a partial refund. Esc / right-click cancels. */
   let recycling = false;
 
   // Incremental kind counters for the local player. Updated only on
-  // entity add/remove (own units + structures), read each frame by the
+  // entity add/remove (own units + modules), read each frame by the
   // build HUD. Replaces the per-frame walk over the AOI-trimmed local
   // state — same result, no allocation churn or filter re-traversal.
   // Other-player counts aren't tracked here; the build HUD only ever
   // shows local owned counts.
   const localUnitCounts: Record<string, number> = {};
-  const localStructureCounts: Record<string, number> = {};
+  const localModuleCounts: Record<string, number> = {};
 
   // Local crosshair state: the most-recent focusTargetId we've rendered
   // for, and the active crosshair effect tracking it. Updated only when
@@ -194,7 +194,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
   input.onKeyUp("Space", () => {
     dashHeld = false;
   });
-  const BUILD_BINDINGS: ReadonlyArray<readonly [string, StructureKindName]> = [
+  const BUILD_BINDINGS: ReadonlyArray<readonly [string, ModuleKindName]> = [
     ["KeyQ", "base"],
     ["KeyW", "supply"],
     ["KeyE", "turret"],
@@ -252,11 +252,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
    *  Called from each `onLocalUpdate` snapshot. Spawns a new crosshair
    *  on focus change, requests fadeout on the prior one, and no-ops
    *  when the id is unchanged. */
-  /** Whether the local player owns a finished base. Walks structures only
+  /** Whether the local player owns a finished base. Walks modules only
    *  while they own one at all. */
   function localBaseReady(): boolean {
-    if (!localStructureCounts.base) return false;
-    for (const s of structures.values()) {
+    if (!localModuleCounts.base) return false;
+    for (const s of modules.values()) {
       if (s.kind === "base" && s.ownerId === net.sessionId && s.finished) return true;
     }
     return false;
@@ -275,7 +275,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     const anchor = () => {
       const a = asteroids.get(focusId);
       if (a) return { x: a.view.container.x, y: a.view.container.y };
-      return resolveRenderedPosition(focusId, local, net.sessionId, remotes, units, structures);
+      return resolveRenderedPosition(focusId, local, net.sessionId, remotes, units, modules);
     };
     focusCrosshair = createTargetCrosshair(anchor, radius, color);
     effects.add(focusCrosshair);
@@ -288,8 +288,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
   function focusTargetRadius(id: string): number {
     const u = units.get(id);
     if (u) return UNIT_KIND_META[u.kind]?.contactRadius ?? 9;
-    const s = structures.get(id);
-    if (s) return STRUCTURE_KIND_META[s.kind]?.halfExtent ?? 30;
+    const s = modules.get(id);
+    if (s) return MODULE_KIND_META[s.kind]?.halfExtent ?? 30;
     if (remotes.has(id)) return PLAYER_CONTACT_RADIUS;
     const a = asteroids.get(id);
     if (a) return a.radius;
@@ -299,9 +299,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
   input.onClick((sx, sy) => {
     const world = renderer.camera.screenToWorld(sx, sy);
     if (recycling) {
-      const target = pickOwnedStructure(world.x, world.y, structures, net.sessionId);
+      const target = pickOwnedModule(world.x, world.y, modules, net.sessionId);
       if (target) {
-        net.recycleStructure(target.id);
+        net.recycleModule(target.id);
         cancelModes();
       }
       return;
@@ -309,20 +309,20 @@ export function startGame({ renderer, input, net }: GameDeps) {
     if (placing) {
       const snapX = snapToGrid(world.x);
       const snapY = snapToGrid(world.y);
-      if (placeBlock(placing, snapX, snapY, local, remotes, structures, net.sessionId)) {
+      if (placeBlock(placing, snapX, snapY, local, remotes, modules, net.sessionId)) {
         // Stay in placement mode so the reason under the ghost is readable.
         placementGhost.reject();
         sfx.play("deny");
         return;
       }
-      net.buildStructure(placing, world.x, world.y);
+      net.buildModule(placing, world.x, world.y);
       cancelModes();
       return;
     }
     // Default click: designate a focus target. Picks the topmost enemy
-    // entity (unit > structure > remote player) under the cursor, then
+    // entity (unit > module > remote player) under the cursor, then
     // falls through to asteroids. Empty pick clears the focus.
-    const picked = pickTarget(world.x, world.y, units, structures, remotes, asteroids, net.sessionId);
+    const picked = pickTarget(world.x, world.y, units, modules, remotes, asteroids, net.sessionId);
     net.designateTarget(picked?.id ?? "");
   });
 
@@ -333,7 +333,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // the player's ship out of overlaps the same way Rapier does on the
       // server. Without this, drift on contact triggers reconcile snaps.
       local = new LocalPlayer(snap, renderer, () =>
-        worldObstacles(asteroids, structures, net.sessionId),
+        worldObstacles(asteroids, modules, net.sessionId),
       );
       renderer.camera.setTarget(snap.x, snap.y);
     },
@@ -434,7 +434,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
           net.sessionId,
           remotes,
           units,
-          structures,
+          modules,
         );
         if (tgt) {
           // Fade beam alpha with shot distance so edge-of-range shots look
@@ -519,17 +519,17 @@ export function startGame({ renderer, input, net }: GameDeps) {
       p.destroy(renderer);
       projectiles.delete(id);
     },
-    onStructureAdd(snap) {
-      const added = new Structure(snap, renderer);
-      structures.set(snap.id, added);
+    onModuleAdd(snap) {
+      const added = new Module(snap, renderer);
+      modules.set(snap.id, added);
       if (!added.finished) unfinished.add(added);
       if (snap.ownerId === net.sessionId) {
         sfx.play("build", { x: snap.x, y: snap.y });
-        localStructureCounts[snap.kind] = (localStructureCounts[snap.kind] ?? 0) + 1;
+        localModuleCounts[snap.kind] = (localModuleCounts[snap.kind] ?? 0) + 1;
       }
     },
-    onStructureUpdate(snap) {
-      const s = structures.get(snap.id);
+    onModuleUpdate(snap) {
+      const s = modules.get(snap.id);
       if (!s) return;
       if (unfinished.has(s) && snap.completesAt <= 0) {
         unfinished.delete(s);
@@ -538,7 +538,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       }
       // fireCount increase = the server just fired this turret. Same mechanic
       // as the laser unit (see onUnitUpdate); spawn the beam at the
-      // structure's current position to the target's rendered spot.
+      // module's current position to the target's rendered spot.
       if (snap.fireCount !== s.lastFireCount && snap.targetId) {
         const tgt = resolveRenderedPosition(
           snap.targetId,
@@ -546,10 +546,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
           net.sessionId,
           remotes,
           units,
-          structures,
+          modules,
         );
         if (tgt) {
-          const meta = STRUCTURE_KIND_META[s.kind];
+          const meta = MODULE_KIND_META[s.kind];
           const range = meta?.abilityRange ?? 0;
           const dx = tgt.x - s.view.container.x;
           const dy = tgt.y - s.view.container.y;
@@ -573,20 +573,20 @@ export function startGame({ renderer, input, net }: GameDeps) {
       s.applyServerUpdate(snap);
       s.lastFireCount = snap.fireCount;
     },
-    onStructureRemove(id) {
-      const s = structures.get(id);
+    onModuleRemove(id) {
+      const s = modules.get(id);
       if (!s) return;
-      // Bigger pop than a unit — structures take a beating to fall.
+      // Bigger pop than a unit — modules take a beating to fall.
       effects.add(createExplosion(s.view.container.x, s.view.container.y, 50, s.color));
       sfx.play("explode", { x: s.view.container.x, y: s.view.container.y, volume: 1.5 });
       if (s.ownerId === net.sessionId) {
-        const next = (localStructureCounts[s.kind] ?? 0) - 1;
-        if (next > 0) localStructureCounts[s.kind] = next;
-        else delete localStructureCounts[s.kind];
+        const next = (localModuleCounts[s.kind] ?? 0) - 1;
+        if (next > 0) localModuleCounts[s.kind] = next;
+        else delete localModuleCounts[s.kind];
       }
       unfinished.delete(s);
       s.destroy(renderer);
-      structures.delete(id);
+      modules.delete(id);
     },
     onWreckageAdd(snap) {
       wreckages.set(snap.id, new Wreckage(snap, renderer));
@@ -675,10 +675,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
       } else if (event.kind === "base-attack") {
         hud.pushFeedEntry({ kind: "base-attack" });
         sfx.play("alarm");
-      } else if (event.kind === "structure-kill") {
+      } else if (event.kind === "module-kill") {
         hud.pushFeedEntry({
           kind: "bounty",
-          structureLabel: event.structureKind,
+          moduleLabel: event.moduleKind,
           victimName: event.victimName,
           victimColor: event.victimColor,
           reward: event.reward,
@@ -759,11 +759,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
     renderProjectiles(projectiles, serverNow);
     tickAsteroids(asteroids, dt);
     tickWreckages(wreckages, dt);
-    healTethers.render(units, structures, local, remotes, net.sessionId, now / 1000);
+    healTethers.render(units, modules, local, remotes, net.sessionId, now / 1000);
     miningParticles.render(asteroids, units, local, remotes.values(), dt);
     minimap.render(
       asteroids.values(),
-      structures.values(),
+      modules.values(),
       units.values(),
       wreckages.values(),
       local,
@@ -772,7 +772,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       renderer.camera,
     );
     effects.update(dt);
-    debug.render(local, remotes, units, asteroids, structures, net.sessionId);
+    debug.render(local, remotes, units, asteroids, modules, net.sessionId);
 
     // F1 debug metrics: only refresh the panel when the overlay is on, and
     // throttle to 4Hz so the numbers are readable instead of vibrating.
@@ -812,7 +812,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const sx = snapToGrid(cursor.x);
       const sy = snapToGrid(cursor.y);
       placementGhost.setPos(sx, sy);
-      const block = placeBlock(placing, sx, sy, local, remotes, structures, net.sessionId);
+      const block = placeBlock(placing, sx, sy, local, remotes, modules, net.sessionId);
       placementGhost.setBlocked(block ? PLACE_BLOCK_TEXT[block] : null);
     }
     placementGhost.tick(dt);
@@ -821,22 +821,22 @@ export function startGame({ renderer, input, net }: GameDeps) {
 
     for (const s of unfinished) s.tickConstruction(serverNow);
 
-    // Recycle-mode visuals: pulse owned structures to make them obvious targets.
+    // Recycle-mode visuals: pulse owned modules to make them obvious targets.
     // Pulse uses a sin wave so it's a soft strobe rather than a hard flash.
     if (recycling) {
       const pulse = 0.55 + 0.35 * Math.sin(now / 140);
-      for (const s of structures.values()) {
+      for (const s of modules.values()) {
         s.view.container.alpha = s.ownerId === net.sessionId ? pulse : 0.35;
       }
     } else {
       // Restore default alpha on exit. Cheap to set every frame; only matters
       // for one frame after the mode flips off.
-      for (const s of structures.values()) s.view.container.alpha = 1;
+      for (const s of modules.values()) s.view.container.alpha = 1;
     }
     hud.modeHint = recycling
       ? isTouch
-        ? "Recycle · tap a structure to reclaim"
-        : "Recycle · click a structure to reclaim · Esc to cancel"
+        ? "Recycle · tap a module to reclaim"
+        : "Recycle · click a module to reclaim · Esc to cancel"
       : placing
         ? isTouch
           ? `Place ${placing} · tap, or drag and lift`
@@ -844,8 +844,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
         : "";
 
     const baseReady = localBaseReady();
-    pushHudUpdates(localUnitCounts, localStructureCounts, baseReady, localUnitTotal, local, placing);
-    hud.hint = onboarding.step(local, localStructureCounts, baseReady, localUnitTotal, placing !== null || recycling);
+    pushHudUpdates(localUnitCounts, localModuleCounts, baseReady, localUnitTotal, local, placing);
+    hud.hint = onboarding.step(local, localModuleCounts, baseReady, localUnitTotal, placing !== null || recycling);
     pushLeaderboard(net);
     hud.isDead = local !== null && local.hp <= 0;
     hud.pruneFeed(now);
@@ -889,13 +889,13 @@ function createOnboarding() {
   return {
     step(
       local: LocalPlayer | null,
-      structureCounts: Record<string, number>,
+      moduleCounts: Record<string, number>,
       baseReady: boolean,
       fleet: number,
       busy: boolean,
     ): string {
       if (done || !local || local.hp <= 0 || busy) return "";
-      if ((structureCounts.base ?? 0) === 0) {
+      if ((moduleCounts.base ?? 0) === 0) {
         const p = local.prediction.position;
         const dx = p.x - WORLD_WIDTH / 2;
         const dy = p.y - WORLD_HEIGHT / 2;
@@ -984,20 +984,20 @@ function sameRecord<T>(a: Record<string, T>, b: Record<string, T>): boolean {
 
 /**
  * Per-frame: push owned counts (kept incrementally up-to-date by the
- * onUnitAdd/Remove + onStructureAdd/Remove listeners), affordability,
+ * onUnitAdd/Remove + onModuleAdd/Remove listeners), affordability,
  * and stats into the HUD. No state-map walks here — the side-tables are
  * authoritative for the local player's totals.
  */
 function pushHudUpdates(
   unitCounts: Record<string, number>,
-  structureCounts: Record<string, number>,
+  moduleCounts: Record<string, number>,
   /** The local player owns a finished base (the server's spawn gate). */
   baseReady: boolean,
   totalUnits: number,
   local: LocalPlayer | null,
-  placing: StructureKindName | null,
+  placing: ModuleKindName | null,
 ) {
-  const ownedByKind: Record<string, number> = { ...unitCounts, ...structureCounts };
+  const ownedByKind: Record<string, number> = { ...unitCounts, ...moduleCounts };
 
   const credits = local?.credits ?? 0;
   const supplyUsed = local?.supplyUsed ?? 0;
@@ -1005,7 +1005,7 @@ function pushHudUpdates(
   // Base-gated production: without an owned base, no unit can be spawned
   // regardless of credits/supply. Mirrors the server gate so the HUD
   // greys out unit cards that would be rejected on submit.
-  const hasBase = (structureCounts.base ?? 0) > 0;
+  const hasBase = (moduleCounts.base ?? 0) > 0;
   const blocked: Record<string, BlockReason> = {};
   for (const [kind, meta] of Object.entries(UNIT_KIND_META)) {
     if (!hasBase) blocked[kind] = "base";
@@ -1013,10 +1013,10 @@ function pushHudUpdates(
     else if (supplyUsed + meta.supplyCost > supplyCap) blocked[kind] = "supply";
     else if (credits < meta.cost) blocked[kind] = "credits";
   }
-  for (const [kind, meta] of Object.entries(STRUCTURE_KIND_META)) {
-    // Per-kind cap (e.g. base capped at 1) — a structure at its limit
+  for (const [kind, meta] of Object.entries(MODULE_KIND_META)) {
+    // Per-kind cap (e.g. base capped at 1) — a module at its limit
     // greys out even if the player has the credits.
-    if (meta.maxPerPlayer !== undefined && (structureCounts[kind] ?? 0) >= meta.maxPerPlayer) {
+    if (meta.maxPerPlayer !== undefined && (moduleCounts[kind] ?? 0) >= meta.maxPerPlayer) {
       blocked[kind] = "limit";
     } else if (credits < meta.cost) {
       blocked[kind] = "credits";
@@ -1047,10 +1047,10 @@ function cursorTarget(
 }
 
 /**
- * Mirrors the server's `build-structure` validation so the placement ghost
+ * Mirrors the server's `build-module` validation so the placement ghost
  * (and click) reject tiles that would either cost more than the player has,
- * stack on another structure, or trap a live ship inside the new collider.
- * Keeping this in lockstep with `ArenaRoom.onMessage("build-structure")`
+ * stack on another module, or trap a live ship inside the new collider.
+ * Keeping this in lockstep with `ArenaRoom.onMessage("build-module")`
  * avoids the player ever firing a click the server then ignores.
  */
 type PlaceBlock = "credits" | "limit" | "occupied" | "ship" | "spawn" | "claim";
@@ -1065,31 +1065,31 @@ const PLACE_BLOCK_TEXT: Record<PlaceBlock, string> = {
 };
 
 function placeBlock(
-  kind: StructureKindName,
+  kind: ModuleKindName,
   snapX: number,
   snapY: number,
   local: LocalPlayer | null,
   remotes: Map<string, RemotePlayer>,
-  structures: Map<string, Structure>,
+  modules: Map<string, Module>,
   localSessionId: string,
 ): PlaceBlock | null {
-  const meta = STRUCTURE_KIND_META[kind];
+  const meta = MODULE_KIND_META[kind];
   if (!meta) return "limit";
   if (local && local.credits < meta.cost) return "credits";
-  // Per-kind cap check (mirrors server). Walk own structures of the chosen
+  // Per-kind cap check (mirrors server). Walk own modules of the chosen
   // kind and reject if at the limit.
   if (meta.maxPerPlayer !== undefined) {
     let ownedOfKind = 0;
-    for (const s of structures.values()) {
+    for (const s of modules.values()) {
       if (s.ownerId === localSessionId && s.kind === kind) ownedOfKind++;
     }
     if (ownedOfKind >= meta.maxPerPlayer) return "limit";
   }
-  for (const s of structures.values()) {
+  for (const s of modules.values()) {
     if (s.view.container.x === snapX && s.view.container.y === snapY) return "occupied";
   }
   // Mirrors the server's trap check: only an enemy ship can be trapped
-  // inside a new structure, since our own ship passes through ours.
+  // inside a new module, since our own ship passes through ours.
   const reach = meta.halfExtent + PLAYER_CONTACT_RADIUS;
   const reachSq = reach * reach;
   for (const r of remotes.values()) {
@@ -1112,7 +1112,7 @@ function placeBlock(
   // enemy claimed territory before the click ever fires. Own base doesn't
   // block — you build freely inside your own claim.
   const claimSq = BASE_CLAIM_RADIUS_U * BASE_CLAIM_RADIUS_U;
-  for (const s of structures.values()) {
+  for (const s of modules.values()) {
     if (s.kind !== "base") continue;
     if (s.ownerId === localSessionId) continue;
     const dx = s.view.container.x - snapX;
@@ -1125,22 +1125,22 @@ function placeBlock(
 /**
  * Stream every obstacle that blocks the local ship so the predictor can
  * resolve overlap before drift triggers a snap-back: asteroids and *enemy*
- * structures. Our own structures let our ship through on the server
+ * modules. Our own modules let our ship through on the server
  * (owner-passthrough collision groups), so they're skipped here.
- * Non-wall structures use ball colliders server-side, so the predictor gets
+ * Non-wall modules use ball colliders server-side, so the predictor gets
  * the exact same radius.
  */
 function* worldObstacles(
   asteroids: Map<string, Asteroid>,
-  structures: Map<string, Structure>,
+  modules: Map<string, Module>,
   localSessionId: string,
 ): Iterable<{ x: number; y: number; radius: number }> {
   for (const a of asteroids.values()) {
     yield { x: a.view.container.x, y: a.view.container.y, radius: a.radius };
   }
-  for (const s of structures.values()) {
+  for (const s of modules.values()) {
     if (s.ownerId === localSessionId) continue;
-    const meta = STRUCTURE_KIND_META[s.kind];
+    const meta = MODULE_KIND_META[s.kind];
     if (!meta) continue;
     yield {
       x: s.view.container.x,
@@ -1150,19 +1150,19 @@ function* worldObstacles(
   }
 }
 
-/** Find the owned structure whose footprint contains (x, y). Used for the
- *  recycle-mode click — picks any structure (regardless of HP) so the
+/** Find the owned module whose footprint contains (x, y). Used for the
+ *  recycle-mode click — picks any module (regardless of HP) so the
  *  player can also reclaim partially-damaged ones. Returns the first match;
- *  structures don't overlap so there's at most one. */
-function pickOwnedStructure(
+ *  modules don't overlap so there's at most one. */
+function pickOwnedModule(
   x: number,
   y: number,
-  structures: Map<string, Structure>,
+  modules: Map<string, Module>,
   ownerId: string,
-): Structure | null {
-  for (const s of structures.values()) {
+): Module | null {
+  for (const s of modules.values()) {
     if (s.ownerId !== ownerId) continue;
-    const meta = STRUCTURE_KIND_META[s.kind];
+    const meta = MODULE_KIND_META[s.kind];
     if (!meta) continue;
     const dx = s.view.container.x - x;
     const dy = s.view.container.y - y;
@@ -1177,8 +1177,8 @@ const PICK_PADDING = 1.4;
 
 /**
  * Pick a click target for designation. Iterates enemy units → enemy
- * structures → remote players → asteroids and returns the first hit.
- * Friendly entities (own units / structures / self) are skipped — server
+ * modules → remote players → asteroids and returns the first hit.
+ * Friendly entities (own units / modules / self) are skipped — server
  * would reject them anyway, so we don't bother sending. Returns null
  * when the click hit nothing pickable.
  */
@@ -1186,7 +1186,7 @@ function pickTarget(
   x: number,
   y: number,
   units: Map<string, Unit>,
-  structures: Map<string, Structure>,
+  modules: Map<string, Module>,
   remotes: Map<string, RemotePlayer>,
   asteroids: Map<string, Asteroid>,
   ownerId: string,
@@ -1201,10 +1201,10 @@ function pickTarget(
     const dy = u.view.container.y - y;
     if (dx * dx + dy * dy <= r * r) return { id: u.id };
   }
-  // Enemy structures — turrets, walls, bases, etc.
-  for (const s of structures.values()) {
+  // Enemy modules — turrets, walls, bases, etc.
+  for (const s of modules.values()) {
     if (s.ownerId === ownerId) continue;
-    const meta = STRUCTURE_KIND_META[s.kind];
+    const meta = MODULE_KIND_META[s.kind];
     if (!meta) continue;
     const r = meta.halfExtent * PICK_PADDING;
     const dx = s.view.container.x - x;

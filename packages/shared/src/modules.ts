@@ -1,56 +1,56 @@
-import { STRUCTURE_GRID_SNAP } from "./constants.js";
+import { MODULE_GRID_SNAP } from "./constants.js";
 
 /**
- * Per-kind stats for player-built structures. Mirrors the unit-kind pattern
- * (`UNIT_KIND_META`): adding a new structure kind means dropping an entry
- * here, then teaching the server how to behave (if the structure does
+ * Per-kind stats for player-built modules. Mirrors the unit-kind pattern
+ * (`UNIT_KIND_META`): adding a new module kind means dropping an entry
+ * here, then teaching the server how to behave (if the module does
  * anything beyond standing there) and the client how to draw it.
  */
-export interface StructureKindMeta {
+export interface ModuleKindMeta {
   /** Mineral cost charged on placement. */
   cost: number;
   /** Starting HP. Damage flows through the standard `applyDamage` path. */
   hp: number;
   /** Square footprint half-extent. Doubles as collision ball radius (server
-   *  uses `addStructureBody(radius=halfExtent)` so client predictor agrees). */
+   *  uses `addModuleBody(radius=halfExtent)` so client predictor agrees). */
   halfExtent: number;
-  /** Supply slots this structure contributes to its owner's cap, from the
+  /** Supply slots this module contributes to its owner's cap, from the
    *  moment construction completes. */
   supplyContribution: number;
-  /** Seconds from placement until the structure is finished. Until then it
+  /** Seconds from placement until the module is finished. Until then it
    *  does nothing (no firing, healing, supply or unit production) and its
-   *  HP climbs from STRUCTURE_BUILD_START_HP_FRAC of max. */
+   *  HP climbs from MODULE_BUILD_START_HP_FRAC of max. */
   buildSeconds: number;
   /** Credits paid to the enemy player who destroys it (scaled by build
    *  progress while it is unfinished). */
   killBounty: number;
-  /** Firing range in world units (combat structures only). */
+  /** Firing range in world units (combat modules only). */
   abilityRange?: number;
-  /** Damage per shot (combat structures only). */
+  /** Damage per shot (combat modules only). */
   abilityDamage?: number;
-  /** Cooldown between shots in seconds (combat structures only). */
+  /** Cooldown between shots in seconds (combat modules only). */
   abilityCooldownSeconds?: number;
-  /** Physics collider shape. Defaults to "ball" — existing structures keep
+  /** Physics collider shape. Defaults to "ball" — existing modules keep
    *  their circular hitbox. "cuboid" gives a full square footprint, which
    *  is what walls need so adjacent placements form a continuous barrier
    *  (ball colliders on the 100u grid leave diagonal gaps a unit can slip
    *  through). */
   colliderShape?: "ball" | "cuboid";
   /** Per-player placement cap for this kind. Omitted = no per-kind limit
-   *  (only the global MAX_STRUCTURES_PER_PLAYER applies). Used by strategic
-   *  structures that should remain singular (e.g. the base — there's
+   *  (only the global MAX_MODULES_PER_PLAYER applies). Used by strategic
+   *  modules that should remain singular (e.g. the base — there's
    *  exactly one home, multiples would let one player dominate too much
    *  map via the claim radius and make spawn-at-base ambiguous). */
   maxPerPlayer?: number;
   /** HP/sec restored to every friendly Combatant in `healRange`. Only set
-   *  on healing structures (e.g. medbay). Stacks with repair-drone heals
+   *  on healing modules (e.g. medbay). Stacks with repair-drone heals
    *  on the same target up to maxHp. */
   healHps?: number;
   /** Aura radius (world units) over which `healHps` is applied. */
   healRange?: number;
 }
 
-export const SUPPLY: StructureKindMeta = {
+export const SUPPLY: ModuleKindMeta = {
   cost: 12,
   hp: 80,
   halfExtent: 35,
@@ -60,14 +60,14 @@ export const SUPPLY: StructureKindMeta = {
 };
 
 /**
- * Turret — stationary defensive structure. Acquires the nearest enemy
+ * Turret — stationary defensive module. Acquires the nearest enemy
  * combatant within `abilityRange` and pumps a hitscan laser on cooldown.
  * Same beam visual as the LASER unit; rotates its barrel to face the target.
  *
  * 96 DPS now (24 dmg × 4 shots/sec). Comfortably handles 4–5 gunners on
  * its own and remains the anchor of a wall-ringed defensive position.
  */
-export const TURRET: StructureKindMeta = {
+export const TURRET: ModuleKindMeta = {
   cost: 18,
   hp: 80,
   halfExtent: 28,
@@ -87,7 +87,7 @@ export const TURRET: StructureKindMeta = {
  * to take ~13 rammer pops to break a single section, so a wall ring is
  * a real investment of enemy effort to crack.
  */
-export const WALL: StructureKindMeta = {
+export const WALL: ModuleKindMeta = {
   cost: 6,
   hp: 280,
   halfExtent: 50,
@@ -98,12 +98,12 @@ export const WALL: StructureKindMeta = {
 };
 
 /**
- * Base — every player's home command structure. Three roles:
+ * Base — every player's home command module. Three roles:
  *  1. Production gate. Without a live owned base, the player cannot spawn
  *     any units. Unit costs only apply on top of having a base.
  *  2. Spawn anchor. Units spawn at the base; the player respawns there on
  *     death (with a small jitter) so the base is your literal home.
- *  3. Territorial claim — enemies can't place any new structure within
+ *  3. Territorial claim — enemies can't place any new module within
  *     `BASE_CLAIM_RADIUS_U` of your base.
  *
  * Free + capped to 1 per player. The cost isn't credits, it's the
@@ -112,7 +112,7 @@ export const WALL: StructureKindMeta = {
  * build but the richest kill on the map: losing it costs the owner their
  * production, and pays the raider well.
  */
-export const BASE: StructureKindMeta = {
+export const BASE: ModuleKindMeta = {
   cost: 0,
   hp: 100,
   halfExtent: 32,
@@ -124,7 +124,7 @@ export const BASE: StructureKindMeta = {
 
 /**
  * Medbay — passive healing aura. Restores `healHps` per second to every
- * friendly Combatant (units, ships, AND structures including walls)
+ * friendly Combatant (units, ships, AND modules including walls)
  * within `healRange`, capped at each target's maxHp. Per-target rate is
  * fixed; total throughput scales with how many things in the aura need
  * healing. Two per player, so a sprawling base can be covered by two
@@ -135,7 +135,7 @@ export const BASE: StructureKindMeta = {
  * ring and a unit swarm together — enough that throwing a few rammers
  * at a defended base no longer chips through unchallenged.
  */
-export const MEDBAY: StructureKindMeta = {
+export const MEDBAY: ModuleKindMeta = {
   cost: 16,
   hp: 80,
   halfExtent: 30,
@@ -147,7 +147,7 @@ export const MEDBAY: StructureKindMeta = {
   healRange: 320,
 };
 
-export const STRUCTURE_KIND_META: Record<string, StructureKindMeta> = {
+export const MODULE_KIND_META: Record<string, ModuleKindMeta> = {
   base: BASE,
   supply: SUPPLY,
   turret: TURRET,
@@ -155,44 +155,44 @@ export const STRUCTURE_KIND_META: Record<string, StructureKindMeta> = {
   medbay: MEDBAY,
 };
 
-export type StructureKindName = keyof typeof STRUCTURE_KIND_META;
+export type ModuleKindName = keyof typeof MODULE_KIND_META;
 
-export function isKnownStructureKind(kind: string): kind is StructureKindName {
-  return Object.prototype.hasOwnProperty.call(STRUCTURE_KIND_META, kind);
+export function isKnownModuleKind(kind: string): kind is ModuleKindName {
+  return Object.prototype.hasOwnProperty.call(MODULE_KIND_META, kind);
 }
 
-/** Snap an arbitrary world coordinate onto the structure-placement grid. */
+/** Snap an arbitrary world coordinate onto the module-placement grid. */
 export function snapToGrid(v: number): number {
-  return Math.round(v / STRUCTURE_GRID_SNAP) * STRUCTURE_GRID_SNAP;
+  return Math.round(v / MODULE_GRID_SNAP) * MODULE_GRID_SNAP;
 }
 
-/** Maximum fraction of cost refunded when recycling a structure at full HP.
+/** Maximum fraction of cost refunded when recycling a module at full HP.
  *  Scales linearly down to 0% at 0 HP. */
-export const STRUCTURE_RECYCLE_MAX_REFUND = 0.75;
+export const MODULE_RECYCLE_MAX_REFUND = 0.75;
 
-/** Credits returned when recycling a structure of `kind` at the given HP
+/** Credits returned when recycling a module of `kind` at the given HP
  *  fraction (hp / maxHp). Floored to keep the schema integral. */
-export function structureRecycleRefund(cost: number, hpFraction: number): number {
+export function moduleRecycleRefund(cost: number, hpFraction: number): number {
   const f = hpFraction < 0 ? 0 : hpFraction > 1 ? 1 : hpFraction;
-  return Math.floor(cost * STRUCTURE_RECYCLE_MAX_REFUND * f);
+  return Math.floor(cost * MODULE_RECYCLE_MAX_REFUND * f);
 }
 
 /** Credits awarded to whoever lands the killing blow on an enemy
- *  structure: its kind's `killBounty`, scaled by build progress so a
- *  structure destroyed the moment it was placed pays next to nothing. Not
- *  HP-scaled (a structure at 1 HP is just as dead as one at full). */
-export function structureKillBounty(meta: StructureKindMeta, buildProgress: number): number {
+ *  module: its kind's `killBounty`, scaled by build progress so a
+ *  module destroyed the moment it was placed pays next to nothing. Not
+ *  HP-scaled (a module at 1 HP is just as dead as one at full). */
+export function moduleKillBounty(meta: ModuleKindMeta, buildProgress: number): number {
   const f = buildProgress < 0 ? 0 : buildProgress > 1 ? 1 : buildProgress;
   return Math.floor(meta.killBounty * f);
 }
 
-/** Fraction of max HP a structure starts construction with. */
-export const STRUCTURE_BUILD_START_HP_FRAC = 0.1;
+/** Fraction of max HP a module starts construction with. */
+export const MODULE_BUILD_START_HP_FRAC = 0.1;
 
-/** Construction progress in [0, 1] of a structure whose construction ends
+/** Construction progress in [0, 1] of a module whose construction ends
  *  at `completesAt` (server time, 0 once finished) at server time `now`. */
-export function structureBuildProgress(
-  meta: StructureKindMeta,
+export function moduleBuildProgress(
+  meta: ModuleKindMeta,
   completesAt: number,
   now: number,
 ): number {

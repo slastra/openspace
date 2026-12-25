@@ -1,17 +1,17 @@
-import { STRUCTURE_KIND_META, structureBuildProgress } from "@openspace/shared";
+import { MODULE_KIND_META, moduleBuildProgress } from "@openspace/shared";
 import { Renderer } from "../render/renderer.js";
-import { StructureView, createStructureView } from "../render/structures.js";
-import { StructureSnapshot } from "../net/client.js";
+import { ModuleView, createModuleView } from "../render/modules.js";
+import { ModuleSnapshot } from "../net/client.js";
 
 /**
- * Client-side mirror of a server Structure. Static, no interpolation —
- * structures don't move once placed. Slotted into the entity layer beneath
+ * Client-side mirror of a server Module. Static, no interpolation —
+ * modules don't move once placed. Slotted into the entity layer beneath
  * units so ships/drones draw on top.
  */
-export class Structure {
+export class Module {
   readonly id: string;
   readonly ownerId: string;
-  readonly view: StructureView;
+  readonly view: ModuleView;
   readonly kind: string;
   readonly color: string;
   hp: number;
@@ -22,7 +22,7 @@ export class Structure {
   /** Server time construction finishes; 0 once complete. */
   completesAt: number;
 
-  constructor(snap: StructureSnapshot, renderer: Renderer) {
+  constructor(snap: ModuleSnapshot, renderer: Renderer) {
     this.id = snap.id;
     this.ownerId = snap.ownerId;
     this.kind = snap.kind;
@@ -32,12 +32,12 @@ export class Structure {
     this.targetId = snap.targetId;
     this.lastFireCount = snap.fireCount;
     this.completesAt = snap.completesAt;
-    this.view = createStructureView(snap.kind, snap.color);
+    this.view = createModuleView(snap.kind, snap.color);
     this.view.container.x = snap.x;
     this.view.container.y = snap.y;
     this.view.setHp(snap.maxHp > 0 ? snap.hp / snap.maxHp : 1);
     this.view.setRotation(snap.rotation);
-    // addChildAt 0 puts structures at the back of the entities layer so
+    // addChildAt 0 puts modules at the back of the entities layer so
     // units and ships render on top.
     renderer.entities.addChildAt(this.view.container, 0);
   }
@@ -50,14 +50,14 @@ export class Structure {
   /** Per-frame while unfinished: advance the construction bar from the
    *  server clock, so it fills smoothly between snapshots. */
   tickConstruction(serverNow: number) {
-    const meta = STRUCTURE_KIND_META[this.kind];
+    const meta = MODULE_KIND_META[this.kind];
     if (!meta) return;
     // Hold just short of done until the server confirms completion.
-    const progress = this.finished ? 1 : Math.min(0.999, structureBuildProgress(meta, this.completesAt, serverNow));
+    const progress = this.finished ? 1 : Math.min(0.999, moduleBuildProgress(meta, this.completesAt, serverNow));
     this.view.setConstruction(progress);
   }
 
-  applyServerUpdate(snap: StructureSnapshot) {
+  applyServerUpdate(snap: ModuleSnapshot) {
     this.completesAt = snap.completesAt;
     this.hp = snap.hp;
     this.maxHp = snap.maxHp;

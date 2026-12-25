@@ -1,7 +1,7 @@
 import { Container, Graphics } from "pixi.js";
 import { UNIT_KIND_META } from "@openspace/shared";
 import type { LocalPlayer, RemotePlayer } from "../entities/players.js";
-import type { Structure } from "../entities/structures.js";
+import type { Module } from "../entities/modules.js";
 import type { Unit } from "../entities/units.js";
 import { resolveRenderedPosition } from "../entities/lookup.js";
 import { INK, VAGUE } from "./palette.js";
@@ -37,7 +37,7 @@ export class HealTetherLayer {
    */
   render(
     units: Map<string, Unit>,
-    structures: Map<string, Structure>,
+    modules: Map<string, Module>,
     local: LocalPlayer | null,
     remotes: Map<string, RemotePlayer>,
     localSessionId: string,
@@ -58,7 +58,7 @@ export class HealTetherLayer {
         localSessionId,
         remotes,
         units,
-        structures,
+        modules,
       );
       if (!tgt) continue;
 

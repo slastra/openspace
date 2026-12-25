@@ -4,8 +4,8 @@ import {
   PLAYER_SPEED,
   PlayerInput,
   Projectile,
-  STRUCTURE_BUILD_START_HP_FRAC,
-  STRUCTURE_KIND_META,
+  MODULE_BUILD_START_HP_FRAC,
+  MODULE_KIND_META,
   TICK_DT,
   TICK_MS,
   UNIT_KIND_META,
@@ -34,8 +34,8 @@ describe("physics", () => {
     const w = await createTestWorld();
     const own = w.addPlayer("a", 3000, 3000);
     const enemy = w.addPlayer("b", 3000, 3300);
-    w.addStructure("a", "base", 3100, 3000);
-    w.addStructure("a", "base", 3100, 3300);
+    w.addModule("a", "base", 3100, 3000);
+    w.addModule("a", "base", 3100, 3300);
     // Enemy spawn invuln is irrelevant here; we only check positions.
     for (let i = 0; i < 30; i++) {
       w.pushInput("a", 9000, 3000);
@@ -233,8 +233,8 @@ describe("formation", () => {
   it("spins smoothly parked on top of its own base", async () => {
     const w = await createTestWorld();
     w.addPlayer("a", 3000, 3000);
-    w.addStructure("a", "base", 3000, 3150);
-    w.addStructure("a", "supply", 3150, 3000);
+    w.addModule("a", "base", 3000, 3150);
+    w.addModule("a", "supply", 3150, 3000);
     for (let i = 0; i < 160; i++) w.addUnit("a", KINDS[i % KINDS.length]!, 3000, 3150);
     measureJerk(w, "a", 200, () => {}); // settle out of the base
     // Before owner pass-through and the rigid disc: 4.5 u/tick² spikes.
@@ -407,13 +407,13 @@ describe("bookkeeping", () => {
 });
 
 describe("construction", () => {
-  /** A structure placed now, with its kind's full build time ahead of it. */
+  /** A module placed now, with its kind's full build time ahead of it. */
   async function placed(kind: string) {
     const w = await createTestWorld();
     const owner = w.addPlayer("a", 1000, 1000);
-    const s = w.addStructure("a", kind, 4000, 4000);
-    const meta = STRUCTURE_KIND_META[kind]!;
-    s.hp = meta.hp * STRUCTURE_BUILD_START_HP_FRAC;
+    const s = w.addModule("a", kind, 4000, 4000);
+    const meta = MODULE_KIND_META[kind]!;
+    s.hp = meta.hp * MODULE_BUILD_START_HP_FRAC;
     s.completesAt = w.state.serverTime + meta.buildSeconds * 1000;
     return { w, owner, s, meta, buildTicks: Math.ceil((meta.buildSeconds * 1000) / TICK_MS) };
   }
@@ -448,10 +448,10 @@ describe("construction", () => {
     w.ctx.lastAttackerByVictim.set(s.id, "b");
     s.hp = 0;
     w.tick();
-    expect(w.state.structures.has(s.id)).toBe(false);
+    expect(w.state.modules.has(s.id)).toBe(false);
     expect(raider.credits).toBeGreaterThan(meta.killBounty * 0.4);
     expect(raider.credits).toBeLessThan(meta.killBounty * 0.6);
-    const ev = w.ctx.pendingEvents.find((e) => e.event.kind === "structure-kill");
+    const ev = w.ctx.pendingEvents.find((e) => e.event.kind === "module-kill");
     expect(ev).toMatchObject({ targetSessionId: "b", event: { reward: raider.credits } });
   });
 
@@ -460,11 +460,11 @@ describe("construction", () => {
     w.addPlayer("a", 1000, 1000);
     const raider = w.addPlayer("b", 9000, 9000);
     raider.credits = 0;
-    const base = w.addStructure("a", "base", 4000, 4000);
+    const base = w.addModule("a", "base", 4000, 4000);
     w.tick();
     w.ctx.lastAttackerByVictim.set(base.id, "b");
     base.hp = 0;
     w.tick();
-    expect(raider.credits).toBe(STRUCTURE_KIND_META.base!.killBounty);
+    expect(raider.credits).toBe(MODULE_KIND_META.base!.killBounty);
   });
 });

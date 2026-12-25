@@ -23,7 +23,7 @@
   const info = $derived(kindInfo(kind));
   let held = false;
 
-  // A press runs the same path as the hotkey: tap a structure card to
+  // A press runs the same path as the hotkey: tap a module card to
   // toggle placement, hold a unit card to keep spawning.
   function down(ev: PointerEvent) {
     if (ev.button !== 0) return;

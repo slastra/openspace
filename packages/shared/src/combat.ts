@@ -1,15 +1,15 @@
 import { PLAYER_CONTACT_RADIUS } from "./constants.js";
 import { UNIT_KIND_META } from "./kinds.js";
-import { isKnownStructureKind } from "./structures.js";
-import type { ArenaState, Asteroid, Player, Structure, Unit } from "./schema.js";
+import { isKnownModuleKind } from "./modules.js";
+import type { ArenaState, Asteroid, Player, Module, Unit } from "./schema.js";
 
 /**
  * Anything in the world that has a position and HP. The simulation iterates
  * Combatants for collision and target acquisition without caring whether each
- * is a Player (human-controlled), a Unit (AI-controlled), or a Structure
+ * is a Player (human-controlled), a Unit (AI-controlled), or a Module
  * (player-built static).
  */
-export type Combatant = Player | Unit | Structure;
+export type Combatant = Player | Unit | Module;
 
 /** Reserved `kind` value identifying a Player. Distinct from any unit kind. */
 export const PLAYER_KIND = "player";
@@ -18,16 +18,16 @@ export function isPlayer(c: Combatant): c is Player {
   return c.kind === PLAYER_KIND;
 }
 
-export function isStructure(c: Combatant): c is Structure {
-  return isKnownStructureKind(c.kind);
+export function isModule(c: Combatant): c is Module {
+  return isKnownModuleKind(c.kind);
 }
 
 /**
- * Positive type guard for AI Units (excludes Players AND Structures). Used
+ * Positive type guard for AI Units (excludes Players AND Modules). Used
  * by attribution paths that should only credit player-controlled targets.
  */
 export function isUnit(c: Combatant): c is Unit {
-  return !isPlayer(c) && !isStructure(c);
+  return !isPlayer(c) && !isModule(c);
 }
 
 /**
@@ -41,12 +41,12 @@ export function isNeutral(c: Combatant): boolean {
 
 /** All Combatants are tagged with a "team" — same team = friendly. */
 export function teamOf(c: Combatant): string {
-  return isPlayer(c) ? c.id : (c as Unit | Structure).ownerId;
+  return isPlayer(c) ? c.id : (c as Unit | Module).ownerId;
 }
 
 export function contactRadiusOf(c: Combatant): number {
   if (isPlayer(c)) return PLAYER_CONTACT_RADIUS;
-  if (isStructure(c)) return c.contactRadius;
+  if (isModule(c)) return c.contactRadius;
   return UNIT_KIND_META[c.kind]?.contactRadius ?? 9;
 }
 
@@ -55,7 +55,7 @@ export function contactRadiusOf(c: Combatant): number {
  * `invulnerableUntil` window hasn't elapsed yet — the damage path
  * skips them entirely. Defensive on the field check so this is safe
  * against entities that may not carry the field in their schema
- * (Unit / Structure default to undefined, which is < `now`).
+ * (Unit / Module default to undefined, which is < `now`).
  */
 export function isInvulnerable(c: Combatant, now: number): boolean {
   return isPlayer(c) && c.invulnerableUntil > now;
@@ -81,21 +81,21 @@ export function applyDamage(c: Combatant, amount: number): number {
 }
 
 /**
- * Iterate every combatant in the world (players, AI units, structures).
+ * Iterate every combatant in the world (players, AI units, modules).
  * Generator-style — every caller is `for ... of`, so we never allocate the
  * intermediate array. Hot path: called several times per server tick.
  */
 export function* allCombatants(state: ArenaState): Generator<Combatant> {
   for (const p of state.players.values()) yield p;
   for (const u of state.units.values()) yield u;
-  for (const s of state.structures.values()) yield s;
+  for (const s of state.modules.values()) yield s;
 }
 
 export function lookupCombatant(state: ArenaState, id: string): Combatant | null {
   return (
     state.players.get(id) ??
     state.units.get(id) ??
-    state.structures.get(id) ??
+    state.modules.get(id) ??
     null
   );
 }

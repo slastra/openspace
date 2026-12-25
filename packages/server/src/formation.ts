@@ -2,7 +2,7 @@ import {
   ASTEROID_TIERS,
   asteroidRadius,
   ArenaState,
-  STRUCTURE_KIND_META,
+  MODULE_KIND_META,
   UNIT_KIND_META,
   WORLD_HEIGHT,
   WORLD_WIDTH,
@@ -240,10 +240,10 @@ export function holdFormation(
 /** Gap kept between a detouring unit and an obstacle's surface. */
 const OBSTACLE_CLEARANCE = 8;
 
-/** Collision radius of a structure: its ball radius, or the corner
+/** Collision radius of a module: its ball radius, or the corner
  *  distance of a cuboid wall. */
-function structureObstacleRadius(kind: string): number {
-  const meta = STRUCTURE_KIND_META[kind];
+function moduleObstacleRadius(kind: string): number {
+  const meta = MODULE_KIND_META[kind];
   if (!meta) return 0;
   return meta.colliderShape === "cuboid" ? meta.halfExtent * Math.SQRT2 : meta.halfExtent;
 }
@@ -251,12 +251,12 @@ function structureObstacleRadius(kind: string): number {
 /** Largest obstacle radius, so one grid query finds every candidate. */
 const MAX_OBSTACLE_RADIUS = Math.max(
   ...ASTEROID_TIERS.map((t) => t.radius),
-  ...Object.keys(STRUCTURE_KIND_META).map(structureObstacleRadius),
+  ...Object.keys(MODULE_KIND_META).map(moduleObstacleRadius),
 );
 
 /**
  * Detour for a formation unit whose way to its slot is blocked by a solid
- * obstacle (an asteroid or an enemy structure; its own structures let it
+ * obstacle (an asteroid or an enemy module; its own modules let it
  * through). Returns null when the path is clear, so the caller uses
  * `holdFormation`.
  *
@@ -301,8 +301,8 @@ export function detourVelocity(
   grids.asteroids.forEachInRadius(midX, midY, reach, (a) => {
     if (a.hp > 0) consider(a.x, a.y, asteroidRadius(a.radius, a.hp, a.maxHp));
   });
-  grids.structures.forEachInRadius(midX, midY, reach, (s) => {
-    if (s.hp > 0 && s.ownerId !== unit.ownerId) consider(s.x, s.y, structureObstacleRadius(s.kind));
+  grids.modules.forEachInRadius(midX, midY, reach, (s) => {
+    if (s.hp > 0 && s.ownerId !== unit.ownerId) consider(s.x, s.y, moduleObstacleRadius(s.kind));
   });
   if (!block) return null;
 

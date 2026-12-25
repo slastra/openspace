@@ -1,6 +1,6 @@
 import { Application, Container, Rectangle } from "pixi.js";
-import { STRUCTURE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
-import { createStructureView } from "./structures.js";
+import { MODULE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
+import { createModuleView } from "./modules.js";
 import { createUnitBody } from "./units.js";
 
 const ICON_PX = 48;
@@ -10,10 +10,10 @@ const ICON_TINT = "#cbd5e1";
 /**
  * Snapshot every buildable kind into a static HTML canvas using the same
  * Pixi view builders as the in-game render — so the HUD icons match the
- * actual unit/structure art exactly. Generated once at startup; the cards
+ * actual unit/module art exactly. Generated once at startup; the cards
  * just replace their placeholder SVG with the returned canvas.
  *
- * Units are drawn as the bare hull and structures with `bars: false`, so
+ * Units are drawn as the bare hull and modules with `bars: false`, so
  * empty HP/shield bars don't bleed into the icon. Each is scaled to fit `ICON_PX * ICON_PADDING`, then
  * extracted via `app.renderer.extract.canvas` (resolution 2 for crisp
  * rendering on high-DPR displays). Color is a neutral light-slate so
@@ -24,10 +24,10 @@ export function generateBuildIcons(app: Application): Map<string, HTMLCanvasElem
   for (const kind of Object.keys(UNIT_KIND_META)) {
     icons.set(kind, snapshot(app, createUnitBody(kind, ICON_TINT)));
   }
-  for (const kind of Object.keys(STRUCTURE_KIND_META)) {
+  for (const kind of Object.keys(MODULE_KIND_META)) {
     // decorations: false strips in-world extras (base claim ring) that
-    // would dominate the auto-fit and shrink the actual structure shape.
-    const view = createStructureView(kind, ICON_TINT, {
+    // would dominate the auto-fit and shrink the actual module shape.
+    const view = createModuleView(kind, ICON_TINT, {
       bars: false,
       decorations: false,
     });
@@ -38,7 +38,7 @@ export function generateBuildIcons(app: Application): Map<string, HTMLCanvasElem
 
 function snapshot(app: Application, body: Container): HTMLCanvasElement {
   // Auto-fit: scale so the larger bound dimension sits within the padded
-  // icon area. Big shapes (structures ~70px) and small shapes (units ~18px)
+  // icon area. Big shapes (modules ~70px) and small shapes (units ~18px)
   // both end up filling the icon nicely.
   const bounds = body.getLocalBounds();
   const max = Math.max(bounds.width, bounds.height);

@@ -6,7 +6,7 @@ const DURATION = 0.16;
 const SPARKS = 4;
 
 /**
- * Impact flicker on a damaged unit, structure or ship: a few short streaks
+ * Impact flicker on a damaged unit, module or ship: a few short streaks
  * flying outward. Cheaper than the death burst; the caller caps how many
  * spawn per frame so a big fight stays readable.
  */

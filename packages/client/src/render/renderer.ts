@@ -41,7 +41,7 @@ export async function createRenderer(host: HTMLElement): Promise<Renderer> {
   const world = new Container({ label: "world" });
   const trails = new Container({ label: "trails" });
   const units = new Container({ label: "units", isRenderGroup: true });
-  // Sorted by zIndex so ships draw over structures regardless of spawn order.
+  // Sorted by zIndex so ships draw over modules regardless of spawn order.
   const entities = new Container({ label: "entities", sortableChildren: true });
   world.addChild(trails, units, entities);
 

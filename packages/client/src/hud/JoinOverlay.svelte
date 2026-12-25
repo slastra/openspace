@@ -29,7 +29,7 @@
     ["Click", "Focus a target"],
     ["Hold Space", "Recall + dash"],
     ["Right-drag", "Emote wheel"],
-    ["X", "Recycle structure"],
+    ["X", "Recycle module"],
     ["Esc", "Cancel placement"],
     ["Wheel", "Zoom"],
     ["M", "Mute sound"],

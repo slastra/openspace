@@ -2,20 +2,20 @@ import { Client, getStateCallbacks } from "@colyseus/sdk";
 import {
   ArenaState,
   Asteroid,
-  BuildStructureMessage,
+  BuildModuleMessage,
   DesignateTargetMessage,
   EmoteKind,
   EmoteMessage,
   GameEvent,
   LeaderboardEntry,
-  RecycleStructureMessage,
+  RecycleModuleMessage,
   Player,
   PlayerInput,
   Projectile,
   ROOM_NAME,
   SERVER_PORT,
   SpawnUnitMessage,
-  Structure,
+  Module,
   Unit,
   Wreckage,
 } from "@openspace/shared";
@@ -67,7 +67,7 @@ export interface WreckageSnapshot {
   expiresAt: number;
 }
 
-export interface StructureSnapshot {
+export interface ModuleSnapshot {
   id: string;
   ownerId: string;
   kind: string;
@@ -137,7 +137,7 @@ export interface UnitSnapshot {
   maxHp: number;
   shield: number;
   maxShield: number;
-  /** Per-fire counter — see StructureSnapshot.fireCount. */
+  /** Per-fire counter — see ModuleSnapshot.fireCount. */
   fireCount: number;
   targetId: string;
   deactivated: boolean;
@@ -159,9 +159,9 @@ export interface NetClientHandlers {
   onProjectileAdd?: (snap: ProjectileSnapshot) => void;
   onProjectileUpdate?: (snap: ProjectileSnapshot) => void;
   onProjectileRemove?: (id: string) => void;
-  onStructureAdd?: (snap: StructureSnapshot) => void;
-  onStructureUpdate?: (snap: StructureSnapshot) => void;
-  onStructureRemove?: (id: string) => void;
+  onModuleAdd?: (snap: ModuleSnapshot) => void;
+  onModuleUpdate?: (snap: ModuleSnapshot) => void;
+  onModuleRemove?: (id: string) => void;
   onWreckageAdd?: (snap: WreckageSnapshot) => void;
   onWreckageUpdate?: (snap: WreckageSnapshot) => void;
   onWreckageRemove?: (id: string) => void;
@@ -187,10 +187,10 @@ export interface NetClient {
   getLeaderboard(): LeaderboardSnapshot[];
   send(input: PlayerInput): void;
   spawnUnit(kind?: string): void;
-  buildStructure(kind: string, x: number, y: number): void;
-  /** Reclaim an owned structure. Server validates ownership and refunds
-   *  credits scaled by the structure's current HP fraction. */
-  recycleStructure(id: string): void;
+  buildModule(kind: string, x: number, y: number): void;
+  /** Reclaim an owned module. Server validates ownership and refunds
+   *  credits scaled by the module's current HP fraction. */
+  recycleModule(id: string): void;
   /** Ask the server to respawn the local player. No-op server-side if alive. */
   respawn(): void;
   /** Drop every owned unit's chase target — they all return to formation. */
@@ -279,14 +279,14 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
     handlers.onProjectileRemove?.(id);
   });
 
-  $(room.state).structures.onAdd((structure: Structure, id: string) => {
-    handlers.onStructureAdd?.(toStructureSnapshot(structure, id));
-    $(structure).onChange(() =>
-      handlers.onStructureUpdate?.(toStructureSnapshot(structure, id)),
+  $(room.state).modules.onAdd((module: Module, id: string) => {
+    handlers.onModuleAdd?.(toModuleSnapshot(module, id));
+    $(module).onChange(() =>
+      handlers.onModuleUpdate?.(toModuleSnapshot(module, id)),
     );
   });
-  $(room.state).structures.onRemove((_s: Structure, id: string) => {
-    handlers.onStructureRemove?.(id);
+  $(room.state).modules.onRemove((_s: Module, id: string) => {
+    handlers.onModuleRemove?.(id);
   });
 
   $(room.state).wreckages.onAdd((w: Wreckage, id: string) => {
@@ -339,13 +339,13 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
       const msg: SpawnUnitMessage = { kind };
       room.send("spawn-unit", msg);
     },
-    buildStructure(kind, x, y) {
-      const msg: BuildStructureMessage = { kind, x, y };
-      room.send("build-structure", msg);
+    buildModule(kind, x, y) {
+      const msg: BuildModuleMessage = { kind, x, y };
+      room.send("build-module", msg);
     },
-    recycleStructure(id) {
-      const msg: RecycleStructureMessage = { id };
-      room.send("recycle-structure", msg);
+    recycleModule(id) {
+      const msg: RecycleModuleMessage = { id };
+      room.send("recycle-module", msg);
     },
     respawn() {
       room.send("respawn");
@@ -408,7 +408,7 @@ function toWreckageSnapshot(w: Wreckage, id: string): WreckageSnapshot {
   };
 }
 
-function toStructureSnapshot(s: Structure, id: string): StructureSnapshot {
+function toModuleSnapshot(s: Module, id: string): ModuleSnapshot {
   return {
     id: id || s.id,
     ownerId: s.ownerId,

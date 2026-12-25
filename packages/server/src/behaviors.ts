@@ -184,7 +184,7 @@ const REPAIR_BEHAVIOR: KindBehavior = {
   acquireTarget(unit, state, meta, grids) {
     const range = meta.repairRange ?? 200;
     if (unit.targetId) {
-      // Walks players + units + structures so a damaged friendly wall /
+      // Walks players + units + modules so a damaged friendly wall /
       // supply / base survives the sticky check (otherwise the drone
       // re-acquired every tick and runRepairs failed the same lookup).
       const held = lookupCombatant(state, unit.targetId);

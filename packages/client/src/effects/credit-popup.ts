@@ -14,7 +14,7 @@ const STYLE = new TextStyle({
   align: "center",
 });
 
-/** "+N" credits floating up from a world point (a structure bounty). */
+/** "+N" credits floating up from a world point (a module bounty). */
 export function createCreditPopup(x: number, y: number, amount: number): Effect {
   const container = new Container();
   const text = new Text({ text: `+${amount}`, style: STYLE });
