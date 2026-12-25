@@ -10,14 +10,14 @@ const BLURBS: Record<string, string> = {
   hull: "Cheap, light framework. Joins other modules to your core. Lose it and whatever hangs from it is lost too.",
   armor: "Tough and heavy. Put it between your core and the enemy.",
   turret: "Fires a laser at the nearest enemy in range.",
-  bay: "Room for more drones. Raises your supply cap.",
-  medbay: "Heals everything you own nearby, your ship's modules included. Two per ship.",
-  rammer: "Cheap kamikaze. Charges enemies and explodes on death, damaging everything around it.",
-  miner: "Ignores fights and mines asteroids for minerals.",
-  gunner: "Fires projectiles at range. Shots can be dodged at long range.",
-  laser: "Long-range beam with high damage. Fragile up close.",
-  repair: "Heals the nearest damaged friendly with a tether beam.",
-  shielder: "Projects a shield aura that soaks damage for friendlies in range.",
+  bay: "Room for more drones. Raises your supply cap, and every bay launches them, so more bays launch faster.",
+  medbay: "Heals your ship's modules and nearby drones. Docked drones heal faster too. Two per ship.",
+  rammer: "Cheap kamikaze. Launches at nearby enemies and explodes on contact.",
+  miner: "Launches near asteroids and mines them for minerals. Ignores fights.",
+  gunner: "Launches at enemies and circles them, firing shots that can be dodged.",
+  laser: "Escort. Holds position around your ship in a fight and fires a long-range beam.",
+  repair: "Launches when a module or drone is damaged and heals it with a beam.",
+  shielder: "Escort. Shields your ship and drones around it during a fight.",
 };
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));

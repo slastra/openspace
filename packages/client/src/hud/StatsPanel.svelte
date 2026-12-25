@@ -47,6 +47,7 @@
   let supplyState = $derived(
     hud.supplyCap > 0 && hud.supplyUsed >= hud.supplyCap ? "full" : supplyPct >= 90 ? "high" : "ok",
   );
+  let launched = $derived(Object.values(hud.launchedCounts).reduce((sum, n) => sum + n, 0));
   let place = $derived(hud.players.findIndex((p) => p.isLocal) + 1);
   let teamColor = $derived(hud.players.find((p) => p.isLocal)?.color);
 
@@ -80,8 +81,8 @@
   </div>
 
   <div class="fleet">
-    <span class="hud-label">Fleet</span>
-    <span class="fleet-value">{hud.fleetSize}</span>
+    <span class="hud-label">Drones out</span>
+    <span class="fleet-value">{launched}<span class="of">/{hud.fleetSize}</span></span>
   </div>
 
   <div class="meters">

@@ -338,6 +338,13 @@ export function startGame({ renderer, input, net }: GameDeps) {
     }
   }
 
+  function countLocalUnit(kind: string, change: 1 | -1) {
+    const next = (localUnitCounts[kind] ?? 0) + change;
+    if (next > 0) localUnitCounts[kind] = next;
+    else delete localUnitCounts[kind];
+    localUnitTotal += change;
+  }
+
   /** Reconcile the active crosshair to the server's focusTargetId.
    *  Called from each `onLocalUpdate` snapshot. Spawns a new crosshair
    *  on focus change, requests fadeout on the prior one, and no-ops
@@ -499,15 +506,26 @@ export function startGame({ renderer, input, net }: GameDeps) {
       updateOffset(snap.serverTime);
       units.set(snap.id, new Unit(snap, renderer));
       if (snap.ownerId === net.sessionId) {
-        sfx.play("spawn", { x: snap.x, y: snap.y, volume: 0.7 });
-        localUnitCounts[snap.kind] = (localUnitCounts[snap.kind] ?? 0) + 1;
-        localUnitTotal++;
+        sfx.play("spawn", { volume: 0.7 });
+        countLocalUnit(snap.kind, 1);
       }
     },
     onUnitUpdate(snap) {
       updateOffset(snap.serverTime);
-      const u = units.get(snap.id);
+      let u = units.get(snap.id);
       if (!u) return;
+      if (u.ownerId !== snap.ownerId) {
+        // Claimed from a wreck: it flies for someone else now, in their color.
+        if (u.ownerId === net.sessionId) countLocalUnit(u.kind, -1);
+        if (snap.ownerId === net.sessionId) countLocalUnit(u.kind, 1);
+        u.destroy(renderer);
+        u = new Unit(snap, renderer);
+        units.set(snap.id, u);
+        return;
+      }
+      if (snap.docked !== u.docked && snap.ownerId === net.sessionId) {
+        sfx.play("click", { x: u.view.container.x, y: u.view.container.y, volume: 0.6 });
+      }
       // fireCount increase = the server just fired this unit's ability.
       // For hitscan kinds (laser) we render a beam; projectile kinds (gunner)
       // already get their visual via the projectile snapshot stream, so we
@@ -532,12 +550,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         effects.add(createExplosion(x, y, radius, u.color));
         sfx.play("explode", { x, y, volume: radius > 0 ? 1 : 0.5 });
       }
-      if (u.ownerId === net.sessionId) {
-        const next = (localUnitCounts[u.kind] ?? 0) - 1;
-        if (next > 0) localUnitCounts[u.kind] = next;
-        else delete localUnitCounts[u.kind];
-        localUnitTotal--;
-      }
+      if (u.ownerId === net.sessionId) countLocalUnit(u.kind, -1);
       u.destroy(renderer);
       units.delete(id);
     },
@@ -880,6 +893,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
           : `Add ${placing} · click a cell on your ship · Esc when done`
         : "";
 
+    const launched: Record<string, number> = {};
+    for (const u of units.values()) {
+      if (u.ownerId === net.sessionId && !u.docked) launched[u.kind] = (launched[u.kind] ?? 0) + 1;
+    }
+    if (!sameRecord(hud.launchedCounts, launched)) hud.launchedCounts = launched;
     pushHudUpdates(localUnitCounts, localModuleCounts, localUnitTotal, local, placing);
     hud.hint = onboarding.step(local, hulls.of(net.sessionId).length, localUnitTotal, placing !== null || recycling);
     pushLeaderboard(net);
@@ -926,8 +944,8 @@ function createOnboarding() {
       if (done || !local || local.hp <= 0 || busy) return "";
       if (fleet < 2 && modules === 0) {
         return isTouch
-          ? "Touch and hold to steer. Hold the Miner card to launch drones that gather minerals."
-          : "Steer with the mouse. Hold S to launch miners that gather minerals.";
+          ? "Tap Miner twice, then touch and hold to steer to an asteroid. Your miners launch when it's close."
+          : "Press S twice for two miners, then steer to an asteroid. They launch when it's close.";
       }
       if (modules === 0) {
         return isTouch

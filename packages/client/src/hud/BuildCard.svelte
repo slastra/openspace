@@ -60,6 +60,7 @@
   };
 
   let count = $derived(hud.unitCounts[kind] ?? 0);
+  let launched = $derived(hud.launchedCounts[kind] ?? 0);
   let reason = $derived<BlockReason | undefined>(hud.blocked[kind]);
   let placing = $derived(hud.placing === kind);
 </script>
@@ -79,7 +80,7 @@
   {#if !isTouch}<span class="keycap">{hotkey}</span>{/if}
   <span class="cost" class:short={reason === "credits"}>{cost}</span>
   <div class="icon" bind:this={iconHost}></div>
-  {#if count > 0}<span class="count">{count}</span>{/if}
+  {#if count > 0}<span class="count" class:launched={launched > 0}>{launched > 0 ? `${launched}/${count}` : count}</span>{/if}
   {#if reason && REASON_TEXT[reason]}
     <div class="footer reason">{REASON_TEXT[reason]}</div>
   {:else}
@@ -215,6 +216,10 @@
     font-family: var(--font-num);
     font-size: 9px;
     font-weight: 600;
+  }
+  /* Some are outside, shown as out/owned. */
+  .count.launched {
+    background: var(--warn);
   }
   .icon {
     position: absolute;

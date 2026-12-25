@@ -62,6 +62,9 @@ class HudState {
   /** Per-kind owned counts. Indexed by kind name (rammer/miner/...). */
   unitCounts = $state<Record<string, number>>({});
 
+  /** Of those, the drones outside the ship right now. */
+  launchedCounts = $state<Record<string, number>>({});
+
   /** Per-kind reason the build card is disabled, or absent when it can
    *  be built/spawned right now. */
   blocked = $state<Record<string, BlockReason>>({});

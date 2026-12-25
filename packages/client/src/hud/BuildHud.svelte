@@ -38,12 +38,12 @@
 </script>
 
 <div class="build-hud hud-panel" data-tab={tab}>
-  <div class="tabs" role="tablist" aria-label="Build or units">
+  <div class="tabs" role="tablist" aria-label="Build or drones">
     <button type="button" role="tab" aria-selected={tab === "build"} onpointerdown={pick("build")}>
       Build
     </button>
     <button type="button" role="tab" aria-selected={tab === "units"} onpointerdown={pick("units")}>
-      Units <span class="n">{hud.fleetSize}</span>
+      Drones <span class="n">{hud.fleetSize}</span>
     </button>
   </div>
   <div class="group g-build">
@@ -63,7 +63,7 @@
   </div>
   <div class="divider"></div>
   <div class="group g-units">
-    <span class="hud-label group-label units">Units</span>
+    <span class="hud-label group-label units">Drones</span>
     <div class="cards">
       {#each UNIT_CARDS as c (c.kind)}
         <BuildCard
