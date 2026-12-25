@@ -9,6 +9,7 @@ import {
   cellProblem,
   cellToWorld,
   disconnectedModules,
+  moduleRecycleRefund,
   firstCellHit,
   AOI_RADIUS_U,
   salvageValue,
@@ -218,10 +219,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
   }
   input.onKeyTap("KeyX", () => {
     recycling = !recycling;
-    if (recycling) {
-      placing = null;
-      placementGhost.container.visible = false;
-    }
+    placing = null;
+    placementGhost.container.visible = false;
   });
   const cancelModes = () => {
     placing = null;
@@ -399,16 +398,17 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const cell = worldToCell(local.pose, world.x, world.y);
       const own = hulls.of(net.sessionId);
       const target = own.find((m) => m.gx === cell.gx && m.gy === cell.gy);
-      if (!target) return;
+      if (!target || recycled.has(target.id)) return;
       // The server refuses this too; say why instead of doing nothing.
-      if (disconnectedModules(own.filter((m) => m !== target)).length > 0) {
+      if (holdsOthers(target, own)) {
         hud.pushFeedEntry({ kind: "notice", text: "Other modules hang from that one. Recycle those first." });
+        placementGhost.reject();
         sfx.play("deny");
         return;
       }
+      // Stays in recycle mode, so taking a branch apart is a run of clicks.
       net.recycleModule(target.id);
       recycled.add(target.id);
-      cancelModes();
       return;
     }
     if (placing) {
@@ -875,7 +875,21 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const cell = worldToCell(local.pose, cursor.x, cursor.y);
       placementGhost.update(local.pose, hulls.of(net.sessionId), cell);
       const block = placeBlock(placing, cell, local, remotes.values(), hulls, asteroids.values());
-      placementGhost.setBlocked(block ? PLACE_BLOCK_TEXT[block] : null);
+      placementGhost.showOpenCells(true);
+      placementGhost.setNote(block === null, block ? PLACE_BLOCK_TEXT[block] : "");
+    }
+    if (recycling && local) {
+      const own = hulls.of(net.sessionId);
+      const cursor = cursorTarget(local, input, renderer);
+      const cell = worldToCell(local.pose, cursor.x, cursor.y);
+      const target = own.find((m) => m.gx === cell.gx && m.gy === cell.gy);
+      placementGhost.container.visible = target !== undefined;
+      if (target) {
+        const holds = holdsOthers(target, own);
+        placementGhost.update(local.pose, own, cell);
+        placementGhost.showOpenCells(false);
+        placementGhost.setNote(!holds, holds ? "Holds others" : `+${recycleValue(target)}`);
+      }
     }
     placementGhost.tick(dt);
     input.releaseClicks = placing !== null || recycling;
@@ -887,8 +901,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
     // Pulse uses a sin wave so it's a soft strobe rather than a hard flash.
     if (recycling) {
       const pulse = 0.55 + 0.35 * Math.sin(now / 140);
+      const own = hulls.of(net.sessionId);
       for (const s of modules.values()) {
-        s.view.container.alpha = s.ownerId === net.sessionId ? pulse : 0.35;
+        s.view.container.alpha = s.ownerId === net.sessionId && !holdsOthers(s, own) ? pulse : 0.35;
       }
     } else {
       // Restore default alpha on exit. Cheap to set every frame; only matters
@@ -898,7 +913,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     hud.modeHint = recycling
       ? isTouch
         ? "Recycle · tap a module to reclaim it"
-        : "Recycle · click a module to reclaim it · Esc to cancel"
+        : "Recycle · click a module to reclaim it · Esc when done"
       : placing
         ? isTouch
           ? `Add ${placing} · tap, or drag and lift`
@@ -944,6 +959,17 @@ function spawnRefusal(kind: string, reason: BlockReason | undefined): string {
 }
 
 const ONBOARDED_KEY = "openspace.onboarded";
+
+/** Whether losing `m` would cut other modules off from the core. */
+function holdsOthers(m: Module, hull: readonly Module[]): boolean {
+  return disconnectedModules(hull.filter((other) => other !== m)).length > 0;
+}
+
+/** What recycling `m` pays, as the server works it out. */
+function recycleValue(m: Module): number {
+  const cost = MODULE_KIND_META[m.kind]?.cost ?? 0;
+  return m.finished ? moduleRecycleRefund(cost, m.hp / m.maxHp) : cost;
+}
 
 /**
  * First-session coaching: a short hint per step (spawn drones, then add a

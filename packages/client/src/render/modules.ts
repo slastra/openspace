@@ -191,14 +191,18 @@ function drawModule(kind: string, body: Container, tint: number): Container | nu
  * Placement preview, drawn in the ship's own frame: every cell that can take
  * a module is outlined, and the one under the cursor is filled, white
  * when legal and red with a reason when it isn't. `reject()` shakes it after
- * a refused click.
+ * a refused click. Recycle mode uses it too, without the open cells, to mark
+ * the module under the cursor and what it would pay.
  */
 export function createPlacementGhost(): {
   container: Container;
   /** The ship's pose, its modules, and the cell under the cursor. */
   update: (pose: HullPose, modules: readonly HullCell[], cell: HullCell) => void;
-  /** `null` when the cell is legal, otherwise the reason to show. */
-  setBlocked: (reason: string | null) => void;
+  /** Whether the outlines of open cells show. */
+  showOpenCells: (show: boolean) => void;
+  /** Whether a click here works, and the note under the cell: the reason
+   *  why not, or what it pays. */
+  setNote: (ok: boolean, note: string) => void;
   reject: () => void;
   tick: (dtSeconds: number) => void;
 } {
@@ -228,7 +232,8 @@ export function createPlacementGhost(): {
   cursor.addChild(body);
   container.addChild(open, cursor);
 
-  let lastReason: string | null | undefined = undefined;
+  let lastNote = "";
+  let lastOk = true;
   let lastHull = "";
   let shake = 0;
 
@@ -259,11 +264,16 @@ export function createPlacementGhost(): {
       }
       open.stroke({ color: VAGUE.fg, width: 1, alpha: 0.35 });
     },
-    setBlocked(reason) {
-      if (reason === lastReason) return;
-      lastReason = reason;
-      label.text = reason ? reason.toUpperCase() : "";
-      draw(reason === null);
+    showOpenCells(show) {
+      open.visible = show;
+    },
+    setNote(ok, note) {
+      if (ok === lastOk && note === lastNote) return;
+      lastOk = ok;
+      lastNote = note;
+      label.text = note.toUpperCase();
+      label.style.fill = ok ? INK.mineral : INK.danger;
+      draw(ok);
     },
     reject() {
       shake = 1;
