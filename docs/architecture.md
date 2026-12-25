@@ -187,8 +187,9 @@ with the hull.
   - Skipped inputs (late packets) still run `stepJump`, or a jump could vanish.
   - The landing can be far outside the streamed area, so `views.ts` also sends
     the rocks around it while a ship charges. Prediction needs them. The pilot
-    doesn't get to see them: past `JUMP_SIGHT` (900u) the marker, the view and
-    the minimap only show the heading.
+    doesn't get to see them: the view stays on the ship, and once the
+    landing is off screen or past `JUMP_SIGHT` (900u) the marker and the minimap
+    only show the heading.
   - Clients tell a jump from flight by `jumpCount` and restart interpolation.
   - Enemy drones near the landing are thrown back and can't steer for 0.4 s.
 - **Spawn safety**: ships spawn at the most open of several random points

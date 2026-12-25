@@ -10,21 +10,22 @@ const ARROW_GAP = 110;
 /** Gap between the dashes of the line out to the landing spot. */
 const DASH = 14;
 
-/** A jump longer than this goes in blind: its pilot sees which way, but not
- *  where it comes down. */
+/** A jump longer than this goes in blind, however far the view is zoomed out:
+ *  its pilot sees which way, but not where it comes down. */
 export const JUMP_SIGHT = 900;
 
 /**
  * Where your ship would land if you let go now: the outline of your hull at
  * the spot, and a dashed line out to it. Red while the jump is cooling down
- * or nothing along the way has room. Beyond JUMP_SIGHT only the line is left,
- * fading out toward an arrowhead.
+ * or nothing along the way has room. A blind jump gets only the line, fading
+ * out, with an arrowhead.
  */
 export function createJumpMarker(): {
   graphic: Graphics;
   hide(): void;
-  /** `heading` is the way it is aimed (radians). */
-  show(pose: HullPose, hull: readonly HullCell[], preview: JumpPreview, heading: number): void;
+  /** `heading` is the way it is aimed (radians), `blind` whether that is all
+   *  the pilot gets to see. */
+  show(pose: HullPose, hull: readonly HullCell[], preview: JumpPreview, heading: number, blind: boolean): void;
 } {
   const g = new Graphics({ zIndex: 9 });
   return {
@@ -32,7 +33,7 @@ export function createJumpMarker(): {
     hide() {
       g.visible = false;
     },
-    show(pose, hull, preview, heading) {
+    show(pose, hull, preview, heading, blind) {
       g.visible = true;
       g.clear();
       const color = preview.ready && preview.landing ? VAGUE.fg : INK.danger;
@@ -40,7 +41,7 @@ export function createJumpMarker(): {
         g.circle(pose.x, pose.y, MODULE_CELL).stroke({ color, width: 2, alpha: 0.7 });
         return;
       }
-      if (preview.range > JUMP_SIGHT) {
+      if (blind) {
         const c = Math.cos(heading);
         const n = Math.sin(heading);
         for (let d = MODULE_CELL; d < JUMP_SIGHT; d += DASH * 2) {

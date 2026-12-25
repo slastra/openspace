@@ -18,9 +18,8 @@ export interface Camera {
   apply(): void;
   /** The ship jumped by (dx, dy): sweep after it instead of cutting. */
   glide(dx: number, dy: number): void;
-  /** Pull back until a point this far from the ship is in view, and look
-   *  toward it if that isn't enough. (0, 0) eases back. */
-  setReach(dx: number, dy: number): void;
+  /** Whether a world point is on screen, with the view on the ship. */
+  sees(worldX: number, worldY: number): boolean;
   /** Kick a screen shake (world units of peak offset); decays quickly. */
   shake(amount: number): void;
   /** Multiply the player's zoom preference (wheel, pinch), clamped. */
@@ -52,13 +51,6 @@ const HULL_SHARE = 0.42;
 const CLOSE_UP_MARGIN = 40;
 /** Decay per second of the view's lag behind a jump: nearly there in 0.2 s. */
 const GLIDE_RATE = 16;
-/** Share of the screen kept clear beyond a point the camera went to show, so
- *  that it isn't under the HUD. */
-const REACH_MARGIN = 0.2;
-/** The same across a phone held upright, where the minimap takes more. */
-const REACH_MARGIN_NARROW = 0.3;
-/** Easing per second of that pull. */
-const REACH_RATE = 7;
 
 export function createCamera(
   app: Application,
@@ -80,13 +72,6 @@ export function createCamera(
   /** How far the view still trails a jump. */
   let glideX = 0;
   let glideY = 0;
-  let reachX = 0;
-  let reachY = 0;
-  /** Zoom factor for the pull-back, easing toward what the reach needs. */
-  let pull = 1;
-  /** How far the view has moved off the ship to show the reach. */
-  let panX = 0;
-  let panY = 0;
   let lastApply = performance.now();
 
   // Read from the canvas's actual rendered CSS rect — Pixi's renderer.width
@@ -112,18 +97,6 @@ export function createCamera(
     zoom = Math.max(min, Math.min(MAX_ZOOM, base * userZoom));
     closeUpMix += ((closeUp ? 1 : 0) - closeUpMix) * (1 - Math.exp(-dt * 14));
     zoom += Math.max(0, Math.min(CLOSE_UP_ZOOM, w / 2 / (hull + CLOSE_UP_MARGIN)) - zoom) * closeUpMix;
-    const fit = Math.min(
-      (w * (0.5 - (w < h ? REACH_MARGIN_NARROW : REACH_MARGIN))) / Math.max(1, Math.abs(reachX)),
-      (h * (0.5 - REACH_MARGIN)) / Math.max(1, Math.abs(reachY)),
-    );
-    const want = Math.min(1, Math.max(min, fit) / zoom);
-    pull += (want - pull) * (1 - Math.exp(-dt * REACH_RATE));
-    zoom *= pull;
-    const beyond = (d: number, size: number, margin: number) =>
-      Math.sign(d) * Math.max(0, Math.abs(d) - (size * (0.5 - margin)) / zoom);
-    const ease = 1 - Math.exp(-dt * REACH_RATE);
-    panX += (beyond(reachX, w, w < h ? REACH_MARGIN_NARROW : REACH_MARGIN) - panX) * ease;
-    panY += (beyond(reachY, h, REACH_MARGIN) - panY) * ease;
     let sx = 0;
     let sy = 0;
     if (shakeMag > 0.05) {
@@ -137,8 +110,8 @@ export function createCamera(
     glideX *= settle;
     glideY *= settle;
     if (Math.hypot(glideX, glideY) < 0.5) glideX = glideY = 0;
-    const vx = x + panX + glideX;
-    const vy = y + panY + glideY;
+    const vx = x + glideX;
+    const vy = y + glideY;
     world.scale.set(zoom);
     world.position.set(w / 2 - vx * zoom + sx, h / 2 - vy * zoom + sy);
     onApply(vx, vy, w, h);
@@ -148,10 +121,10 @@ export function createCamera(
 
   return {
     get x() {
-      return x + panX + glideX;
+      return x + glideX;
     },
     get y() {
-      return y + panY + glideY;
+      return y + glideY;
     },
     get zoom() {
       return zoom;
@@ -162,15 +135,12 @@ export function createCamera(
     },
     apply,
     glide(dx, dy) {
-      // Whatever it had moved ahead already counts toward the jump.
-      glideX += panX - dx;
-      glideY += panY - dy;
-      panX = panY = 0;
-      reachX = reachY = 0;
+      glideX -= dx;
+      glideY -= dy;
     },
-    setReach(dx, dy) {
-      reachX = dx;
-      reachY = dy;
+    sees(worldX, worldY) {
+      const { w, h } = screen();
+      return Math.abs(worldX - x) * zoom < w / 2 && Math.abs(worldY - y) * zoom < h / 2;
     },
     shake(amount) {
       shakeMag = Math.min(14, Math.max(shakeMag, amount));

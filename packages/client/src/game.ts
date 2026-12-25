@@ -332,24 +332,21 @@ export function startGame({ renderer, input, net }: GameDeps) {
     if (prediction.jumping) {
       const preview = prediction.jumpPreview(target);
       const heading = Math.atan2(target.y - ship.pose.y, target.x - ship.pose.x);
-      jumpMarker.show(ship.pose, hull, preview, heading);
-      // Past the pilot's sight, the view and the map stop following: both only
-      // show the way.
-      const blind = preview.range > JUMP_SIGHT;
+      // The view stays on the ship, so a landing off the screen is out of sight
+      // too: from there on the marker and the map only show the way.
+      const spot = preview.landing;
+      const blind = preview.range > JUMP_SIGHT || (spot !== null && !renderer.camera.sees(spot.x, spot.y));
+      jumpMarker.show(ship.pose, hull, preview, heading, blind);
       const landing = blind
         ? { x: ship.pose.x + Math.cos(heading) * JUMP_SIGHT, y: ship.pose.y + Math.sin(heading) * JUMP_SIGHT }
-        : preview.landing;
+        : spot;
       minimap.jump = preview.ready && landing ? { ...landing, blind } : null;
-      if (blind) renderer.camera.setReach(0, 0);
-      else if (landing && preview.ready) renderer.camera.setReach(landing.x - ship.pose.x, landing.y - ship.pose.y);
-      else renderer.camera.setReach(0, 0);
       ship.ship.setCharge(preview.ready ? preview.charge : null);
       if (preview.ready) sfx.play("charge", { volume: 0.4 + 0.6 * preview.charge });
     } else {
       jumpMarker.hide();
       minimap.jump = null;
       ship.ship.setCharge(null);
-      renderer.camera.setReach(0, 0);
     }
     const cooling = prediction.jumpCooldown > 0;
     if (jumpWasCooling && !cooling) sfx.play("jumpReady");
@@ -628,7 +625,6 @@ export function startGame({ renderer, input, net }: GameDeps) {
         local.ship.container.visible = false;
         jumpMarker.hide();
         minimap.jump = null;
-        renderer.camera.setReach(0, 0);
         hud.jumpCooldown = 0;
         jumpWasCooling = false;
         // Placing holds the ship still; don't carry that into the next one.
