@@ -108,8 +108,8 @@ describe("the Dreadnought", () => {
     expect(heard).toContain("a:boss");
     expect(heard).not.toContain("a:hunted");
     expect(Math.hypot(boss.x - 9000, boss.y - 6000)).toBeLessThan(900);
-    w.bodyRefs.get("a")!.body.setTranslation({ x: 8200, y: 6000 }, true);
-    me.x = 8200;
+    w.bodyRefs.get("a")!.body.setTranslation({ x: 9000, y: 6000 }, true);
+    me.x = 9000;
     run(2);
     expect(heard).toContain("a:hunted");
   });

@@ -99,9 +99,12 @@ const RANKS: [minBudget: number, name: string][] = [
   [0, "Scrapper"],
 ];
 const MIN_BUDGET = 16;
-const MAX_BUDGET = 420;
-/** A pirate's budget as a share of its mark's worth. */
+const MAX_BUDGET = 480;
+/** A pirate's budget as a share of its mark's worth: easy on small ships,
+ *  a fair fight or worse for one worth VETERAN_WORTH and up. */
 const BUDGET_SHARE: [low: number, high: number] = [0.5, 1.1];
+const VETERAN_SHARE: [low: number, high: number] = [0.85, 1.35];
+const VETERAN_WORTH = 250;
 /** Pirates leave pilots worth less than this share of themselves alone,
  *  unless those shoot first. */
 const PREY_MIN_SHARE = 0.4;
@@ -322,7 +325,9 @@ export class Pirates {
     if (!at) return;
     const worth = shipWorth(this.host.state, mark);
     const style = STYLES[Math.floor(this.random() * STYLES.length)]!;
-    const share = this.between(BUDGET_SHARE) * (style.handicap ?? 1);
+    const seasoned = Math.min(1, worth / VETERAN_WORTH);
+    const easy = this.between(BUDGET_SHARE);
+    const share = (easy + (this.between(VETERAN_SHARE) - easy) * seasoned) * (style.handicap ?? 1);
     this.spawn(Math.round(Math.min(MAX_BUDGET, Math.max(MIN_BUDGET, worth * share))), style, at);
   }
 

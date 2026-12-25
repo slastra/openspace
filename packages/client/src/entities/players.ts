@@ -1,4 +1,14 @@
-import { HullPose, PlayerInput, hullWeight } from "@openspace/shared";
+import {
+  HullCell,
+  HullPose,
+  MODULE_RADIUS,
+  PLAYER_CONTACT_RADIUS,
+  PlayerInput,
+  cellToWorld,
+  hullRadius,
+  hullWeight,
+  resolveHull,
+} from "@openspace/shared";
 import { Renderer } from "../render/renderer.js";
 import { ShipView, createShipView } from "../render/ship.js";
 import { LocalPrediction } from "../prediction.js";
@@ -227,6 +237,21 @@ export class RemotePlayer {
     this.renderedX = s.x;
     this.renderedY = s.y;
     this.renderedRotation = s.rotation;
+  }
+
+  /** Draw it clear of the ship at `own`. The two are drawn from different
+   *  moments (yours predicted, this one a little in the past), so when one
+   *  shoves the other they would seem to sink into each other, though on the
+   *  server they only touch. */
+  keepClearOf(own: HullPose, ownHull: readonly HullCell[]) {
+    const hull = this.hulls.of(this.id);
+    const reach = hullRadius(ownHull) + hullRadius(hull);
+    if (Math.hypot(own.x - this.renderedX, own.y - this.renderedY) >= reach) return;
+    const cells = [{ x: own.x, y: own.y, radius: PLAYER_CONTACT_RADIUS }];
+    for (const m of ownHull) cells.push({ ...cellToWorld(own, m.gx, m.gy), radius: MODULE_RADIUS });
+    const clear = resolveHull(this.pose, hull, cells);
+    this.renderedX = this.ship.container.x = clear.x;
+    this.renderedY = this.ship.container.y = clear.y;
   }
 
   /** The ship as drawn this frame. */

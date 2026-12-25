@@ -874,6 +874,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       hulls.setPose(local.id, local.pose, spawnInvulnAlpha(local.invulnerableUntil, serverNow), local.hp > 0);
     }
     for (const r of remotes.values()) {
+      if (local && local.hp > 0 && r.hp > 0) r.keepClearOf(local.pose, hulls.of(local.id));
       hulls.setPose(r.id, r.pose, spawnInvulnAlpha(r.invulnerableUntil, serverNow), r.hp > 0);
     }
     showRemovals();
