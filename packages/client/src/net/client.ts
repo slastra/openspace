@@ -476,10 +476,10 @@ function toUnitSnapshot(
   serverTime: number,
 ): UnitSnapshot {
   // Resolve color from the owner Player rather than carrying it on every
-  // unit snapshot (~7B/unit/snapshot saved). Falls back to white for the
-  // brief window before a join's player record arrives, or for orphan units
-  // whose owner has left the room.
-  const owner = state.players.get(u.ownerId);
+  // unit snapshot (~7B/unit/snapshot saved). A drone can be in view while its
+  // ship isn't, so fall back to the leaderboard, which lists everyone. White
+  // is for orphans whose owner has left the room.
+  const owner = state.players.get(u.ownerId) ?? state.leaderboard.get(u.ownerId);
   return {
     id: id || u.id,
     ownerId: u.ownerId,

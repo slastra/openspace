@@ -135,6 +135,6 @@ function collectMinersNear(
     }
     if (best <= a.radius + PLAYER_MINING_REACH + VISUAL_REACH_SLACK) yield_(bx, by);
   };
-  if (local) ship(local.id, local.pose);
-  for (const r of remotes) ship(r.id, r.pose);
+  if (local && local.hp > 0) ship(local.id, local.pose);
+  for (const r of remotes) if (r.hp > 0) ship(r.id, r.pose);
 }

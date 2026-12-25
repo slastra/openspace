@@ -639,9 +639,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       });
 
       // A ship that dies in view stays there as a wreck in progress: clients
-      // need it to show the hull coming apart.
+      // need it to show the hull coming apart. One that respawned this tick
+      // isn't in the grid yet either.
       for (const [id, p] of this.state.players) {
-        if (p.hp > 0 || next.has(id) || !prev.has(id)) continue;
+        if (next.has(id) || !prev.has(id)) continue;
         if ((p.x - player.x) ** 2 + (p.y - player.y) ** 2 <= outerSq) next.add(id);
       }
 

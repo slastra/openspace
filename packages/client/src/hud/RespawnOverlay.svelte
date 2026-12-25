@@ -45,10 +45,15 @@
           by <span class="killer" style:color={hud.killedBy.color}>{hud.killedBy.name}</span>
         </div>
       {/if}
-      {#if hud.wreckCredits > 0 && wreckSecondsLeft > 0}
+      {#if (hud.wreckCredits > 0 || hud.wreckDrones > 0) && wreckSecondsLeft > 0}
         <p class="wreck">
-          Your wreck holds <span class="minerals">{hud.wreckCredits.toLocaleString("en-US")}</span>
-          minerals and any surviving drones. Fly back within
+          {#if hud.wreckCredits > 0}
+            Your wreck holds <span class="minerals">{hud.wreckCredits.toLocaleString("en-US")}</span>
+            minerals{hud.wreckDrones > 0 ? " and your surviving drones" : ""}.
+          {:else}
+            Your surviving drones are circling your wreck.
+          {/if}
+          Fly back within
           <span class="secs">{wreckSecondsLeft}s</span> to reclaim it.
         </p>
       {:else}

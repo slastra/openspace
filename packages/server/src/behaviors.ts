@@ -207,6 +207,7 @@ const REPAIR_BEHAVIOR: KindBehavior = {
       if (
         held &&
         held.hp > 0 &&
+        !isInert(held) &&
         held.hp < held.maxHp &&
         teamOf(held) === teamOf(unit) &&
         (Math.hypot(held.x - unit.x, held.y - unit.y) <= range * 1.2 || shipReaches(unit, held, state, range))

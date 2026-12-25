@@ -41,6 +41,8 @@ class HudState {
   killedBy = $state<{ name: string; color: string } | null>(null);
   /** Credits the local ship carried when it died, i.e. what its wreck holds. */
   wreckCredits = $state(0);
+  /** Drones the ship had when it died, left circling the wreck. */
+  wreckDrones = $state(0);
   /** performance.now() at the moment of death, for the wreck countdown. */
   diedAt = $state(0);
 

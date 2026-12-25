@@ -151,6 +151,21 @@ describe("carrier drones", () => {
     expect(deployed(w)).toBe(0);
   });
 
+  it("repair drones let go of a patient that has docked", async () => {
+    const { w, drones } = await carrier("repair", 1);
+    const m = w.addModule("a", "armor", 2, 0);
+    m.hp = 20;
+    seconds(w, 1);
+    const [medic] = drones;
+    expect(medic!.docked).toBe(false);
+    const patient = w.addUnit("a", "gunner", medic!.x, medic!.y);
+    patient.docked = true;
+    patient.hp = 5;
+    medic!.targetId = patient.id;
+    seconds(w, 0.2);
+    expect(medic!.targetId).toBe(m.id);
+  });
+
   it("miners work a rock and come back when it is spent", async () => {
     const { w } = await carrier("miner", 3);
     const rock = w.addAsteroid(3350, 3000, 30, 60);

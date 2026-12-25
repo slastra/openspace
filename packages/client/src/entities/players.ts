@@ -132,7 +132,7 @@ export function spawnInvulnAlpha(invulnerableUntil: number, serverNow: number): 
 export class RemotePlayer {
   readonly id: string;
   readonly ship: ShipView;
-  readonly interp: RemoteInterpolator;
+  interp: RemoteInterpolator;
   color: string;
   name: string;
   hp: number;
@@ -185,6 +185,11 @@ export class RemotePlayer {
   }
 
   applyServerUpdate(snap: PlayerSnapshot) {
+    if (snap.deathCount > this.deathCount) {
+      // Respawned: appear there rather than sliding over from the wreck.
+      this.interp = new RemoteInterpolator();
+      this.interp.setColor(snap.color);
+    }
     this.interp.push({
       t: snap.serverTime,
       x: snap.x,

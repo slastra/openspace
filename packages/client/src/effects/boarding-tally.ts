@@ -14,32 +14,31 @@ const STYLE = new TextStyle({
 });
 
 export interface BoardingTally extends Effect {
-  readonly kind: string;
-  /** One more of the same. False once it has faded: start a new one. */
-  bump(): boolean;
+  /** One more drone. False once it has faded: start a new one. */
+  bump(kind: string): boolean;
 }
 
 /**
- * "+3 miner aboard" beside the ship. A bought drone goes straight inside,
+ * "+3 miner, +1 gunner aboard" beside the ship. A bought drone goes straight inside,
  * so without this nothing in the world would answer the key press.
  * `anchor` returns where to float this frame.
  */
-export function createBoardingTally(kind: string, anchor: () => { x: number; y: number }): BoardingTally {
+export function createBoardingTally(first: string, anchor: () => { x: number; y: number }): BoardingTally {
   const container = new Container();
   const text = new Text({ text: "", style: STYLE });
   text.anchor.set(0.5, 1);
   container.addChild(text);
-  let count = 0;
+  const counts = new Map<string, number>();
   let age = 0;
-  const bump = () => {
+  const bump = (kind: string) => {
     if (age >= DURATION) return false;
     age = 0;
-    text.text = `+${++count} ${kind} aboard`;
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    text.text = `${[...counts].map(([k, n]) => `+${n} ${k}`).join(", ")} aboard`;
     return true;
   };
-  bump();
+  bump(first);
   return {
-    kind,
     container,
     bump,
     update(dt) {

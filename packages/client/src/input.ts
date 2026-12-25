@@ -73,6 +73,9 @@ export function createInput(app: Application): InputState {
     startX: number;
     startY: number;
     startAt: number;
+    /** It began on its own while releases click, so lifting it places. A
+     *  touch left over from a pinch, or already steering, doesn't. */
+    aims: boolean;
   }
   const touches = new Map<number, Touch>();
   let steerId: number | null = null;
@@ -94,7 +97,7 @@ export function createInput(app: Application): InputState {
     ev.preventDefault();
     canvas.setPointerCapture(ev.pointerId);
     const p = local(ev);
-    touches.set(ev.pointerId, { ...p, startX: p.x, startY: p.y, startAt: performance.now() });
+    touches.set(ev.pointerId, { ...p, startX: p.x, startY: p.y, startAt: performance.now(), aims: state.releaseClicks });
     if (touches.size === 1) {
       steerId = ev.pointerId;
       state.screenX = p.x;
@@ -133,7 +136,7 @@ export function createInput(app: Application): InputState {
       const quick =
         performance.now() - t.startAt < TAP_MAX_MS &&
         Math.hypot(t.x - t.startX, t.y - t.startY) < TAP_SLOP_PX;
-      if (ev.type === "pointerup" && (quick || state.releaseClicks)) fireClick(t.x, t.y);
+      if (ev.type === "pointerup" && (quick || (t.aims && state.releaseClicks))) fireClick(t.x, t.y);
     }
     if (touches.size < 2) pinchDist = 0;
     // Lifting one finger of a pinch hands steering back to the other.
@@ -141,6 +144,7 @@ export function createInput(app: Application): InputState {
       const [id, rest] = [...touches.entries()][0]!;
       steerId = id;
       rest.startAt = 0; // never a tap
+      rest.aims = false;
       state.screenX = rest.x;
       state.screenY = rest.y;
       state.active = true;

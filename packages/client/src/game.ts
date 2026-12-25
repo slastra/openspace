@@ -280,6 +280,24 @@ export function startGame({ renderer, input, net }: GameDeps) {
     return Math.hypot(x - camera.x, y - camera.y) > AOI_RADIUS_U - VIEW_EDGE_MARGIN;
   }
 
+  /** Living drones the player owns, in and out of the ship, as of last frame. */
+  let fleet = 0;
+
+  /** Effects for things removed since the last frame. They wait for the camera:
+   *  the patch that respawns the player far away also removes everything
+   *  around the wreck, which would look like it all just died in view. */
+  const removals: { x: number; y: number; show: () => void }[] = [];
+
+  function onRemoved(x: number, y: number, show: () => void) {
+    // No frames run in a hidden tab, so these would pile up.
+    if (!document.hidden) removals.push({ x, y, show });
+  }
+
+  function showRemovals() {
+    for (const r of removals) if (!leftView(r.x, r.y)) r.show();
+    removals.length = 0;
+  }
+
   /** Modules removed since the last frame. How each one goes depends on what
    *  is left of its ship, known once the whole patch is in. */
   const removedModules: Module[] = [];
@@ -396,9 +414,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
     if (recycling) {
       if (!local) return;
       const cell = worldToCell(local.pose, world.x, world.y);
-      const own = hulls.of(net.sessionId);
+      // Leaves out what is already on its way off, so a branch can be taken
+      // apart faster than the server answers.
+      const own = hulls.of(net.sessionId).filter((m) => !recycled.has(m.id));
       const target = own.find((m) => m.gx === cell.gx && m.gy === cell.gy);
-      if (!target || recycled.has(target.id)) return;
+      if (!target) return;
       // The server refuses this too; say why instead of doing nothing.
       if (holdsOthers(target, own)) {
         hud.pushFeedEntry({ kind: "notice", text: "Other modules hang from that one. Recycle those first." });
@@ -463,6 +483,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         local.ship.container.visible = false;
         // The kill event follows this patch and fills in killedBy.
         hud.killedBy = null;
+        hud.wreckDrones = fleet;
         hud.wreckCredits = local.credits + salvageValue(hulls.of(net.sessionId));
         hud.diedAt = performance.now();
       }
@@ -500,8 +521,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const r = remotes.get(sessionId);
       if (!r) return;
       // The player left the game: fire one death burst at last seen pos.
-      if (r.hp > 0 && !leftView(r.renderedX, r.renderedY)) {
-        effects.add(createDeathBurst(r.renderedX, r.renderedY, r.color));
+      if (r.hp > 0) {
+        onRemoved(r.renderedX, r.renderedY, () =>
+          effects.add(createDeathBurst(r.renderedX, r.renderedY, r.color)),
+        );
       }
       r.destroy(renderer);
       remotes.delete(sessionId);
@@ -516,7 +539,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       units.set(snap.id, new Unit(snap, renderer));
       if (snap.ownerId === net.sessionId) {
         sfx.play("spawn", { volume: 0.7 });
-        if (snap.docked && !(boarding?.kind === snap.kind && boarding.bump())) {
+        if (snap.docked && !boarding?.bump(snap.kind)) {
           boarding = createBoardingTally(snap.kind, () => {
             const at = local?.pose ?? { x: snap.x, y: snap.y };
             return { x: at.x, y: at.y - hullRadius(hulls.of(net.sessionId)) - 14 };
@@ -559,9 +582,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // see exactly how much area each death threatens.
       const radius = UNIT_KIND_META[u.kind]?.explodeRadius ?? 0;
       const { x, y } = u.view.container;
-      if (!u.docked && !leftView(x, y)) {
-        effects.add(createExplosion(x, y, radius, u.color));
-        sfx.play("explode", { x, y, volume: radius > 0 ? 1 : 0.5 });
+      if (!u.docked) {
+        onRemoved(x, y, () => {
+          effects.add(createExplosion(x, y, radius, u.color));
+          sfx.play("explode", { x, y, volume: radius > 0 ? 1 : 0.5 });
+        });
       }
       u.destroy(renderer);
       units.delete(id);
@@ -579,9 +604,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
       if (!a) return;
       // Asteroid colour palette differs from player colours; pick a warm
       // earthy hex so the burst looks like dust+rock, not team paint.
-      if (!leftView(a.view.container.x, a.view.container.y)) {
-        effects.add(createDeathBurst(a.view.container.x, a.view.container.y, "#878787"));
-      }
+      const { x, y } = a.view.container;
+      onRemoved(x, y, () => effects.add(createDeathBurst(x, y, "#878787")));
       a.destroy(renderer);
       asteroids.delete(id);
     },
@@ -820,6 +844,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     for (const r of remotes.values()) {
       hulls.setPose(r.id, r.pose, spawnInvulnAlpha(r.invulnerableUntil, serverNow), r.hp > 0);
     }
+    showRemovals();
     showRemovedModules();
     renderUnits(units, renderTime, lastSeenServerTime, dt);
     renderProjectiles(projectiles, serverNow);
@@ -922,7 +947,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
 
     const owned: Record<string, number> = {};
     const launched: Record<string, number> = {};
-    let fleet = 0;
+    fleet = 0;
     for (const u of units.values()) {
       if (u.ownerId !== net.sessionId || u.orphaned) continue;
       fleet++;
@@ -1224,7 +1249,7 @@ function pickTarget(
     const rad = PLAYER_CONTACT_RADIUS * PICK_PADDING;
     const dx = r.renderedX - x;
     const dy = r.renderedY - y;
-    if (dx * dx + dy * dy <= rad * rad) return { id: r.id };
+    if (r.hp > 0 && dx * dx + dy * dy <= rad * rad) return { id: r.id };
   }
   // Asteroids last — large rocks otherwise eat clicks meant for the
   // turret sitting on them.
