@@ -47,6 +47,8 @@ const GLIDE_RATE = 16;
 /** Share of the screen kept clear beyond a point the camera went to show, so
  *  that it isn't under the HUD. */
 const REACH_MARGIN = 0.2;
+/** The same across a phone held upright, where the minimap takes more. */
+const REACH_MARGIN_NARROW = 0.3;
 /** Easing per second of that pull. */
 const REACH_RATE = 7;
 
@@ -99,17 +101,17 @@ export function createCamera(
     closeUpMix += ((closeUp ? 1 : 0) - closeUpMix) * (1 - Math.exp(-dt * 14));
     zoom += Math.max(0, CLOSE_UP_ZOOM - zoom) * closeUpMix;
     const fit = Math.min(
-      (w * (0.5 - REACH_MARGIN)) / Math.max(1, Math.abs(reachX)),
+      (w * (0.5 - (w < h ? REACH_MARGIN_NARROW : REACH_MARGIN))) / Math.max(1, Math.abs(reachX)),
       (h * (0.5 - REACH_MARGIN)) / Math.max(1, Math.abs(reachY)),
     );
     const want = Math.min(1, Math.max(min, fit) / zoom);
     pull += (want - pull) * (1 - Math.exp(-dt * REACH_RATE));
     zoom *= pull;
-    const beyond = (d: number, size: number) =>
-      Math.sign(d) * Math.max(0, Math.abs(d) - (size * (0.5 - REACH_MARGIN)) / zoom);
+    const beyond = (d: number, size: number, margin: number) =>
+      Math.sign(d) * Math.max(0, Math.abs(d) - (size * (0.5 - margin)) / zoom);
     const ease = 1 - Math.exp(-dt * REACH_RATE);
-    panX += (beyond(reachX, w) - panX) * ease;
-    panY += (beyond(reachY, h) - panY) * ease;
+    panX += (beyond(reachX, w, w < h ? REACH_MARGIN_NARROW : REACH_MARGIN) - panX) * ease;
+    panY += (beyond(reachY, h, REACH_MARGIN) - panY) * ease;
     let sx = 0;
     let sy = 0;
     if (shakeMag > 0.05) {

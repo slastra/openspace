@@ -152,6 +152,9 @@ export function spawnInvulnAlpha(invulnerableUntil: number, serverNow: number): 
   return 0.75 + 0.2 * Math.sin(serverNow / 160);
 }
 
+/** Name color of a pirate at peace with you: quieter than a pilot's. */
+const NEUTRAL = "#9a9ab0";
+
 /**
  * A remote player ship. State is server-authoritative; we render via
  * snapshot interpolation. `applyServerUpdate` pushes new samples; `render`
@@ -263,7 +266,7 @@ export class RemotePlayer {
   private setStance(snap: PlayerSnapshot) {
     const foe = snap.foes.split(" ").includes(this.viewerId);
     this.peaceful = isPirate(this.id) && !foe;
-    if (this.peaceful) this.ship.setName(`${snap.name} (neutral)`, VAGUE.comment);
+    if (this.peaceful) this.ship.setName(`${snap.name} (neutral)`, NEUTRAL);
     else this.ship.setName(snap.name, foe ? INK.danger : VAGUE.fg);
   }
 
