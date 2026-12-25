@@ -619,6 +619,17 @@ describe("hull combat", () => {
     expect(ship.hp).toBe(ship.maxHp);
   });
 
+  it("armor shelters the core from a blast on its far side", async () => {
+    const w = await createTestWorld();
+    const ship = w.addPlayer("a", 3000, 3000);
+    const armor = w.addModule("a", "armor", 1, 0);
+    w.addPlayer("b", 3000, 3900);
+    for (let i = 0; i < 3; i++) w.addUnit("b", "rammer", 3056, 3000).hp = 0;
+    w.tick();
+    expect(armor.hp).toBeLessThan(armor.maxHp);
+    expect(ship.hp).toBe(ship.maxHp);
+  });
+
   it("one blast damages at most three cells of a dense hull", async () => {
     const w = await createTestWorld();
     w.addPlayer("a", 3000, 3000);

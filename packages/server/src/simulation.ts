@@ -989,8 +989,10 @@ function runExplosions(state: ArenaState, ctx: SimContext) {
         else cellsByShip.set(teamOf(c), [{ c, d2 }]);
       });
       for (const cells of cellsByShip.values()) {
-        cells.sort((a, b) => a.d2 - b.d2);
-        for (const { c } of cells.slice(0, MAX_CELLS_PER_BLAST)) damage(c, dmg, unit.ownerId, ctx, state);
+        // Cells shelter what is behind them from a blast as they do from a shot.
+        const exposed = cells.filter(({ c }) => lineOfFire(unit, c, state, ctx) === c);
+        exposed.sort((a, b) => a.d2 - b.d2);
+        for (const { c } of exposed.slice(0, MAX_CELLS_PER_BLAST)) damage(c, dmg, unit.ownerId, ctx, state);
       }
       progressed = true;
     }

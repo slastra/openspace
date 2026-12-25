@@ -127,7 +127,7 @@ with the hull.
 - Collision damage scales with relative velocity.
 - **Line of fire**: `firstCellHit` stops hitscan shots at the first cell on
   their path, so armor shields what is behind it. A blast damages at most
-  the 3 nearest cells of one ship.
+  3 cells of one ship, the nearest ones with nothing between them and it.
 - **Carrier drones** (`server/src/carrier.ts`): docked → deployed →
   returning → docked.
   - *Launch* at 90% HP or more, when the ship has an enemy, rock or damaged
