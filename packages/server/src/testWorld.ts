@@ -86,6 +86,7 @@ export async function createTestWorld(): Promise<TestWorld> {
     carriers: new Map(),
     crashedUntil: new Map(),
     grudges: new Map(),
+    underFireUntil: new Map(),
     pendingEvents: [],
   };
 

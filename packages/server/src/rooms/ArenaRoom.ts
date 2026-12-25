@@ -152,6 +152,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     carriers: new Map(),
     crashedUntil: new Map(),
     grudges: new Map(),
+    underFireUntil: new Map(),
     pendingEvents: [],
   };
 
@@ -457,6 +458,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.simCtx.pendingRespawnSet.delete(id);
     this.simCtx.deathsHandled.delete(id);
     this.simCtx.killsByPlayer.delete(id);
+    this.simCtx.underFireUntil.delete(id);
     // Also drop any entries where the leaver was the attacker — stale references.
     for (const [victimId, attackerId] of this.simCtx.lastAttackerByVictim) {
       if (attackerId === id) this.simCtx.lastAttackerByVictim.delete(victimId);

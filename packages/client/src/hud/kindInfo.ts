@@ -11,7 +11,7 @@ const BLURBS: Record<string, string> = {
   armor: "Tough and heavy. Put it between your core and the enemy.",
   turret: "Fires a laser at the nearest enemy it can see. Your own ship blocks it, so mount it on the outside.",
   bay: "Launches drones, twice as fast as your core. Every bay adds to that, so more bays put your swarm out sooner.",
-  medbay: "Heals your ship's modules and nearby drones. Docked drones heal faster too. Two per ship.",
+  medbay: "Heals your ship's modules and nearby drones. Docked drones heal faster too. Works slowly while the hull is under fire. Two per ship.",
   engine: "Carries weight, so a heavy ship flies and turns like a light one.",
   cannon: "Heavy shells straight ahead. Turn your ship to aim it, and keep the cells in front of it clear.",
   rammer: "Cheap kamikaze. Launches at nearby enemies and explodes on contact.",

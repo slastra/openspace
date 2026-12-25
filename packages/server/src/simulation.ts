@@ -36,6 +36,8 @@ import {
   CRASH_CELLS,
   CRASH_MIN_SPEED,
   ROCK_DAMAGE_PER_SPEED,
+  UNDER_FIRE_HEALING,
+  UNDER_FIRE_TICKS,
   lerp,
   type Shadow,
   crashEffect,
@@ -215,6 +217,8 @@ export interface SimContext {
   crashedUntil: Map<string, number>;
   /** What each pirate holds against whom, and until when (grudges.ts). */
   grudges: Map<string, Map<string, number>>;
+  /** Per ship: the tick until which its hull heals slowly. */
+  underFireUntil: Map<string, number>;
   grids: TickGrids;
   /** Monotonically increasing tick counter. Used to stagger heavy AI
    *  passes (e.g. target re-acquisition) across ticks so we don't pay the
@@ -268,7 +272,7 @@ export function simulateTick(
   mineAsteroids(state, ctx, phys, bodyRefs);
   runUnitAbilities(state, ctx);
   runModuleAbilities(state, ctx);
-  runRepairs(state);
+  runRepairs(state, ctx);
   runMedbays(state, ctx);
   runShieldAuras(state, ctx);
   stepProjectiles(state, ctx);
@@ -1056,6 +1060,7 @@ function damage(
   // record for the next time they actually die.
   if (isProtected(state, victim)) return;
   applyDamage(victim, amount);
+  if (attackerId && !isUnit(victim)) ctx.underFireUntil.set(teamOf(victim), ctx.tickIndex + UNDER_FIRE_TICKS);
   if (attackerId && provokes) provoke(state, ctx, teamOf(victim), attackerId);
   // Players track for the kill toast, modules for the kill bounty.
   if (attackerId && (isPlayer(victim) || isModule(victim))) {
@@ -1534,6 +1539,12 @@ function runShieldAuras(state: ArenaState, ctx: SimContext) {
   }
 }
 
+/** How well something heals right now: badly, for a ship under fire. */
+function healingShare(c: Combatant, ctx: SimContext): number {
+  if (isUnit(c)) return 1;
+  return ctx.tickIndex < (ctx.underFireUntil.get(teamOf(c)) ?? 0) ? UNDER_FIRE_HEALING : 1;
+}
+
 /**
  * Per-tick medbay heal aura. For every module with `healHps + healRange`
  * set, restore that HPS to every friendly Combatant (player ship, unit,
@@ -1559,7 +1570,7 @@ function runMedbays(state: ArenaState, ctx: SimContext) {
       const dx = c.x - s.x;
       const dy = c.y - s.y;
       if (dx * dx + dy * dy > radSq) return;
-      c.hp = Math.min(c.maxHp, c.hp + heal);
+      c.hp = Math.min(c.maxHp, c.hp + heal * healingShare(c, ctx));
     });
   }
 }
@@ -1572,7 +1583,7 @@ function runMedbays(state: ArenaState, ctx: SimContext) {
  * walls / supplies / bases damaged in a fight can be patched up by the
  * same drone that heals units.
  */
-function runRepairs(state: ArenaState) {
+function runRepairs(state: ArenaState, ctx: SimContext) {
   for (const unit of state.units.values()) {
     if (unit.hp <= 0) continue;
     if (isInert(unit)) continue;
@@ -1588,7 +1599,7 @@ function runRepairs(state: ArenaState) {
     const dx = target.x - unit.x;
     const dy = target.y - unit.y;
     if (dx * dx + dy * dy > range * range) continue;
-    target.hp = Math.min(target.maxHp, target.hp + hps * TICK_DT);
+    target.hp = Math.min(target.maxHp, target.hp + hps * TICK_DT * healingShare(target, ctx));
   }
 }
 

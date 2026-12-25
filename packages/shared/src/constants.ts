@@ -226,6 +226,11 @@ export const PROJECTILE_LIFETIME_GRACE_MS = 100;
 /** Closing speed (units/s) under which contact is only a nudge. Scraping
  *  along another hull closes slowly, however fast the ships are. */
 export const CRASH_MIN_SPEED = 120;
+/** For this long after an enemy hits a ship, its hull heals at only this share
+ *  of the usual rate. Otherwise a medbay and a repair drone keep up with a
+ *  pair of turrets, and gun fights never end. Drones heal as always. */
+export const UNDER_FIRE_TICKS = 90;
+export const UNDER_FIRE_HEALING = 0.3;
 /** Share of a crash that armor feels, and the lift it gives what it hits: an
  *  armored bow is a ram. */
 export const CRASH_ARMOR_TAKES = 0.5;

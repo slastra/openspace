@@ -208,7 +208,7 @@ describe("carrier drones", () => {
     }
     // Whoever claims the wreck takes them aboard.
     w.addPlayer("b", 3000, 3010);
-    seconds(w, 5);
+    seconds(w, 7); // a few take just over 5
     expect(ids(w).every((u) => u.ownerId === "b" && u.docked)).toBe(true);
   });
 

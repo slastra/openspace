@@ -645,6 +645,30 @@ describe("hull combat", () => {
     expect(fired).toBeGreaterThan(0);
   });
 
+  it("heals slowly while under fire, and as usual afterward", async () => {
+    const w = await createTestWorld();
+    const me = w.addPlayer("a", 3000, 3000);
+    w.addModule("a", "medbay", 1, 0);
+    const foe = w.addPlayer("b", 3200, 3000);
+    w.addModule("b", "turret", -1, 0);
+    /** Health the core gains in half a second. */
+    const gain = () => {
+      me.hp = 50;
+      const before = me.hp;
+      for (let i = 0; i < 15; i++) w.tick();
+      return me.hp - before;
+    };
+    for (let i = 0; i < 60; i++) w.tick();
+    w.bodyRefs.get("b")!.body.setTranslation({ x: 9000, y: 9000 }, true);
+    foe.x = foe.y = 9000;
+    w.tick();
+    const slow = gain();
+    for (let i = 0; i < 90; i++) w.tick();
+    const usual = gain();
+    expect(slow).toBeGreaterThan(0);
+    expect(usual).toBeGreaterThan(2.5 * slow);
+  });
+
   it("pirates don't fight each other", async () => {
     const w = await createTestWorld();
     const ships = ["pirate:1", "pirate:2"].map((id, i) => {
