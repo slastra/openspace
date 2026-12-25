@@ -18,6 +18,7 @@ packages/shared/      cross-process source of truth
 
 packages/server/
   rooms/ArenaRoom.ts  Colyseus room; message handlers; SimContext; per-player owner-bit allocator
+  views.ts            what each client is sent (AOI around its ship)
   physics.ts          Rapier wrapper (bodies, colliders, contact draining, owner-bit collision groups)
   simulation.ts       per-tick orchestrator: input → carriers → AI → step → collisions →
                       mining → abilities → repairs → shields → projectiles →
