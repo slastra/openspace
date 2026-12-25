@@ -31,6 +31,10 @@
     };
   });
 
+  function clock(seconds: number): string {
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  }
+
   let wreckSecondsLeft = $derived(
     Math.max(0, Math.ceil((WRECKAGE_LIFETIME_MS - (now - hud.diedAt)) / 1000)),
   );
@@ -44,6 +48,16 @@
         <div class="by">
           by <span class="killer" style:color={hud.killedBy.color}>{hud.killedBy.name}</span>
         </div>
+      {/if}
+      {#if hud.lastRun}
+        <dl class="run">
+          <div><dt>Survived</dt><dd>{clock(hud.lastRun.seconds)}</dd></div>
+          <div><dt>Kills</dt><dd>{hud.lastRun.kills}</dd></div>
+          <div><dt>Ship value</dt><dd class="minerals">{hud.lastRun.peak}</dd></div>
+        </dl>
+        <p class="best" class:record={hud.lastRun.record}>
+          {hud.lastRun.record ? "Your biggest ship yet" : `Your best is ${hud.lastRun.best}`}
+        </p>
       {/if}
       {#if (hud.wreckCredits > 0 || hud.wreckDrones > 0) && wreckSecondsLeft > 0}
         <p class="wreck">
@@ -96,6 +110,38 @@
   }
   .killer {
     font-weight: 600;
+  }
+  .run {
+    display: flex;
+    justify-content: center;
+    gap: 26px;
+    margin: 18px 0 0;
+  }
+  .run dt {
+    font-family: var(--font-ui);
+    font-size: 9px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+  .run dd {
+    margin: 3px 0 0;
+    font-family: var(--font-num);
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--text-strong);
+  }
+  .run dd.minerals {
+    color: var(--mineral);
+  }
+  .best {
+    margin: 8px 0 0;
+    font-family: var(--font-ui);
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+  .best.record {
+    color: var(--mineral);
   }
   .wreck {
     margin: 16px 0 6px;

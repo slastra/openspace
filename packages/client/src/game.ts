@@ -56,7 +56,7 @@ import { HealTetherLayer } from "./render/heal-tether.js";
 import { MiningParticleLayer } from "./render/mining-particles.js";
 import { Minimap } from "./render/minimap.js";
 import { Threats } from "./render/threats.js";
-import { hud, SCORE_PER_KILL, type BlockReason, type LeaderboardEntry, type DebugMetrics, type WreckPointer } from "./hud/hudState.svelte.js";
+import { hud, SCORE_PER_KILL, type BlockReason, type LeaderboardEntry, type DebugMetrics, type WreckPointer, type RunSummary } from "./hud/hudState.svelte.js";
 
 export interface GameDeps {
   renderer: Renderer;
@@ -123,6 +123,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
   // you can clearly see who's being patched up, but under burst FX.
   const healTethers = new HealTetherLayer(renderer.world);
   const miningParticles = new MiningParticleLayer(renderer.world);
+  const run = createRun();
   const threats = new Threats(renderer.app);
   const minimap = new Minimap(renderer.app);
   // Placement ghost lives in world space; visibility tracks `placing` state.
@@ -492,12 +493,14 @@ export function startGame({ renderer, input, net }: GameDeps) {
         cancelModes();
         // The kill event follows this patch and fills in killedBy.
         hud.killedBy = null;
+        hud.lastRun = run.end(performance.now());
         hud.wreckDrones = fleet;
         hud.wreckCredits = local.credits + salvageValue(hulls.of(net.sessionId));
         hud.diedAt = performance.now();
       }
       if (justRespawned) {
         cancelModes(); // a build key pressed while dead
+        run.start(performance.now());
         effects.add(createRespawnPulse(snap.x, snap.y, snap.color));
         local.ship.container.visible = true;
         sfx.play("respawn");
@@ -736,6 +739,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // highlight is computed here (NetClient handler is the only place
       // we both have the event AND know the local sessionId).
       if (event.kind === "kill") {
+        if (event.killerId === net.sessionId) run.kills++;
         hud.pushFeedEntry({
           kind: "kill",
           killerName: event.killerName,
@@ -788,6 +792,12 @@ export function startGame({ renderer, input, net }: GameDeps) {
       } else if (event.kind === "hunted") {
         hud.pushFeedEntry({ kind: "hunted", name: event.name, color: event.color });
         sfx.play("alarm");
+      } else if (event.kind === "boss") {
+        minimap.markBoss(event.x, event.y);
+        if (event.arrived) {
+          hud.pushFeedEntry({ kind: "boss", name: event.name, color: event.color });
+          sfx.play("alarm");
+        }
       }
     },
   });
@@ -982,6 +992,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     pushHudUpdates(owned, localModuleCounts, fleet, local, placing);
     hud.wreckPointer = local && local.hp > 0 ? pointToWreck(local.pose, serverNow) : null;
     hud.hint = onboarding.step(local, hulls.of(net.sessionId).length, fleet, Object.keys(launched).length > 0, placing !== null || recycling);
+    if (local && local.hp > 0) run.track(shipValue(hulls.of(net.sessionId), owned));
     pushLeaderboard(net);
     hud.isDead = local !== null && local.hp <= 0;
     hud.pruneFeed(now);
@@ -1009,6 +1020,53 @@ function spawnRefusal(kind: string, reason: BlockReason | undefined): string {
     return `Not enough minerals. ${name} costs ${cost}.`;
   }
   return "";
+}
+
+/** What the ship and its drones cost, in minerals. */
+function shipValue(hull: readonly Module[], drones: Record<string, number>): number {
+  let value = 0;
+  for (const m of hull) value += MODULE_KIND_META[m.kind]?.cost ?? 0;
+  for (const [kind, n] of Object.entries(drones)) value += n * (UNIT_KIND_META[kind]?.cost ?? 0);
+  return value;
+}
+
+const BEST_SHIP_KEY = "openspace.bestShip";
+
+/** Keeps score of one life for the death screen: how long it lasted, the
+ *  ships it destroyed, and the most its own ship was ever worth, next to
+ *  this browser's best. */
+function createRun() {
+  let startedAt = performance.now();
+  let peak = 0;
+  let best = 0;
+  try {
+    best = Number(localStorage.getItem(BEST_SHIP_KEY)) || 0;
+  } catch {
+    // Storage blocked: the best only lasts for this visit.
+  }
+  return {
+    kills: 0,
+    start(now: number) {
+      startedAt = now;
+      peak = 0;
+      this.kills = 0;
+    },
+    track(value: number) {
+      if (value > peak) peak = value;
+    },
+    end(now: number): RunSummary {
+      const record = peak > best;
+      if (record) {
+        best = peak;
+        try {
+          localStorage.setItem(BEST_SHIP_KEY, String(best));
+        } catch {
+          // Ignore, as above.
+        }
+      }
+      return { seconds: Math.round((now - startedAt) / 1000), kills: this.kills, peak, best, record };
+    },
+  };
 }
 
 const ONBOARDED_KEY = "openspace.onboarded";

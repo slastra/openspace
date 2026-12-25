@@ -19,6 +19,8 @@ const WRECK_COLOR = INK.mineral;
 /** Minimum interval (ms) between minimap redraws. 10 Hz looks identical
  *  to per-frame for map-scale motion and skips most Graphics rebuilds. */
 const MIN_RENDER_INTERVAL_MS = 100;
+/** Without a fresh report for this long, the Dreadnought is gone. */
+const BOSS_STALE_MS = 5000;
 
 /**
  * Bottom-right minimap, pinned to screen space (on app.stage, not the
@@ -34,6 +36,7 @@ export class Minimap {
   private readonly dots: Graphics;
   private readonly app: Application;
   private lastRenderAt = 0;
+  private boss: { x: number; y: number; at: number } | null = null;
   private slot: Element | null = null;
 
   constructor(app: Application) {
@@ -61,6 +64,11 @@ export class Minimap {
       .stroke({ color: VAGUE.line, width: 1, alpha: 0.9 })
       .rect(INSET, INSET, INNER, INNER)
       .stroke({ color: VAGUE.visual, width: 1, alpha: 1 });
+  }
+
+  /** Note where the Dreadnought was just reported. */
+  markBoss(x: number, y: number) {
+    this.boss = { x, y, at: performance.now() };
   }
 
   render(
@@ -112,6 +120,15 @@ export class Minimap {
     for (const r of remotes) {
       if (r.hp <= 0) continue;
       d.circle(mx(r.renderedX), my(r.renderedY), 2.5).fill({ color: parseHexColor(r.color), alpha: 0.95 });
+    }
+
+    if (this.boss && now - this.boss.at < BOSS_STALE_MS) {
+      const bx = mx(this.boss.x);
+      const by = my(this.boss.y);
+      // A slow pulse, so it reads as an event rather than another ship.
+      const pulse = 0.5 + 0.5 * Math.sin(now / 260);
+      d.circle(bx, by, 5 + pulse * 2.5).stroke({ color: VAGUE.rose, width: 1.25, alpha: 0.9 - pulse * 0.4 });
+      d.circle(bx, by, 2.5).fill({ color: VAGUE.rose });
     }
 
     // Camera view rectangle.

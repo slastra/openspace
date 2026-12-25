@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_MODULES_PER_SHIP,
   MODULE_KIND_META,
   type Player,
   STARTING_SUPPLY_CAP,
   UNIT_KIND_META,
   cellProblem,
+  disconnectedModules,
   hullWeight,
 } from "@openspace/shared";
-import { PIRATE_STYLES, Pirates, designPirate, rankOf, shipWorth } from "./pirates.js";
+import { PIRATE_STYLES, Pirates, bossDesign, designPirate, rankOf, shipWorth } from "./pirates.js";
 import { hullOf } from "./simulation.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
@@ -84,6 +86,32 @@ describe("Pirates", () => {
     run(45);
     expect(pirates.size).toBeGreaterThan(0);
     expect(heard).toEqual([]);
+  });
+});
+
+describe("the Dreadnought", () => {
+  it("is a legal ship, in some order of building", () => {
+    const { modules, drones } = bossDesign();
+    expect(modules.length).toBeLessThanOrEqual(MAX_MODULES_PER_SHIP);
+    expect(disconnectedModules(modules)).toEqual([]);
+    const supply = modules.reduce((s, m) => s + MODULE_KIND_META[m.kind]!.supplyContribution, STARTING_SUPPLY_CAP);
+    expect(drones.reduce((s, k) => s + UNIT_KIND_META[k]!.supplyCost, 0)).toBeLessThanOrEqual(supply);
+  });
+
+  it("guards its post, and turns on whoever comes close", async () => {
+    const w = await createTestWorld();
+    const { pirates, heard, run } = hire(w);
+    const me = w.addPlayer("a", 6000, 6000);
+    const id = pirates.spawnBoss({ x: 9000, y: 6000 })!;
+    const boss = w.state.players.get(id)!;
+    run(12);
+    expect(heard).toContain("a:boss");
+    expect(heard).not.toContain("a:hunted");
+    expect(Math.hypot(boss.x - 9000, boss.y - 6000)).toBeLessThan(900);
+    w.bodyRefs.get("a")!.body.setTranslation({ x: 8200, y: 6000 }, true);
+    me.x = 8200;
+    run(2);
+    expect(heard).toContain("a:hunted");
   });
 });
 

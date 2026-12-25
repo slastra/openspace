@@ -63,9 +63,35 @@ const STYLES: Style[] = [
   { modules: ["cannon", "engine", "armor", "cannon", "armor"], drones: ["gunner", "repair"], hullShare: 0.85, tactic: "runs", range: 240 },
 ];
 
+/** The Dreadnought: one ship everybody can see on the map, too tough for a
+ *  lone beginner and worth the trouble. Rows run port to starboard and
+ *  columns stern to bow; the core sits where the `@` is. */
+const BOSS_HULL = [
+  ".ETAA..",
+  "HBBTKA.",
+  ".HM@TKA",
+  "HBBTKA.",
+  ".ETAA..",
+];
+const BOSS_KEY: Record<string, ModuleKindName> = {
+  H: "hull", A: "armor", T: "turret", B: "bay", M: "medbay", E: "engine", K: "cannon",
+};
+const BOSS_DRONES = ["gunner", "gunner", "gunner", "gunner", "laser", "laser", "repair", "repair", "rammer", "rammer", "rammer", "rammer"];
+const BOSS_STYLE: Style = { modules: [], drones: [], hullShare: 1, tactic: "orbit", range: 340 };
+const BOSS_NAME = "Dreadnought";
+const BOSS_HP = 500;
+const BOSS_CREDITS = 200;
+const BOSS_FIRST_SECONDS = 150;
+const BOSS_AGAIN_SECONDS = 180;
+/** It guards the spot where it arrived: attacks pilots this near to it, and
+ *  gives up on any who lead it this far from its post. */
+const BOSS_NOTICE_RANGE = 1000;
+const BOSS_POST_RANGE = 2200;
+/** How often pilots are told where it is, for their maps. */
+const BOSS_REPORT_TICKS = 60;
+
 /** Ranks by budget: what a pilot sees on the name tag. */
 const RANKS: [minBudget: number, name: string][] = [
-  [330, "Dreadnought"],
   [230, "Warlord"],
   [140, "Marauder"],
   [75, "Corsair"],
@@ -112,6 +138,8 @@ interface Brain {
   grudgeUntil: number;
   lonelySince: number;
   goal: { x: number; y: number };
+  /** The boss's: where it stands guard. */
+  post: { x: number; y: number } | null;
   toughness: number;
   /** Spreads the thinking of several pirates over different ticks. */
   phase: number;
@@ -181,10 +209,26 @@ export function designPirate(style: Style, budget: number): Design {
   return design;
 }
 
+/** The Dreadnought as a design, from its drawing. */
+export function bossDesign(): Design {
+  const modules: Design["modules"] = [];
+  const coreRow = BOSS_HULL.findIndex((row) => row.includes("@"));
+  const coreCol = BOSS_HULL[coreRow]!.indexOf("@");
+  BOSS_HULL.forEach((row, y) => {
+    [...row].forEach((mark, x) => {
+      const kind = BOSS_KEY[mark];
+      if (kind) modules.push({ kind, gx: x - coreCol, gy: y - coreRow });
+    });
+  });
+  return { modules, drones: [...BOSS_DRONES] };
+}
+
 export class Pirates {
   private readonly brains = new Map<string, Brain>();
   private counter = 0;
   private nextSpawnAt = 0;
+  private nextBossAt = 0;
+  private bossId = "";
   private tick = 0;
 
   constructor(
@@ -202,6 +246,7 @@ export class Pirates {
     let pick: string | null = null;
     let farthest = -1;
     for (const id of this.brains.keys()) {
+      if (id === this.bossId && this.brains.size > 1) continue;
       const ship = this.host.state.players.get(id);
       const d = !ship || ship.hp <= 0 ? Infinity : nearest(ship, pilots).distance;
       if (d <= farthest) continue;
@@ -224,6 +269,8 @@ export class Pirates {
       this.spawnFor(pilots);
     }
 
+    this.runBoss(pilots, now);
+
     for (const brain of [...this.brains.values()]) {
       const ship = state.players.get(brain.id);
       if (!ship) {
@@ -237,7 +284,7 @@ export class Pirates {
         continue;
       }
       const near = nearest(ship, pilots);
-      if (near.distance > LEASH_RANGE) {
+      if (near.distance > LEASH_RANGE && !brain.post) {
         brain.lonelySince ||= now;
         if (now - brain.lonelySince > LEASH_SECONDS * 1000) {
           this.remove(brain.id);
@@ -264,7 +311,8 @@ export class Pirates {
 
   private spawnFor(pilots: Player[]) {
     const room = Math.min(MAX_PIRATES, pilots.length + 2);
-    if (this.brains.size >= room || this.host.freeSlots() <= RESERVED_SLOTS) return;
+    const roaming = this.brains.size - (this.bossId ? 1 : 0);
+    if (roaming >= room || this.host.freeSlots() <= RESERVED_SLOTS) return;
     const marks = pilots.filter((p) => p.hp > 0);
     const mark = marks[Math.floor(this.random() * marks.length)];
     if (!mark) return;
@@ -276,12 +324,54 @@ export class Pirates {
     this.spawn(Math.round(Math.min(MAX_BUDGET, Math.max(MIN_BUDGET, worth * share))), style, at);
   }
 
+  /** Bring the Dreadnought in when it's due, and report where it is. */
+  private runBoss(pilots: Player[], now: number) {
+    const boss = this.host.state.players.get(this.bossId);
+    if (boss && boss.hp > 0) {
+      if (this.tick % BOSS_REPORT_TICKS === 0) this.report(boss, pilots, false);
+      return;
+    }
+    if (this.bossId) {
+      this.bossId = "";
+      this.nextBossAt = now + BOSS_AGAIN_SECONDS * 1000;
+    }
+    if (pilots.length === 0) {
+      this.nextBossAt = 0;
+      return;
+    }
+    if (this.nextBossAt === 0) this.nextBossAt = now + BOSS_FIRST_SECONDS * 1000;
+    if (now < this.nextBossAt || this.host.freeSlots() <= RESERVED_SLOTS) return;
+    const near = pilots[Math.floor(this.random() * pilots.length)]!;
+    const at = this.arrival(near);
+    if (at) this.spawnBoss(at);
+  }
+
+  spawnBoss(at: { x: number; y: number }): string | null {
+    const id = this.enter(BOSS_NAME, 0, BOSS_STYLE, bossDesign(), at);
+    const ship = id ? this.host.state.players.get(id) : undefined;
+    if (!id || !ship) return null;
+    ship.hp = ship.maxHp = BOSS_HP;
+    ship.credits = BOSS_CREDITS;
+    this.brains.get(id)!.post = { ...at };
+    this.bossId = id;
+    this.report(ship, this.pilots(), true);
+    return id;
+  }
+
+  private report(boss: Player, pilots: Player[], arrived: boolean) {
+    const event: GameEvent = { kind: "boss", name: boss.name, color: boss.color, x: Math.round(boss.x), y: Math.round(boss.y), arrived };
+    for (const p of pilots) this.host.tell(p.id, event);
+  }
+
   /** Bring one in. Returns its id, or null when the arena is full. */
   spawn(budget: number, style: Style, at: { x: number; y: number }): string | null {
+    return this.enter(rankOf(budget), budget, style, designPirate(style, budget), at);
+  }
+
+  private enter(name: string, budget: number, style: Style, design: Design, at: { x: number; y: number }): string | null {
     const id = `${PIRATE_ID_PREFIX}${++this.counter}`;
-    const ship = this.host.addShip(id, rankOf(budget), PIRATE_COLOR, at);
+    const ship = this.host.addShip(id, name, PIRATE_COLOR, at);
     if (!ship) return null;
-    const design = designPirate(style, budget);
     for (const m of design.modules) this.host.addModule(ship, m.kind, m.gx, m.gy);
     for (const kind of design.drones) this.host.addDrone(ship, kind);
     ship.credits = Math.round(5 + budget * 0.25);
@@ -298,6 +388,7 @@ export class Pirates {
       grudgeUntil: 0,
       lonelySince: 0,
       goal: { ...at },
+      post: null,
       toughness: 0,
       phase: this.counter,
       seq: 0,
@@ -333,6 +424,10 @@ export class Pirates {
     if (toughness < brain.toughness - 1) brain.grudgeUntil = now + GRUDGE_SECONDS * 1000;
     brain.toughness = toughness;
 
+    if (brain.post) {
+      this.guard(brain, ship, pilots, brain.post, now);
+      return;
+    }
     if (!brain.hasFled && ship.hp < ship.maxHp * FLEE_HP_FRAC) {
       brain.hasFled = true;
       brain.fleeUntil = now + FLEE_SECONDS * 1000;
@@ -368,6 +463,30 @@ export class Pirates {
         x: Math.min(WORLD_WIDTH - EDGE_MARGIN, Math.max(EDGE_MARGIN, around.x + Math.cos(angle) * d)),
         y: Math.min(WORLD_HEIGHT - EDGE_MARGIN, Math.max(EDGE_MARGIN, around.y + Math.sin(angle) * d)),
       };
+    }
+  }
+
+  /** The boss's mind: hold the post, and go for whoever comes too close or
+   *  opened fire. */
+  private guard(brain: Brain, ship: Player, pilots: Player[], post: { x: number; y: number }, now: number) {
+    const before = brain.preyId;
+    brain.preyId = "";
+    let best = now < brain.grudgeUntil ? BOSS_NOTICE_RANGE * 1.6 : BOSS_NOTICE_RANGE;
+    for (const p of pilots) {
+      if (p.hp <= 0 || p.invulnerableUntil > now) continue;
+      if (Math.hypot(p.x - post.x, p.y - post.y) > BOSS_POST_RANGE) continue;
+      const d = Math.hypot(p.x - ship.x, p.y - ship.y);
+      if (d >= best) continue;
+      best = d;
+      brain.preyId = p.id;
+    }
+    if (brain.preyId && brain.preyId !== before) {
+      this.host.tell(brain.preyId, { kind: "hunted", name: ship.name, color: ship.color });
+    }
+    if (!brain.preyId && before) brain.goal = { ...post };
+    if (!brain.preyId && Math.hypot(brain.goal.x - ship.x, brain.goal.y - ship.y) < 200) {
+      const angle = this.random() * Math.PI * 2;
+      brain.goal = { x: post.x + Math.cos(angle) * 500, y: post.y + Math.sin(angle) * 500 };
     }
   }
 

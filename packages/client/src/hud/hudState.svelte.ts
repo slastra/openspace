@@ -16,6 +16,18 @@ export interface LeaderboardEntry {
   isDead: boolean;
 }
 
+/** One life, from spawn to death. */
+export interface RunSummary {
+  seconds: number;
+  kills: number;
+  /** Most the ship and its drones were worth at once, in minerals. */
+  peak: number;
+  /** This browser's best peak, this life included. */
+  best: number;
+  /** This life set it. */
+  record: boolean;
+}
+
 /**
  * Reactive HUD state — the game loop pushes into this each frame, Svelte
  * components subscribe to whatever they need. Replaces the per-panel typed
@@ -43,6 +55,8 @@ class HudState {
   wreckCredits = $state(0);
   /** Drones the ship had when it died, left circling the wreck. */
   wreckDrones = $state(0);
+  /** How the life that just ended went. */
+  lastRun = $state<RunSummary | null>(null);
   /** performance.now() at the moment of death, for the wreck countdown. */
   diedAt = $state(0);
 
@@ -156,6 +170,7 @@ export type FeedEntry =
   | EmoteFeedEntry
   | BountyFeedEntry
   | HuntedFeedEntry
+  | BossFeedEntry
   | NoticeFeedEntry;
 
 /** Input shape for `pushFeedEntry` — same union but without the
@@ -165,6 +180,7 @@ export type FeedEntryInput =
   | Omit<EmoteFeedEntry, "pushedAt">
   | Omit<BountyFeedEntry, "pushedAt">
   | Omit<HuntedFeedEntry, "pushedAt">
+  | Omit<BossFeedEntry, "pushedAt">
   | Omit<NoticeFeedEntry, "pushedAt">;
 
 export interface KillFeedEntry {
@@ -201,6 +217,14 @@ export interface BountyFeedEntry {
 /** A pirate has picked you as its prey. */
 export interface HuntedFeedEntry {
   kind: "hunted";
+  name: string;
+  color: string;
+  pushedAt: number;
+}
+
+/** The Dreadnought has arrived; the map shows where. */
+export interface BossFeedEntry {
+  kind: "boss";
   name: string;
   color: string;
   pushedAt: number;

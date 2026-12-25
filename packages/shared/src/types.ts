@@ -50,7 +50,7 @@ export interface DesignateTargetMessage {
  * Discriminated union on `kind`. Add new event kinds here as features
  * land (killstreaks, etc.).
  */
-export type GameEvent = KillEvent | EmoteEvent | ModuleKillEvent | HuntedEvent;
+export type GameEvent = KillEvent | EmoteEvent | ModuleKillEvent | HuntedEvent | BossEvent;
 
 export interface KillEvent {
   kind: "kill";
@@ -92,6 +92,18 @@ export interface HuntedEvent {
   kind: "hunted";
   name: string;
   color: string;
+}
+
+/** Where the Dreadnought is. Sent to every pilot when it arrives and every
+ *  couple of seconds while it lives, since it is mostly out of their view. */
+export interface BossEvent {
+  kind: "boss";
+  name: string;
+  color: string;
+  x: number;
+  y: number;
+  /** Only the first report: worth announcing. */
+  arrived: boolean;
 }
 
 /** Outbound emote message from client to server. Server validates the
