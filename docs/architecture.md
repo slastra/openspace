@@ -159,7 +159,7 @@ with the hull.
   animation from what is left of the ship.
 - **Weight**: speed is 1 / (1 + weight / 100), floored at 0.35, and turn
   rate falls faster. Dash doubles speed, recalls the drones and burns the
-  core at 12 HP/s.
+  core at 18 HP/s.
 - **Spawn safety**: ships spawn at the most open of several random points
   near the center, with 20 s of damage immunity for the whole hull (shown
   as a pulsing alpha).

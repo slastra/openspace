@@ -302,8 +302,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
   /** Modules removed since the last frame. How each one goes depends on what
    *  is left of its ship, known once the whole patch is in. */
   const removedModules: Module[] = [];
-  /** Modules this player recycled, which come off without a bang. */
-  const recycled = new Set<string>();
+  /** Modules this player asked to recycle, which come off without a bang, and
+   *  when to give up on each: the server may refuse one it knows more about. */
+  const recycled = new Map<string, number>();
 
   function showRemovedModules() {
     if (removedModules.length === 0) return;
@@ -429,7 +430,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       }
       // Stays in recycle mode, so taking a branch apart is a run of clicks.
       net.recycleModule(target.id);
-      recycled.add(target.id);
+      recycled.set(target.id, performance.now() + RECYCLE_WAIT_MS);
       return;
     }
     if (placing) {
@@ -849,6 +850,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     }
     showRemovals();
     showRemovedModules();
+    for (const [id, giveUpAt] of recycled) if (now > giveUpAt) recycled.delete(id);
     renderUnits(units, renderTime, lastSeenServerTime, dt);
     renderProjectiles(projectiles, serverNow);
     tickAsteroids(asteroids, dt);
@@ -966,6 +968,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
     hud.pruneFeed(now);
   });
 }
+
+/** How long a recycled module may take to come off before it is treated as
+ *  refused. Well past a slow round trip. */
+const RECYCLE_WAIT_MS = 2000;
 
 /** Minimum gap between spawn-refused notices across repeated presses. */
 const SPAWN_NOTICE_COOLDOWN_MS = 1500;
