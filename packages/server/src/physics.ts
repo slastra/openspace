@@ -1,11 +1,11 @@
 import RAPIER from "@dimforge/rapier2d-compat";
-import { MAX_PLAYERS_PER_ROOM, TICK_DT } from "@openspace/shared";
+import { MAX_PLAYERS_PER_ROOM, MODULE_CELL, MODULE_RADIUS, TICK_DT, WORLD_HEIGHT, WORLD_WIDTH } from "@openspace/shared";
 
 // Rapier's InteractionGroups packs memberships+filter into a u32 (16 bits
-// each). We dedicate one bit per player slot for the wall passthrough
-// filter, so MAX_PLAYERS_PER_ROOM must stay ≤ 16. Throwing at module load
-// makes a future bump fail loudly instead of silently corrupting filters
-// (1 << ≥32 wraps to 1 in JS bitwise ops).
+// each). Each player slot has its own bit so a ship and its drones can pass
+// through each other, so MAX_PLAYERS_PER_ROOM must stay ≤ 16. Throwing at
+// module load makes a future bump fail loudly instead of silently
+// corrupting filters (1 << ≥32 wraps to 1 in JS bitwise ops).
 if (MAX_PLAYERS_PER_ROOM > 16) {
   throw new Error(
     `MAX_PLAYERS_PER_ROOM=${MAX_PLAYERS_PER_ROOM} exceeds Rapier's 16-bit ` +
@@ -64,11 +64,37 @@ export function createPhysicsWorld(): PhysicsWorld {
   return { world, eventQueue, handleMap: new Map() };
 }
 
+const WALL_THICKNESS = 40;
+
+/** Fence the world with 4 fixed walls just outside its edges. */
+export function addWorldWalls(phys: PhysicsWorld) {
+  const w = WORLD_WIDTH;
+  const h = WORLD_HEIGHT;
+  const t = WALL_THICKNESS;
+  for (const [x, y, hw, hh] of [
+    [w / 2, -t / 2, w / 2 + t, t / 2],
+    [w / 2, h + t / 2, w / 2 + t, t / 2],
+    [-t / 2, h / 2, t / 2, h / 2 + t],
+    [w + t / 2, h / 2, t / 2, h / 2 + t],
+  ] as const) {
+    const body = phys.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(x, y));
+    const collider = phys.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(hw, hh).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
+      body,
+    );
+    phys.handleMap.set(collider.handle, WALL_ENTITY_ID);
+  }
+}
+
 /** Free the WASM-allocated world. Call from `Room.onDispose`. */
 export function disposePhysicsWorld(phys: PhysicsWorld) {
   phys.world.free();
   phys.handleMap.clear();
 }
+
+/** Collider density of a ship's parts. Heavy, so contacts with light units
+ *  mostly shove the unit aside instead of stalling the ship. */
+const SHIP_DENSITY = 12;
 
 export interface BodyOptions {
   entityId: string;
@@ -77,19 +103,15 @@ export interface BodyOptions {
   radius: number;
   /** Restitution (bounciness). Default 0 — no bounce. */
   restitution?: number;
-  /** Collider density. Default 1. Bumping this for the player ship makes
-   *  contacts with light units mostly shove the unit aside instead of
-   *  stalling the ship — important for dash flow through your own swarm. */
-  density?: number;
-  /** Owner slot bit (0..14) used by Rapier collision groups so the
-   *  body's owner walls (which exclude this bit from their filter) let
-   *  the body pass through them. Omit for owner-less bodies — they get
-   *  the default "collide with everything" group. */
+  /** A ship's core rather than a drone: SHIP_DENSITY and SHIP_SOLVER_GROUPS. */
+  isShip?: boolean;
+  /** Owner slot bit (0..14) for Rapier's collision groups; lets drones pass
+   *  through their own ship and each other. Omit for owner-less bodies,
+   *  which collide with everything. */
   ownerBit?: number;
   /** When set with `ownerBit`, also exclude same-owner pairs from
    *  collision. Used for AI units so a dense swarm doesn't thrash the
-   *  solver. The body still collides with cross-team units, walls of
-   *  other owners, asteroids, and other-owner modules. */
+   *  solver. The body still collides with other teams and asteroids. */
   passSameOwner?: boolean;
 }
 
@@ -98,11 +120,9 @@ export interface BodyOptions {
  * Two colliders A and B collide iff
  *   `(A.memberships & B.filter) != 0 && (B.memberships & A.filter) != 0`.
  *
- * Owner-passthrough plan: every player gets one of bits 0..14 as their
- * "owner bit." Modules owned by player X have a filter that EXCLUDES
- * X's bit, so any dynamic body whose membership equals X's bit (X's own
- * units / ship) doesn't collide. Enemy bodies have different bits and
- * still collide normally.
+ * Every player gets one of bits 0..14 as their "owner bit". A ship (core and
+ * modules) is a member of its owner's bit; that owner's units filter the bit
+ * out, so they fly through their own ship while enemies are blocked by it.
  */
 function makeGroups(memberships: number, filter: number): number {
   return ((memberships & 0xffff) << 16) | (filter & 0xffff);
@@ -110,6 +130,17 @@ function makeGroups(memberships: number, filter: number): number {
 
 /** Default — collide with everything (and be collided by everything). */
 const GROUPS_DEFAULT = makeGroups(PLAYER_BITS_MASK, PLAYER_BITS_MASK);
+
+/** Solver-only bit for asteroids (free: player bits stop at 14). */
+const ASTEROID_BIT = 1 << 15;
+/** Asteroids push on everything except ships (see SHIP_SOLVER_GROUPS). */
+const ASTEROID_SOLVER_GROUPS = makeGroups(ASTEROID_BIT, 0xffff);
+/** Ships still report contacts with asteroids, for impact damage, but aren't
+ *  pushed by them: the simulation moves a hull out of rocks with the same
+ *  `resolveHull` the client predicts with. Rapier's solver eases overlaps out
+ *  over several ticks, which put a turning hull up to 20u per tick away from
+ *  its prediction. */
+const SHIP_SOLVER_GROUPS = makeGroups(0xffff, 0xffff & ~ASTEROID_BIT);
 
 /** Memberships = single owner bit, filter = all player bits. */
 function ownerMemberGroups(ownerBit: number): number {
@@ -121,19 +152,21 @@ function ownerMemberGroups(ownerBit: number): number {
  *  they belong to the same player. Used for AI units so dense same-team
  *  swarms don't fight the solver — boid `applySeparation` handles
  *  visible spacing instead. Cross-team unit pairs (different owner bits)
- *  still collide. The owner ship keeps the standard `ownerMemberGroups`,
- *  meaning it also stops bumping its own units — a side benefit
- *  (gliding through own swarm) since the solver fights are the cause
- *  of perceptible jitter when many rammers cluster. */
+ *  still collide. */
 function unitOwnerGroups(ownerBit: number): number {
   return makeGroups(1 << ownerBit, PLAYER_BITS_MASK & ~(1 << ownerBit));
 }
 
-/** Module filter excludes its owner's bit so the owner's units / ship
- *  pass through every building they own. Non-owner dynamic bodies have
- *  other membership bits and are still blocked. */
-function ownerPassthroughGroups(ownerBit: number): number {
-  return makeGroups(PLAYER_BITS_MASK, PLAYER_BITS_MASK & ~(1 << ownerBit));
+/**
+ * Physics side of an entity. Schema entities can't hold the live RigidBody
+ * (not serializable), so the room keeps a map of these by entity id.
+ */
+export interface BodyRef {
+  body: RAPIER.RigidBody;
+  colliderHandle: number;
+  /** Set for a ship's module: `body` is the whole ship's, shared with its
+   *  core and other modules. `removeBody` then takes only the collider. */
+  attached?: boolean;
 }
 
 /**
@@ -141,16 +174,13 @@ function ownerPassthroughGroups(ownerBit: number): number {
  * and the collider's handle (for the handleMap). The collider has
  * COLLISION_EVENTS active so it shows up in the room's drain pass.
  */
-export function addCombatantBody(
-  phys: PhysicsWorld,
-  opts: BodyOptions,
-): { body: RAPIER.RigidBody; colliderHandle: number } {
+export function addCombatantBody(phys: PhysicsWorld, opts: BodyOptions): BodyRef {
   // No linear damping: every combatant's velocity is commanded each tick
   // (setLinvel), so damping only made bodies travel slower than commanded
   // and the server ship slower than the client's stepPlayer prediction.
   const bodyDesc = RAPIER.RigidBodyDesc.dynamic()
     .setTranslation(opts.x, opts.y)
-    .lockRotations(); // Top-down ships don't spin under physics; rotation is a render-only concept.
+    .lockRotations(); // Contacts never spin a body; ships are turned by setBodyRotation.
   const body = phys.world.createRigidBody(bodyDesc);
 
   const groups =
@@ -162,9 +192,10 @@ export function addCombatantBody(
   const colliderDesc = RAPIER.ColliderDesc.ball(opts.radius)
     .setRestitution(opts.restitution ?? 0)
     .setFriction(0.0)
-    .setDensity(opts.density ?? 1)
+    .setDensity(opts.isShip ? SHIP_DENSITY : 1)
     .setCollisionGroups(groups)
     .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+  if (opts.isShip) colliderDesc.setSolverGroups(SHIP_SOLVER_GROUPS);
   const collider = phys.world.createCollider(colliderDesc, body);
 
   const handle = collider.handle;
@@ -173,56 +204,35 @@ export function addCombatantBody(
 }
 
 /**
- * Static collider for a player-built module. Default ball shape matches
- * the asteroid model — ball-vs-ball contacts produce smoother solver
- * behavior than ball-vs-cuboid (no normal flip at corners) and keep the
- * local-player predictor in lockstep with the server. Wall modules opt
- * into "cuboid" so adjacent placements form a continuous barrier (ball
- * walls on the 100u grid leave diagonal gaps a unit can slip through).
- *
- * `radius` is the module's `halfExtent` — for a ball it's the radius,
- * for a cuboid it's the (square) half-edge length.
+ * Attach a module's collider to its ship's body, at its cell. A ball, like
+ * everything else here: ball contacts have no corner normals to flip, and
+ * the client's `resolveHull` works on the same circles. Neighboring balls
+ * leave gaps smaller than any unit.
  */
-export function addModuleBody(
+export function addModuleCollider(
   phys: PhysicsWorld,
-  opts: {
-    entityId: string;
-    x: number;
-    y: number;
-    radius: number;
-    shape?: "ball" | "cuboid";
-    /** Owner slot bit. The owner's ship and units pass through the
-     *  module; everyone else collides with it. */
-    ownerBit?: number;
-  },
-): { body: RAPIER.RigidBody; colliderHandle: number } {
-  const bodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(opts.x, opts.y);
-  const body = phys.world.createRigidBody(bodyDesc);
-  const shape = opts.shape ?? "ball";
-  const colliderDesc =
-    shape === "cuboid"
-      ? RAPIER.ColliderDesc.cuboid(opts.radius, opts.radius)
-      : RAPIER.ColliderDesc.ball(opts.radius);
-  // Every owned module lets its owner through: units orbiting at home
-  // used to grind against their own base, and fresh units spawned inside
-  // its collider.
-  const groups =
-    opts.ownerBit !== undefined ? ownerPassthroughGroups(opts.ownerBit) : GROUPS_DEFAULT;
-  colliderDesc
-    .setRestitution(0)
-    .setFriction(0.0)
-    .setCollisionGroups(groups)
-    .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
-  const collider = phys.world.createCollider(colliderDesc, body);
+  ship: BodyRef,
+  opts: { entityId: string; gx: number; gy: number; ownerBit?: number },
+): BodyRef {
+  const collider = phys.world.createCollider(
+    RAPIER.ColliderDesc.ball(MODULE_RADIUS)
+      .setTranslation(opts.gx * MODULE_CELL, opts.gy * MODULE_CELL)
+      .setRestitution(0)
+      .setFriction(0.0)
+      .setDensity(SHIP_DENSITY)
+      .setSolverGroups(SHIP_SOLVER_GROUPS)
+      .setCollisionGroups(opts.ownerBit !== undefined ? ownerMemberGroups(opts.ownerBit) : GROUPS_DEFAULT)
+      .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS),
+    ship.body,
+  );
   phys.handleMap.set(collider.handle, opts.entityId);
-  return { body, colliderHandle: collider.handle };
+  return { body: ship.body, colliderHandle: collider.handle, attached: true };
 }
 
 /**
  * Live-update a unit collider's owner bit. Called from `claimWreckages`
  * when a transferred unit needs to start passing through its new
- * owner's walls AND share same-team passthrough with the new owner's
- * other units. Always applies the unit-variant groups (filter excludes
+ * owner's ship and other units. Always applies the unit-variant groups (filter excludes
  * own owner bit) — only units use this entry point; ship colliders
  * are created once at join and never re-bound. No-op if the collider
  * was destroyed between the lookup and the update.
@@ -245,26 +255,39 @@ export function setColliderOwnerBit(
 export function addAsteroidBody(
   phys: PhysicsWorld,
   opts: { entityId: string; x: number; y: number; radius: number },
-): { body: RAPIER.RigidBody; colliderHandle: number } {
+): BodyRef {
   const bodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(opts.x, opts.y);
   const body = phys.world.createRigidBody(bodyDesc);
   const colliderDesc = RAPIER.ColliderDesc.ball(opts.radius)
     .setRestitution(0)
     .setFriction(0.0)
+    .setSolverGroups(ASTEROID_SOLVER_GROUPS)
     .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
   const collider = phys.world.createCollider(colliderDesc, body);
   phys.handleMap.set(collider.handle, opts.entityId);
   return { body, colliderHandle: collider.handle };
 }
 
-/** Remove a body and its collider; clean up the handleMap entry. */
-export function removeCombatantBody(
-  phys: PhysicsWorld,
-  body: RAPIER.RigidBody,
-  colliderHandle: number,
-) {
-  phys.handleMap.delete(colliderHandle);
-  phys.world.removeRigidBody(body);
+/** Remove an entity from the physics world: its body and collider, or only
+ *  its collider when it is a module on a ship that lives on. */
+export function removeBody(phys: PhysicsWorld, ref: BodyRef) {
+  phys.handleMap.delete(ref.colliderHandle);
+  if (!ref.attached) {
+    phys.world.removeRigidBody(ref.body);
+    return;
+  }
+  // Already gone if the ship's body was removed first.
+  const collider = phys.world.getCollider(ref.colliderHandle);
+  if (collider) phys.world.removeCollider(collider, true);
+}
+
+/** Point a ship's hull. Its colliders turn with it about the core. */
+export function setBodyRotation(body: RAPIER.RigidBody, rotation: number) {
+  body.setRotation(rotation, true);
+}
+
+export function setBodyPosition(body: RAPIER.RigidBody, x: number, y: number) {
+  body.setTranslation({ x, y }, true);
 }
 
 export function setBodyVelocity(body: RAPIER.RigidBody, vx: number, vy: number) {

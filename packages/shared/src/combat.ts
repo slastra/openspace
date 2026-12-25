@@ -1,4 +1,4 @@
-import { PLAYER_CONTACT_RADIUS } from "./constants.js";
+import { MODULE_RADIUS, PLAYER_CONTACT_RADIUS } from "./constants.js";
 import { UNIT_KIND_META } from "./kinds.js";
 import { isKnownModuleKind } from "./modules.js";
 import type { ArenaState, Asteroid, Player, Module, Unit } from "./schema.js";
@@ -7,7 +7,7 @@ import type { ArenaState, Asteroid, Player, Module, Unit } from "./schema.js";
  * Anything in the world that has a position and HP. The simulation iterates
  * Combatants for collision and target acquisition without caring whether each
  * is a Player (human-controlled), a Unit (AI-controlled), or a Module
- * (player-built static).
+ * (a piece of a player's ship).
  */
 export type Combatant = Player | Unit | Module;
 
@@ -46,7 +46,7 @@ export function teamOf(c: Combatant): string {
 
 export function contactRadiusOf(c: Combatant): number {
   if (isPlayer(c)) return PLAYER_CONTACT_RADIUS;
-  if (isModule(c)) return c.contactRadius;
+  if (isModule(c)) return MODULE_RADIUS;
   return UNIT_KIND_META[c.kind]?.contactRadius ?? 9;
 }
 

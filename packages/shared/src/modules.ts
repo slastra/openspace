@@ -1,76 +1,66 @@
-import { MODULE_GRID_SNAP } from "./constants.js";
-
 /**
- * Per-kind stats for player-built modules. Mirrors the unit-kind pattern
- * (`UNIT_KIND_META`): adding a new module kind means dropping an entry
- * here, then teaching the server how to behave (if the module does
- * anything beyond standing there) and the client how to draw it.
+ * Per-kind stats for the modules a player builds onto their ship. Mirrors
+ * the unit-kind pattern (`UNIT_KIND_META`): a new kind is an entry here plus
+ * a drawing in client/src/render/modules.ts. Every module is a ball filling
+ * one cell of the hull grid (see hull.ts).
  */
 export interface ModuleKindMeta {
   /** Mineral cost charged on placement. */
   cost: number;
   /** Starting HP. Damage flows through the standard `applyDamage` path. */
   hp: number;
-  /** Square footprint half-extent. Doubles as collision ball radius (server
-   *  uses `addModuleBody(radius=halfExtent)` so client predictor agrees). */
-  halfExtent: number;
-  /** Supply slots this module contributes to its owner's cap, from the
-   *  moment construction completes. */
+  /** Slows the ship's flight and turning (see movement.ts). Counts from the
+   *  moment the module is placed. */
+  weight: number;
+  /** Supply this module adds to its owner's cap once construction completes. */
   supplyContribution: number;
   /** Seconds from placement until the module is finished. Until then it
-   *  does nothing (no firing, healing, supply or unit production) and its
-   *  HP climbs from MODULE_BUILD_START_HP_FRAC of max. */
+   *  does nothing (no firing, healing or supply) and its HP climbs from
+   *  MODULE_BUILD_START_HP_FRAC of max. It does hold the hull together. */
   buildSeconds: number;
   /** Credits paid to the enemy player who destroys it (scaled by build
    *  progress while it is unfinished). */
   killBounty: number;
-  /** Firing range in world units (combat modules only). */
+  /** Firing range in world units (weapon modules only). */
   abilityRange?: number;
-  /** Damage per shot (combat modules only). */
+  /** Damage per shot (weapon modules only). */
   abilityDamage?: number;
-  /** Cooldown between shots in seconds (combat modules only). */
+  /** Cooldown between shots in seconds (weapon modules only). */
   abilityCooldownSeconds?: number;
-  /** Physics collider shape. Defaults to "ball" — existing modules keep
-   *  their circular hitbox. "cuboid" gives a full square footprint, which
-   *  is what walls need so adjacent placements form a continuous barrier
-   *  (ball colliders on the 100u grid leave diagonal gaps a unit can slip
-   *  through). */
-  colliderShape?: "ball" | "cuboid";
-  /** Per-player placement cap for this kind. Omitted = no per-kind limit
-   *  (only the global MAX_MODULES_PER_PLAYER applies). Used by strategic
-   *  modules that should remain singular (e.g. the base — there's
-   *  exactly one home, multiples would let one player dominate too much
-   *  map via the claim radius and make spawn-at-base ambiguous). */
+  /** Cap on this kind per ship. Omitted = only MAX_MODULES_PER_SHIP applies. */
   maxPerPlayer?: number;
-  /** HP/sec restored to every friendly Combatant in `healRange`. Only set
-   *  on healing modules (e.g. medbay). Stacks with repair-drone heals
-   *  on the same target up to maxHp. */
+  /** HP/sec restored to every friendly Combatant in `healRange`. Stacks with
+   *  repair-drone heals on the same target up to maxHp. */
   healHps?: number;
   /** Aura radius (world units) over which `healHps` is applied. */
   healRange?: number;
 }
 
-export const SUPPLY: ModuleKindMeta = {
-  cost: 12,
-  hp: 80,
-  halfExtent: 35,
-  supplyContribution: 5,
-  buildSeconds: 10,
-  killBounty: 12,
+/** Hull: the cheap, light piece that joins everything else to the core. */
+export const HULL: ModuleKindMeta = {
+  cost: 2,
+  hp: 70,
+  weight: 1,
+  supplyContribution: 0,
+  buildSeconds: 2,
+  killBounty: 2,
 };
 
-/**
- * Turret — stationary defensive module. Acquires the nearest enemy
- * combatant within `abilityRange` and pumps a hitscan laser on cooldown.
- * Same beam visual as the LASER unit; rotates its barrel to face the target.
- *
- * 96 DPS now (24 dmg × 4 shots/sec). Comfortably handles 4–5 gunners on
- * its own and remains the anchor of a wall-ringed defensive position.
- */
+/** Armor: tough and heavy. Put it where the shots come from. */
+export const ARMOR: ModuleKindMeta = {
+  cost: 6,
+  hp: 280,
+  weight: 4,
+  supplyContribution: 0,
+  buildSeconds: 4,
+  killBounty: 6,
+};
+
+/** Turret: fires a hitscan laser at the nearest enemy in range (96 DPS). */
 export const TURRET: ModuleKindMeta = {
   cost: 18,
   hp: 80,
-  halfExtent: 28,
+  weight: 3,
   supplyContribution: 0,
   buildSeconds: 12,
   killBounty: 18,
@@ -79,66 +69,22 @@ export const TURRET: ModuleKindMeta = {
   abilityCooldownSeconds: 0.25,
 };
 
-/**
- * Wall — pure defensive obstacle. No firing, no supply, no shield projection
- * of its own (the existing SHIELDER unit auto-buffs it like any other
- * Combatant). Cuboid collider fully fills its 100u grid cell so adjacent
- * walls touch face-to-face and form a continuous barrier. Tough enough
- * to take ~13 rammer pops to break a single section, so a wall ring is
- * a real investment of enemy effort to crack.
- */
-export const WALL: ModuleKindMeta = {
-  cost: 6,
-  hp: 280,
-  halfExtent: 50,
-  supplyContribution: 0,
-  buildSeconds: 4,
-  killBounty: 6,
-  colliderShape: "cuboid",
+/** Bay: room for more drones. */
+export const BAY: ModuleKindMeta = {
+  cost: 12,
+  hp: 80,
+  weight: 3,
+  supplyContribution: 6,
+  buildSeconds: 10,
+  killBounty: 12,
 };
 
-/**
- * Base — every player's home command module. Three roles:
- *  1. Production gate. Without a live owned base, the player cannot spawn
- *     any units. Unit costs only apply on top of having a base.
- *  2. Spawn anchor. Units spawn at the base; the player respawns there on
- *     death (with a small jitter) so the base is your literal home.
- *  3. Territorial claim — enemies can't place any new module within
- *     `BASE_CLAIM_RADIUS_U` of your base.
- *
- * Free + capped to 1 per player. The cost isn't credits, it's the
- * placement decision: where you drop your base defines your home and
- * everything else (walls, turrets, supplies) clusters around it. Free to
- * build but the richest kill on the map: losing it costs the owner their
- * production, and pays the raider well.
- */
-export const BASE: ModuleKindMeta = {
-  cost: 0,
-  hp: 100,
-  halfExtent: 32,
-  supplyContribution: 0,
-  buildSeconds: 6,
-  killBounty: 40,
-  maxPerPlayer: 1,
-};
-
-/**
- * Medbay — passive healing aura. Restores `healHps` per second to every
- * friendly Combatant (units, ships, AND modules including walls)
- * within `healRange`, capped at each target's maxHp. Per-target rate is
- * fixed; total throughput scales with how many things in the aura need
- * healing. Two per player, so a sprawling base can be covered by two
- * overlapping zones.
- *
- * Doesn't outpace dedicated DPS (96 turret DPS vs 25 heal/sec is a
- * losing trade on any single target) but meaningfully sustains a wall
- * ring and a unit swarm together — enough that throwing a few rammers
- * at a defended base no longer chips through unchallenged.
- */
+/** Medbay: heals every friendly thing in range, the ship's own modules
+ *  included. Two per ship, so healing can't outpace a focused attack. */
 export const MEDBAY: ModuleKindMeta = {
   cost: 16,
   hp: 80,
-  halfExtent: 30,
+  weight: 3,
   supplyContribution: 0,
   buildSeconds: 12,
   killBounty: 16,
@@ -148,10 +94,10 @@ export const MEDBAY: ModuleKindMeta = {
 };
 
 export const MODULE_KIND_META: Record<string, ModuleKindMeta> = {
-  base: BASE,
-  supply: SUPPLY,
+  hull: HULL,
+  armor: ARMOR,
   turret: TURRET,
-  wall: WALL,
+  bay: BAY,
   medbay: MEDBAY,
 };
 
@@ -159,11 +105,6 @@ export type ModuleKindName = keyof typeof MODULE_KIND_META;
 
 export function isKnownModuleKind(kind: string): kind is ModuleKindName {
   return Object.prototype.hasOwnProperty.call(MODULE_KIND_META, kind);
-}
-
-/** Snap an arbitrary world coordinate onto the module-placement grid. */
-export function snapToGrid(v: number): number {
-  return Math.round(v / MODULE_GRID_SNAP) * MODULE_GRID_SNAP;
 }
 
 /** Maximum fraction of cost refunded when recycling a module at full HP.

@@ -1,5 +1,6 @@
 import {
   ASTEROID_TIERS,
+  ASTEROID_MIN_SPACING,
   Asteroid,
   asteroidRadius,
   ArenaState,
@@ -17,7 +18,18 @@ import {
   PROJECTILE_RADIUS,
   PlayerInput,
   Projectile,
+  HULL_MAX_CELL,
+  MODULE_CELL,
+  MODULE_RADIUS,
+  SPAWN_AREA_HALF_EXTENT,
   STARTING_CREDITS,
+  cellToWorld,
+  hullRadius,
+  hullReaches,
+  hullWeight,
+  CircleObstacle,
+  resolveHull,
+  turnHull,
   moduleBuildProgress,
   moduleKillBounty,
   MODULE_BUILD_START_HP_FRAC,
@@ -35,7 +47,6 @@ import {
   contactRadiusOf,
   isNeutral,
   isPlayer,
-  BASE_ATTACK_COOLDOWN_MS,
   GameEvent,
   isInvulnerable,
   isModule,
@@ -49,12 +60,14 @@ import {
 } from "@openspace/shared";
 import { WALL_ENTITY_ID } from "./physics.js";
 import {
+  BodyRef,
   bodyPosition,
   bodyVelocity,
   drainContacts,
   PhysicsWorld,
-  removeCombatantBody,
-  RigidBody,
+  removeBody,
+  setBodyPosition,
+  setBodyRotation,
   setBodyVelocity,
   setColliderOwnerBit,
   stepWorld,
@@ -73,21 +86,45 @@ import {
 } from "./spatial.js";
 import type { Player, Module, Unit, UnitKindMeta } from "@openspace/shared";
 
-/**
- * Side-table of physics references for an entity. Schema entities can't hold
- * the live RigidBody (not serializable); ArenaRoom owns this map and passes
- * it into the simulation each tick.
- */
-export interface BodyRef {
-  body: RigidBody;
-  colliderHandle: number;
+/** A ship's modules plus the totals derived from them. Rebuilt every tick. */
+export interface Hull {
+  modules: Module[];
+  weight: number;
+  radius: number;
+}
+
+const BARE_HULL: Hull = { modules: [], weight: 0, radius: PLAYER_CONTACT_RADIUS };
+
+/** The hull `ownerId` flies this tick (a bare core if it has no modules). */
+export function hullOf(ctx: SimContext, ownerId: string): Hull {
+  return ctx.hulls.get(ownerId) ?? BARE_HULL;
+}
+
+function rebuildHulls(state: ArenaState, hulls: Map<string, Hull>) {
+  hulls.clear();
+  for (const m of state.modules.values()) {
+    const hull = hulls.get(m.ownerId);
+    if (hull) hull.modules.push(m);
+    else hulls.set(m.ownerId, { modules: [m], weight: 0, radius: 0 });
+  }
+  for (const hull of hulls.values()) {
+    hull.weight = hullWeight(hull.modules);
+    hull.radius = hullRadius(hull.modules);
+  }
+}
+
+/** Put a module at its cell of its ship, in world coordinates. */
+export function positionModule(m: Module, ship: Player) {
+  const p = cellToWorld(ship, m.gx, m.gy);
+  m.x = p.x;
+  m.y = p.y;
 }
 
 /**
  * Result of one server tick. Surfaces asteroid IDs culled this tick so
  * the room can schedule replacements; ArenaRoom owns the respawn queue.
  * `events` is a per-tick log of GameEvents the room broadcasts (kills,
- * base-attack alerts, etc.); pulled out and zeroed each tick.
+ * bounties, etc.); pulled out and zeroed each tick.
  */
 export interface TickResult {
   culledAsteroidIds: string[];
@@ -95,8 +132,8 @@ export interface TickResult {
 }
 
 /** Event emitted by the simulation, augmented with optional `targetSessionId`
- *  for events that should be sent to one client only (e.g. base-attack
- *  alerts). ArenaRoom uses the field to choose broadcast vs client.send. */
+ *  for events that should be sent to one client only (e.g. module
+ *  bounties). ArenaRoom uses the field to choose broadcast vs client.send. */
 export type TickEvent = {
   event: GameEvent;
   /** When set, deliver only to this client; otherwise broadcast to all. */
@@ -158,18 +195,16 @@ export interface SimContext {
   unitCooldownById: Map<string, number>;
   /** Per-module fire-cooldown clock (seconds). Same role as above. */
   moduleCooldownById: Map<string, number>;
-  /** Owner-bit lookup from sessionId — drives the wall-passthrough
-   *  collision filter. Optional so existing test SimContexts that don't
+  /** Every ship's hull, by owner. Rebuilt at the top of every tick. */
+  hulls: Map<string, Hull>;
+  /** Owner-bit lookup from sessionId — lets claimed units pass through
+   *  their new ship. Optional so existing test SimContexts that don't
    *  build the room scaffolding still construct cleanly. */
   ownerBitOf?: (sessionId: string) => number | undefined;
-  /** Per-tick scratch list of GameEvents to broadcast (kills, base
-   *  alerts). Cleared at the start of every `simulateTick`; ArenaRoom
+  /** Per-tick scratch list of GameEvents to broadcast (kills,
+   *  bounties). Cleared at the start of every `simulateTick`; ArenaRoom
    *  drains it from TickResult.events at the end. */
   pendingEvents: TickEvent[];
-  /** Per-base last-alert wall-clock time. Drives the BASE_ATTACK_COOLDOWN_MS
-   *  suppression so a sustained attack only fires ONE toast every 30s
-   *  instead of one per damaging hit. */
-  lastBaseAlertAt: Map<string, number>;
 }
 
 export function simulateTick(
@@ -181,20 +216,22 @@ export function simulateTick(
 ): TickResult {
   ctx.tickIndex = (ctx.tickIndex + 1) | 0;
   ctx.pendingEvents.length = 0;
-  applyPlayerInputs(state, inputQueues, bodyRefs, ctx.inputCursors);
+  rebuildHulls(state, ctx.hulls);
+  applyPlayerInputs(state, inputQueues, bodyRefs, ctx);
   advanceConstruction(state);
   applySupplyDeactivation(state);
   rebuildTickGrids(ctx.grids, state);
   runUnitAI(state, bodyRefs, ctx);
   stepWorld(phys);
+  // Ships first: contact damage uses how fast they really moved.
+  moveShips(state, bodyRefs, ctx);
   resolveCollisions(state, phys, bodyRefs, ctx);
-  readBackPlayers(state, bodyRefs);
   readBackUnits(state, bodyRefs);
   // Re-index at the post-step positions so every pass below (abilities,
   // auras, projectiles, explosions, and the room's AOI views) queries
   // where things are now, not where they were before the physics step.
   rebuildTickGrids(ctx.grids, state);
-  mineAsteroids(state, ctx.creditAccrual, ctx.grids, phys, bodyRefs);
+  mineAsteroids(state, ctx, phys, bodyRefs);
   runUnitAbilities(state, ctx);
   runModuleAbilities(state, ctx);
   runRepairs(state);
@@ -218,34 +255,34 @@ const MAX_INPUT_BACKLOG = 3;
 export interface InputCursor {
   last: PlayerInput | null;
   debt: number;
-  /** The player's ownedUnitCount over the last FLEET_HISTORY_TICKS ticks.
-   *  An input's claimed `fleet` is floored at the smallest of these: an
-   *  honest client's count is at most a round trip stale, while a client
-   *  can't claim a smaller fleet than it has had recently to go faster. */
-  fleetHistory: number[];
+  /** The ship's hull weight over the last WEIGHT_HISTORY_TICKS ticks. An
+   *  input's claimed `weight` is floored at the smallest of these: an honest
+   *  client's figure is at most a round trip stale, while a client can't
+   *  claim a lighter hull than it has had recently to go faster. */
+  weightHistory: number[];
 }
 
-/** One second of fleet-count history: comfortably longer than a round trip. */
-const FLEET_HISTORY_TICKS = 30;
+/** One second of hull-weight history: comfortably longer than a round trip. */
+const WEIGHT_HISTORY_TICKS = 30;
 
 function applyPlayerInputs(
   state: ArenaState,
   queues: Map<string, PlayerInput[]>,
   bodyRefs: Map<string, BodyRef>,
-  cursors: Map<string, InputCursor>,
+  ctx: SimContext,
 ) {
   for (const [sessionId, player] of state.players) {
     const queue = queues.get(sessionId) ?? [];
     const ref = bodyRefs.get(sessionId);
     if (!ref) continue;
-    let cursor = cursors.get(sessionId);
+    let cursor = ctx.inputCursors.get(sessionId);
     if (!cursor) {
-      cursor = { last: null, debt: 0, fleetHistory: [] };
-      cursors.set(sessionId, cursor);
+      cursor = { last: null, debt: 0, weightHistory: [] };
+      ctx.inputCursors.set(sessionId, cursor);
     }
 
-    cursor.fleetHistory.push(player.ownedUnitCount);
-    if (cursor.fleetHistory.length > FLEET_HISTORY_TICKS) cursor.fleetHistory.shift();
+    cursor.weightHistory.push(hullOf(ctx, sessionId).weight);
+    if (cursor.weightHistory.length > WEIGHT_HISTORY_TICKS) cursor.weightHistory.shift();
 
     if (player.hp <= 0) {
       for (const input of queue) player.lastProcessedInputSeq = input.seq;
@@ -277,25 +314,25 @@ function applyPlayerInputs(
       cursor.last = input;
     }
 
-    // Simulate the input with the dash state and fleet drag the client
+    // Simulate the input with the dash state and hull weight the client
     // predicted it with, so the two can't drift apart at dash press and
-    // release or while dash burn is killing units between snapshots.
+    // release or in the moments after a module is built or lost.
     player.dashing = input.dash;
-    const fleet = Math.max(input.fleet, Math.min(...cursor.fleetHistory));
+    const weight = Math.max(input.weight, Math.min(...cursor.weightHistory));
     const desired = playerDesiredVelocity(
       player.x,
       player.y,
       input.targetX,
       input.targetY,
-      playerSpeedMultiplier(input.dash, fleet),
+      playerSpeedMultiplier(input.dash, weight),
     );
     setBodyVelocity(ref.body, desired.vx, desired.vy);
-    // Face the cursor (desired direction), not the actual velocity. When
-    // the ship is pressed against an obstacle Rapier wiggles it tangentially
-    // which would make atan2(vel) jitter; using the input direction matches
-    // the client predictor (stepPlayer) and stays steady on contact.
+    // Turn toward the cursor (desired direction), not the actual velocity,
+    // which wiggles while the ship is pressed against an obstacle. Matches
+    // the client predictor (stepPlayer).
     if (desired.speed > 0) {
-      player.rotation = Math.atan2(desired.vy, desired.vx);
+      player.rotation = turnHull(player.rotation, Math.atan2(desired.vy, desired.vx), weight, TICK_DT);
+      setBodyRotation(ref.body, player.rotation);
     }
   }
 }
@@ -521,15 +558,36 @@ function applySeparation(
   return { vx: desired.vx + sx * blend, vy: desired.vy + sy * blend };
 }
 
-function readBackPlayers(state: ArenaState, bodyRefs: Map<string, BodyRef>) {
+/**
+ * Take each ship's position from the physics step, move its hull out of any
+ * rock it ran or turned into, and carry its modules along. Rocks are
+ * resolved here rather than by Rapier so the server and the client's
+ * predictor run the same code (see SHIP_SOLVER_GROUPS).
+ */
+function moveShips(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimContext) {
   for (const [sessionId, player] of state.players) {
     const ref = bodyRefs.get(sessionId);
     if (!ref) continue;
+    const hull = hullOf(ctx, sessionId);
     const pos = bodyPosition(ref.body);
+    if (player.hp > 0) {
+      const rocks: CircleObstacle[] = [];
+      const query = hull.radius * 2 + MAX_ASTEROID_RADIUS;
+      ctx.grids.asteroids.forEachInRadius(pos.x, pos.y, query, (a) => {
+        rocks.push({ x: a.x, y: a.y, radius: asteroidRadius(a.radius, a.hp, a.maxHp) });
+      });
+      const clear = resolveHull({ ...pos, rotation: player.rotation }, hull.modules, rocks);
+      if (clear.x !== pos.x || clear.y !== pos.y) {
+        setBodyPosition(ref.body, clear.x, clear.y);
+        setBodyVelocity(ref.body, (clear.x - player.x) / TICK_DT, (clear.y - player.y) / TICK_DT);
+        pos.x = clear.x;
+        pos.y = clear.y;
+      }
+    }
     player.x = clamp(pos.x, 0, WORLD_WIDTH);
     player.y = clamp(pos.y, 0, WORLD_HEIGHT);
-    // Rotation is set in applyPlayerInputs from the desired (cursor) direction
-    // — see the comment there for why we don't use actual velocity here.
+    // Rotation was already set in applyPlayerInputs.
+    for (const m of hull.modules) positionModule(m, player);
   }
 }
 
@@ -609,21 +667,13 @@ function resolveCollisions(
     if (aIsWall && bIsWall) return;
     if (aIsWall || bIsWall) {
       const victim = lookupCombatant(state, aIsWall ? idB : idA);
-      // Modules are static and may live next to walls — skip wall instakill
-      // for them. Players & units (mobile) still get insta-popped on impact.
-      // Spawn-invuln players also get a pass — otherwise a fresh ship that
-      // glides into the perimeter during their grace window dies anyway.
-      if (
-        victim &&
-        victim.hp > 0 &&
-        !isModule(victim) &&
-        !isInvulnerable(victim, state.serverTime)
-      ) {
+      // Whatever touches the edge is destroyed: a drone, one module, or the
+      // whole ship if it's the core. Spawn protection covers all of it.
+      if (victim && victim.hp > 0 && !isProtected(state, victim)) {
         victim.shield = 0;
         victim.hp = 0;
-        // Wall is environmental — clear attribution so the death yields
-        // no bounty (the wall didn't earn it).
-        if (isPlayer(victim)) lastAttackerByVictim.delete(victim.id);
+        // The wall is environmental: no attacker, so no bounty or kill.
+        lastAttackerByVictim.delete(victim.id);
       }
       return;
     }
@@ -636,7 +686,7 @@ function resolveCollisions(
     if (aIsAsteroid || bIsAsteroid) {
       const victim = lookupCombatant(state, aIsAsteroid ? idB : idA);
       if (!victim || victim.hp <= 0) return;
-      if (isInvulnerable(victim, state.serverTime)) return;
+      if (isProtected(state, victim)) return;
       const ref = bodyRefs.get(victim.id);
       if (!ref) return;
       const v = bodyVelocity(ref.body);
@@ -660,11 +710,8 @@ function resolveCollisions(
     const vb = bodyVelocity(refB.body);
     const relSpeed = Math.hypot(va.x - vb.x, va.y - vb.y);
     const dmg = impactDamage(relSpeed);
-    // Route through damage() so base-attack alerts fire on player-ship-
-    // rams-base collisions (otherwise the direct applyDamage bypassed
-    // the alert path). damage() also re-applies the invuln check.
-    damage(a, dmg, teamOf(b), ctx, state.serverTime);
-    damage(b, dmg, teamOf(a), ctx, state.serverTime);
+    damage(a, dmg, teamOf(b), ctx, state);
+    damage(b, dmg, teamOf(a), ctx, state);
     // Rammers carry a payload — any cross-team contact detonates them. The
     // existing `runExplosions` pass picks up the dead rammer this same tick
     // and applies its `explodeRadius`/`explodeDamage` AOE (with chain
@@ -694,39 +741,24 @@ function damage(
   amount: number,
   attackerId: string | undefined,
   ctx: SimContext,
-  now: number,
+  state: ArenaState,
 ) {
   // Spawn invulnerability — fresh / just-respawned ships fully ignore
   // incoming damage for SPAWN_INVULN_MS. We also skip attribution so a
   // hit that landed during invuln doesn't queue up a stale "killed by"
   // record for the next time they actually die.
-  if (isInvulnerable(victim, now)) return;
+  if (isProtected(state, victim)) return;
   applyDamage(victim, amount);
-  // Players track for the kill-toast + bounty on respawn wreckage,
-  // modules for the kill-bounty refund (see moduleKillBounty).
+  // Players track for the kill toast, modules for the kill bounty.
   if (attackerId && (isPlayer(victim) || isModule(victim))) {
     ctx.lastAttackerByVictim.set(victim.id, attackerId);
   }
-  // Base-under-attack alert. Fires when a base module takes damage,
-  // routed PRIVATELY to the base owner (TickEvent.targetSessionId), and
-  // suppressed by BASE_ATTACK_COOLDOWN_MS so a sustained attack only
-  // produces ONE toast every 30s instead of one per damaging hit.
-  // Uses a minimal duck-type check on `kind` to avoid pulling in
-  // isModule (which would require another import shuffle and the
-  // string comparison is cheaper anyway).
-  if ((victim as { kind?: string }).kind === "base") {
-    const baseOwner = (victim as { ownerId?: string }).ownerId;
-    if (baseOwner) {
-      const lastAt = ctx.lastBaseAlertAt.get(baseOwner) ?? 0;
-      if (now - lastAt >= BASE_ATTACK_COOLDOWN_MS) {
-        ctx.lastBaseAlertAt.set(baseOwner, now);
-        ctx.pendingEvents.push({
-          targetSessionId: baseOwner,
-          event: { kind: "base-attack" },
-        });
-      }
-    }
-  }
+}
+
+/** Spawn protection covers a ship's modules along with its core. */
+function isProtected(state: ArenaState, c: Combatant): boolean {
+  const ship = isModule(c) ? state.players.get(c.ownerId) : c;
+  return ship !== undefined && isInvulnerable(ship, state.serverTime);
 }
 
 /** Map an impact speed to HP damage, clamped between MIN and MAX. */
@@ -802,7 +834,7 @@ function runUnitAbilities(state: ArenaState, ctx: SimContext) {
           continue;
         }
       }
-      damage(target, dmg, unit.ownerId, ctx, state.serverTime);
+      damage(target, dmg, unit.ownerId, ctx, state);
     }
     ctx.unitCooldownById.set(unit.id, cd);
     // Wrap to keep uint16 range; client only watches for "value increased"
@@ -891,7 +923,7 @@ function runModuleAbilities(state: ArenaState, ctx: SimContext) {
     const dx = target.x - s.x;
     const dy = target.y - s.y;
     if (dx * dx + dy * dy > range * range) continue;
-    damage(target, dmg, s.ownerId, ctx, state.serverTime);
+    damage(target, dmg, s.ownerId, ctx, state);
     ctx.moduleCooldownById.set(s.id, cd);
     s.fireCount = (s.fireCount + 1) & 0xffff;
   }
@@ -993,7 +1025,7 @@ function runExplosions(state: ArenaState, ctx: SimContext) {
         const dx = c.x - unit.x;
         const dy = c.y - unit.y;
         if (dx * dx + dy * dy > radSq) return;
-        damage(c, dmg, unit.ownerId, ctx, state.serverTime);
+        damage(c, dmg, unit.ownerId, ctx, state);
       });
       progressed = true;
     }
@@ -1011,7 +1043,7 @@ function runExplosions(state: ArenaState, ctx: SimContext) {
 const MAX_CONTACT_RADIUS = Math.max(
   PLAYER_CONTACT_RADIUS,
   ...Object.values(UNIT_KIND_META).map((m) => m.contactRadius),
-  ...Object.values(MODULE_KIND_META).map((m) => m.halfExtent),
+  MODULE_RADIUS,
 );
 const PROJECTILE_HIT_QUERY_RADIUS = MAX_CONTACT_RADIUS + PROJECTILE_RADIUS;
 
@@ -1046,7 +1078,7 @@ function stepProjectiles(state: ArenaState, ctx: SimContext) {
       victim = c;
     });
     if (victim) {
-      damage(victim, p.damage, p.ownerId, ctx, state.serverTime);
+      damage(victim, p.damage, p.ownerId, ctx, state);
       removed.push(id);
     }
   }
@@ -1161,9 +1193,8 @@ function runRepairs(state: ArenaState) {
  * Player ships also mine (weaker DPS) so a starting player without miners
  * can bootstrap an economy by parking on a rock.
  */
-/** Grid query radius for ship mining: reaches the biggest asteroid tier. */
-const PLAYER_MINING_QUERY_RADIUS =
-  PLAYER_CONTACT_RADIUS + Math.max(...ASTEROID_TIERS.map((t) => t.radius)) + PLAYER_MINING_REACH;
+/** Largest asteroid tier, for grid queries around a hull. */
+const MAX_ASTEROID_RADIUS = Math.max(...ASTEROID_TIERS.map((t) => t.radius));
 
 /** Asteroids that lost HP this tick; their colliders are resized after. */
 const minedThisTick = new Set<Asteroid>();
@@ -1172,14 +1203,13 @@ const ASTEROID_RESIZE_STEP = 0.25;
 
 function mineAsteroids(
   state: ArenaState,
-  creditAccrual: Map<string, number>,
-  grids: TickGrids,
+  ctx: SimContext,
   phys: PhysicsWorld,
   bodyRefs: Map<string, BodyRef>,
 ) {
   minedThisTick.clear();
-  mineWithUnits(state, creditAccrual);
-  mineWithShips(state, creditAccrual, grids);
+  mineWithUnits(state, ctx.creditAccrual);
+  mineWithShips(state, ctx);
   // A mined rock shrinks: keep its collider at the size clients draw it.
   for (const asteroid of minedThisTick) {
     const ref = bodyRefs.get(asteroid.id);
@@ -1218,19 +1248,18 @@ function mineWithUnits(state: ArenaState, creditAccrual: Map<string, number>) {
   }
 }
 
-function mineWithShips(state: ArenaState, creditAccrual: Map<string, number>, grids: TickGrids) {
+/** A ship mines with any part of its hull that touches a rock. */
+function mineWithShips(state: ArenaState, ctx: SimContext) {
+  const { creditAccrual, grids } = ctx;
   if (PLAYER_MINING_DPS <= 0) return;
   for (const [sessionId, player] of state.players) {
     if (player.hp <= 0) continue;
-    grids.asteroids.forEachInRadius(player.x, player.y, PLAYER_MINING_QUERY_RADIUS, (asteroid) => {
+    const hull = hullOf(ctx, sessionId);
+    const query = hull.radius + MAX_ASTEROID_RADIUS + PLAYER_MINING_REACH;
+    grids.asteroids.forEachInRadius(player.x, player.y, query, (asteroid) => {
       if (asteroid.hp <= 0) return;
-      const reach =
-        PLAYER_CONTACT_RADIUS +
-        asteroidRadius(asteroid.radius, asteroid.hp, asteroid.maxHp) +
-        PLAYER_MINING_REACH;
-      const dx = asteroid.x - player.x;
-      const dy = asteroid.y - player.y;
-      if (dx * dx + dy * dy > reach * reach) return;
+      const reach = asteroidRadius(asteroid.radius, asteroid.hp, asteroid.maxHp) + PLAYER_MINING_REACH;
+      if (!hullReaches(player, hull.modules, asteroid.x, asteroid.y, reach)) return;
       const damage = Math.min(asteroid.hp, PLAYER_MINING_DPS * TICK_DT);
       asteroid.hp = Math.max(0, asteroid.hp - damage);
       asteroid.lastHitBy = sessionId;
@@ -1272,7 +1301,7 @@ function claimWreckages(
       for (const [uid, u] of state.units) {
         if (u.wreckageId !== wid) continue;
         const ref = bodyRefs.get(uid);
-        if (ref) removeCombatantBody(phys, ref.body, ref.colliderHandle);
+        if (ref) removeBody(phys, ref);
         bodyRefs.delete(uid);
         state.units.delete(uid);
         forgetUnit(ctx, uid);
@@ -1283,13 +1312,9 @@ function claimWreckages(
 
     let claimerId = "";
     let claimer: Player | null = null;
-    const reach = PLAYER_CONTACT_RADIUS + w.halfSize;
-    const reachSq = reach * reach;
     for (const [pid, p] of state.players) {
       if (p.hp <= 0) continue;
-      const dx = p.x - w.x;
-      const dy = p.y - w.y;
-      if (dx * dx + dy * dy <= reachSq) {
+      if (hullReaches(p, hullOf(ctx, pid).modules, w.x, w.y, w.halfSize)) {
         claimer = p;
         claimerId = pid;
         break;
@@ -1309,12 +1334,8 @@ function claimWreckages(
       u.slotIndex = takeLowestFreeSlot(takenSlots);
       const meta = UNIT_KIND_META[u.kind];
       if (meta) claimer.supplyUsed += meta.supplyCost;
-      // Each claimed unit re-counts toward the new captain's fleet drag —
-      // so claiming a fat wreckage stack instantly weighs you down.
       claimer.ownedUnitCount++;
-      // Refresh the unit's collision-group membership so it now passes
-      // through the new owner's walls (and stops passing through the old
-      // owner's, who is presumably dead at this point anyway).
+      // Refresh the unit's collision group so it passes through its new ship.
       if (claimerBit !== undefined) {
         const ref = bodyRefs.get(u.id);
         if (ref) setColliderOwnerBit(phys, ref.colliderHandle, claimerBit);
@@ -1349,6 +1370,59 @@ export function takeLowestFreeSlot(taken: Set<number>): number {
   return i;
 }
 
+/**
+ * Take a module off its ship: collider, side tables, and the supply a
+ * finished one was adding. Units over a lowered cap stay but sleep (see
+ * applySupplyDeactivation).
+ */
+export function removeModule(
+  state: ArenaState,
+  m: Module,
+  bodyRefs: Map<string, BodyRef>,
+  phys: PhysicsWorld,
+  ctx: SimContext,
+) {
+  const owner = state.players.get(m.ownerId);
+  const supply = MODULE_KIND_META[m.kind]?.supplyContribution ?? 0;
+  if (owner && m.completesAt <= 0) owner.supplyCap = Math.max(0, owner.supplyCap - supply);
+  const ref = bodyRefs.get(m.id);
+  if (ref) removeBody(phys, ref);
+  bodyRefs.delete(m.id);
+  state.modules.delete(m.id);
+  ctx.moduleCooldownById.delete(m.id);
+  ctx.lastAttackerByVictim.delete(m.id);
+}
+
+/** Fraction of its modules' cost a dead ship leaves in its wreck. */
+const WRECK_MODULE_VALUE_FRAC = 0.5;
+/** Largest hull there is room for: the far corner of the build grid. */
+const MAX_HULL_RADIUS = Math.hypot(HULL_MAX_CELL, HULL_MAX_CELL) * MODULE_CELL + MODULE_RADIUS;
+const SPAWN_CANDIDATES = 24;
+
+/** A spot near the world center clear of rocks, as far as possible from
+ *  other live ships. */
+export function openSpawnPoint(state: ArenaState): { x: number; y: number } {
+  let best = { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2 };
+  let bestGap = -Infinity;
+  for (let i = 0; i < SPAWN_CANDIDATES; i++) {
+    const x = WORLD_WIDTH / 2 + (Math.random() * 2 - 1) * SPAWN_AREA_HALF_EXTENT;
+    const y = WORLD_HEIGHT / 2 + (Math.random() * 2 - 1) * SPAWN_AREA_HALF_EXTENT;
+    let gap = SPAWN_AREA_HALF_EXTENT * 4;
+    for (const p of state.players.values()) {
+      if (p.hp > 0) gap = Math.min(gap, Math.hypot(p.x - x, p.y - y) - MAX_HULL_RADIUS);
+    }
+    for (const a of state.asteroids.values()) {
+      // Any spot clear of rocks beats any spot inside one.
+      if (Math.hypot(a.x - x, a.y - y) < a.radius + ASTEROID_MIN_SPACING) gap -= WORLD_WIDTH;
+    }
+    if (gap > bestGap) {
+      bestGap = gap;
+      best = { x, y };
+    }
+  }
+  return best;
+}
+
 function cullAndRespawn(
   state: ArenaState,
   bodyRefs: Map<string, BodyRef>,
@@ -1367,23 +1441,17 @@ function cullAndRespawn(
     if (owner && cost > 0) {
       owner.supplyUsed = Math.max(0, owner.supplyUsed - cost);
     }
-    // Drop the captain's fleet-drag count only for units that were still
-    // genuinely owned at death — orphans (wreckageId set) were already
-    // accounted for when their original owner died.
+    // Orphans (wreckageId set) left this count when their owner died.
     if (owner && unit.wreckageId === "") {
       owner.ownedUnitCount = Math.max(0, owner.ownedUnitCount - 1);
     }
     const ref = bodyRefs.get(id);
-    if (ref) removeCombatantBody(phys, ref.body, ref.colliderHandle);
+    if (ref) removeBody(phys, ref);
     bodyRefs.delete(id);
     state.units.delete(id);
     forgetUnit(ctx, id);
   }
 
-  // Destroyed modules → remove body + state, drop owner's supply cap by
-  // the module's contribution. Cap floor is 0; we don't compress below
-  // the player's currently-used supply (existing units survive the cap loss
-  // but new spawns gate on the lowered cap until units die).
   const deadModules: string[] = [];
   for (const [id, s] of state.modules) {
     if (s.hp <= 0) deadModules.push(id);
@@ -1391,15 +1459,6 @@ function cullAndRespawn(
   for (const id of deadModules) {
     const s = state.modules.get(id)!;
     const meta = MODULE_KIND_META[s.kind];
-    // An unfinished module never added its supply, so it has none to take back.
-    if (meta && meta.supplyContribution > 0 && s.completesAt <= 0) {
-      const owner = state.players.get(s.ownerId);
-      if (owner) {
-        owner.supplyCap = Math.max(0, owner.supplyCap - meta.supplyContribution);
-      }
-    }
-    // Recycling uses moduleRecycleRefund and never reaches this
-    // loop; this path is enemy-kill bounties only.
     const attackerId = lastAttackerByVictim.get(id);
     const attacker = attackerId ? state.players.get(attackerId) : undefined;
     if (attacker && meta && attacker.id !== s.ownerId) {
@@ -1422,12 +1481,7 @@ function cullAndRespawn(
         });
       }
     }
-    lastAttackerByVictim.delete(id);
-    const ref = bodyRefs.get(id);
-    if (ref) removeCombatantBody(phys, ref.body, ref.colliderHandle);
-    bodyRefs.delete(id);
-    state.modules.delete(id);
-    ctx.moduleCooldownById.delete(id);
+    removeModule(state, s, bodyRefs, phys, ctx);
   }
 
   // Mined-out asteroids → removed. Credit reward already streamed during
@@ -1437,13 +1491,13 @@ function cullAndRespawn(
     if (asteroid.hp > 0) continue;
     culledAsteroidIds.push(id);
     const ref = bodyRefs.get(id);
-    if (ref) removeCombatantBody(phys, ref.body, ref.colliderHandle);
+    if (ref) removeBody(phys, ref);
     bodyRefs.delete(id);
     state.asteroids.delete(id);
   }
 
-  // Dead players: on the first dead-tick (signaled by hp<=0 + still having
-  // owned units), spawn a wreckage holding the player's credits and orphan
+  // Dead players: on the first dead tick, break up the ship and spawn a
+  // wreckage holding its credits and part of its modules' cost, and orphan
   // every owned unit (they orbit the wreckage in formation, see runUnitAI).
   // Anyone touching the wreckage claims everything (see claimWreckages).
   // Until respawn requested via `"respawn"`, the player stays dead and the
@@ -1484,7 +1538,14 @@ function cullAndRespawn(
           break;
         }
       }
-      if (player.credits > 0 || hasFleet) {
+      let salvage = 0;
+      for (const m of [...state.modules.values()]) {
+        if (m.ownerId !== id) continue;
+        salvage += (MODULE_KIND_META[m.kind]?.cost ?? 0) * WRECK_MODULE_VALUE_FRAC;
+        removeModule(state, m, bodyRefs, phys, ctx);
+      }
+      const loot = player.credits + Math.floor(salvage);
+      if (loot > 0 || hasFleet) {
         const wid = ctx.allocWreckageId();
         const w = new Wreckage();
         w.id = wid;
@@ -1492,8 +1553,8 @@ function cullAndRespawn(
         w.y = player.y;
         w.color = player.color;
         w.ownerName = player.name;
-        w.credits = player.credits;
-        w.halfSize = wreckageHalfSize(player.credits);
+        w.credits = loot;
+        w.halfSize = wreckageHalfSize(loot);
         w.expiresAt = state.serverTime + WRECKAGE_LIFETIME_MS;
         state.wreckages.set(wid, w);
         player.credits = 0;
@@ -1505,8 +1566,6 @@ function cullAndRespawn(
         }
       }
       player.supplyUsed = 0;
-      // Every owned unit just flipped to a wreckage orphan above, so the
-      // captain's fleet-drag count zeroes — respawn starts at full speed.
       player.ownedUnitCount = 0;
       player.dashing = false;
       // Clear designated focus so respawn starts on auto-acquire — the
@@ -1520,38 +1579,20 @@ function cullAndRespawn(
     pendingRespawnSet.delete(id);
     ctx.deathsHandled.delete(id);
 
-    // Respawn at owned base if the player still has one — base is the
-    // player's literal home. Falls back to world center when the base
-    // has been lost (or first-spawn before any base is built).
-    let baseAnchor: { x: number; y: number } | null = null;
-    for (const s of state.modules.values()) {
-      if (s.kind !== "base") continue;
-      if (s.ownerId !== id) continue;
-      if (s.hp <= 0) continue;
-      baseAnchor = { x: s.x, y: s.y };
-      break;
-    }
-    const baseX = baseAnchor?.x ?? WORLD_WIDTH / 2;
-    const baseY = baseAnchor?.y ?? WORLD_HEIGHT / 2;
-    const jitter = baseAnchor ? 100 : 600;
-    const sx = baseX + (Math.random() - 0.5) * jitter;
-    const sy = baseY + (Math.random() - 0.5) * jitter;
+    const { x: sx, y: sy } = openSpawnPoint(state);
     ref.body.setTranslation({ x: sx, y: sy }, true);
     ref.body.setLinvel({ x: 0, y: 0 }, true);
     player.x = sx;
     player.y = sy;
     player.rotation = 0;
+    setBodyRotation(ref.body, 0);
     player.hp = PLAYER_MAX_HP;
     player.shield = player.maxShield;
     player.deathCount++;
     // Reset spawn invuln on each respawn so the player has time to fly
-    // out from the (likely camped) wreckage / base before taking hits.
+    // build before taking hits.
     player.invulnerableUntil = state.serverTime + SPAWN_INVULN_MS;
-    let supplyOwned = 0;
-    for (const s of state.modules.values()) {
-      if (s.ownerId === id && s.kind === "supply") supplyOwned++;
-    }
-    player.credits = STARTING_CREDITS + supplyOwned;
+    player.credits = STARTING_CREDITS;
   }
 
   // Stale-focus sweep: a designated target may have died, been

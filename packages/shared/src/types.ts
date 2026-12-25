@@ -9,10 +9,10 @@ export interface PlayerInput {
   targetY: number;
   /** Dash (Space) held for this tick. */
   dash: boolean;
-  /** Owned-unit count the client applied fleet drag with. The server
-   *  clamps it to the player's recent counts, so claiming a smaller fleet
+  /** Hull weight the client applied drag and turn rate with. The server
+   *  floors it at the ship's recent weights, so claiming a lighter hull
    *  can't buy speed. */
-  fleet: number;
+  weight: number;
 }
 
 export interface SpawnUnitMessage {
@@ -21,9 +21,9 @@ export interface SpawnUnitMessage {
 
 export interface BuildModuleMessage {
   kind: string;
-  /** World-space target. Server snaps to MODULE_GRID_SNAP. */
-  x: number;
-  y: number;
+  /** Cell on the ship's own grid (see hull.ts). */
+  gx: number;
+  gy: number;
 }
 
 export interface RecycleModuleMessage {
@@ -48,9 +48,9 @@ export interface DesignateTargetMessage {
  * bubble above the sender's ship.
  *
  * Discriminated union on `kind`. Add new event kinds here as features
- * land (base destroyed, killstreak, etc.).
+ * land (killstreaks, etc.).
  */
-export type GameEvent = KillEvent | EmoteEvent | BaseAttackEvent | ModuleKillEvent;
+export type GameEvent = KillEvent | EmoteEvent | ModuleKillEvent;
 
 export interface KillEvent {
   kind: "kill";
@@ -71,14 +71,6 @@ export interface EmoteEvent {
   senderName: string;
   senderColor: string;
   emote: EmoteKind;
-}
-
-/** Routed PRIVATELY to the base owner only — see ArenaRoom.send vs
- *  broadcast. No payload needed; the recipient is implicit (you only
- *  receive this if it's about your base) and the toast styling is
- *  hardcoded to "your base under attack." */
-export interface BaseAttackEvent {
-  kind: "base-attack";
 }
 
 /** Routed PRIVATELY to the player credited with destroying an enemy
@@ -132,9 +124,3 @@ export function isKnownEmote(kind: string): kind is EmoteKind {
 
 /** Minimum interval (ms) between emote sends per player. Server-enforced. */
 export const EMOTE_COOLDOWN_MS = 1000;
-
-/** Per-base cooldown (ms) on the "base under attack" alert toast. Once
- *  fired for a base, suppresses further alerts for the same base for
- *  this duration even if damage continues — sustained attack only needs
- *  ONE alert. */
-export const BASE_ATTACK_COOLDOWN_MS = 30000;

@@ -46,7 +46,7 @@ export const Player = schema(
     dashing: t.boolean().default(false),
     /** Server time (ms) until which incoming damage to this ship is fully
      *  ignored. Set on join + respawn to give a fresh / just-respawned
-     *  player a window to drop a base / get oriented without being insta-
+     *  player a window to build / get oriented without being insta-
      *  killed. Zero ⇒ not invulnerable. */
     invulnerableUntil: t.number().default(0),
     /** Optional focus-target id (combatant or asteroid) the player has
@@ -56,9 +56,8 @@ export const Player = schema(
      *  per-tick when the referenced entity no longer exists. */
     focusTargetId: t.string().default(""),
     /** Live owned-unit count (excludes wreckage orphans). Maintained by
-     *  the server alongside `supplyUsed`. The client stamps it onto each
-     *  input as the fleet-drag count (see PlayerInput.fleet). */
-    ownedUnitCount: t.uint16().default(0),
+     *  the server alongside `supplyUsed`; server-only, for the unit cap. */
+    ownedUnitCount: t.number().noSync().default(0),
   },
   "Player",
 );
@@ -150,10 +149,11 @@ export const Projectile = schema(
 export type Projectile = SchemaType<typeof Projectile>;
 
 /**
- * Static player-built module. Grid-snapped, with a fixed collider its
- * owner passes through. Satisfies the Combatant shape so every damage /
- * heal / shield path applies uniformly — laser drones can target it,
- * repair drones can mend it, shielders can buff it.
+ * One piece of a player's ship, fixed to a cell of its hull grid. Satisfies
+ * the Combatant shape so every damage / heal / shield path applies to it.
+ * Its world position isn't sent: the server derives it from the ship's pose
+ * each tick, and clients from the pose they are drawing, so a module can
+ * never lag behind its hull.
  */
 export const Module = schema(
   {
@@ -161,20 +161,20 @@ export const Module = schema(
     ownerId: t.string().default(""),
     kind: t.string().default(""),
     color: t.string().default("#ffffff"),
-    x: t.int16().default(0),
-    y: t.int16().default(0),
+    gx: t.int8().default(0),
+    gy: t.int8().default(0),
+    /** Server-only world position (see above). */
+    x: t.number().noSync().default(0),
+    y: t.number().noSync().default(0),
     hp: t.uint16().default(0),
     maxHp: t.uint16().default(0),
     shield: t.uint16().default(0),
     maxShield: t.uint16().default(0),
-    /** Used by `contactRadiusOf` for projectile hit checks. */
-    contactRadius: t.uint8().default(0),
-    /** Combat modules only: barrel facing in radians, derived from current target. */
-    rotation: t.number().default(0),
-    /** Per-fire signal — see Unit.fireCount. Internal cooldown lives in
-     *  SimContext side maps; only this counter goes on the wire. */
+    /** Weapon modules only: barrel facing in the world, not the hull. */
+    rotation: angle(),
+    /** Per-fire signal — see Unit.fireCount. */
     fireCount: t.uint16().default(0),
-    /** Combat modules only: id of currently-acquired target (empty if none). */
+    /** Weapon modules only: id of currently-acquired target (empty if none). */
     targetId: t.string().default(""),
     /** Server time construction finishes; 0 once the module is complete.
      *  Clients derive the progress bar from it and the kind's buildSeconds,

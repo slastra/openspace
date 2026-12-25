@@ -1,15 +1,12 @@
-import RAPIER from "@dimforge/rapier2d-compat";
 import { Client, Room } from "colyseus";
 import { StateView } from "@colyseus/schema";
 import {
   AOI_HYSTERESIS_U,
   AOI_RADIUS_U,
   ASTEROID_COUNT,
-  BASE_CLAIM_RADIUS_U,
   EMOTE_COOLDOWN_MS,
   EmoteMessage,
   isKnownEmote,
-  SPAWN_BUBBLE_RADIUS_U,
   SPAWN_INVULN_MS,
   ASTEROID_MIN_SPACING,
   ASTEROID_RESPAWN_DELAY_MS,
@@ -25,8 +22,14 @@ import {
   DEV_SANDBOX_SUPPLY_CAP,
   LeaderboardEntry,
   MAX_PLAYERS_PER_ROOM,
-  MAX_MODULES_PER_PLAYER,
   MAX_UNITS_PER_PLAYER,
+  MODULE_RADIUS,
+  asteroidRadius,
+  cellProblem,
+  cellToWorld,
+  disconnectedModules,
+  hullReaches,
+  isModule,
   RecycleModuleMessage,
   isNeutral,
   lookupCombatant,
@@ -51,24 +54,27 @@ import {
   WORLD_WIDTH,
   isKnownKind,
   isKnownModuleKind,
-  snapToGrid,
 } from "@openspace/shared";
 import {
   addAsteroidBody,
   addCombatantBody,
-  addModuleBody,
+  BodyRef,
+  addModuleCollider,
+  addWorldWalls,
   createPhysicsWorld,
   disposePhysicsWorld,
   initPhysics,
   PhysicsWorld,
-  removeCombatantBody,
-  WALL_ENTITY_ID,
+  removeBody,
 } from "../physics.js";
 import {
-  BodyRef,
   SimContext,
   forgetUnit,
+  hullOf,
+  openSpawnPoint,
   ownerSlotIndexes,
+  positionModule,
+  removeModule,
   simulateTick,
   takeLowestFreeSlot,
 } from "../simulation.js";
@@ -80,7 +86,6 @@ const DEV_SANDBOX = process.env.DEV_SANDBOX === "1";
 const MAX_CATCHUP_TICKS = 5;
 
 /** Width of the static perimeter walls in world units. */
-const WALL_THICKNESS = 40;
 
 export class ArenaRoom extends Room<{ state: ArenaState }> {
   override maxClients = MAX_PLAYERS_PER_ROOM;
@@ -100,8 +105,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   private lastEmoteAt = new Map<string, number>();
   /** Simulation-clock times (serverTime) at which a fresh asteroid should spawn. */
   private pendingAsteroidRespawnAt: number[] = [];
-  /** Per-player Rapier collision-group bit (0..14). Drives the wall
-   *  owner-passthrough filter — see physics.ts. Bits are recycled from
+  /** Per-player Rapier collision-group bit (0..14). Lets drones
+   *  pass through their own ship — see physics.ts. Bits are recycled from
    *  the free pool on leave so a re-join doesn't exhaust the cap. */
   private ownerBitBySession = new Map<string, number>();
   /** Free-bit pool. `pop()` hands out the lowest bit first. Sized to
@@ -141,14 +146,14 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     unitCooldownById: new Map(),
     moduleCooldownById: new Map(),
     ownerBitOf: (sessionId: string) => this.ownerBitBySession.get(sessionId),
+    hulls: new Map(),
     pendingEvents: [],
-    lastBaseAlertAt: new Map(),
   };
 
   override async onCreate() {
     await initPhysics();
     this.physics = createPhysicsWorld();
-    this.buildWorldWalls();
+    addWorldWalls(this.physics);
     for (let i = 0; i < ASTEROID_COUNT; i++) this.spawnAsteroid();
 
     // Fixed-dt loop: every step advances the sim by exactly TICK_DT and
@@ -184,78 +189,32 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const now = performance.now();
       const last = this.lastUnitSpawnAt.get(client.sessionId) ?? 0;
       if (now - last < UNIT_SPAWN_COOLDOWN_MS) return;
-      // Base-gated production: a player must own a live base before they
-      // can spawn any unit. No base = no production. Losing your base is
-      // a real setback — existing units stay, but you can't reinforce
-      // them until you place a fresh base.
-      const spawn = this.nearestOwnedBase(client.sessionId, player.x, player.y);
-      if (!spawn) return;
       this.lastUnitSpawnAt.set(client.sessionId, now);
       player.credits -= meta.cost;
       player.supplyUsed += meta.supplyCost;
-      this.spawnUnit(client.sessionId, kind, spawn.x, spawn.y);
+      this.spawnUnit(client.sessionId, kind, player.x, player.y);
     });
 
     this.onMessage<BuildModuleMessage>("build-module", (client, payload) => {
       if (!payload || !isKnownModuleKind(payload.kind)) return;
-      if (typeof payload.x !== "number" || typeof payload.y !== "number") return;
+      const { kind, gx, gy } = payload;
       const player = this.state.players.get(client.sessionId);
       if (!player || player.hp <= 0) return;
-      const meta = MODULE_KIND_META[payload.kind]!;
+      const meta = MODULE_KIND_META[kind]!;
       if (player.credits < meta.cost) return;
-      const sx = snapToGrid(payload.x);
-      const sy = snapToGrid(payload.y);
-      if (sx <= 0 || sx >= WORLD_WIDTH || sy <= 0 || sy >= WORLD_HEIGHT) return;
-      // Hard per-player module cap + per-kind cap + reject stacking on
-      // the same cell.
-      let ownedModules = 0;
-      let ownedOfKind = 0;
-      for (const s of this.state.modules.values()) {
-        if (s.x === sx && s.y === sy) return;
-        if (s.ownerId === client.sessionId) {
-          ownedModules++;
-          if (s.kind === payload.kind) ownedOfKind++;
-        }
+      const modules = this.modulesOf(client.sessionId);
+      if (cellProblem(modules, gx, gy) !== null) return;
+      if (
+        meta.maxPerPlayer !== undefined &&
+        modules.filter((m) => m.kind === kind).length >= meta.maxPerPlayer
+      ) {
+        return;
       }
-      if (ownedModules >= MAX_MODULES_PER_PLAYER) return;
-      if (meta.maxPerPlayer !== undefined && ownedOfKind >= meta.maxPerPlayer) return;
-      // Reject placement that would trap an enemy ship inside the
-      // module's collider — Rapier can't push a body out of a fixed body
-      // it's spawned inside, so the ship would jitter against the wall every
-      // tick (and the camera with it) until the player escapes manually.
-      // The builder's own ship passes through their modules, so it can't
-      // be trapped.
-      const playerReach = meta.halfExtent + PLAYER_CONTACT_RADIUS;
-      const playerReachSq = playerReach * playerReach;
-      for (const p of this.state.players.values()) {
-        if (p.hp <= 0 || p.id === client.sessionId) continue;
-        const dx = p.x - sx;
-        const dy = p.y - sy;
-        if (dx * dx + dy * dy < playerReachSq) return;
-      }
-      // No-build bubble around the world-center spawn point. Keeps
-      // anyone from walling in the spawn zone or dropping a base on top
-      // of it (which would let them base-camp respawning players).
-      const cx = WORLD_WIDTH / 2;
-      const cy = WORLD_HEIGHT / 2;
-      const sdx = sx - cx;
-      const sdy = sy - cy;
-      if (sdx * sdx + sdy * sdy < SPAWN_BUBBLE_RADIUS_U * SPAWN_BUBBLE_RADIUS_U) return;
-      // Base territorial claim: enemy bases within BASE_CLAIM_RADIUS_U
-      // block any new placement here (your own base doesn't block — you
-      // build freely inside your own territory). Existing modules
-      // aren't affected by a fresh claim — only new placements are gated.
-      const claimSq = BASE_CLAIM_RADIUS_U * BASE_CLAIM_RADIUS_U;
-      for (const s of this.state.modules.values()) {
-        if (s.kind !== "base") continue;
-        if (s.ownerId === client.sessionId) continue;
-        const dx = s.x - sx;
-        const dy = s.y - sy;
-        if (dx * dx + dy * dy < claimSq) return;
-      }
+      const at = cellToWorld(player, gx, gy);
+      if (this.isCellBlocked(client.sessionId, at.x, at.y)) return;
       player.credits -= meta.cost;
       // Supply is added when construction finishes (advanceConstruction).
-      this.spawnModule(client.sessionId, payload.kind, sx, sy, player.color);
+      this.spawnModule(player, kind, gx, gy);
     });
 
     this.onMessage<RecycleModuleMessage>("recycle-module", (client, payload) => {
@@ -266,22 +225,18 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       if (!module || module.ownerId !== client.sessionId) return;
       const meta = MODULE_KIND_META[module.kind];
       if (!meta) return;
+      // Only pieces nothing else hangs from: recycling is never a way to
+      // drop half a ship by accident.
+      const rest = this.modulesOf(client.sessionId).filter((m) => m !== module);
+      if (disconnectedModules(rest).length > 0) return;
       // Canceling an unfinished module refunds it in full; a finished
-      // one is recycled for scrap scaled by its HP. Only a finished one
-      // has added supply to take back.
+      // one is recycled for scrap scaled by its HP.
       const unfinished = module.completesAt > 0;
       const refund = unfinished
         ? meta.cost
         : moduleRecycleRefund(meta.cost, module.maxHp > 0 ? module.hp / module.maxHp : 0);
       player.credits += refund;
-      if (!unfinished) {
-        player.supplyCap = Math.max(0, player.supplyCap - meta.supplyContribution);
-      }
-      const ref = this.bodyRefs.get(payload.id);
-      if (ref) removeCombatantBody(this.physics, ref.body, ref.colliderHandle);
-      this.bodyRefs.delete(payload.id);
-      this.state.modules.delete(payload.id);
-      this.simCtx.moduleCooldownById.delete(payload.id);
+      removeModule(this.state, module, this.bodyRefs, this.physics, this.simCtx);
     });
 
     this.onMessage("respawn", (client) => {
@@ -369,9 +324,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     unit.targetId = "";
     unit.slotIndex = this.allocSlot(ownerId);
     this.state.units.set(unit.id, unit);
-    // Maintain ownedUnitCount alongside the supplyUsed bump at the
-    // call site. Drives the captain's fleet-drag speed factor on both
-    // server and client predictor (see playerFleetDragFactor).
+    // Counted here, alongside the supplyUsed bump at the call site.
     const owner = this.state.players.get(ownerId);
     if (owner) owner.ownedUnitCount++;
 
@@ -390,8 +343,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   }
 
   override onJoin(client: Client, options?: { name?: unknown }) {
-    const spawnX = WORLD_WIDTH / 2 + (Math.random() - 0.5) * 200;
-    const spawnY = WORLD_HEIGHT / 2 + (Math.random() - 0.5) * 200;
+    const { x: spawnX, y: spawnY } = openSpawnPoint(this.state);
 
     const player = new Player();
     player.id = client.sessionId;
@@ -404,7 +356,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     player.maxHp = PLAYER_MAX_HP;
     player.credits = STARTING_CREDITS;
     // Fresh ship is invulnerable for SPAWN_INVULN_MS so the new player
-    // has time to drop their base + first miners without being insta-
+    // has time to build a few modules + miners without being insta-
     // killed at spawn. Same window applies on respawn (cullAndRespawn).
     player.invulnerableUntil = this.state.serverTime + SPAWN_INVULN_MS;
     player.supplyCap = STARTING_SUPPLY_CAP;
@@ -417,7 +369,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
 
     this.state.players.set(client.sessionId, player);
     this.inputQueues.set(client.sessionId, []);
-    // Allocate this player's owner-bit for wall passthrough — must happen
+    // Allocate this player's owner-bit for collision groups — must happen
     // BEFORE the player ship body is created so the ship's collision
     // group is set correctly on its first tick.
     const ownerBit = this.freeOwnerBits.pop();
@@ -436,9 +388,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       x: spawnX,
       y: spawnY,
       radius: PLAYER_CONTACT_RADIUS,
-      // Heavy ship: collisions with units mostly shove the unit aside, so
-      // the player can dash through their own swarm without stalling.
-      density: 12,
+      isShip: true,
       ownerBit,
     });
     this.bodyRefs.set(client.sessionId, ref);
@@ -447,9 +397,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   }
 
   override onLeave(client: Client) {
+    for (const m of this.modulesOf(client.sessionId)) {
+      removeModule(this.state, m, this.bodyRefs, this.physics, this.simCtx);
+    }
     const playerRef = this.bodyRefs.get(client.sessionId);
     if (playerRef) {
-      removeCombatantBody(this.physics, playerRef.body, playerRef.colliderHandle);
+      removeBody(this.physics, playerRef);
       this.bodyRefs.delete(client.sessionId);
     }
     this.state.players.delete(client.sessionId);
@@ -460,7 +413,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.lastEmoteAt.delete(client.sessionId);
     this.visibleByClient.delete(client.sessionId);
     // Recycle the leaver's owner-bit so a future join can take it. The
-    // leaver's walls / units / ship are torn down below, so no live body
+    // leaver's ship and units are torn down here too, so no live body
     // still references this bit by the time we hand it out again.
     const leaverBit = this.ownerBitBySession.get(client.sessionId);
     if (leaverBit !== undefined) {
@@ -468,7 +421,6 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       this.freeOwnerBits.push(leaverBit);
     }
     this.simCtx.creditAccrual.delete(client.sessionId);
-    this.simCtx.lastBaseAlertAt.delete(client.sessionId);
     this.simCtx.lastAttackerByVictim.delete(client.sessionId);
     this.simCtx.pendingRespawnSet.delete(client.sessionId);
     this.simCtx.deathsHandled.delete(client.sessionId);
@@ -485,23 +437,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     }
     for (const id of owned) {
       const ref = this.bodyRefs.get(id);
-      if (ref) removeCombatantBody(this.physics, ref.body, ref.colliderHandle);
+      if (ref) removeBody(this.physics, ref);
       this.bodyRefs.delete(id);
       this.state.units.delete(id);
       forgetUnit(this.simCtx, id);
-    }
-
-    // Tear down any modules the leaver placed.
-    const ownedModules: string[] = [];
-    for (const [id, s] of this.state.modules) {
-      if (s.ownerId === client.sessionId) ownedModules.push(id);
-    }
-    for (const id of ownedModules) {
-      const ref = this.bodyRefs.get(id);
-      if (ref) removeCombatantBody(this.physics, ref.body, ref.colliderHandle);
-      this.bodyRefs.delete(id);
-      this.state.modules.delete(id);
-      this.simCtx.moduleCooldownById.delete(id);
     }
 
     console.log(`[ArenaRoom] leave ${client.sessionId}`);
@@ -591,9 +530,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     // this tick's events so clients see the state an event refers to.
     this.broadcastPatch();
     // Drain GameEvents emitted this tick. Most go via room.broadcast()
-    // (kills, emotes); events with `targetSessionId` set route to a
-    // single client (base-attack alerts) so spectators don't see "X's
-    // base under attack" in their feed.
+    // (kills, emotes); events with `targetSessionId` set (bounties) go to
+    // that one client.
     if (result.events.length > 0) {
       for (const tev of result.events) {
         if (tev.targetSessionId) {
@@ -649,6 +587,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
    * StateView accordingly. Entities outside the view aren't encoded into
    * that client's snapshot patches.
    *
+   * A module is visible exactly when its ship is, since clients place it by
+   * the ship's pose.
+   *
    * Always-visible: the client's own ship, owned units, and owned modules
    * (so the camera entourage doesn't pop in/out as the ship moves).
    */
@@ -680,18 +621,13 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         if (!prev.has(u.id)) view.add(u);
         next.add(u.id);
       }
-      for (const s of modulesByOwner.get(sessionId) ?? []) {
-        if (!prev.has(s.id)) view.add(s);
-        next.add(s.id);
-      }
-
       // Other entities — gated on AOI radius. Hysteresis: an entity that
       // was visible last tick stays visible until it crosses the outer
       // band. We query at outer radius and re-check below.
       grids.combatants.forEachInRadius(player.x, player.y, radius + AOI_HYSTERESIS_U, (c) => {
         // Entities killed after the grid rebuild are already culled from
         // state; don't add them to a view.
-        if (c.hp <= 0 || next.has(c.id)) return;
+        if (c.hp <= 0 || next.has(c.id) || isModule(c)) return;
         const dx = c.x - player.x;
         const dy = c.y - player.y;
         const d2 = dx * dx + dy * dy;
@@ -701,6 +637,15 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         if (!wasVisible) view.add(c);
         next.add(c.id);
       });
+
+      // Modules, with whichever ships made it into view.
+      for (const [ownerId, modules] of modulesByOwner) {
+        if (!next.has(ownerId)) continue;
+        for (const m of modules) {
+          if (!prev.has(m.id)) view.add(m);
+          next.add(m.id);
+        }
+      }
 
       // Asteroids: same AOI gate, simpler (no team filter).
       grids.asteroids.forEachInRadius(player.x, player.y, radius + AOI_HYSTERESIS_U, (a) => {
@@ -801,71 +746,41 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.bodyRefs.set(asteroid.id, ref);
   }
 
-  private spawnModule(
-    ownerId: string,
-    kind: string,
-    x: number,
-    y: number,
-    color: string,
-  ) {
-    const meta = MODULE_KIND_META[kind];
-    if (!meta) return;
-    const s = new Module();
-    s.id = `s${++this.moduleCounter}`;
-    s.ownerId = ownerId;
-    s.kind = kind;
-    s.color = color;
-    s.x = x;
-    s.y = y;
-    s.maxHp = meta.hp;
-    s.contactRadius = meta.halfExtent;
-    if (meta.buildSeconds > 0) {
-      s.hp = Math.max(1, meta.hp * MODULE_BUILD_START_HP_FRAC);
-      s.completesAt = this.state.serverTime + meta.buildSeconds * 1000;
-    } else {
-      s.hp = meta.hp;
-    }
-    this.state.modules.set(s.id, s);
-
-    const ref = addModuleBody(this.physics, {
-      entityId: s.id,
-      x,
-      y,
-      radius: meta.halfExtent,
-      shape: meta.colliderShape ?? "ball",
-      // Owner-passthrough: the owner's ship and units fly through every
-      // module they own; enemies collide.
-      ownerBit: this.ownerBitBySession.get(ownerId),
-    });
-    this.bodyRefs.set(s.id, ref);
+  private modulesOf(ownerId: string): Module[] {
+    return [...this.state.modules.values()].filter((m) => m.ownerId === ownerId);
   }
 
-  /**
-   * Lookup for the spawn-at-base rule: the owner's finished base, since an
-   * unfinished one can't produce yet. Bases are capped at 1 per player
-   * so this is at most a single match, but the loop tolerates future
-   * relaxation of that cap.
-   */
-  private nearestOwnedBase(
-    ownerId: string,
-    x: number,
-    y: number,
-  ): { x: number; y: number } | null {
-    let best: { x: number; y: number } | null = null;
-    let bestD2 = Infinity;
-    for (const s of this.state.modules.values()) {
-      if (s.kind !== "base") continue;
-      if (s.ownerId !== ownerId) continue;
-      if (s.hp <= 0 || s.completesAt > 0) continue; // a base produces once built
-      const dx = s.x - x;
-      const dy = s.y - y;
-      const d2 = dx * dx + dy * dy;
-      if (d2 < bestD2) {
-        bestD2 = d2;
-        best = { x: s.x, y: s.y };
-      }
+  /** Whether a rock or someone else's ship is in the way of a new module. */
+  private isCellBlocked(ownerId: string, x: number, y: number): boolean {
+    for (const a of this.state.asteroids.values()) {
+      const r = asteroidRadius(a.radius, a.hp, a.maxHp) + MODULE_RADIUS;
+      if (Math.hypot(a.x - x, a.y - y) < r) return true;
     }
-    return best;
+    for (const p of this.state.players.values()) {
+      if (p.id === ownerId || p.hp <= 0) continue;
+      if (hullReaches(p, hullOf(this.simCtx, p.id).modules, x, y, MODULE_RADIUS)) return true;
+    }
+    return false;
+  }
+
+  private spawnModule(ship: Player, kind: string, gx: number, gy: number) {
+    const meta = MODULE_KIND_META[kind];
+    const shipRef = this.bodyRefs.get(ship.id);
+    if (!meta || !shipRef) return;
+    const m = new Module();
+    m.id = `m${++this.moduleCounter}`;
+    m.ownerId = ship.id;
+    m.kind = kind;
+    m.color = ship.color;
+    m.gx = gx;
+    m.gy = gy;
+    positionModule(m, ship);
+    m.maxHp = meta.hp;
+    m.hp = Math.max(1, meta.hp * MODULE_BUILD_START_HP_FRAC);
+    m.completesAt = this.state.serverTime + meta.buildSeconds * 1000;
+    this.state.modules.set(m.id, m);
+    const ownerBit = this.ownerBitBySession.get(ship.id);
+    this.bodyRefs.set(m.id, addModuleCollider(this.physics, shipRef, { entityId: m.id, gx, gy, ownerBit }));
   }
 
   /**
@@ -886,37 +801,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       if (Math.hypot(a.x - x, a.y - y) < radius + a.radius + ASTEROID_MIN_SPACING) return false;
     }
     for (const p of this.state.players.values()) {
-      if (Math.hypot(p.x - x, p.y - y) < radius + ASTEROID_MIN_SPACING) return false;
+      const reach = radius + hullOf(this.simCtx, p.id).radius + ASTEROID_MIN_SPACING;
+      if (Math.hypot(p.x - x, p.y - y) < reach) return false;
     }
     return true;
-  }
-
-  /**
-   * Place 4 fixed-body cuboid walls just outside the world rectangle so
-   * dynamic bodies can't escape.
-   */
-  private buildWorldWalls() {
-    const w = WORLD_WIDTH;
-    const h = WORLD_HEIGHT;
-    const t = WALL_THICKNESS;
-    const walls = [
-      // top
-      { x: w / 2, y: -t / 2, hw: w / 2 + t, hh: t / 2 },
-      // bottom
-      { x: w / 2, y: h + t / 2, hw: w / 2 + t, hh: t / 2 },
-      // left
-      { x: -t / 2, y: h / 2, hw: t / 2, hh: h / 2 + t },
-      // right
-      { x: w + t / 2, y: h / 2, hw: t / 2, hh: h / 2 + t },
-    ];
-    for (const wall of walls) {
-      const desc = RAPIER.RigidBodyDesc.fixed().setTranslation(wall.x, wall.y);
-      const body = this.physics.world.createRigidBody(desc);
-      const colliderDesc = RAPIER.ColliderDesc.cuboid(wall.hw, wall.hh)
-        .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
-      const collider = this.physics.world.createCollider(colliderDesc, body);
-      this.physics.handleMap.set(collider.handle, WALL_ENTITY_ID);
-    }
   }
 }
 
@@ -947,12 +835,12 @@ function isValidInput(p: unknown): p is PlayerInput {
   if (!p || typeof p !== "object") return false;
   const o = p as Record<string, unknown>;
   return (
-    typeof o.seq === "number" &&
+    Number.isFinite(o.seq) &&
     Number.isFinite(o.targetX) &&
     Number.isFinite(o.targetY) &&
     typeof o.dash === "boolean" &&
-    typeof o.fleet === "number" &&
-    o.fleet >= 0
+    Number.isFinite(o.weight) &&
+    (o.weight as number) >= 0
   );
 }
 

@@ -14,17 +14,20 @@ import {
   Module,
   TICK_MS,
   UNIT_KIND_META,
+  hullWeight,
   Unit,
 } from "@openspace/shared";
 import {
   PhysicsWorld,
   addAsteroidBody,
   addCombatantBody,
-  addModuleBody,
+  BodyRef,
+  addModuleCollider,
+  addWorldWalls,
   createPhysicsWorld,
   initPhysics,
 } from "./physics.js";
-import { BodyRef, SimContext, simulateTick } from "./simulation.js";
+import { SimContext, positionModule, simulateTick } from "./simulation.js";
 import { createTickGrids } from "./spatial.js";
 
 export interface TestWorld {
@@ -36,16 +39,17 @@ export interface TestWorld {
   ownerBits: Map<string, number>;
   addPlayer(id: string, x: number, y: number): Player;
   addUnit(ownerId: string, kind: string, x: number, y: number): Unit;
-  addModule(ownerId: string, kind: string, x: number, y: number): Module;
+  /** A finished module on `ownerId`'s ship. */
+  addModule(ownerId: string, kind: string, gx: number, gy: number): Module;
   addAsteroid(x: number, y: number, radius: number, hp?: number): Asteroid;
-  /** Queue an input for `playerId` with the next sequence number. `fleet`
-   *  defaults to the player's current ownedUnitCount, as an honest client
+  /** Queue an input for `playerId` with the next sequence number. `weight`
+   *  defaults to the ship's current hull weight, as an honest client
    *  with a fresh snapshot would send. */
   pushInput(
     playerId: string,
     targetX: number,
     targetY: number,
-    opts?: { dash?: boolean; fleet?: number },
+    opts?: { dash?: boolean; weight?: number },
   ): PlayerInput;
   tick(): void;
 }
@@ -53,6 +57,7 @@ export interface TestWorld {
 export async function createTestWorld(): Promise<TestWorld> {
   await initPhysics();
   const phys = createPhysicsWorld();
+  addWorldWalls(phys);
   const state = new ArenaState();
   const bodyRefs = new Map<string, BodyRef>();
   const inputQueues = new Map<string, PlayerInput[]>();
@@ -75,8 +80,8 @@ export async function createTestWorld(): Promise<TestWorld> {
     unitCooldownById: new Map(),
     moduleCooldownById: new Map(),
     ownerBitOf: (id) => ownerBits.get(id),
+    hulls: new Map(),
     pendingEvents: [],
-    lastBaseAlertAt: new Map(),
   };
 
   const world: TestWorld = {
@@ -107,7 +112,7 @@ export async function createTestWorld(): Promise<TestWorld> {
           x,
           y,
           radius: PLAYER_CONTACT_RADIUS,
-          density: 12,
+          isShip: true,
           ownerBit: bit,
         }),
       );
@@ -141,30 +146,24 @@ export async function createTestWorld(): Promise<TestWorld> {
       );
       return u;
     },
-    addModule(ownerId, kind, x, y) {
+    addModule(ownerId, kind, gx, gy) {
       const meta = MODULE_KIND_META[kind]!;
-      const s = new Module();
-      s.id = `s${++counter}`;
-      s.ownerId = ownerId;
-      s.kind = kind;
-      s.x = x;
-      s.y = y;
-      s.hp = meta.hp;
-      s.maxHp = meta.hp;
-      s.contactRadius = meta.halfExtent;
-      state.modules.set(s.id, s);
+      const m = new Module();
+      m.id = `s${++counter}`;
+      m.ownerId = ownerId;
+      m.kind = kind;
+      m.gx = gx;
+      m.gy = gy;
+      m.hp = meta.hp;
+      m.maxHp = meta.hp;
+      const ship = state.players.get(ownerId)!;
+      positionModule(m, ship);
+      state.modules.set(m.id, m);
       bodyRefs.set(
-        s.id,
-        addModuleBody(phys, {
-          entityId: s.id,
-          x,
-          y,
-          radius: meta.halfExtent,
-          shape: meta.colliderShape ?? "ball",
-          ownerBit: ownerBits.get(ownerId),
-        }),
+        m.id,
+        addModuleCollider(phys, bodyRefs.get(ownerId)!, { entityId: m.id, gx, gy, ownerBit: ownerBits.get(ownerId) }),
       );
-      return s;
+      return m;
     },
     addAsteroid(x, y, radius, hp = 10_000) {
       const a = new Asteroid();
@@ -186,7 +185,7 @@ export async function createTestWorld(): Promise<TestWorld> {
         targetX,
         targetY,
         dash: opts?.dash ?? false,
-        fleet: opts?.fleet ?? state.players.get(playerId)!.ownedUnitCount,
+        weight: opts?.weight ?? hullWeight([...state.modules.values()].filter((m) => m.ownerId === playerId)),
       };
       inputQueues.get(playerId)!.push(input);
       return input;

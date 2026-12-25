@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DASH_FLEET_BURN_DPS,
   PLAYER_SPEED,
-  PlayerInput,
   Projectile,
   MODULE_BUILD_START_HP_FRAC,
   MODULE_KIND_META,
@@ -11,8 +9,10 @@ import {
   UNIT_KIND_META,
   WORLD_WIDTH,
   asteroidRadius,
-  playerFleetDragFactor,
+  hullDragFactor,
+  resolveHull,
   stepPlayer,
+  worldToCell,
 } from "@openspace/shared";
 import { createTestWorld } from "./testWorld.js";
 
@@ -30,20 +30,131 @@ describe("physics", () => {
     expect(p.x - 3000).toBeCloseTo(60 * STEP, 3);
   });
 
-  it("lets the owner's ship fly through its own base but blocks an enemy", async () => {
+  it("lets a ship's own drones through its hull but blocks an enemy's", async () => {
     const w = await createTestWorld();
-    const own = w.addPlayer("a", 3000, 3000);
-    const enemy = w.addPlayer("b", 3000, 3300);
-    w.addModule("a", "base", 3100, 3000);
-    w.addModule("a", "base", 3100, 3300);
-    // Enemy spawn invuln is irrelevant here; we only check positions.
-    for (let i = 0; i < 30; i++) {
+    w.addPlayer("a", 3000, 3000);
+    w.addPlayer("b", 9000, 9000);
+    for (let gx = 1; gx <= 4; gx++) w.addModule("a", "armor", gx, 0);
+    const own = w.addUnit("a", "laser", 3090, 2960);
+    const enemy = w.addUnit("b", "laser", 3090, 2940);
+    for (const u of [own, enemy]) {
+      const body = w.bodyRefs.get(u.id)!.body;
+      for (let i = 0; i < 20; i++) {
+        body.setLinvel({ x: 0, y: 150 }, true);
+        w.phys.world.step(w.phys.eventQueue);
+      }
+    }
+    expect(w.bodyRefs.get(own.id)!.body.translation().y).toBeGreaterThan(3030);
+    expect(w.bodyRefs.get(enemy.id)!.body.translation().y).toBeLessThan(3000);
+  });
+});
+
+/** A heavy, lopsided ship: an arm off the bow and a block on one side. */
+const LOPSIDED = [
+  ["hull", 1, 0], ["armor", 2, 0], ["armor", 3, 0], ["turret", 3, 1],
+  ["hull", 0, 1], ["bay", 0, 2], ["armor", -1, 1], ["armor", -1, 2], ["medbay", 1, 2],
+] as const;
+
+describe("hull flight", () => {
+  /** Fly the server ship and a client-style predictor through the same
+   *  inputs, reconciling the predictor every tick as a client does. Returns
+   *  the largest correction to position and heading. */
+  async function fly(target: (i: number) => [number, number], ticks: number, rocks: [number, number, number][] = []) {
+    const w = await createTestWorld();
+    const ship = w.addPlayer("a", 3000, 3000);
+    ship.invulnerableUntil = 1e12; // this is about motion, not impact damage
+    const cells = LOPSIDED.map(([kind, gx, gy]) => w.addModule("a", kind, gx, gy));
+    const obstacles = rocks.map(([x, y, radius]) => {
+      w.addAsteroid(x, y, radius, 60_000);
+      return { x, y, radius };
+    });
+    let pos = 0;
+    let turn = 0;
+    let last = { x: ship.x, y: ship.y, rotation: ship.rotation };
+    for (let i = 0; i < ticks; i++) {
+      const input = w.pushInput("a", ...target(i));
+      const next = stepPlayer(last, input, TICK_DT);
+      Object.assign(next, resolveHull(next, cells, obstacles));
+      w.tick();
+      pos = Math.max(pos, Math.hypot(ship.x - next.x, ship.y - next.y));
+      turn = Math.max(turn, Math.abs(ship.rotation - next.rotation));
+      last = { x: ship.x, y: ship.y, rotation: ship.rotation };
+    }
+    return { w, ship, cells, pos, turn };
+  }
+
+  it("matches prediction for a lopsided hull in open space", async () => {
+    const { ship, pos, turn } = await fly((i) => (i < 60 ? [9000, 3000] : [3000, -3000]), 150);
+    expect(pos).toBeLessThan(0.01);
+    expect(turn).toBeLessThan(1e-3); // the wire's 16-bit angle
+    expect(ship.rotation).toBeLessThan(-1); // it did turn
+  });
+
+  it("matches prediction while scraping and turning against a rock", async () => {
+    // Fly into a giant, then sweep the arm across its face and back.
+    const target = (i: number): [number, number] =>
+      i < 60 ? [3500, 3040] : i < 120 ? [3500, 2200] : [3500, 3900];
+    const { w, ship, cells, pos } = await fly(target, 240, [[3420, 3000, 252]]);
+    expect(pos).toBeLessThan(0.05);
+    for (const m of cells) {
+      expect(Math.hypot(m.x - 3420, m.y - 3000)).toBeGreaterThan(252 + 16 - 1);
+    }
+    expect(w.state.players.get("a")).toBe(ship);
+  });
+
+  it("takes impact damage once from a rock it rests against", async () => {
+    const w = await createTestWorld();
+    w.addPlayer("a", 3000, 3000);
+    const m = w.addModule("a", "armor", 1, 0);
+    w.addAsteroid(3200, 3000, 100, 60_000);
+    for (let i = 0; i < 90; i++) {
       w.pushInput("a", 9000, 3000);
-      w.pushInput("b", 9000, 3300);
       w.tick();
     }
-    expect(own.x).toBeGreaterThan(3200); // passed through
-    expect(enemy.x).toBeLessThan(3100); // stopped at the base's rim
+    expect(m.hp).toBeLessThan(m.maxHp);
+    expect(m.hp).toBeGreaterThan(m.maxHp - 25);
+  });
+
+  it("carries modules at their cells and slows with their weight", async () => {
+    const { ship, cells } = await fly(() => [9000, 4000], 40);
+    for (const m of cells) expect(worldToCell(ship, m.x, m.y)).toEqual({ gx: m.gx, gy: m.gy });
+    const w = await createTestWorld();
+    const bare = w.addPlayer("a", 3000, 3000);
+    for (let i = 0; i < 40; i++) {
+      w.pushInput("a", 9000, 4000);
+      w.tick();
+    }
+    expect(ship.x).toBeLessThan(bare.x - 50);
+  });
+
+  it("losing a module leaves the ship flying", async () => {
+    const w = await createTestWorld();
+    const ship = w.addPlayer("a", 3000, 3000);
+    const m = w.addModule("a", "turret", 1, 0);
+    m.hp = 0;
+    w.tick();
+    expect(w.state.modules.size).toBe(0);
+    expect(w.bodyRefs.has(m.id)).toBe(false);
+    for (let i = 0; i < 10; i++) {
+      w.pushInput("a", 9000, 3000);
+      w.tick();
+    }
+    expect(ship.x).toBeGreaterThan(3050);
+  });
+
+  it("the world edge takes only the module that touches it", async () => {
+    const w = await createTestWorld();
+    const ship = w.addPlayer("a", WORLD_WIDTH - 60, 3000);
+    const near = w.addModule("a", "hull", -1, 0);
+    const tip = w.addModule("a", "hull", 1, 0);
+    // Stop with the arm over the edge but the core well short of it.
+    for (let i = 0; i < 30 && w.state.modules.has(tip.id); i++) {
+      w.pushInput("a", WORLD_WIDTH + 20, 3000);
+      w.tick();
+    }
+    expect(w.state.modules.has(tip.id)).toBe(false);
+    expect(w.state.modules.has(near.id)).toBe(true);
+    expect(ship.hp).toBeGreaterThan(0);
   });
 });
 
@@ -86,7 +197,7 @@ describe("player input consumption", () => {
   });
 });
 
-describe("dash and fleet drag ride on the input", () => {
+describe("dash and hull weight ride on the input", () => {
   it("dashes exactly the inputs marked dash", async () => {
     const w = await createTestWorld();
     const p = w.addPlayer("a", 3000, 3000);
@@ -100,38 +211,34 @@ describe("dash and fleet drag ride on the input", () => {
     expect(p.x - 3000).toBeCloseTo(6 * STEP, 3); // 1 + 2 + 2 + 1
   });
 
-  it("floors a claimed fleet at the player's recent unit count", async () => {
+  it("floors a claimed weight at the ship's recent hull weight", async () => {
     const w = await createTestWorld();
     const p = w.addPlayer("a", 3000, 3000);
-    p.ownedUnitCount = 120; // drag without simulating 120 bodies
-    w.pushInput("a", 9000, 3000, { fleet: 0 }); // lying: "no fleet"
+    for (let gx = 1; gx <= 4; gx++) w.addModule("a", "armor", gx, 0);
+    w.pushInput("a", 9000, 3000, { weight: 0 }); // lying: "bare core"
     w.tick();
-    expect(p.x - 3000).toBeCloseTo(STEP * playerFleetDragFactor(120), 3);
+    const weight = 4 * MODULE_KIND_META.armor!.weight;
+    expect(p.x - 3000).toBeCloseTo(STEP * hullDragFactor(weight), 3);
   });
 
-  it("matches the client's prediction while dash burn kills units", async () => {
+  it("matches the client's prediction while modules are being shot off", async () => {
     const w = await createTestWorld();
     const p = w.addPlayer("a", 3000, 3000);
-    for (let i = 0; i < 60; i++) w.addUnit("a", "rammer", 3000, 3000);
-    for (let i = 0; i < 30; i++) w.tick();
-    // The client stamps each input with the unit count from its latest
-    // snapshot, which lags the server by a few ticks while units burn.
-    const counts: number[] = [];
-    const sent: PlayerInput[] = [];
-    const start = { x: p.x, y: p.y, rotation: 0 };
-    const burnTicks = Math.ceil((UNIT_KIND_META.rammer!.maxHp / DASH_FLEET_BURN_DPS) / TICK_DT) + 15;
-    for (let i = 0; i < burnTicks; i++) {
-      counts.push(p.ownedUnitCount);
-      const stale = counts[Math.max(0, counts.length - 4)]!;
-      sent.push(w.pushInput("a", 9000, 3000, { dash: true, fleet: stale }));
+    const mods = [1, 2, 3, 4].map((gx) => w.addModule("a", "armor", gx, 0));
+    let predicted = { x: p.x, y: p.y, rotation: 0 };
+    // The client stamps the weight from its latest snapshot, a few ticks old.
+    const weights: number[] = [];
+    for (let i = 0; i < 80; i++) {
+      weights.push(w.state.modules.size * MODULE_KIND_META.armor!.weight);
+      const stale = weights[Math.max(0, weights.length - 4)]!;
+      const input = w.pushInput("a", 9000, 3000, { weight: stale });
+      predicted = stepPlayer(predicted, input, TICK_DT);
+      if (i % 20 === 19) mods.pop()!.hp = 0;
       w.tick();
     }
-    expect(p.ownedUnitCount).toBe(0); // the whole fleet burned up
-    let predicted = start;
-    for (const input of sent) predicted = stepPlayer(predicted, input, TICK_DT);
+    expect(w.state.modules.size).toBe(0);
     // Rapier stores positions as float32, hence 1 decimal (0.05u).
     expect(p.x).toBeCloseTo(predicted.x, 1);
-    expect(p.y).toBeCloseTo(predicted.y, 1);
   });
 });
 
@@ -230,14 +337,12 @@ describe("formation", () => {
     expect(measureJerk(w, "a", 150, steer)).toBeLessThan(0.05);
   });
 
-  it("spins smoothly parked on top of its own base", async () => {
+  it("spins smoothly around a parked ship", async () => {
     const w = await createTestWorld();
     w.addPlayer("a", 3000, 3000);
-    w.addModule("a", "base", 3000, 3150);
-    w.addModule("a", "supply", 3150, 3000);
+    w.addModule("a", "armor", 1, 0);
     for (let i = 0; i < 160; i++) w.addUnit("a", KINDS[i % KINDS.length]!, 3000, 3150);
-    measureJerk(w, "a", 200, () => {}); // settle out of the base
-    // Before owner pass-through and the rigid disc: 4.5 u/tick² spikes.
+    measureJerk(w, "a", 200, () => {}); // settle
     expect(measureJerk(w, "a", 150, () => {})).toBeLessThan(0.05);
   });
 
@@ -286,7 +391,8 @@ describe("formation", () => {
       const hp = () => [...w.state.units.values()].reduce((sum, u) => sum + u.hp, 0);
       const before = hp();
       for (let i = 0; i < 300; i++) {
-        w.pushInput("a", ship.x + 1000, 3000);
+        // The weight of a hull with the bays a fleet this size needs.
+        w.pushInput("a", ship.x + 1000, 3000, { weight: 25 * MODULE_KIND_META.bay!.weight });
         w.tick();
       }
       expect(w.state.units.size).toBe(150);
@@ -410,8 +516,8 @@ describe("construction", () => {
   /** A module placed now, with its kind's full build time ahead of it. */
   async function placed(kind: string) {
     const w = await createTestWorld();
-    const owner = w.addPlayer("a", 1000, 1000);
-    const s = w.addModule("a", kind, 4000, 4000);
+    const owner = w.addPlayer("a", 4000, 4000);
+    const s = w.addModule("a", kind, 1, 0);
     const meta = MODULE_KIND_META[kind]!;
     s.hp = meta.hp * MODULE_BUILD_START_HP_FRAC;
     s.completesAt = w.state.serverTime + meta.buildSeconds * 1000;
@@ -419,7 +525,7 @@ describe("construction", () => {
   }
 
   it("grows HP over the build time and only then adds supply", async () => {
-    const { w, owner, s, meta, buildTicks } = await placed("supply");
+    const { w, owner, s, meta, buildTicks } = await placed("bay");
     const cap = owner.supplyCap;
     for (let i = 0; i < buildTicks - 2; i++) w.tick();
     expect(s.completesAt).toBeGreaterThan(0);
@@ -433,7 +539,7 @@ describe("construction", () => {
 
   it("an unfinished turret holds fire", async () => {
     const { w, s, buildTicks } = await placed("turret");
-    w.addPlayer("b", 4200, 4000);
+    w.addPlayer("b", 4250, 4000);
     for (let i = 0; i < 10; i++) w.tick();
     expect(s.fireCount).toBe(0);
     for (let i = 0; i < buildTicks; i++) w.tick();
@@ -453,18 +559,5 @@ describe("construction", () => {
     expect(raider.credits).toBeLessThan(meta.killBounty * 0.6);
     const ev = w.ctx.pendingEvents.find((e) => e.event.kind === "module-kill");
     expect(ev).toMatchObject({ targetSessionId: "b", event: { reward: raider.credits } });
-  });
-
-  it("a finished base pays its full bounty", async () => {
-    const w = await createTestWorld();
-    w.addPlayer("a", 1000, 1000);
-    const raider = w.addPlayer("b", 9000, 9000);
-    raider.credits = 0;
-    const base = w.addModule("a", "base", 4000, 4000);
-    w.tick();
-    w.ctx.lastAttackerByVictim.set(base.id, "b");
-    base.hp = 0;
-    w.tick();
-    expect(raider.credits).toBe(MODULE_KIND_META.base!.killBounty);
   });
 });

@@ -2,7 +2,7 @@ import {
   ASTEROID_TIERS,
   asteroidRadius,
   ArenaState,
-  MODULE_KIND_META,
+  MODULE_RADIUS,
   UNIT_KIND_META,
   WORLD_HEIGHT,
   WORLD_WIDTH,
@@ -31,7 +31,7 @@ const SPIN_FREEZE_LO_SPEED = 30;
  *  moving ship rigidly rather than chasing slots that also rotate. */
 const SPIN_FREEZE_HI_SPEED = 100;
 /** Gap kept between a slot and the world edge (beyond the unit's radius). */
-const WORLD_EDGE_MARGIN = 14;
+const WORLD_EDGE_MARGIN = 30;
 /** Proportional gain (1/s) of the formation controller: position error
  *  decays with time constant 1/K = 0.25 s. */
 const FORMATION_GAIN = 4;
@@ -240,23 +240,12 @@ export function holdFormation(
 /** Gap kept between a detouring unit and an obstacle's surface. */
 const OBSTACLE_CLEARANCE = 8;
 
-/** Collision radius of a module: its ball radius, or the corner
- *  distance of a cuboid wall. */
-function moduleObstacleRadius(kind: string): number {
-  const meta = MODULE_KIND_META[kind];
-  if (!meta) return 0;
-  return meta.colliderShape === "cuboid" ? meta.halfExtent * Math.SQRT2 : meta.halfExtent;
-}
-
 /** Largest obstacle radius, so one grid query finds every candidate. */
-const MAX_OBSTACLE_RADIUS = Math.max(
-  ...ASTEROID_TIERS.map((t) => t.radius),
-  ...Object.keys(MODULE_KIND_META).map(moduleObstacleRadius),
-);
+const MAX_OBSTACLE_RADIUS = Math.max(MODULE_RADIUS, ...ASTEROID_TIERS.map((t) => t.radius));
 
 /**
  * Detour for a formation unit whose way to its slot is blocked by a solid
- * obstacle (an asteroid or an enemy module; its own modules let it
+ * obstacle (an asteroid or an enemy module; its own ship lets it
  * through). Returns null when the path is clear, so the caller uses
  * `holdFormation`.
  *
@@ -302,7 +291,7 @@ export function detourVelocity(
     if (a.hp > 0) consider(a.x, a.y, asteroidRadius(a.radius, a.hp, a.maxHp));
   });
   grids.modules.forEachInRadius(midX, midY, reach, (s) => {
-    if (s.hp > 0 && s.ownerId !== unit.ownerId) consider(s.x, s.y, moduleObstacleRadius(s.kind));
+    if (s.hp > 0 && s.ownerId !== unit.ownerId) consider(s.x, s.y, MODULE_RADIUS);
   });
   if (!block) return null;
 

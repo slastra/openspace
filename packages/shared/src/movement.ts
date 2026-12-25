@@ -1,7 +1,10 @@
 import {
   DASH_SPEED_MULTIPLIER,
-  PLAYER_FLEET_DRAG_FLOOR,
-  PLAYER_FLEET_HALF_SPEED,
+  HULL_DRAG_FLOOR,
+  HULL_HALF_SPEED_WEIGHT,
+  HULL_HALF_TURN_WEIGHT,
+  HULL_TURN_RATE,
+  HULL_TURN_RATE_FLOOR,
   PLAYER_FULL_SPEED_DIST,
   PLAYER_INPUT_DEADZONE,
   PLAYER_SPEED,
@@ -9,25 +12,32 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from "./constants.js";
-import { clamp } from "./math.js";
+import { clamp, shortestAngleDelta } from "./math.js";
 import type { PlayerInput } from "./types.js";
 
-/**
- * Multiplicative speed factor the captain takes from their own fleet:
- * 1 / (1 + fleet / PLAYER_FLEET_HALF_SPEED), never below
- * PLAYER_FLEET_DRAG_FLOOR. Composes with the dash multiplier in
- * `playerSpeedMultiplier`.
- */
-export function playerFleetDragFactor(ownedUnitCount: number): number {
-  const n = ownedUnitCount > 0 ? ownedUnitCount : 0;
-  return Math.max(PLAYER_FLEET_DRAG_FLOOR, 1 / (1 + n / PLAYER_FLEET_HALF_SPEED));
+/** Speed factor the ship takes from its hull's weight:
+ *  1 / (1 + weight / HULL_HALF_SPEED_WEIGHT), never below HULL_DRAG_FLOOR. */
+export function hullDragFactor(weight: number): number {
+  return Math.max(HULL_DRAG_FLOOR, 1 / (1 + Math.max(0, weight) / HULL_HALF_SPEED_WEIGHT));
 }
 
-/** Speed multiplier for one input: dash boost times fleet drag. Server
+/** Speed multiplier for one input: dash boost times hull drag. Server
  *  (`applyPlayerInputs`) and client predictor (`stepPlayer`) both derive it
- *  from the input's own `dash` and `fleet`, so they can't disagree. */
-export function playerSpeedMultiplier(dash: boolean, fleet: number): number {
-  return (dash ? DASH_SPEED_MULTIPLIER : 1) * playerFleetDragFactor(fleet);
+ *  from the input's own `dash` and `weight`, so they can't disagree. */
+export function playerSpeedMultiplier(dash: boolean, weight: number): number {
+  return (dash ? DASH_SPEED_MULTIPLIER : 1) * hullDragFactor(weight);
+}
+
+/** How fast (radians/s) a ship of this weight turns. */
+export function hullTurnRate(weight: number): number {
+  return Math.max(HULL_TURN_RATE_FLOOR, HULL_TURN_RATE / (1 + Math.max(0, weight) / HULL_HALF_TURN_WEIGHT));
+}
+
+/** Turn a hull toward `desired` for `dt` seconds. Stays within [-π, π]. */
+export function turnHull(rotation: number, desired: number, weight: number, dt: number): number {
+  const step = hullTurnRate(weight) * dt;
+  const next = rotation + clamp(shortestAngleDelta(rotation, desired), -step, step);
+  return next > Math.PI ? next - 2 * Math.PI : next < -Math.PI ? next + 2 * Math.PI : next;
 }
 
 export interface PlayerKinematics {
@@ -54,7 +64,7 @@ export function playerDesiredVelocity(
   targetX: number,
   targetY: number,
   /** Multiplier on PLAYER_SPEED: `playerSpeedMultiplier(input.dash,
-   *  input.fleet)` on both server and client predictor. */
+   *  input.weight)` on both server and client predictor. */
   speedMultiplier: number = 1,
 ): { vx: number; vy: number; speed: number } {
   const dx = targetX - px;
@@ -86,7 +96,7 @@ export function stepPlayer(
     current.y,
     input.targetX,
     input.targetY,
-    playerSpeedMultiplier(input.dash, input.fleet),
+    playerSpeedMultiplier(input.dash, input.weight),
   );
   if (desired.speed === 0) {
     return { x: current.x, y: current.y, rotation: current.rotation };
@@ -96,7 +106,7 @@ export function stepPlayer(
   return {
     x: clamp(nx, 0, WORLD_WIDTH),
     y: clamp(ny, 0, WORLD_HEIGHT),
-    rotation: Math.atan2(desired.vy, desired.vx),
+    rotation: turnHull(current.rotation, Math.atan2(desired.vy, desired.vx), input.weight, dt),
   };
 }
 

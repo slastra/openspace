@@ -21,34 +21,38 @@ export const PLAYER_FULL_SPEED_DIST = 180;
 export const UNIT_SIZE = 18;
 /** Smallest interval (ms) between unit-spawn requests honored per player. */
 export const UNIT_SPAWN_COOLDOWN_MS = 250;
-/** Credits a fresh player joins with. The base module that gates all
- *  unit production is free, so this seeds the very first miner / wall
- *  buy without forcing the player to mine with the ship before they can
- *  do anything. */
+/** Credits a fresh player joins with: enough for a few miners or a first
+ *  module without having to mine with the ship. */
 export const STARTING_CREDITS = 20;
-/** Supply cap a player joins with — enough for a starter swarm before any modules. */
+/** Supply cap of the core's own small bay, before any drone bays. */
 export const STARTING_SUPPLY_CAP = 4;
 /** Dev sandbox (server started with DEV_SANDBOX=1, which only the
  *  `pnpm dev` script sets): joining players get these instead, so a big
  *  swarm can be fielded immediately for testing. Never set in production. */
 export const DEV_SANDBOX_CREDITS = 100_000;
 export const DEV_SANDBOX_SUPPLY_CAP = 2_000;
-/** All modules snap to this world-grid spacing on placement. Reuses the visual GRID_SPACING. */
-export const MODULE_GRID_SNAP = 100;
-/** Sight range (world units) of a friendly entity for revealing enemy modules on the minimap. */
-export const VISION_RADIUS = 450;
+/** Edge length (world units) of one square cell of a ship's build grid. */
+export const MODULE_CELL = 32;
+/** Collision radius of a module: a ball filling its cell. */
+export const MODULE_RADIUS = MODULE_CELL / 2;
+/** Farthest cell from the core, along either axis, that can hold a module. */
+export const HULL_MAX_CELL = 4;
+/** Modules one ship can carry, not counting its core. */
+export const MAX_MODULES_PER_SHIP = 25;
 
 /** Speed multiplier applied to the player ship while sustained dash is held. */
 export const DASH_SPEED_MULTIPLIER = 2.0;
-/** Fleet size at which the captain moves at half speed. Drag is hyperbolic,
- *  1 / (1 + fleet / this): a handful of units barely slows the ship, and a
- *  big swarm crawls (10 units 83%, 50 units 50%, 150 units 25%). Applied
- *  multiplicatively on top of any dash boost, so dash remains the explicit
- *  "punch through your own swarm" escape valve. See `playerFleetDragFactor`
- *  in movement.ts. */
-export const PLAYER_FLEET_HALF_SPEED = 50;
-/** Lowest speed factor fleet drag can reach (hit at 200 units). */
-export const PLAYER_FLEET_DRAG_FLOOR = 0.2;
+/** Hull weight at which the ship flies at half speed. Drag is hyperbolic,
+ *  1 / (1 + weight / this), and stacks with the dash boost. */
+export const HULL_HALF_SPEED_WEIGHT = 100;
+/** Lowest speed factor hull weight can reach. */
+export const HULL_DRAG_FLOOR = 0.35;
+/** Turn rate (radians/s) of a bare core; weight slows it like it slows flight. */
+export const HULL_TURN_RATE = 14;
+/** Hull weight at which the ship turns at half that rate. */
+export const HULL_HALF_TURN_WEIGHT = 15;
+/** Slowest turn rate (radians/s) hull weight can reach. */
+export const HULL_TURN_RATE_FLOOR = 1.2;
 
 /** HP per second drained from EVERY owned unit while the player is dashing.
  *  Engine wash — gives the ship raw speed at the cost of cooking the fleet
@@ -92,10 +96,6 @@ export const MAX_PLAYERS_PER_ROOM = 15;
 /** Total live projectiles allowed per room. Prevents gunner-spam DoS where
  *  an alt swarm flooding the snapshot stream starves everyone else. */
 export const MAX_PROJECTILES_PER_ROOM = 600;
-/** Per-player module cap. The supply economy already bounds this loosely;
- *  the explicit cap is a guardrail against placement-spam griefing. */
-export const MAX_MODULES_PER_PLAYER = 64;
-
 /** Area-of-interest radius (world units) for per-client snapshot filtering.
  *  An entity within this distance of the player ship is included in that
  *  client's view. Roughly 1.5 viewports so units pop in well before they
@@ -106,24 +106,12 @@ export const AOI_RADIUS_U = 1500;
  *  in/out flicker for entities skating along the boundary. */
 export const AOI_HYSTERESIS_U = 300;
 
-/** Radius (world units) of the territorial claim projected by an owned
- *  base. Enemy players cannot place ANY module within this radius of
- *  your live base; you can build freely inside your own claim. Existing
- *  enemy modules already in the radius when a base is planted are
- *  unaffected — claim only blocks new placements. */
-export const BASE_CLAIM_RADIUS_U = 600;
-
-/** Radius (world units) of the no-build bubble around the world-center
- *  spawn point. Players initially spawn in this area (or respawn there
- *  if they have no base); the bubble keeps anyone from walling in the
- *  spawn zone or planting a base on top of it. The bubble is drawn on
- *  the world layer so players can see exactly where they need to fly
- *  out to before dropping their first base. */
-export const SPAWN_BUBBLE_RADIUS_U = 800;
+/** Ships spawn within this distance (per axis) of the world center. */
+export const SPAWN_AREA_HALF_EXTENT = 2000;
 
 /** Duration (ms) the player ship is invulnerable to all damage after
  *  spawning or respawning. Lets a fresh / just-respawned player set up
- *  their first base + miners without being insta-killed at the spawn
+ *  a first few modules + miners without being insta-killed at the spawn
  *  point. Indicated visually on the ship while active. */
 export const SPAWN_INVULN_MS = 20000;
 
