@@ -20,6 +20,8 @@ import {
   ModuleKindName,
   UNIT_KIND_META,
   hullRadius,
+  hullWeight,
+  jumpCooldownTicks,
   isPirate,
 } from "@openspace/shared";
 import { Renderer } from "./render/renderer.js";
@@ -38,6 +40,8 @@ import { EffectManager } from "./effects/manager.js";
 import { createDeathBurst } from "./effects/death.js";
 import { createRespawnPulse } from "./effects/respawn.js";
 import { createBeam } from "./effects/beam.js";
+import { createJumpEffect } from "./effects/jump.js";
+import { createJumpMarker } from "./render/jump-marker.js";
 import { createDelayedBlast, createDriftingModule } from "./effects/hull-breakup.js";
 import { createBulletPop } from "./effects/bullet-pop.js";
 import { createEmoteBubble } from "./effects/emote-bubble.js";
@@ -195,17 +199,17 @@ export function startGame({ renderer, input, net }: GameDeps) {
   const spawnNoticed = new Set<string>();
   let lastSpawnNoticeAt = -Infinity;
   input.onKeyTap("F1", () => debug.toggle());
-  // Spacebar: tap = recall fleet AND start sustained dash thrust. Hold to
-  // keep dashing — every owned unit takes engine-wash damage while held.
-  // Release to stop. `dashHeld` is stamped onto every input sent while held.
-  let dashHeld = false;
+  // Hold Space to charge a jump, let go to make it (see shared/jump.ts).
+  // Charging also calls the drones in.
   input.onKeyTap("Space", () => {
-    dashHeld = true;
-    net.recall();
+    if (!local || local.hp <= 0) return;
+    cancelModes();
+    local.prediction.pressJump();
   });
-  input.onKeyUp("Space", () => {
-    dashHeld = false;
-  });
+  input.onKeyUp("Space", () => local?.prediction.releaseJump());
+  // Losing focus lets go of every key, and shouldn't fling the ship. Added
+  // after the listener in input.ts, so it has the last word.
+  window.addEventListener("blur", () => local?.prediction.cancelJump());
   const BUILD_BINDINGS: ReadonlyArray<readonly [string, ModuleKindName]> = [
     ["KeyQ", "hull"],
     ["KeyW", "armor"],
@@ -219,6 +223,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     input.onKeyTap(key, () => {
       placing = placing === kind ? null : kind;
       if (placing) {
+        local?.prediction.cancelJump();
         recycling = false;
       }
       placementGhost.container.visible = placing !== null;
@@ -226,6 +231,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
   }
   input.onKeyTap("KeyX", () => {
     recycling = !recycling;
+    local?.prediction.cancelJump();
     placing = null;
     placementGhost.container.visible = false;
   });
@@ -233,6 +239,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     placing = null;
     placementGhost.container.visible = false;
     recycling = false;
+    local?.prediction.cancelJump();
   };
   input.onKeyTap("Escape", cancelModes);
   // Scroll to zoom (clamped to what the server streams; see camera.ts).
@@ -258,6 +265,43 @@ export function startGame({ renderer, input, net }: GameDeps) {
     const rect = renderer.app.canvas.getBoundingClientRect();
     hud.emoteMenu = { x: rect.left + x, y: rect.top + y };
   });
+
+  const jumpMarker = createJumpMarker();
+  renderer.entities.addChild(jumpMarker.graphic);
+  let jumpWasCooling = false;
+
+  const showJump = (
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+    hull: readonly HullCell[],
+    color: string,
+  ) => {
+    effects.add(createJumpEffect(from, to, hullRadius(hull), color));
+    sfx.play("jump", { x: to.x, y: to.y });
+  };
+
+  /** Your own jump's charge, landing marker and cooldown. */
+  const showCharge = (ship: LocalPlayer, target: { x: number; y: number }) => {
+    const { prediction } = ship;
+    const hull = hulls.of(ship.id);
+    if (prediction.jumping) {
+      const preview = prediction.jumpPreview(target);
+      jumpMarker.show(ship.pose, hull, preview);
+      const { landing } = preview;
+      if (landing && preview.ready) renderer.camera.setReach(landing.x - ship.pose.x, landing.y - ship.pose.y);
+      else renderer.camera.setReach(0, 0);
+      ship.ship.setCharge(preview.ready ? preview.charge : null);
+      if (preview.ready) sfx.play("charge", { volume: 0.4 + 0.6 * preview.charge });
+    } else {
+      jumpMarker.hide();
+      ship.ship.setCharge(null);
+      renderer.camera.setReach(0, 0);
+    }
+    const cooling = prediction.jumpCooldown > 0;
+    if (jumpWasCooling && !cooling) sfx.play("jumpReady");
+    jumpWasCooling = cooling;
+    hud.jumpCooldown = Math.min(1, prediction.jumpCooldown / jumpCooldownTicks(hullWeight(hull)));
+  };
 
   /** Draw an instant shot. It ends on the first cell of the target's ship in
    *  its way, which is also what the server damaged. */
@@ -489,6 +533,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
         sfx.play("bigExplode");
         renderer.camera.shake(14);
         local.ship.container.visible = false;
+        jumpMarker.hide();
+        renderer.camera.setReach(0, 0);
+        hud.jumpCooldown = 0;
+        jumpWasCooling = false;
         // Placing holds the ship still; don't carry that into the next one.
         cancelModes();
         // The kill event follows this patch and fills in killedBy.
@@ -523,6 +571,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
         effects.add(createDeathBurst(r.renderedX, r.renderedY, r.color));
         sfx.play("bigExplode", { x: r.renderedX, y: r.renderedY });
         r.ship.container.visible = false;
+      }
+      if (snap.jumpCount !== r.jumpCount && !justRespawned) {
+        showJump({ x: r.renderedX, y: r.renderedY }, snap, hulls.of(r.id), r.color);
       }
       if (justRespawned) {
         effects.add(createRespawnPulse(snap.x, snap.y, snap.color));
@@ -848,12 +899,16 @@ export function startGame({ renderer, input, net }: GameDeps) {
         // desired velocity).
         const target = placing || recycling
           ? local.prediction.position
-          : cursorTarget(local, input, renderer);
-        // Dash rides on each input (see PlayerInput.dash), so the key state
-        // drives prediction immediately and the server applies it to the
-        // very same inputs.
-        const stepped = local.step(dt, target, dashHeld, serverNow);
+          : steerTarget(local, input, renderer);
+        const stepped = local.step(dt, target, serverNow);
         for (const i of stepped.inputs) net.send(i);
+        const jumped = local.prediction.takeJump();
+        if (jumped) {
+          renderer.camera.glide(jumped.to.x - jumped.from.x, jumped.to.y - jumped.from.y);
+          renderer.camera.shake(5);
+          showJump(jumped.from, jumped.to, hulls.of(local.id), local.color);
+        }
+        showCharge(local, target);
         renderer.camera.setTarget(stepped.x, stepped.y);
       } else {
         // Dead: keep the camera anchored on the wreckage so the player can
@@ -1228,6 +1283,16 @@ function pushHudUpdates(
     hud.supplyUsed = local.supplyUsed;
     hud.supplyCap = local.supplyCap;
   }
+}
+
+/** The cursor in the world, or for a thumb on the Jump button with no finger
+ *  steering, a point off the bow. */
+function steerTarget(local: LocalPlayer, input: InputState, renderer: Renderer): { x: number; y: number } {
+  if (isTouch && !input.active && local.prediction.jumping) {
+    const { x, y, rotation } = local.pose;
+    return { x: x + Math.cos(rotation) * 400, y: y + Math.sin(rotation) * 400 };
+  }
+  return cursorTarget(local, input, renderer);
 }
 
 function cursorTarget(

@@ -26,6 +26,9 @@ export interface ShipView {
   /** The modules around the core: they decide where the engines are and what
    *  counts as full speed. Cheap to call every frame. */
   setHull: (modules: readonly (HullCell & { kind: string })[]) => void;
+  /** How full a jump charge is (0 to 1), or null while not charging: a ring
+   *  that draws in on the ship, for everyone to see. */
+  setCharge: (frac: number | null) => void;
   /** World-space engine trails. Add to the layer under the ships. */
   trail: Graphics;
   /** Per frame, after positioning `container`: feeds the engine flames and
@@ -45,6 +48,11 @@ const REACTOR_RADIUS = 7.5;
 const TRAIL_MAX = 18;
 const TRAIL_SPACING = 7;
 const TRAIL_LIFE_S = 0.45;
+/** Farther than this in one frame wasn't flown. */
+const TELEPORT_DIST = 55;
+
+/** How far out the charge ring starts. */
+const CHARGE_RING_START = 80;
 
 /**
  * The core: a clipped plate around a reactor in the team color, the
@@ -60,7 +68,8 @@ export function createShipView(): ShipView {
   const plate = new Graphics();
   const reactor = new Graphics();
   body.addChild(glow, flames, plate, reactor);
-  container.addChild(body);
+  const chargeRing = new Graphics({ blendMode: "add" });
+  container.addChild(chargeRing, body);
   const trail = new Graphics({ blendMode: "add", zIndex: -10 });
 
   const hpBar = createHealthBar(SIZE * 0.75);
@@ -80,6 +89,8 @@ export function createShipView(): ShipView {
   let tint = 0xffffff;
   let isLocal = false;
   let hp = 1;
+  let charge: number | null = null;
+  let reach = HALF;
 
   const redraw = () => {
     const h = HALF - 1;
@@ -123,7 +134,8 @@ export function createShipView(): ShipView {
     seenModules = modules;
     seenCount = modules.length;
     // Clear of the hull whichever way it turns.
-    tag.y = -hullRadius(modules) - 8;
+    reach = hullRadius(modules);
+    tag.y = -reach - 8;
     // The glow would only wash over the modules, and a hull needs no help.
     glow.visible = modules.length === 0;
     cruiseSpeed = PLAYER_SPEED * hullDragFactor(hullWeight(modules));
@@ -160,16 +172,27 @@ export function createShipView(): ShipView {
     const moved = Math.hypot(x - lastX, y - lastY);
     lastX = x;
     lastY = y;
-    // A respawn or reconcile snap is a teleport, not motion.
-    if (moved > 120) pts.length = 0;
-    const speed = dt > 0 ? Math.min(moved / dt, PLAYER_SPEED * 2.5) : 0;
+    // A jump, respawn or reconcile snap is a teleport, not motion.
+    const teleported = moved > TELEPORT_DIST;
+    if (teleported) pts.length = 0;
+    const speed = dt > 0 && !teleported ? Math.min(moved / dt, PLAYER_SPEED * 2.5) : 0;
     speedSmoothed += (speed - speedSmoothed) * Math.min(1, dt * 10);
     clock += dt;
 
     // Near death the reactor stutters.
     reactor.alpha = hp > 0.25 ? 1 : 0.65 + 0.35 * Math.sin(clock * 14);
 
-    // Full burn at the hull's own top speed; a dash goes past it.
+    chargeRing.clear();
+    if (charge !== null) {
+      const flicker = charge < 1 ? 1 : 0.75 + 0.25 * Math.sin(clock * 22);
+      chargeRing
+        .circle(0, 0, reach + 10)
+        .fill({ color: tint, alpha: 0.1 * charge * flicker })
+        .circle(0, 0, reach + 10 + CHARGE_RING_START * (1 - charge))
+        .stroke({ color: lighten(tint, 0.5), width: 1.5 + 1.5 * charge, alpha: (0.35 + 0.55 * charge) * flicker });
+    }
+
+    // Full burn at the hull's own top speed.
     const burn = Math.min(1.7, speedSmoothed / cruiseSpeed);
     flames.children.forEach((flame, i) => {
       flame.visible = burn >= 0.05;
@@ -227,6 +250,9 @@ export function createShipView(): ShipView {
       shieldBar.set(frac);
     },
     setHull,
+    setCharge(frac) {
+      charge = frac;
+    },
     trail,
     updateMotion,
   };

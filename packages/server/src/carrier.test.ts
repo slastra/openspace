@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MODULE_KIND_META, TICK_RATE_HZ, UNIT_KIND_META, type Unit } from "@openspace/shared";
+import { JUMP_RANGE_MAX, MODULE_KIND_META, TICK_RATE_HZ, UNIT_KIND_META, type Unit } from "@openspace/shared";
 import { CONTROL_RANGE, dockUnit } from "./carrier.js";
 import { createTestWorld, type TestWorld } from "./testWorld.js";
 
@@ -127,18 +127,40 @@ describe("carrier drones", () => {
     expect(deployed(w)).toBe(0);
   });
 
-  it("a dash calls everyone in without burning them", async () => {
+  it("charging a jump calls everyone in, and those aboard go along", async () => {
     const { w, ship, drones } = await carrier("gunner", 4);
     w.addPlayer("b", 3500, 3000).invulnerableUntil = 1e12;
     seconds(w, 3);
     expect(deployed(w)).toBe(4);
     for (let i = 0; i < 90; i++) {
-      w.pushInput("a", 0, 3000, { dash: true });
+      w.pushInput("a", 0, 3000, { charge: true });
       w.tick();
     }
     expect(deployed(w)).toBe(0);
     for (const u of drones) expect(u.hp).toBe(u.maxHp);
-    expect(ship.hp).toBeLessThan(ship.maxHp);
+    const { x } = ship;
+    w.pushInput("a", 0, 3000, { jump: true });
+    w.tick();
+    expect(x - ship.x).toBeCloseTo(JUMP_RANGE_MAX, 0);
+    expect(deployed(w)).toBe(0);
+  });
+
+  it("drones still out at the jump are left behind, and fly after the ship", async () => {
+    const { w, ship, drones } = await carrier("gunner", 4);
+    const foe = w.addPlayer("b", 3500, 3000);
+    foe.invulnerableUntil = 1e12;
+    seconds(w, 3);
+    const spots = drones.map((u) => ({ x: u.x, y: u.y }));
+    for (let i = 0; i < 6; i++) {
+      w.pushInput("a", 0, 3000, i < 5 ? { charge: true } : { jump: true });
+      w.tick();
+    }
+    expect(ship.x).toBeLessThan(2850);
+    expect(deployed(w)).toBeGreaterThan(0);
+    drones.forEach((u, i) => u.docked || expect(Math.hypot(u.x - spots[i]!.x, u.y - spots[i]!.y)).toBeLessThan(150));
+    foe.hp = 0;
+    seconds(w, 6);
+    expect(deployed(w)).toBe(0);
   });
 
   it("repair drones launch for a damaged module and mend it", async () => {
@@ -263,13 +285,5 @@ describe("carrier drones", () => {
     drones[0]!.hp = 0;
     w.tick();
     expect(ship.supplyUsed).toBe(4);
-  });
-
-  it("a core worn below 1 HP is dead, as clients will see it", async () => {
-    const { w, ship } = await carrier("gunner", 0);
-    ship.hp = 1.2;
-    w.pushInput("a", 9000, 3000, { dash: true });
-    w.tick();
-    expect(ship.hp).toBe(0);
   });
 });

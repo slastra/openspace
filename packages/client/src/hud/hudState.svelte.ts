@@ -47,6 +47,8 @@ class HudState {
   maxShield = $state(0);
   supplyUsed = $state(0);
   supplyCap = $state(0);
+  /** Jump cooldown left, 1 right after a jump down to 0 when ready. */
+  jumpCooldown = $state(0);
   isDead = $state(false);
   /** Who killed the local ship most recently (empty for environmental
    *  deaths). Set from the kill event, read by the death overlay. */

@@ -56,8 +56,6 @@ const IDLE_SECONDS = 1;
 const CORE_LAUNCH_INTERVAL_MS = 800;
 /** Speed a drone leaves its launch point with, on top of the ship's. */
 const LAUNCH_SPEED = 160;
-/** No launches for this long after a recall. */
-export const RECALL_HOLD_MS = 2500;
 /** A returning drone docks within this distance of a dock point. */
 const DOCK_DISTANCE = 22;
 /** One still outside after this long is probably shut out by an enemy hull
@@ -124,7 +122,8 @@ export function runCarriers(
       carrier.escortUntil = Math.max(carrier.escortUntil, state.serverTime + ESCORT_LINGER_MS);
     }
     const escorting = state.serverTime < carrier.escortUntil;
-    const recalled = ship.dashing || state.serverTime < ship.recallUntil;
+    // Charging a jump calls everyone in: whoever is aboard goes along.
+    const recalled = ship.chargeSeq > 0;
 
     groundExcess(ship, fleet);
     healDocked(fleet, hull);

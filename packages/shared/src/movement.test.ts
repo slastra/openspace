@@ -67,7 +67,7 @@ describe("playerDesiredVelocity", () => {
 
 describe("stepPlayer", () => {
   it("moves toward the cursor at full speed when far away", () => {
-    const next = stepPlayer(start(), { seq: 1, targetX: 1000, targetY: 100, dash: false, weight: 0 }, TICK_DT);
+    const next = stepPlayer(start(), { seq: 1, targetX: 1000, targetY: 100, charge: false, jump: false, weight: 0 }, TICK_DT);
     expect(next.x).toBeCloseTo(100 + PLAYER_SPEED * TICK_DT, 5);
     expect(next.y).toBeCloseTo(100, 5);
   });
@@ -75,7 +75,7 @@ describe("stepPlayer", () => {
   it("does not move when cursor is inside the deadzone", () => {
     const next = stepPlayer(
       { x: 100, y: 100, rotation: 0.5 },
-      { seq: 1, targetX: 100 + PLAYER_INPUT_DEADZONE - 5, targetY: 100, dash: false, weight: 0 },
+      { seq: 1, targetX: 100 + PLAYER_INPUT_DEADZONE - 5, targetY: 100, charge: false, jump: false, weight: 0 },
       TICK_DT,
     );
     expect(next.x).toBe(100);
@@ -86,18 +86,18 @@ describe("stepPlayer", () => {
   it("clamps to world bounds", () => {
     const past = stepPlayer(
       { x: WORLD_WIDTH - 1, y: 100, rotation: 0 },
-      { seq: 1, targetX: WORLD_WIDTH + 500, targetY: 100, dash: false, weight: 0 },
+      { seq: 1, targetX: WORLD_WIDTH + 500, targetY: 100, charge: false, jump: false, weight: 0 },
       TICK_DT,
     );
     expect(past.x).toBe(WORLD_WIDTH);
-    const above = stepPlayer({ x: 100, y: 1, rotation: 0 }, { seq: 1, targetX: 100, targetY: -200, dash: false, weight: 0 }, TICK_DT);
+    const above = stepPlayer({ x: 100, y: 1, rotation: 0 }, { seq: 1, targetX: 100, targetY: -200, charge: false, jump: false, weight: 0 }, TICK_DT);
     expect(above.y).toBe(0);
   });
 
   it("turns toward the direction of travel until it faces it", () => {
     for (const [tx, ty, want] of [[1000, 100, 0], [100, 1000, Math.PI / 2], [100, -1000, -Math.PI / 2]] as const) {
       let s = start();
-      const input = { seq: 1, targetX: tx, targetY: ty, dash: false, weight: 0 };
+      const input = { seq: 1, targetX: tx, targetY: ty, charge: false, jump: false, weight: 0 };
       const first = stepPlayer(s, input, TICK_DT);
       if (want !== 0) expect(Math.abs(first.rotation)).toBeLessThan(Math.abs(want));
       for (let i = 0; i < 8; i++) s = stepPlayer(s, input, TICK_DT);
@@ -108,12 +108,12 @@ describe("stepPlayer", () => {
   it("handles vertical and horizontal world bounds the same way", () => {
     const right = stepPlayer(
       { x: WORLD_WIDTH - 1, y: 100, rotation: 0 },
-      { seq: 1, targetX: WORLD_WIDTH + 1000, targetY: 100, dash: false, weight: 0 },
+      { seq: 1, targetX: WORLD_WIDTH + 1000, targetY: 100, charge: false, jump: false, weight: 0 },
       TICK_DT,
     );
     const down = stepPlayer(
       { x: 100, y: WORLD_HEIGHT - 1, rotation: 0 },
-      { seq: 1, targetX: 100, targetY: WORLD_HEIGHT + 1000, dash: false, weight: 0 },
+      { seq: 1, targetX: 100, targetY: WORLD_HEIGHT + 1000, charge: false, jump: false, weight: 0 },
       TICK_DT,
     );
     expect(right.x).toBe(WORLD_WIDTH);
@@ -122,7 +122,7 @@ describe("stepPlayer", () => {
 
   it("asymptotically approaches the deadzone boundary as the cursor sits beyond it", () => {
     let state = { x: 0, y: 0, rotation: 0 };
-    const target = { seq: 1, targetX: 50, targetY: 0, dash: false, weight: 0 };
+    const target = { seq: 1, targetX: 50, targetY: 0, charge: false, jump: false, weight: 0 };
     for (let i = 0; i < 200; i++) state = stepPlayer(state, target, TICK_DT);
     // Ship coasts toward the cursor and slows as it nears the deadzone boundary
     // (cursor at 50, deadzone 35 → ship plateaus near x=15).

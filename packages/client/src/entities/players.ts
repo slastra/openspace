@@ -7,6 +7,7 @@ import {
   cellToWorld,
   hullRadius,
   hullWeight,
+  jumpChargeFrac,
   resolveHull,
 } from "@openspace/shared";
 import { Renderer } from "../render/renderer.js";
@@ -37,7 +38,6 @@ export class LocalPlayer {
   credits: number;
   supplyCap: number;
   supplyUsed: number;
-  dashing: boolean;
   invulnerableUntil: number;
 
   constructor(
@@ -72,7 +72,6 @@ export class LocalPlayer {
     this.credits = snap.credits;
     this.supplyCap = snap.supplyCap;
     this.supplyUsed = snap.supplyUsed;
-    this.dashing = snap.dashing;
     this.invulnerableUntil = snap.invulnerableUntil;
   }
 
@@ -87,7 +86,6 @@ export class LocalPlayer {
     this.credits = snap.credits;
     this.supplyCap = snap.supplyCap;
     this.supplyUsed = snap.supplyUsed;
-    this.dashing = snap.dashing;
     this.invulnerableUntil = snap.invulnerableUntil;
     this.prediction.onServerUpdate(
       snap.x,
@@ -95,6 +93,7 @@ export class LocalPlayer {
       snap.rotation,
       snap.lastProcessedInputSeq,
       snap.coastedSteps,
+      snap,
     );
   }
 
@@ -109,10 +108,9 @@ export class LocalPlayer {
   step(
     dt: number,
     target: { x: number; y: number },
-    dash: boolean,
     serverNow: number = performance.now(),
   ): { inputs: PlayerInput[]; x: number; y: number; rotation: number } {
-    const inputs = this.prediction.step(dt, target, dash, hullWeight(this.hulls.of(this.id)));
+    const inputs = this.prediction.step(dt, target, hullWeight(this.hulls.of(this.id)));
     this.prediction.advanceDisplay(dt);
     const pos = this.prediction.position;
     const rotation = this.prediction.rotation;
@@ -149,6 +147,7 @@ export class RemotePlayer {
   hp: number;
   maxHp: number;
   deathCount: number;
+  jumpCount: number;
   invulnerableUntil: number;
   /** Last position written to the view (used as the death-effect anchor). */
   renderedX: number;
@@ -186,6 +185,7 @@ export class RemotePlayer {
     this.hp = snap.hp;
     this.maxHp = snap.maxHp;
     this.deathCount = snap.deathCount;
+    this.jumpCount = snap.jumpCount;
     this.invulnerableUntil = snap.invulnerableUntil;
     this.renderedX = snap.x;
     this.renderedY = snap.y;
@@ -197,8 +197,8 @@ export class RemotePlayer {
   }
 
   applyServerUpdate(snap: PlayerSnapshot) {
-    if (snap.deathCount > this.deathCount) {
-      // Respawned: appear there rather than sliding over from the wreck.
+    if (snap.deathCount > this.deathCount || snap.jumpCount !== this.jumpCount) {
+      // Respawned or jumped: appear there rather than sliding over.
       this.interp = new RemoteInterpolator();
       this.interp.setColor(snap.color);
     }
@@ -214,9 +214,11 @@ export class RemotePlayer {
     this.hp = snap.hp;
     this.maxHp = snap.maxHp;
     this.deathCount = snap.deathCount;
+    this.jumpCount = snap.jumpCount;
     this.invulnerableUntil = snap.invulnerableUntil;
     this.hpFraction = snap.maxHp > 0 ? snap.hp / snap.maxHp : 1;
     this.shieldFraction = snap.maxShield > 0 ? snap.shield / snap.maxShield : 0;
+    this.ship.setCharge(snap.chargeSeq > 0 ? jumpChargeFrac(snap.lastProcessedInputSeq - snap.chargeSeq) : null);
   }
 
   /** `renderTime` is the interpolation time (server now minus the delay);

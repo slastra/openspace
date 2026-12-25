@@ -57,7 +57,7 @@ export function createPhysicsWorld(): PhysicsWorld {
   // Rapier scales its tolerances, and since 0.20 a hard linear speed cap of
   // 400 × lengthUnit u/s, by this "units per meter" value. Our bodies are
   // ~10u across, so 10 puts the tolerances at our scale and lifts the cap
-  // to 4000 u/s (at 1, the dashing ship and rammers clamp at 400).
+  // to 4000 u/s (at 1, rammers clamp at 400).
   world.lengthUnit = PHYSICS_LENGTH_UNIT;
   // event queue with auto-update of contact pairs
   const eventQueue = new RAPIER.EventQueue(true);

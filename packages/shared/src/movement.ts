@@ -1,5 +1,4 @@
 import {
-  DASH_SPEED_MULTIPLIER,
   HULL_DRAG_FLOOR,
   HULL_HALF_SPEED_WEIGHT,
   HULL_HALF_TURN_WEIGHT,
@@ -19,13 +18,6 @@ import type { PlayerInput } from "./types.js";
  *  1 / (1 + weight / HULL_HALF_SPEED_WEIGHT), never below HULL_DRAG_FLOOR. */
 export function hullDragFactor(weight: number): number {
   return Math.max(HULL_DRAG_FLOOR, 1 / (1 + Math.max(0, weight) / HULL_HALF_SPEED_WEIGHT));
-}
-
-/** Speed multiplier for one input: dash boost times hull drag. Server
- *  (`applyPlayerInputs`) and client predictor (`stepPlayer`) both derive it
- *  from the input's own `dash` and `weight`, so they can't disagree. */
-export function playerSpeedMultiplier(dash: boolean, weight: number): number {
-  return (dash ? DASH_SPEED_MULTIPLIER : 1) * hullDragFactor(weight);
 }
 
 /** How fast (radians/s) a ship of this weight turns. */
@@ -63,8 +55,8 @@ export function playerDesiredVelocity(
   py: number,
   targetX: number,
   targetY: number,
-  /** Multiplier on PLAYER_SPEED: `playerSpeedMultiplier(input.dash,
-   *  input.weight)` on both server and client predictor. */
+  /** Multiplier on PLAYER_SPEED: hull drag times `jumpChargeDrag`, on both
+   *  server and client predictor. */
   speedMultiplier: number = 1,
 ): { vx: number; vy: number; speed: number } {
   const dx = targetX - px;
@@ -90,13 +82,15 @@ export function stepPlayer(
   current: PlayerKinematics,
   input: PlayerInput,
   dt: number = TICK_DT,
+  /** Extra speed factor: `jumpChargeDrag` of the ship's jump. */
+  drag: number = 1,
 ): PlayerKinematics {
   const desired = playerDesiredVelocity(
     current.x,
     current.y,
     input.targetX,
     input.targetY,
-    playerSpeedMultiplier(input.dash, input.weight),
+    hullDragFactor(input.weight) * drag,
   );
   if (desired.speed === 0) {
     return { x: current.x, y: current.y, rotation: current.rotation };

@@ -179,7 +179,7 @@
   @media (--short) {
     /* Both groups in one unlabeled row, between the thumbs. */
     .build-hud {
-      /* Leave the Dash button's width free on both sides of the centered row. */
+      /* Leave the Jump button's width free on both sides of the centered row. */
       --card-w: clamp(38px, calc((100vw - 2 * var(--gutter-x) - 2 * var(--thumb-lane) - 56px) / 11), 52px);
       --card-h: 56px;
       gap: 10px;

@@ -22,7 +22,7 @@ packages/server/
   physics.ts          Rapier wrapper (bodies, colliders, contact draining, owner-bit collision groups)
   simulation.ts       per-tick orchestrator: input → carriers → AI → step → collisions →
                       mining → abilities → repairs → shields → projectiles →
-                      dash burn → explosions → wreckage claim → cull/break-off,
+                      explosions → wreckage claim → cull/break-off,
                       with a transient event channel (kills, module bounties)
   pirates.ts          ships without a pilot: designs, arrivals, hunting, the Dreadnought
   carrier.ts          drone launch, recall, docking and docked healing
@@ -141,8 +141,8 @@ with the hull.
     friendly in reach. Escorts launch while an enemy is within 700u. The
     core releases one drone per 800 ms, and each finished bay one per
     400 ms (`launchIntervalMs`).
-  - *Return* below 35% HP, after 1 s without a target, past 900u, on dash or
-    recall, or when grounded.
+  - *Return* below 35% HP, after 1 s without a target, past 900u, while the
+    ship charges a jump, or when grounded.
   - *Returning* drones shut out for 4 s, usually by an enemy hull pressed
     against the ship, dock from farther and farther away.
   - *Docked* drones have no active body, can't be hit, send no movement, and
@@ -165,8 +165,18 @@ with the hull.
   worth half its cost, unclaimable for 3 s. The client infers the breakup
   animation from what is left of the ship.
 - **Weight**: speed is 1 / (1 + weight / 100), floored at 0.35, and turn
-  rate falls faster. Dash doubles speed, recalls the drones and burns the
-  core at 18 HP/s.
+  rate falls faster.
+- **Space jump** (`shared/src/jump.ts`): Space held sends `charge` on each
+  input, letting go sends `jump`. 200u to 800u by charge (0.1 to 1 s), at half
+  speed meanwhile; 5 to 12 s cooldown by weight. Only the landing spot has to
+  be clear, and it slides back along the line until it is.
+  - Server and predictor both run `stepJump` per input. Progress is stored as
+    input sequence numbers (`chargeSeq`, `jumpReadySeq`), so nothing is sent
+    while charging or cooling down and replays agree. The server also holds
+    both to its own tick count, since clients choose their sequence numbers.
+  - Skipped inputs (late packets) still run `stepJump`, or a jump could vanish.
+  - Clients tell a jump from flight by `jumpCount` and restart interpolation.
+  - Enemy drones near the landing are thrown back and can't steer for 0.4 s.
 - **Spawn safety**: ships spawn at the most open of several random points
   near the center, with 20 s of damage immunity for the whole hull (shown
   as a pulsing alpha).

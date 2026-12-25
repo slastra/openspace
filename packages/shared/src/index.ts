@@ -7,6 +7,7 @@ export * from "./asteroids.js";
 export * from "./kinds.js";
 export * from "./modules.js";
 export * from "./hull.js";
+export * from "./jump.js";
 export * from "./combat.js";
 export * from "./formation.js";
 export * from "./build-info.js";

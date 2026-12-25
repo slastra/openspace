@@ -590,7 +590,8 @@ export class Pirates {
       seq: ++brain.seq,
       targetX: ship.x + vx * 600,
       targetY: ship.y + vy * 600,
-      dash: false,
+      charge: false,
+      jump: false,
       weight: this.host.hullOf(brain.id).weight,
     });
   }

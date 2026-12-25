@@ -221,7 +221,7 @@ export function createInput(app: Application): InputState {
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   // Browser drops keyup if focus leaves while a key is held — fire any
-  // registered onKeyUp handlers on blur to keep dash-style holds from
+  // registered onKeyUp handlers on blur to keep held keys from
   // getting stuck "down" when the user tabs away.
   window.addEventListener("blur", () => {
     downKeys.clear();

@@ -64,7 +64,7 @@ import {
   PhysicsWorld,
   removeBody,
 } from "../physics.js";
-import { RECALL_HOLD_MS, dockUnit } from "../carrier.js";
+import { dockUnit } from "../carrier.js";
 import {
   SimContext,
   forgetUnit,
@@ -268,12 +268,6 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const player = this.state.players.get(client.sessionId);
       if (!player || player.hp > 0) return;
       this.simCtx.pendingRespawnSet.add(client.sessionId);
-    });
-
-    this.onMessage("recall", (client) => {
-      // Everyone back inside, and nobody out again for a moment.
-      const player = this.state.players.get(client.sessionId);
-      if (player) player.recallUntil = this.state.serverTime + RECALL_HOLD_MS;
     });
 
     this.onMessage<DesignateTargetMessage>("designate-target", (client, payload) => {
@@ -738,7 +732,8 @@ function isValidInput(p: unknown): p is PlayerInput {
     Number.isFinite(o.seq) &&
     Number.isFinite(o.targetX) &&
     Number.isFinite(o.targetY) &&
-    typeof o.dash === "boolean" &&
+    typeof o.charge === "boolean" &&
+    typeof o.jump === "boolean" &&
     Number.isFinite(o.weight) &&
     (o.weight as number) >= 0
   );

@@ -45,7 +45,9 @@ import {
   WRECKAGE_LIFETIME_MS,
   Wreckage,
   wreckageHalfSize,
-  DASH_BURN_DPS,
+  JUMP_SHOCK_MS,
+  JUMP_SHOCK_REACH,
+  JUMP_SHOCK_SPEED,
   MODULE_KIND_META,
   Combatant,
   applyDamage,
@@ -59,7 +61,9 @@ import {
   isUnit,
   lookupCombatant,
   playerDesiredVelocity,
-  playerSpeedMultiplier,
+  hullDragFactor,
+  jumpChargeDrag,
+  stepJump,
   shortestAngleDelta,
   teamOf,
   UNIT_KIND_META,
@@ -247,7 +251,6 @@ export function simulateTick(
   runMedbays(state, ctx);
   runShieldAuras(state, ctx);
   stepProjectiles(state, ctx);
-  burnWhileDashing(state);
   runExplosions(state, ctx);
   claimWreckages(state, bodyRefs, phys, ctx);
   return cullAndRespawn(state, bodyRefs, phys, ctx);
@@ -269,10 +272,18 @@ export interface InputCursor {
    *  client's figure is at most a round trip stale, while a client can't
    *  claim a lighter hull than it has had recently to go faster. */
   weightHistory: number[];
+  /** Server ticks when the current charge began and when the next jump may
+   *  be charged. Jumps count in the client's own sequence numbers, which it
+   *  could skip ahead; these hold it to the clock. */
+  chargeTick: number;
+  readyTick: number;
 }
 
 /** One second of hull-weight history: comfortably longer than a round trip. */
 const WEIGHT_HISTORY_TICKS = 30;
+/** Ticks an honest client's jump can run ahead of the server's clock after
+ *  its packets were held up. */
+const JUMP_CLOCK_SLACK = 10;
 
 function applyPlayerInputs(
   state: ArenaState,
@@ -286,7 +297,7 @@ function applyPlayerInputs(
     if (!ref) continue;
     let cursor = ctx.inputCursors.get(sessionId);
     if (!cursor) {
-      cursor = { last: null, debt: 0, weightHistory: [] };
+      cursor = { last: null, debt: 0, weightHistory: [], chargeTick: 0, readyTick: 0 };
       ctx.inputCursors.set(sessionId, cursor);
     }
 
@@ -298,10 +309,22 @@ function applyPlayerInputs(
       queue.length = 0;
       cursor.last = null;
       cursor.debt = 0;
+      cursor.readyTick = 0;
       player.coastedSteps = 0;
+      player.chargeSeq = 0;
+      player.jumpReadySeq = 0;
       setBodyVelocity(ref.body, 0, 0);
       continue;
     }
+
+    const recentWeight = Math.min(...cursor.weightHistory);
+    const jump = (from: PlayerInput) => runJump(state, player, ref, from, Math.max(from.weight, recentWeight), cursor, bodyRefs, ctx);
+    // A skipped input takes no step, but letting go of a charge must count.
+    const skip = () => {
+      const skipped = queue.shift()!;
+      player.lastProcessedInputSeq = skipped.seq;
+      jump(skipped);
+    };
 
     let input: PlayerInput;
     if (queue.length === 0) {
@@ -313,29 +336,30 @@ function applyPlayerInputs(
     } else {
       // Repay coasted steps from any surplus, then trim a stale backlog.
       while (cursor.debt > 0 && queue.length > 1) {
-        player.lastProcessedInputSeq = queue.shift()!.seq;
+        skip();
         cursor.debt--;
       }
-      while (queue.length > MAX_INPUT_BACKLOG) {
-        player.lastProcessedInputSeq = queue.shift()!.seq;
-      }
+      while (queue.length > MAX_INPUT_BACKLOG) skip();
       input = queue.shift()!;
       player.lastProcessedInputSeq = input.seq;
       cursor.last = input;
     }
     player.coastedSteps = cursor.debt;
 
-    // Simulate the input with the dash state and hull weight the client
-    // predicted it with, so the two can't drift apart at dash press and
-    // release or in the moments after a module is built or lost.
-    player.dashing = input.dash;
-    const weight = Math.max(input.weight, Math.min(...cursor.weightHistory));
+    if (jump(input)) {
+      setBodyVelocity(ref.body, 0, 0);
+      continue;
+    }
+    // Simulate the input with the charge and hull weight the client
+    // predicted it with, so the two can't drift apart when a charge starts
+    // or ends or in the moments after a module is built or lost.
+    const weight = Math.max(input.weight, recentWeight);
     const desired = playerDesiredVelocity(
       player.x,
       player.y,
       input.targetX,
       input.targetY,
-      playerSpeedMultiplier(input.dash, weight),
+      hullDragFactor(weight) * jumpChargeDrag(player),
     );
     setBodyVelocity(ref.body, desired.vx, desired.vy);
     // Turn toward the cursor (desired direction), not the actual velocity,
@@ -348,6 +372,73 @@ function applyPlayerInputs(
   }
 }
 
+/** Advance a ship's jump by one input. True when it jumped. */
+function runJump(
+  state: ArenaState,
+  player: Player,
+  ref: BodyRef,
+  input: PlayerInput,
+  weight: number,
+  cursor: InputCursor,
+  bodyRefs: Map<string, BodyRef>,
+  ctx: SimContext,
+): boolean {
+  const early = ctx.tickIndex < cursor.readyTick - JUMP_CLOCK_SLACK;
+  const wasCharging = player.chargeSeq > 0;
+  const hull = hullOf(ctx, player.id);
+  const at = stepJump(
+    player,
+    player,
+    early ? { ...input, charge: false, jump: false } : input,
+    weight,
+    hull.modules,
+    () => landingObstacles(state, player, ctx),
+    ctx.tickIndex - cursor.chargeTick + JUMP_CLOCK_SLACK,
+  );
+  if (!wasCharging && player.chargeSeq > 0) cursor.chargeTick = ctx.tickIndex;
+  if (!at) return false;
+  cursor.readyTick = ctx.tickIndex + player.jumpReadySeq - input.seq;
+  player.jumpCount = (player.jumpCount + 1) & 0xffff;
+  // Move the ship itself along with its body: `moveShips` takes its speed
+  // from how far it got this tick, and a jump isn't speed.
+  player.x = at.x;
+  player.y = at.y;
+  setBodyPosition(ref.body, at.x, at.y);
+  for (const m of hull.modules) positionModule(m, player);
+  shockwave(state, player, hull.radius + JUMP_SHOCK_REACH, bodyRefs);
+  return true;
+}
+
+/** What a landing hull has to fit between: rocks and other ships. A client
+ *  predicts with the rocks alone, and is corrected if a ship was in the way. */
+function landingObstacles(state: ArenaState, jumper: Player, ctx: SimContext): CircleObstacle[] {
+  const out: CircleObstacle[] = [];
+  for (const a of state.asteroids.values()) {
+    if (a.hp > 0) out.push({ x: a.x, y: a.y, radius: asteroidRadius(a.radius, a.hp, a.maxHp) });
+  }
+  for (const p of state.players.values()) {
+    if (p === jumper || p.hp <= 0) continue;
+    out.push({ x: p.x, y: p.y, radius: PLAYER_CONTACT_RADIUS });
+    for (const m of hullOf(ctx, p.id).modules) out.push({ x: m.x, y: m.y, radius: MODULE_RADIUS });
+  }
+  return out;
+}
+
+/** Throw enemy drones near a landing ship outward, the nearest hardest. */
+function shockwave(state: ArenaState, ship: Player, reach: number, bodyRefs: Map<string, BodyRef>) {
+  for (const u of state.units.values()) {
+    if (u.ownerId === ship.id || u.hp <= 0 || isInert(u)) continue;
+    const dx = u.x - ship.x;
+    const dy = u.y - ship.y;
+    const d = Math.hypot(dx, dy);
+    const ref = d < reach ? bodyRefs.get(u.id) : undefined;
+    if (!ref) continue;
+    const angle = d > 0 ? Math.atan2(dy, dx) : ship.rotation;
+    const speed = JUMP_SHOCK_SPEED * (1 - (0.6 * d) / reach);
+    setBodyVelocity(ref.body, Math.cos(angle) * speed, Math.sin(angle) * speed);
+    u.knockedUntil = state.serverTime + JUMP_SHOCK_MS;
+  }
+}
 
 function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimContext) {
   // Each owner's commanded velocity this tick (set by applyPlayerInputs):
@@ -369,6 +460,11 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
     if (!ref) continue;
     if (unit.hp <= 0) {
       setBodyVelocity(ref.body, 0, 0);
+      continue;
+    }
+    if (state.serverTime < unit.knockedUntil) {
+      const v = bodyVelocity(ref.body);
+      setBodyVelocity(ref.body, v.x * KNOCK_DRAG, v.y * KNOCK_DRAG);
       continue;
     }
     const resolved = lookupKind(unit.kind);
@@ -417,6 +513,9 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
     setBodyVelocity(ref.body, limited.vx, limited.vy);
   }
 }
+
+/** Speed a thrown drone keeps from one tick to the next. */
+const KNOCK_DRAG = 0.9;
 
 /** Correction-speed factor while a formation unit detours around an obstacle. */
 const DETOUR_SPEED_FACTOR = 0.5;
@@ -501,7 +600,7 @@ function applySeparation(
   });
   if (sx === 0 && sy === 0) return desired;
   // Cap the accumulator to unit magnitude. Without this, a unit with
-  // many same-team neighbors (a packed rammer swarm during dash) sees
+  // many same-team neighbors (a packed rammer swarm) sees
   // sx/sy grow with neighbor count and the blend explodes — boid push
   // ends up rivaling or exceeding the unit's chase velocity, causing
   // tick-to-tick lateral oscillation as the cluster reshuffles. With
@@ -1028,14 +1127,6 @@ function spawnProjectile(
   // exactly at max range still has time to land before expiring mid-flight.
   p.expiresAt = state.serverTime + (range / speed) * 1000 + PROJECTILE_LIFETIME_GRACE_MS;
   state.projectiles.set(p.id, p);
-}
-
-/** Dashing burns the ship's own core, so held thrust ends up killing its
- *  pilot (in about 8 s from full HP). */
-function burnWhileDashing(state: ArenaState) {
-  for (const p of state.players.values()) {
-    if (p.dashing && p.hp > 0 && !isInvulnerable(p, state.serverTime)) applyDamage(p, DASH_BURN_DPS * TICK_DT);
-  }
 }
 
 /**
@@ -1632,7 +1723,7 @@ function cullAndRespawn(
       ctx.deathsHandled.add(id);
       // Kill event for the toast feed and the victim's death screen.
       // Empty killerId/Name/Color = environmental death (perimeter wall,
-      // asteroid impact, dash burn): the client renders it without a
+      // asteroid impact): the client renders it without a
       // killer name.
       const attackerId = lastAttackerByVictim.get(id) ?? "";
       const attacker = attackerId && attackerId !== id ? state.players.get(attackerId) : null;
@@ -1680,7 +1771,6 @@ function cullAndRespawn(
       }
       player.supplyUsed = 0;
       player.ownedUnitCount = 0;
-      player.dashing = false;
       // Clear designated focus so respawn starts on auto-acquire — the
       // target the player chose pre-death is almost certainly no longer
       // relevant (and even if alive, units freshly orphaned have no

@@ -1,14 +1,17 @@
 /**
  * One tick of player intent. Everything that sets the ship's speed rides
  * on the input itself, so the server simulates each input with exactly the
- * parameters the client predicted it with (see `playerSpeedMultiplier`).
+ * parameters the client predicted it with (see `stepPlayer` and `stepJump`).
  */
 export interface PlayerInput {
   seq: number;
   targetX: number;
   targetY: number;
-  /** Dash (Space) held for this tick. */
-  dash: boolean;
+  /** Space held: charging a jump, or about to once it has cooled down. */
+  charge: boolean;
+  /** Space let go this tick: jump. A charge that ends without this was
+   *  canceled. */
+  jump: boolean;
   /** Hull weight the client applied drag and turn rate with. The server
    *  floors it at the ship's recent weights, so claiming a lighter hull
    *  can't buy speed. */
@@ -55,7 +58,7 @@ export type GameEvent = KillEvent | EmoteEvent | ModuleKillEvent | HuntedEvent |
 export interface KillEvent {
   kind: "kill";
   /** Killer sessionId. Empty string when the kill is environmental
-   *  (perimeter wall, asteroid impact, dash burn) — client renders
+   *  (perimeter wall, asteroid impact) — client renders
    *  these as a dim "☠ {victim}" toast with no killer attribution. */
   killerId: string;
   killerName: string;

@@ -41,7 +41,9 @@ export interface PlayerSnapshot {
   credits: number;
   supplyCap: number;
   supplyUsed: number;
-  dashing: boolean;
+  chargeSeq: number;
+  jumpReadySeq: number;
+  jumpCount: number;
   /** Server time (ms) until which this ship ignores all incoming damage.
    *  Compare against `serverTime` to decide whether the spawn-invuln
    *  visual should render. Zero ⇒ not invulnerable. */
@@ -195,8 +197,6 @@ export interface NetClient {
   recycleModule(id: string): void;
   /** Ask the server to respawn the local player. No-op server-side if alive. */
   respawn(): void;
-  /** Drop every owned unit's chase target — they all return to formation. */
-  recall(): void;
   /** Set the player's click-designated focus target. Pass an empty string
    *  to clear. Server validates ownership/team and writes through to
    *  `Player.focusTargetId`, which unit AI overrides auto-acquire on. */
@@ -352,9 +352,6 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
     respawn() {
       room.send("respawn");
     },
-    recall() {
-      room.send("recall");
-    },
     designateTarget(targetId) {
       const msg: DesignateTargetMessage = { targetId };
       room.send("designate-target", msg);
@@ -390,7 +387,9 @@ function toPlayerSnapshot(p: Player, serverTime: number): PlayerSnapshot {
     credits: p.credits,
     supplyCap: p.supplyCap,
     supplyUsed: p.supplyUsed,
-    dashing: p.dashing,
+    chargeSeq: p.chargeSeq,
+    jumpReadySeq: p.jumpReadySeq,
+    jumpCount: p.jumpCount,
     invulnerableUntil: p.invulnerableUntil,
     focusTargetId: p.focusTargetId,
     serverTime,

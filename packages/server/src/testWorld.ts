@@ -51,7 +51,7 @@ export interface TestWorld {
     playerId: string,
     targetX: number,
     targetY: number,
-    opts?: { dash?: boolean; weight?: number },
+    opts?: { charge?: boolean; jump?: boolean; weight?: number },
   ): PlayerInput;
   tick(): void;
 }
@@ -190,7 +190,8 @@ export async function createTestWorld(): Promise<TestWorld> {
         seq,
         targetX,
         targetY,
-        dash: opts?.dash ?? false,
+        charge: opts?.charge ?? false,
+        jump: opts?.jump ?? false,
         weight: opts?.weight ?? hullWeight([...state.modules.values()].filter((m) => m.ownerId === playerId)),
       };
       inputQueues.get(playerId)!.push(input);

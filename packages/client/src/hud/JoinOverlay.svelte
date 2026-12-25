@@ -27,7 +27,7 @@
   const MOVE_KEYS: ReadonlyArray<readonly [string, string]> = [
     ["Mouse", "Steer"],
     ["Click", "Focus a target"],
-    ["Hold Space", "Recall + dash"],
+    ["Hold Space", "Charge a jump, release to go"],
     ["Right-drag", "Emote wheel"],
     ["X", "Recycle module"],
     ["Esc", "Cancel placement"],
@@ -48,7 +48,7 @@
     ["Tap", "Tap an enemy or asteroid to focus your drones on it"],
     ["Pinch", "Zoom in and out"],
     ["Cards", "Tap a module, then tap a cell on your ship to add it. Hold a drone card to keep spawning."],
-    ["Dash", "Hold to recall your drones and boost"],
+    ["Jump", "Hold to charge and call your drones in, release to jump the way you're steering"],
     ["Rank", "Tap your rank to see the other pilots"],
   ];
   const BUILD_KEYS: ReadonlyArray<readonly [string, string]> = [

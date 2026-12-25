@@ -45,9 +45,13 @@ export const Player = schema(
     supplyCap: t.uint16().default(0),
     /** Supply currently consumed by living owned units. Decrements on unit death. */
     supplyUsed: t.uint16().default(0),
-    /** True while the input being simulated has dash held (2× speed, drones
-     *  recalled, and the core loses DASH_BURN_DPS HP/sec). */
-    dashing: t.boolean().default(false),
+    /** The input that began charging a jump, 0 while not charging. Its drones
+     *  are called home meanwhile. See jump.ts. */
+    chargeSeq: t.uint32().default(0),
+    /** The first input that can charge the next jump. */
+    jumpReadySeq: t.uint32().default(0),
+    /** Goes up with every jump, so clients can tell one from fast flight. */
+    jumpCount: t.uint16().default(0),
     /** Server time (ms) until which incoming damage to this ship is fully
      *  ignored. Set on join + respawn to give a fresh / just-respawned
      *  player a window to build / get oriented without being insta-
@@ -62,8 +66,6 @@ export const Player = schema(
     /** Live owned-unit count (excludes wreckage orphans). Maintained by
      *  the server alongside `supplyUsed`; server-only, for the unit cap. */
     ownedUnitCount: t.number().noSync().default(0),
-    /** Server-only. Server time until which a recall keeps drones in. */
-    recallUntil: t.number().noSync().default(0),
     /** Server-only: how it really moved last tick, in units/s. Unlike the
      *  commanded velocity this is zero for a ship held up by a rock. */
     movedVx: t.number().noSync().default(0),
@@ -107,6 +109,8 @@ export const Unit = schema(
     /** Set when this unit is orphaned by its owner's death — it orbits the
      *  named wreckage instead of chasing/mining/etc. Cleared when claimed. */
     wreckageId: t.string().default(""),
+    /** Server-only. Thrown by a landing ship: no steering until this server time. */
+    knockedUntil: t.number().noSync().default(0),
     /** Inside its ship: hidden, untouchable and healing. `x`, `y` are stale. */
     docked: t.boolean().default(false),
     /** Server-only. On its way back to a bay (see server/src/carrier.ts). */

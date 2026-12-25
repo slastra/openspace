@@ -15,7 +15,7 @@ rendering, Colyseus state sync, Svelte 5 HUD.
 | --- | --- |
 | Mouse | Steer toward cursor |
 | **Left-click** | Focus a target: attack drones go after the picked enemy, miners the picked asteroid, within 900u of your ship. Click empty space to clear. |
-| **Space** (hold) | Recall drones and dash (burns your core while held) |
+| **Space** (hold) | Charge a space jump toward the cursor and call your drones in. Release to jump |
 | **A / S / D / F / G / H** | Buy a rammer / miner / gunner / laser / repair / shielder drone |
 | **Q / W / E / R / T / Y / U** | Toggle hull / armor / turret / bay / medbay / engine / cannon placement (click a cell next to your ship) |
 | **X** | Recycle mode: click a module for a partial refund (full refund while it's still being built) |
@@ -42,6 +42,10 @@ near an asteroid, and spend what they bring in on modules and drones.
 - **Drones live inside.** They launch when there's something to shoot,
   mine or fix, and come home to heal. Every piece of hull makes room for
   more of them (2 supply), and every bay gets them out faster.
+- **Jump out of trouble, or into it.** The longer you charge, the farther
+  you go. Drones aboard come along, any still out are left behind, and
+  enemy drones where you land are thrown back. Heavy ships take longer to
+  recharge.
 - **Death** leaves a wreck with your minerals, half your modules' value and
   your drones. The first player to touch it within 30s takes everything.
   You respawn as a bare core with 20s of spawn protection.

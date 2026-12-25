@@ -65,6 +65,12 @@ describe("isUnit / teamOf / contactRadiusOf", () => {
 });
 
 describe("applyDamage", () => {
+  it("counts under 1 HP as dead, as clients will see it", () => {
+    const p = makePlayer("a", 0, 0, 1.2);
+    applyDamage(p, 0.6);
+    expect(p.hp).toBe(0);
+  });
+
   it("drains shield first, then HP", () => {
     const p = makePlayer("p1", 0, 0, 100, 30);
     const absorbed = applyDamage(p, 50);

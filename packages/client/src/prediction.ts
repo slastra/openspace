@@ -1,14 +1,23 @@
 import {
   CircleObstacle,
   HullCell,
+  type HullPose,
+  JUMP_MIN_CHARGE_TICKS,
+  JUMP_RANGE_MIN,
+  type JumpState,
   PlayerInput,
   RECONCILE_SNAP_THRESHOLD,
   TICK_DT,
   clamp01,
+  jumpChargeDrag,
+  jumpChargeFrac,
+  jumpLanding,
+  jumpRange,
   lerp,
   lerpAngle,
   resolveHull,
   shortestAngleDelta,
+  stepJump,
   stepPlayer,
 } from "@openspace/shared";
 
@@ -22,6 +31,22 @@ export interface PredictionWorld {
   hull: () => readonly HullCell[];
   /** Rocks. Enemy ships are left to the server: they push back. */
   obstacles: () => Iterable<CircleObstacle>;
+}
+
+/** A jump the predictor just made. */
+export interface PredictedJump {
+  from: { x: number; y: number };
+  to: { x: number; y: number };
+}
+
+/** What the jump would do if released now, for the landing marker. */
+export interface JumpPreview {
+  /** Null when nothing along the way has room. */
+  landing: { x: number; y: number } | null;
+  /** 0 to 1. */
+  charge: number;
+  /** False while cooling down: holding on starts the charge when it's done. */
+  ready: boolean;
 }
 
 const EMPTY_WORLD: PredictionWorld = { hull: () => [], obstacles: () => [] };
@@ -49,8 +74,8 @@ const EMPTY_WORLD: PredictionWorld = { hull: () => [], obstacles: () => [] };
 export class LocalPrediction {
   private nextSeq = 1;
   private accumulator = 0;
-  /** Unacked inputs. Each carries its own dash flag and hull weight, so a
-   *  replay steps it at exactly the speed it was first predicted with. */
+  /** Unacked inputs. Each carries its own jump flags and hull weight, so a
+   *  replay steps it exactly as it was first predicted. */
   private buffer: PlayerInput[] = [];
 
   private serverX: number;
@@ -80,6 +105,12 @@ export class LocalPrediction {
   private errorY = 0;
   private errorRot = 0;
 
+  /** Jump progress as of the last predicted input. */
+  private jump: JumpState = { chargeSeq: 0, jumpReadySeq: 0 };
+  /** The jump key: held, or let go with the jump still to be sent. */
+  private jumpKey: "up" | "held" | "released" = "up";
+  private jumped: PredictedJump | null = null;
+
   private lastAckSeq = 0;
   private readonly world: PredictionWorld;
   /** Magnitude of the most recent reconcile drift (state vs cur). For F1 debug. */
@@ -99,15 +130,14 @@ export class LocalPrediction {
 
   /**
    * Step time forward. Returns any new inputs that should be sent this frame
-   * (zero or more, depending on accumulated time). `dash` and `weight` (the
-   * hull's, for drag and turn rate) are stamped onto each input, and the
-   * server simulates that input with them, so prediction and authority use
-   * the same speed for every tick.
+   * (zero or more, depending on accumulated time). The jump key's state and
+   * `weight` (the hull's, for drag and turn rate) are stamped onto each input,
+   * and the server simulates that input with them, so prediction and authority
+   * agree on every tick.
    */
   step(
     dtSeconds: number,
     target: { x: number; y: number },
-    dash: boolean,
     weight: number,
   ): PlayerInput[] {
     this.accumulator += dtSeconds;
@@ -127,20 +157,100 @@ export class LocalPrediction {
         seq: this.nextSeq++,
         targetX: target.x,
         targetY: target.y,
-        dash,
+        ...this.jumpFlags(this.nextSeq - 1),
         weight,
       };
       this.buffer.push(input);
       out.push(input);
 
-      const next = stepPlayer({ x: this.curX, y: this.curY, rotation: this.curRot }, input, TICK_DT);
-      const resolved = resolveHull(next, this.world.hull(), this.world.obstacles());
-      this.curX = resolved.x;
-      this.curY = resolved.y;
+      const from = { x: this.curX, y: this.curY, rotation: this.curRot };
+      const next = this.advance(from, this.jump, input, this.world.hull(), this.world.obstacles());
+      this.curX = next.x;
+      this.curY = next.y;
       this.curRot = next.rotation;
+      if (next.jumped) {
+        // Be there, rather than slide there.
+        this.prevX = next.x;
+        this.prevY = next.y;
+        this.errorX = 0;
+        this.errorY = 0;
+        this.jumped = { from, to: { x: next.x, y: next.y } };
+      }
     }
 
     return out;
+  }
+
+  /** One input's worth of motion, the way the server does it. */
+  private advance(
+    from: HullPose,
+    jump: JumpState,
+    input: PlayerInput,
+    hull: readonly HullCell[],
+    obstacles: Iterable<CircleObstacle>,
+  ): HullPose & { jumped: boolean } {
+    const landing = stepJump(jump, from, input, input.weight, hull, () => obstacles);
+    if (landing) return { ...landing, rotation: from.rotation, jumped: true };
+    const next = stepPlayer(from, input, TICK_DT, jumpChargeDrag(jump));
+    return { ...resolveHull(next, hull, obstacles), rotation: next.rotation, jumped: false };
+  }
+
+  /** Jump key down: charge for as long as it is held. */
+  pressJump() {
+    this.jumpKey = "held";
+  }
+  /** Jump key up: go. */
+  releaseJump() {
+    if (this.jumpKey === "held") this.jumpKey = "released";
+  }
+  /** Drop the charge without jumping. */
+  cancelJump() {
+    this.jumpKey = "up";
+  }
+  /** Charging, or holding on for the cooldown to end. */
+  get jumping(): boolean {
+    return this.jumpKey !== "up";
+  }
+  /** Ticks until the next jump can charge. */
+  get jumpCooldown(): number {
+    return Math.max(0, this.jump.jumpReadySeq - this.nextSeq);
+  }
+  /** The jump made since the last call, if any. */
+  takeJump(): PredictedJump | null {
+    const jumped = this.jumped;
+    this.jumped = null;
+    return jumped;
+  }
+
+  /** The key state as input `seq` should report it. */
+  private jumpFlags(seq: number): { charge: boolean; jump: boolean } {
+    if (this.jumpKey === "up") return { charge: false, jump: false };
+    if (this.jumpKey === "held") return { charge: true, jump: false };
+    const { chargeSeq, jumpReadySeq } = this.jump;
+    // A quick tap still gets the shortest charge there is.
+    if (chargeSeq > 0 ? seq - chargeSeq < JUMP_MIN_CHARGE_TICKS : seq >= jumpReadySeq) {
+      return { charge: true, jump: false };
+    }
+    this.jumpKey = "up";
+    return { charge: false, jump: chargeSeq > 0 };
+  }
+
+  jumpPreview(target: { x: number; y: number }): JumpPreview {
+    const { chargeSeq } = this.jump;
+    const ticks = chargeSeq > 0 ? this.nextSeq - chargeSeq : 0;
+    const pose = { x: this.displayX, y: this.displayY, rotation: this.displayRot };
+    return {
+      landing: jumpLanding(
+        pose,
+        target.x,
+        target.y,
+        chargeSeq > 0 ? jumpRange(ticks) : JUMP_RANGE_MIN,
+        this.world.hull(),
+        this.world.obstacles(),
+      ),
+      charge: jumpChargeFrac(ticks),
+      ready: this.jumpCooldown === 0,
+    };
   }
 
   /**
@@ -175,9 +285,17 @@ export class LocalPrediction {
    * The server snapshot says: as of input seq=lastProcessedInputSeq, the
    * player was at (x, y, rotation). Reconcile our local prediction with that.
    * `coastedSteps` of that motion stand in for inputs that hadn't arrived; the
-   * server will skip them when they do, so they are not replayed here.
+   * server will skip them when they do, so they are not replayed here, except
+   * for a jump. `jump` is the ship's jump progress as of the same input.
    */
-  onServerUpdate(x: number, y: number, rotation: number, lastProcessedInputSeq: number, coastedSteps: number) {
+  onServerUpdate(
+    x: number,
+    y: number,
+    rotation: number,
+    lastProcessedInputSeq: number,
+    coastedSteps: number,
+    jump: JumpState,
+  ) {
     this.serverX = x;
     this.serverY = y;
     this.lastAckSeq = lastProcessedInputSeq;
@@ -191,11 +309,16 @@ export class LocalPrediction {
     let state = { x, y, rotation };
     const hull = this.world.hull();
     const obstacles = [...this.world.obstacles()];
-    for (const input of this.buffer.slice(coastedSteps)) {
-      const next = stepPlayer(state, input, TICK_DT);
-      const resolved = resolveHull(next, hull, obstacles);
-      state = { x: resolved.x, y: resolved.y, rotation: next.rotation };
-    }
+    this.jump = { chargeSeq: jump.chargeSeq, jumpReadySeq: jump.jumpReadySeq };
+    this.buffer.forEach((input, i) => {
+      if (i < coastedSteps) {
+        const landing = stepJump(this.jump, state, input, input.weight, hull, () => obstacles);
+        if (landing) state = { ...landing, rotation: state.rotation };
+        return;
+      }
+      const next = this.advance(state, this.jump, input, hull, obstacles);
+      state = { x: next.x, y: next.y, rotation: next.rotation };
+    });
 
     const drift = Math.hypot(state.x - this.curX, state.y - this.curY);
     this.lastReconcileDrift = drift;

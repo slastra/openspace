@@ -23,6 +23,9 @@ export type SfxName =
   | "alarm"
   | "emote"
   | "respawn"
+  | "charge"
+  | "jump"
+  | "jumpReady"
   | "click";
 
 interface PlayOpts {
@@ -53,6 +56,9 @@ const RULES: Record<SfxName, { gap: number; gain: number }> = {
   alarm: { gap: 1500, gain: 0.25 },
   emote: { gap: 100, gain: 0.2 },
   respawn: { gap: 500, gain: 0.25 },
+  charge: { gap: 110, gain: 0.16 },
+  jump: { gap: 120, gain: 0.5 },
+  jumpReady: { gap: 300, gain: 0.14 },
   click: { gap: 40, gain: 0.12 },
 };
 
@@ -246,6 +252,17 @@ const RECIPES: Record<SfxName, Recipe> = {
   emote: (c, o, _n, t) => tone(c, o, t, "sine", 600, 1100, 0.09, 0.7),
   respawn: (c, o, _n, t) => {
     [523, 659, 784, 1047].forEach((f, i) => tone(c, o, t + i * 0.06, "triangle", f, f, 0.16, 0.6));
+  },
+  charge: (c, o, _n, t) => tone(c, o, t, "sawtooth", 90, 150, 0.13, 0.7),
+  jump: (c, o, n, t) => {
+    burst(c, o, n, t, "bandpass", 400, 5000, 0.12, 0.8);
+    tone(c, o, t, "sawtooth", 900, 60, 0.28, 0.5);
+    tone(c, o, t + 0.08, "sine", 120, 32, 0.45, 1);
+    burst(c, o, n, t + 0.08, "lowpass", 2400, 120, 0.4, 0.6);
+  },
+  jumpReady: (c, o, _n, t) => {
+    tone(c, o, t, "triangle", 440, 440, 0.09, 0.6);
+    tone(c, o, t + 0.07, "triangle", 880, 880, 0.14, 0.5);
   },
   click: (c, o, _n, t) => tone(c, o, t, "square", 1800, 1200, 0.025, 0.4),
 };

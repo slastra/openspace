@@ -200,20 +200,7 @@ describe("player input consumption", () => {
   });
 });
 
-describe("dash and hull weight ride on the input", () => {
-  it("dashes exactly the inputs marked dash", async () => {
-    const w = await createTestWorld();
-    const p = w.addPlayer("a", 3000, 3000);
-    const seen: boolean[] = [];
-    for (const dash of [false, true, true, false]) {
-      w.pushInput("a", 9000, 3000, { dash });
-      w.tick();
-      seen.push(p.dashing);
-    }
-    expect(seen).toEqual([false, true, true, false]);
-    expect(p.x - 3000).toBeCloseTo(6 * STEP, 3); // 1 + 2 + 2 + 1
-  });
-
+describe("hull weight rides on the input", () => {
   it("floors a claimed weight at the ship's recent hull weight", async () => {
     const w = await createTestWorld();
     const p = w.addPlayer("a", 3000, 3000);

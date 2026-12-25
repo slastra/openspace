@@ -47,10 +47,31 @@ export const MAX_MODULES_PER_SHIP = 25;
 /** Farthest any part of a hull can be from its core. */
 export const MAX_HULL_RADIUS = Math.SQRT2 * HULL_MAX_CELL * MODULE_CELL + MODULE_RADIUS;
 
-/** Speed multiplier applied to the player ship while sustained dash is held. */
-export const DASH_SPEED_MULTIPLIER = 2.0;
+/** Space jump (see jump.ts). Input ticks of charge for the shortest jump, */
+export const JUMP_MIN_CHARGE_TICKS = 3;
+/** and for the longest. Holding on past this changes nothing. */
+export const JUMP_FULL_CHARGE_TICKS = 30;
+export const JUMP_RANGE_MIN = 200;
+export const JUMP_RANGE_MAX = 800;
+/** Speed factor on a ship that is charging. */
+export const JUMP_CHARGE_SPEED = 0.5;
+/** Seconds between jumps for a bare core, rising with hull weight */
+export const JUMP_COOLDOWN_BASE_S = 5;
+/** to this many */
+export const JUMP_COOLDOWN_MAX_S = 12;
+/** at this weight and up. */
+export const JUMP_COOLDOWN_FULL_WEIGHT = 70;
+/** Clear space a landing hull keeps to the deadly edge of the world. */
+export const JUMP_EDGE_MARGIN = 60;
+/** Enemy drones this near to a landing hull are thrown back, */
+export const JUMP_SHOCK_REACH = 220;
+/** at up to this speed (units/s), */
+export const JUMP_SHOCK_SPEED = 700;
+/** and can't steer for this long. */
+export const JUMP_SHOCK_MS = 400;
+
 /** Hull weight at which the ship flies at half speed. Drag is hyperbolic,
- *  1 / (1 + weight / this), and stacks with the dash boost. */
+ *  1 / (1 + weight / this). */
 export const HULL_HALF_SPEED_WEIGHT = 100;
 /** Lowest speed factor hull weight can reach. */
 export const HULL_DRAG_FLOOR = 0.35;
@@ -60,11 +81,6 @@ export const HULL_TURN_RATE = 14;
 export const HULL_HALF_TURN_WEIGHT = 15;
 /** Slowest turn rate (radians/s) hull weight can reach. */
 export const HULL_TURN_RATE_FLOOR = 1.2;
-
-/** HP/s a ship's own core loses while dashing. Its drones and modules are
- *  spared: a dash calls the drones home, and burning them on the way would
- *  punish exactly that. */
-export const DASH_BURN_DPS = 18;
 
 /** Smallest wreckage square (player died with no credits) — still claimable. */
 export const WRECKAGE_HALF_SIZE_MIN = 12;

@@ -99,7 +99,7 @@ async function spawnBot(id: number): Promise<BotStats> {
       const targetY = WORLD_HEIGHT / 2 + Math.sin(angle) * orbitRadius;
       seq++;
       // weight 0: the server floors it at the ship's real recent hull weight.
-      room.send("input", { seq, targetX, targetY, dash: false, weight: 0 });
+      room.send("input", { seq, targetX, targetY, charge: false, jump: false, weight: 0 });
       stats.inputsSent++;
 
       const now = Date.now();

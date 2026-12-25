@@ -18,7 +18,7 @@
       },
     };
   }
-  const dash = hold("Space");
+  const jump = hold("Space");
   function tap(code: string) {
     return (ev: PointerEvent) => {
       ev.preventDefault();
@@ -33,16 +33,16 @@
 </script>
 
 <!--
-  The three things a pilot does besides steering and building: dash, recycle
+  The three things a pilot does besides steering and building: jump, recycle
   and emote (plus cancel while placing or recycling). One set of actions,
   two shapes: thumb buttons in the bottom-right on a touch screen, and small
   buttons that show their keys in the bottom-left with a keyboard.
 -->
-{#snippet icon(name: "cancel" | "dash" | "recycle" | "emote")}
+{#snippet icon(name: "cancel" | "jump" | "recycle" | "emote")}
   <svg viewBox="0 0 24 24" aria-hidden="true">
     {#if name === "cancel"}
       <path d="M6 6l12 12M18 6L6 18" />
-    {:else if name === "dash"}
+    {:else if name === "jump"}
       <path d="M5 12h9M10 7l5 5-5 5M17 7l5 5-5 5" />
     {:else if name === "recycle"}
       <path d="M4 12a8 8 0 0 1 14-5M20 12a8 8 0 0 1-14 5M18 3v4h-4M6 21v-4h4" />
@@ -69,15 +69,17 @@
   </button>
   <button
     type="button"
-    class="act dash"
-    onpointerdown={dash.down}
-    onpointerup={dash.up}
-    onpointercancel={dash.up}
-    onlostpointercapture={dash.up}
-    aria-label="Recall and dash (hold)"
+    class="act jump"
+    class:cooling={hud.jumpCooldown > 0}
+    style:--cooldown={hud.jumpCooldown}
+    onpointerdown={jump.down}
+    onpointerup={jump.up}
+    onpointercancel={jump.up}
+    onlostpointercapture={jump.up}
+    aria-label="Charge a jump (hold), then release"
   >
-    {#if isTouch}{@render icon("dash")}{:else}<span class="keycap">Space</span>{/if}
-    <span class="name">Dash</span>
+    {#if isTouch}{@render icon("jump")}{:else}<span class="keycap">Space</span>{/if}
+    <span class="name">Jump</span>
   </button>
 </div>
 
@@ -108,12 +110,33 @@
     color: var(--accent-hi);
     background: var(--panel-solid);
   }
+  /* Cooling down: the button fills back up from the left. */
+  .act.jump {
+    position: relative;
+    overflow: hidden;
+  }
+  .act.jump::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    opacity: 0;
+    transform-origin: left;
+    transform: scaleX(calc(1 - var(--cooldown, 0)));
+    pointer-events: none;
+  }
+  .act.jump.cooling::after {
+    opacity: 0.22;
+  }
+  .act.jump.cooling > * {
+    opacity: 0.5;
+  }
   .act.cancel {
     border-color: rgba(216, 100, 126, 0.55);
     color: var(--danger);
   }
 
-  /* Keyboard and mouse: a quiet column of keyed buttons, bottom-left. Dash
+  /* Keyboard and mouse: a quiet column of keyed buttons, bottom-left. Jump
    * is last so it sits nearest the corner. */
   .keys {
     left: var(--gutter-x);
@@ -141,7 +164,7 @@
     }
   }
 
-  /* Touch: round thumb buttons, bottom-right, Dash the biggest and nearest
+  /* Touch: round thumb buttons, bottom-right, Jump the biggest and nearest
    * the corner. On a big screen they stack above the minimap. */
   .thumb {
     right: var(--gutter-x);
@@ -160,7 +183,7 @@
     border-color: var(--line-strong);
     border-radius: 50%;
   }
-  .thumb .act.dash {
+  .thumb .act.jump {
     width: 68px;
     height: 68px;
     color: var(--accent-hi);
@@ -172,7 +195,7 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
-  .thumb .dash .name {
+  .thumb .jump .name {
     display: block;
   }
   .thumb svg {
@@ -184,7 +207,7 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .thumb .dash svg {
+  .thumb .jump svg {
     width: 24px;
     height: 24px;
   }
