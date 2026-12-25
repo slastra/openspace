@@ -47,15 +47,15 @@
     ["Hold", "Touch and hold anywhere to steer toward your finger"],
     ["Tap", "Tap an enemy or asteroid to focus your drones on it"],
     ["Pinch", "Zoom in and out"],
-    ["Cards", "Tap a building, then tap or drag-and-lift to place it. Hold a unit card to keep spawning."],
+    ["Cards", "Tap a module, then tap a cell on your ship to add it. Hold a drone card to keep spawning."],
     ["Dash", "Hold to recall your drones and boost"],
     ["Rank", "Tap your rank to see the other pilots"],
   ];
   const BUILD_KEYS: ReadonlyArray<readonly [string, string]> = [
-    ["Q", "Base (free, max 1)"],
-    ["W", "Supply depot"],
+    ["Q", "Hull"],
+    ["W", "Armor"],
     ["E", "Turret"],
-    ["R", "Wall"],
+    ["R", "Drone bay"],
     ["T", "Medbay"],
   ];
 </script>
@@ -64,7 +64,7 @@
   <form class="modal panel" onsubmit={submit}>
     <div class="brand">
       <h1 class="wordmark">open<span>space</span></h1>
-      <p class="tagline">Build a base. Grow a swarm. Take the arena.</p>
+      <p class="tagline">Build your ship. Launch your drones. Take the arena.</p>
     </div>
 
     <label class="hud-label field-label" for="pilot-name">Pilot name</label>
@@ -123,7 +123,7 @@
       </div>
     </div>
     {/if}
-    <p class="hint">Place a base first, then hold a spawn key to grow your swarm.</p>
+    <p class="hint">Launch a few miners first, then spend what they bring in on your ship.</p>
   </form>
 </div>
 

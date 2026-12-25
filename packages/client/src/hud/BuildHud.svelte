@@ -12,10 +12,10 @@
    * the input wiring.
    */
   const MODULE_CARDS = [
-    { kind: "base", label: "Base", hotkey: "Q" },
-    { kind: "supply", label: "Supply", hotkey: "W" },
+    { kind: "hull", label: "Hull", hotkey: "Q" },
+    { kind: "armor", label: "Armor", hotkey: "W" },
     { kind: "turret", label: "Turret", hotkey: "E" },
-    { kind: "wall", label: "Wall", hotkey: "R" },
+    { kind: "bay", label: "Bay", hotkey: "R" },
     { kind: "medbay", label: "Medbay", hotkey: "T" },
   ];
   const UNIT_CARDS = [
@@ -27,14 +27,8 @@
     { kind: "shielder", label: "Shield", hotkey: "H" },
   ];
 
-  // Portrait phones show one group at a time. Follow the game by default:
-  // modules until there is a base, units once there is one. The player
-  // can switch whenever they like.
-  let tab = $state<"build" | "units">("build");
-  let hasBase = $derived((hud.unitCounts["base"] ?? 0) > 0);
-  $effect(() => {
-    tab = hasBase ? "units" : "build";
-  });
+  // Portrait phones show one group at a time.
+  let tab = $state<"build" | "units">("units");
   function pick(next: "build" | "units") {
     return (ev: PointerEvent) => {
       ev.preventDefault();

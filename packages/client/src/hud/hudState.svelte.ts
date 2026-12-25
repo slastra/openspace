@@ -86,7 +86,7 @@ class HudState {
    *  the game loop when the overlay is enabled. */
   debug = $state<DebugMetrics | null>(null);
 
-  /** Top-center event feed entries (kills, emotes, base alerts). Each
+  /** Top-center event feed entries (kills, emotes, bounties). Each
    *  entry has a `pushedAt` so the Svelte feed can fade out on TTL.
    *  Bounded — pushEvent drops the oldest when over MAX_FEED_ENTRIES. */
   events = $state<FeedEntry[]>([]);
@@ -146,7 +146,6 @@ export const MAX_FEED_ENTRIES = 6;
 export type FeedEntry =
   | KillFeedEntry
   | EmoteFeedEntry
-  | BaseAttackFeedEntry
   | BountyFeedEntry
   | NoticeFeedEntry;
 
@@ -155,7 +154,6 @@ export type FeedEntry =
 export type FeedEntryInput =
   | Omit<KillFeedEntry, "pushedAt">
   | Omit<EmoteFeedEntry, "pushedAt">
-  | Omit<BaseAttackFeedEntry, "pushedAt">
   | Omit<BountyFeedEntry, "pushedAt">
   | Omit<NoticeFeedEntry, "pushedAt">;
 
@@ -176,11 +174,6 @@ export interface EmoteFeedEntry {
   senderName: string;
   senderColor: string;
   emote: string;
-  pushedAt: number;
-}
-
-export interface BaseAttackFeedEntry {
-  kind: "base-attack";
   pushedAt: number;
 }
 
@@ -227,6 +220,6 @@ export interface DebugMetrics {
 export const SCORE_PER_KILL = 10;
 
 /** Why a build card is greyed out. */
-export type BlockReason = "base" | "building" | "limit" | "supply" | "credits";
+export type BlockReason = "limit" | "supply" | "credits";
 
 export const hud = new HudState();

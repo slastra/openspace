@@ -1,7 +1,6 @@
 import { Container, Graphics, Sprite, Texture } from "pixi.js";
 import {
   GRID_SPACING,
-  SPAWN_BUBBLE_RADIUS_U,
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from "@openspace/shared";
@@ -249,28 +248,4 @@ export function buildGrid(parent: Container) {
 
   parent.addChild(grid);
   return grid;
-}
-
-/**
- * Circular marker for the no-build spawn bubble at world center: a dim
- * filled disc, a soft glow ring and a crisp dashed-looking outline, so a
- * player flying past can tell they're inside the no-build zone.
- */
-export function buildSpawnBubble(parent: Container) {
-  const bubble = new Graphics();
-  const cx = WORLD_WIDTH / 2;
-  const cy = WORLD_HEIGHT / 2;
-  bubble.circle(cx, cy, SPAWN_BUBBLE_RADIUS_U).fill({ color: VAGUE.fg, alpha: 0.015 });
-  bubble.circle(cx, cy, SPAWN_BUBBLE_RADIUS_U).stroke({ color: VAGUE.comment, width: 8, alpha: 0.08 });
-  const SEGMENTS = 96;
-  for (let i = 0; i < SEGMENTS; i++) {
-    const a0 = (i / SEGMENTS) * Math.PI * 2;
-    const a1 = a0 + (Math.PI * 2) / SEGMENTS * 0.6;
-    bubble
-      .moveTo(cx + Math.cos(a0) * SPAWN_BUBBLE_RADIUS_U, cy + Math.sin(a0) * SPAWN_BUBBLE_RADIUS_U)
-      .arc(cx, cy, SPAWN_BUBBLE_RADIUS_U, a0, a1);
-  }
-  bubble.stroke({ color: VAGUE.dim, width: 2, alpha: 0.5 });
-  parent.addChild(bubble);
-  return bubble;
 }

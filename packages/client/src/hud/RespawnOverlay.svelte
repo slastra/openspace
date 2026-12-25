@@ -49,7 +49,7 @@
         <p class="wreck">Nothing was left in your wreck.</p>
       {/if}
       <p class="where">
-        {#if (hud.unitCounts.base ?? 0) > 0}You'll respawn at your base.{:else}You'll respawn at the center of the arena.{/if}
+        You'll respawn near the center of the arena with a bare core.
       </p>
       <button type="button" class="btn btn-primary" onclick={onRespawn}>
         Respawn <span class="keycap">↵</span>

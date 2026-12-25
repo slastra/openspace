@@ -1,9 +1,11 @@
-import { PlayerInput } from "@openspace/shared";
+import { HullPose, PlayerInput, hullWeight } from "@openspace/shared";
 import { Renderer } from "../render/renderer.js";
 import { ShipView, createShipView } from "../render/units.js";
-import { LocalPrediction, ObstacleProvider } from "../prediction.js";
+import { LocalPrediction } from "../prediction.js";
 import { RemoteInterpolator } from "../interpolation.js";
 import { PlayerSnapshot } from "../net/client.js";
+import type { Hulls } from "./modules.js";
+import type { CircleObstacle } from "@openspace/shared";
 
 /**
  * The local player. Drives prediction + reconciliation, owns the ship view,
@@ -11,6 +13,7 @@ import { PlayerSnapshot } from "../net/client.js";
  * each frame to integrate input, send messages, and update the rendered pose.
  */
 export class LocalPlayer {
+  readonly id: string;
   readonly ship: ShipView;
   readonly prediction: LocalPrediction;
   color: string;
@@ -25,11 +28,14 @@ export class LocalPlayer {
   supplyUsed: number;
   dashing: boolean;
   invulnerableUntil: number;
-  /** Live owned-unit count from the latest snapshot. Drives the local
-   *  predictor's fleet-drag speed factor in lockstep with the server. */
-  ownedUnitCount: number;
 
-  constructor(snap: PlayerSnapshot, renderer: Renderer, getObstacles?: ObstacleProvider) {
+  constructor(
+    snap: PlayerSnapshot,
+    renderer: Renderer,
+    private readonly hulls: Hulls,
+    obstacles: () => Iterable<CircleObstacle>,
+  ) {
+    this.id = snap.id;
     this.ship = createShipView();
     this.ship.setColor(snap.color);
     this.ship.setLocal(true);
@@ -41,7 +47,10 @@ export class LocalPlayer {
     renderer.trails.addChild(this.ship.trail);
     renderer.entities.addChild(this.ship.container);
 
-    this.prediction = new LocalPrediction(snap.x, snap.y, getObstacles);
+    this.prediction = new LocalPrediction(snap.x, snap.y, {
+      hull: () => hulls.of(snap.id),
+      obstacles,
+    });
     this.color = snap.color;
     this.name = snap.name;
     this.hp = snap.hp;
@@ -54,7 +63,6 @@ export class LocalPlayer {
     this.supplyUsed = snap.supplyUsed;
     this.dashing = snap.dashing;
     this.invulnerableUntil = snap.invulnerableUntil;
-    this.ownedUnitCount = snap.ownedUnitCount;
   }
 
   applyServerUpdate(snap: PlayerSnapshot) {
@@ -70,7 +78,6 @@ export class LocalPlayer {
     this.supplyUsed = snap.supplyUsed;
     this.dashing = snap.dashing;
     this.invulnerableUntil = snap.invulnerableUntil;
-    this.ownedUnitCount = snap.ownedUnitCount;
     this.prediction.onServerUpdate(
       snap.x,
       snap.y,
@@ -79,16 +86,21 @@ export class LocalPlayer {
     );
   }
 
+  /** The ship as drawn this frame. */
+  get pose(): HullPose {
+    return { ...this.prediction.position, rotation: this.prediction.rotation };
+  }
+
   /** Predict, write into ship view. Returns inputs to send + current pose.
-   *  Fleet drag uses the synced `ownedUnitCount`; the server simulates each
-   *  input with the count stamped on it, so the snapshot lag doesn't matter. */
+   *  Each input carries the hull's weight right now and the server simulates
+   *  it with that figure, so snapshot lag doesn't matter. */
   step(
     dt: number,
     target: { x: number; y: number },
     dash: boolean,
     serverNow: number = performance.now(),
   ): { inputs: PlayerInput[]; x: number; y: number; rotation: number } {
-    const inputs = this.prediction.step(dt, target, dash, this.ownedUnitCount);
+    const inputs = this.prediction.step(dt, target, dash, hullWeight(this.hulls.of(this.id)));
     this.prediction.advanceDisplay(dt);
     const pos = this.prediction.position;
     const rotation = this.prediction.rotation;
@@ -130,6 +142,7 @@ export class RemotePlayer {
   /** Last position written to the view (used as the death-effect anchor). */
   renderedX: number;
   renderedY: number;
+  renderedRotation: number;
   private hpFraction = 1;
   private shieldFraction = 0;
 
@@ -160,6 +173,7 @@ export class RemotePlayer {
     this.invulnerableUntil = snap.invulnerableUntil;
     this.renderedX = snap.x;
     this.renderedY = snap.y;
+    this.renderedRotation = snap.rotation;
     this.hpFraction = snap.maxHp > 0 ? snap.hp / snap.maxHp : 1;
     this.shieldFraction = snap.maxShield > 0 ? snap.shield / snap.maxShield : 0;
     this.ship.setHp(this.hpFraction);
@@ -199,6 +213,12 @@ export class RemotePlayer {
     this.ship.updateMotion(dt);
     this.renderedX = s.x;
     this.renderedY = s.y;
+    this.renderedRotation = s.rotation;
+  }
+
+  /** The ship as drawn this frame. */
+  get pose(): HullPose {
+    return { x: this.renderedX, y: this.renderedY, rotation: this.renderedRotation };
   }
 
   destroy(renderer: Renderer) {

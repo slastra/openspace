@@ -29,6 +29,7 @@ import {
   hullWeight,
   CircleObstacle,
   resolveHull,
+  salvageValue,
   turnHull,
   moduleBuildProgress,
   moduleKillBounty,
@@ -1393,8 +1394,6 @@ export function removeModule(
   ctx.lastAttackerByVictim.delete(m.id);
 }
 
-/** Fraction of its modules' cost a dead ship leaves in its wreck. */
-const WRECK_MODULE_VALUE_FRAC = 0.5;
 /** Largest hull there is room for: the far corner of the build grid. */
 const MAX_HULL_RADIUS = Math.hypot(HULL_MAX_CELL, HULL_MAX_CELL) * MODULE_CELL + MODULE_RADIUS;
 const SPAWN_CANDIDATES = 24;
@@ -1538,13 +1537,9 @@ function cullAndRespawn(
           break;
         }
       }
-      let salvage = 0;
-      for (const m of [...state.modules.values()]) {
-        if (m.ownerId !== id) continue;
-        salvage += (MODULE_KIND_META[m.kind]?.cost ?? 0) * WRECK_MODULE_VALUE_FRAC;
-        removeModule(state, m, bodyRefs, phys, ctx);
-      }
-      const loot = player.credits + Math.floor(salvage);
+      const lost = [...state.modules.values()].filter((m) => m.ownerId === id);
+      const loot = player.credits + salvageValue(lost);
+      for (const m of lost) removeModule(state, m, bodyRefs, phys, ctx);
       if (loot > 0 || hasFleet) {
         const wid = ctx.allocWreckageId();
         const w = new Wreckage();

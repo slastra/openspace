@@ -1,5 +1,5 @@
 import { Container, Graphics } from "pixi.js";
-import { PLAYER_CONTACT_RADIUS, UNIT_KIND_META } from "@openspace/shared";
+import { MODULE_RADIUS, PLAYER_CONTACT_RADIUS, UNIT_KIND_META } from "@openspace/shared";
 import type { LocalPlayer, RemotePlayer } from "../entities/players.js";
 import type { Unit } from "../entities/units.js";
 import type { Asteroid } from "../entities/asteroids.js";
@@ -78,6 +78,12 @@ export class DebugOverlay {
       this.g
         .circle(r.renderedX, r.renderedY, PLAYER_CONTACT_RADIUS)
         .stroke({ color: COLOR_REMOTE, width: 1, alpha: 0.65 });
+    }
+
+    for (const m of modules.values()) {
+      this.g
+        .circle(m.worldX, m.worldY, MODULE_RADIUS)
+        .stroke({ color: m.ownerId === localSessionId ? COLOR_LOCAL : COLOR_REMOTE, width: 0.75, alpha: 0.65 });
     }
 
     // Asteroids: hitbox circle (visible polygon is jagged so the actual

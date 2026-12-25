@@ -141,3 +141,13 @@ export function moduleBuildProgress(
   const left = (completesAt - now) / (meta.buildSeconds * 1000);
   return left <= 0 ? 1 : left >= 1 ? 0 : 1 - left;
 }
+
+/** Fraction of its modules' cost that a destroyed ship leaves behind. */
+const SALVAGE_FRAC = 0.5;
+
+/** Credits a wreck gets for the modules that went down with it. */
+export function salvageValue(modules: Iterable<{ kind: string }>): number {
+  let cost = 0;
+  for (const m of modules) cost += MODULE_KIND_META[m.kind]?.cost ?? 0;
+  return Math.floor(cost * SALVAGE_FRAC);
+}

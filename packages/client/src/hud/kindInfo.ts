@@ -7,11 +7,11 @@ export interface KindInfo {
 }
 
 const BLURBS: Record<string, string> = {
-  base: "Your home. Required to spawn units, respawn point, and blocks enemy building nearby. Free, one per pilot.",
-  supply: "Raises your supply cap so you can field more units.",
+  hull: "Cheap, light framework. Joins other modules to your core. Lose it and whatever hangs from it is lost too.",
+  armor: "Tough and heavy. Put it between your core and the enemy.",
   turret: "Fires a laser at the nearest enemy in range.",
-  wall: "Tough barrier. Your own ship and drones pass through it; enemies don't.",
-  medbay: "Heals everything you own nearby: ships, drones and buildings. Two per pilot.",
+  bay: "Room for more drones. Raises your supply cap.",
+  medbay: "Heals everything you own nearby, your ship's modules included. Two per ship.",
   rammer: "Cheap kamikaze. Charges enemies and explodes on death, damaging everything around it.",
   miner: "Ignores fights and mines asteroids for minerals.",
   gunner: "Fires projectiles at range. Shots can be dodged at long range.",
@@ -43,7 +43,7 @@ export function kindInfo(kind: string): KindInfo {
   }
   const s = MODULE_KIND_META[kind];
   if (!s) return { blurb, stats: [] };
-  const stats: KindInfo["stats"] = [["HP", fmt(s.hp)]];
+  const stats: KindInfo["stats"] = [["HP", fmt(s.hp)], ["Weight", fmt(s.weight)]];
   if (s.supplyContribution) stats.push(["Supply", `+${s.supplyContribution}`]);
   if (s.abilityDamage && s.abilityCooldownSeconds) {
     stats.push(["DPS", fmt(s.abilityDamage / s.abilityCooldownSeconds)]);

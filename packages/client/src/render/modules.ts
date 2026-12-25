@@ -1,9 +1,5 @@
 import { Container, Graphics, Text } from "pixi.js";
-import {
-  BASE_CLAIM_RADIUS_U,
-  MODULE_GRID_SNAP,
-  MODULE_KIND_META,
-} from "@openspace/shared";
+import { HullCell, HullPose, MODULE_CELL, openCells } from "@openspace/shared";
 import { lighten, parseHexColor } from "./colors.js";
 import { CANVAS_FONT, INK, VAGUE, meterColor } from "./palette.js";
 
@@ -11,78 +7,39 @@ export interface ModuleView {
   container: Container;
   /** Update the HP bar (hidden at full HP for clean visual). */
   setHp: (frac: number) => void;
-  /** Rotate the dynamic part (turret barrel). No-op for static modules. */
+  /** World angle of the moving part (turret barrel). No-op for the rest. */
   setRotation: (radians: number) => void;
-  /** Construction progress in [0, 1]: below 1 the module draws as a
-   *  faded blueprint inside scaffold brackets with a progress bar under it;
-   *  1 shows it finished. */
+  /** The hull's own rotation. The barrel aims in world space and the bars
+   *  stay upright, so both have to undo it. */
+  setHullRotation: (radians: number) => void;
+  /** Construction progress in [0, 1]: below 1 the module draws as a faded
+   *  blueprint inside brackets with a progress bar; 1 shows it finished. */
   setConstruction: (progress: number) => void;
 }
 
-const SIZE = MODULE_GRID_SNAP * 0.7;
+const SIZE = MODULE_CELL;
+const HALF = SIZE / 2;
+const BAR_WIDTH = SIZE * 0.75;
 
-/**
- * Build the visual for a player-placed module. Currently only "supply"
- * exists — a stout boxy depot with a stacked-crates motif and a player-tinted
- * frame so allegiance reads at a glance. Visuals sit below the unit layer
- * (set by game.ts on add) so ships and drones draw on top.
- */
-export interface CreateModuleViewOptions {
-  /** Include the HP bar above the module. Defaults to true; pass false
-   *  for icon snapshots so an empty bar doesn't show. */
-  bars?: boolean;
-  /** Include in-world decorations (e.g. base claim ring) that wouldn't
-   *  fit in an HUD icon. Defaults to true; pass false when generating
-   *  build-card icons so the icon auto-fit doesn't shrink the actual
-   *  module shape down to a speck inside a 1200u-diameter ring. */
-  decorations?: boolean;
-}
-
-export function createModuleView(
-  kind: string,
-  color: string,
-  opts: CreateModuleViewOptions = {},
-): ModuleView {
-  const bars = opts.bars !== false;
-  const decorations = opts.decorations !== false;
+/** `bars: false` leaves out the HP bar, for build-card icons. */
+export function createModuleView(kind: string, color: string, opts: { bars?: boolean } = {}): ModuleView {
+  const tint = parseHexColor(color);
   const container = new Container();
   // The module itself, apart from its bars, so construction can fade it.
   const body = new Container();
-  container.addChild(body);
-  let setRotation: (r: number) => void = () => {};
-  let visualSize = SIZE;
-  switch (kind) {
-    case "turret": {
-      setRotation = buildTurret(body, color);
-      break;
-    }
-    case "wall": {
-      // Wall visual matches its actual collider footprint (halfExtent * 2)
-      // so adjacent walls visually touch the way they physically do.
-      visualSize = (MODULE_KIND_META.wall?.halfExtent ?? 50) * 2;
-      buildWall(body, color, visualSize);
-      break;
-    }
-    case "base": {
-      buildBase(body, color, decorations);
-      break;
-    }
-    case "medbay": {
-      buildMedbay(body, color);
-      break;
-    }
-    case "supply":
-    default:
-      buildSupply(body, color);
-      break;
-  }
-  const site = createConstructionSite(visualSize, parseHexColor(color));
-  let hpBar: BarHandle | null = null;
-  if (bars) {
-    hpBar = createModuleHpBar(visualSize * 0.85);
-    hpBar.container.position.set(0, -visualSize / 2 - 8);
-    container.addChild(hpBar.container);
-  }
+  const upright = new Container();
+  container.addChild(body, upright);
+  const barrel = drawModule(kind, body, tint);
+
+  const hpBar = opts.bars === false ? null : createHpBar();
+  if (hpBar) upright.addChild(hpBar.container);
+  const site = createConstructionSite(tint);
+
+  let aim = 0;
+  let hullRotation = 0;
+  const pointBarrel = () => {
+    if (barrel) barrel.rotation = aim - hullRotation;
+  };
   let building = false;
   return {
     container,
@@ -90,20 +47,27 @@ export function createModuleView(
       hpBar?.set(frac);
     },
     setRotation(r) {
-      setRotation(r);
+      aim = r;
+      pointBarrel();
+    },
+    setHullRotation(r) {
+      hullRotation = r;
+      upright.rotation = -r;
+      pointBarrel();
     },
     setConstruction(progress) {
-      const done = progress >= 1;
-      if (done) {
+      if (progress >= 1) {
         if (!building) return;
         building = false;
         body.alpha = 1;
-        container.removeChild(site.container);
+        container.removeChild(site.brackets);
+        upright.removeChild(site.bar);
         return;
       }
       if (!building) {
         building = true;
-        container.addChild(site.container);
+        container.addChild(site.brackets);
+        upright.addChild(site.bar);
       }
       body.alpha = 0.25 + 0.45 * progress;
       site.set(progress);
@@ -111,56 +75,45 @@ export function createModuleView(
   };
 }
 
-interface ConstructionSite {
-  container: Container;
-  set: (progress: number) => void;
-}
-
-/** Scaffold brackets at the footprint's corners and a progress bar under it. */
-function createConstructionSite(size: number, tint: number): ConstructionSite {
-  const container = new Container();
-  const half = size / 2 + 6;
-  const arm = Math.min(16, size * 0.3);
+/** Corner brackets around the cell and a progress bar across it. */
+function createConstructionSite(tint: number) {
+  const h = HALF - 1;
+  const arm = 7;
   const brackets = new Graphics();
   for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
     brackets
-      .moveTo(sx * half, sy * (half - arm))
-      .lineTo(sx * half, sy * half)
-      .lineTo(sx * (half - arm), sy * half);
+      .moveTo(sx * h, sy * (h - arm))
+      .lineTo(sx * h, sy * h)
+      .lineTo(sx * (h - arm), sy * h);
   }
-  brackets.stroke({ color: lighten(tint, 0.45), width: 2, alpha: 0.85 });
-  const barWidth = size * 0.85;
-  const barY = half + 6;
+  brackets.stroke({ color: lighten(tint, 0.45), width: 1.5, alpha: 0.9 });
+  const bar = new Container();
+  bar.y = 4;
   const track = new Graphics()
-    .rect(-barWidth / 2, barY, barWidth, 4)
-    .fill({ color: VAGUE.bg, alpha: 0.8 })
-    .stroke({ color: VAGUE.visual, width: 0.75, alpha: 0.9 });
+    .rect(-BAR_WIDTH / 2, 0, BAR_WIDTH, 3)
+    .fill({ color: VAGUE.bg, alpha: 0.8 });
   // Drawn full width once and scaled, so progress never rebuilds geometry.
-  const fill = new Graphics().rect(0, barY, barWidth, 4).fill({ color: lighten(tint, 0.3), alpha: 0.95 });
-  fill.x = -barWidth / 2;
-  container.addChild(brackets, track, fill);
+  const fill = new Graphics().rect(0, 0, BAR_WIDTH, 3).fill({ color: lighten(tint, 0.3), alpha: 0.95 });
+  fill.x = -BAR_WIDTH / 2;
+  bar.addChild(track, fill);
   return {
-    container,
-    set(progress) {
-      fill.scale.x = progress < 0 ? 0 : progress;
-      // A slow pulse on the brackets reads as "working" without per-frame redraws.
+    brackets,
+    bar,
+    set(progress: number) {
+      fill.scale.x = Math.max(0, progress);
+      // A slow pulse reads as "working" without per-frame redraws.
       brackets.alpha = 0.6 + 0.4 * Math.abs(Math.sin(performance.now() / 300));
     },
   };
 }
 
-interface BarHandle {
-  container: Container;
-  set: (frac: number) => void;
-}
-
-/** Slim HP bar that hides at full health, mirrors the asteroid bar style. */
-function createModuleHpBar(width: number): BarHandle {
+/** Slim HP bar across the module's top edge, hidden at full health. */
+function createHpBar(): { container: Container; set: (frac: number) => void } {
   const container = new Container();
+  container.y = -HALF + 4;
   const bg = new Graphics();
   const fg = new Graphics();
-  container.addChild(bg);
-  container.addChild(fg);
+  container.addChild(bg, fg);
   let last = -1;
   return {
     container,
@@ -171,297 +124,92 @@ function createModuleHpBar(width: number): BarHandle {
       bg.clear();
       fg.clear();
       if (f >= 1) return;
-      bg.rect(-width / 2, 0, width, 3).fill({ color: VAGUE.bg, alpha: 0.7 });
-      bg.stroke({ color: VAGUE.visual, width: 0.75, alpha: 0.8 });
+      bg.rect(-BAR_WIDTH / 2, 0, BAR_WIDTH, 3).fill({ color: VAGUE.bg, alpha: 0.8 });
       if (f <= 0) return;
-      const color = meterColor(f);
-      fg.rect(-width / 2, 0, width * f, 3).fill({ color, alpha: 0.95 });
+      fg.rect(-BAR_WIDTH / 2, 0, BAR_WIDTH * f, 3).fill({ color: meterColor(f), alpha: 0.95 });
     },
   };
 }
 
-/**
- * Octagonal armored base with a rotating barrel + emitter dot. The barrel
- * sits in its own sub-container so we can spin it to face the current
- * target without rotating the base or the HP bar.
- *
- * Returns a setter the caller wires to the schema's rotation field.
- */
-function buildTurret(container: Container, color: string): (r: number) => void {
-  const tint = parseHexColor(color);
-  const half = SIZE / 2;
-  const inset = half * 0.85;
-
-  // Octagonal base — chamfered square reads as "armored fortification".
-  const base = new Graphics();
-  const cut = SIZE * 0.18;
-  base
-    .poly([
-      -inset + cut, -inset,
-      inset - cut, -inset,
-      inset, -inset + cut,
-      inset, inset - cut,
-      inset - cut, inset,
-      -inset + cut, inset,
-      -inset, inset - cut,
-      -inset, -inset + cut,
-    ])
-    .fill({ color: VAGUE.surface, alpha: 0.9 })
-    .stroke({ color: lighten(tint, 0.35), width: 1.5, alpha: 0.95 });
-  container.addChild(base);
-
-  const ring = new Graphics();
-  ring
-    .circle(0, 0, SIZE * 0.32)
-    .fill({ color: tint, alpha: 0.18 })
-    .stroke({ color: lighten(tint, 0.45), width: 1, alpha: 0.85 });
-  container.addChild(ring);
-
-  // Barrel + emitter live in their own container so we can rotate them.
-  const barrelMount = new Container();
-  container.addChild(barrelMount);
-
-  const barrel = new Graphics();
-  barrel
-    .rect(-SIZE * 0.08, -SIZE * 0.45, SIZE * 0.16, SIZE * 0.32)
-    .fill({ color: lighten(tint, 0.5), alpha: 0.95 })
-    .stroke({ color: lighten(tint, 0.7), width: 0.75, alpha: 0.9 });
-  barrelMount.addChild(barrel);
-
-  const emitter = new Graphics();
-  emitter.circle(0, -SIZE * 0.46, SIZE * 0.07).fill({ color: INK.hot, alpha: 0.95 });
-  barrelMount.addChild(emitter);
-
-  // Server gives rotation as 0 = facing +x. Add π/2 so the barrel (drawn
-  // pointing up at -y) ends up aligned with the target direction.
-  return (r: number) => {
-    barrelMount.rotation = r + Math.PI / 2;
-  };
+/** The flat plate every module sits on, filling its cell edge to edge. */
+function plate(tint: number, frame: { width?: number; alpha?: number } = {}): Graphics {
+  return new Graphics()
+    .roundRect(-HALF + 1, -HALF + 1, SIZE - 2, SIZE - 2, 3)
+    .fill({ color: VAGUE.surface })
+    .stroke({ color: lighten(tint, 0.2), width: frame.width ?? 1.25, alpha: frame.alpha ?? 0.9 });
 }
 
-/**
- * Wall — armored plate that fills its grid cell. Reads as defense rather
- * than economy or weapon: thick frame, diagonal hatch lines, no internal
- * detail or barrel. Square, no rotation. Drawn at full halfExtent×2 so
- * adjacent walls visually touch the way they physically do.
- */
-function buildWall(container: Container, color: string, size: number) {
-  const tint = parseHexColor(color);
-  const half = size / 2;
-  const frame = new Graphics();
-  frame
-    .rect(-half, -half, size, size)
-    .fill({ color: VAGUE.surface, alpha: 0.92 })
-    .stroke({ color: lighten(tint, 0.35), width: 2, alpha: 0.95 });
-  container.addChild(frame);
-
-  // Inner armor inset, tinted in the owner's color so allegiance reads.
-  const inner = new Graphics();
-  const inset = half * 0.65;
-  inner
-    .rect(-inset, -inset, inset * 2, inset * 2)
-    .fill({ color: tint, alpha: 0.18 })
-    .stroke({ color: lighten(tint, 0.5), width: 1, alpha: 0.85 });
-  container.addChild(inner);
-
-  // Diagonal hatch lines for the "armor plating" read. Each line follows
-  // x + y = o; clipped to the inner armor box [-inset,inset]² so the hatch
-  // doesn't bleed past the inner panel onto the dark frame.
-  const hatch = new Graphics();
-  const hatchColor = lighten(tint, 0.45);
-  for (let i = -2; i <= 2; i++) {
-    const o = i * (inset * 0.55);
-    // Line x+y=o intersects the box at two of its four sides depending on
-    // sign of o; pick the pair that lies inside [-inset, inset].
-    const sx = o >= 0 ? o - inset : -inset;
-    const sy = o >= 0 ? inset : o + inset;
-    const ex = o >= 0 ? inset : o + inset;
-    const ey = o >= 0 ? o - inset : -inset;
-    hatch
-      .moveTo(sx, sy)
-      .lineTo(ex, ey)
-      .stroke({ color: hatchColor, width: 0.75, alpha: 0.45 });
-  }
-  container.addChild(hatch);
+/** The deck under a ship's core, joining it to its modules. */
+export function createCorePlate(color: string): Graphics {
+  return plate(parseHexColor(color));
 }
 
-/**
- * Base — fortified command center. Reads heavier than a turret or supply:
- * thick square hull with corner bastions and a glowing command core at
- * the center. Distinct silhouette from turret (chamfered octagon with a
- * barrel) and supply (crate stacks). No rotation.
- */
-function buildBase(container: Container, color: string, decorations: boolean) {
-  const tint = parseHexColor(color);
-  const half = SIZE / 2;
-  const hullInset = half * 0.85;
-  const bastion = half * 0.28;
-
-  // Territorial claim outline — faint owner-tinted ring so the player
-  // can see how far this base's no-enemy-build zone reaches. Drawn
-  // FIRST so the base hull sits on top; sized to BASE_CLAIM_RADIUS_U
-  // so it tracks any future tuning of the claim radius. Skipped in
-  // icon mode (decorations: false) — otherwise the icon's auto-fit
-  // would shrink the base hull to a speck inside the 1200u ring.
-  if (decorations) {
-    const claim = new Graphics();
-    claim
-      .circle(0, 0, BASE_CLAIM_RADIUS_U)
-      .stroke({ color: lighten(tint, 0.2), width: 2, alpha: 0.3 });
-    container.addChild(claim);
-  }
-
-  // Main hull — thick square base. Slightly inset from cell edge so the
-  // corner bastions read as separate structural elements.
-  const hull = new Graphics();
-  hull
-    .rect(-hullInset, -hullInset, hullInset * 2, hullInset * 2)
-    .fill({ color: VAGUE.surface, alpha: 0.95 })
-    .stroke({ color: lighten(tint, 0.35), width: 2, alpha: 0.95 });
-  container.addChild(hull);
-
-  // Four corner bastions — small armored squares at each corner of the
-  // hull. Reads as fortifications / defense towers.
-  const corners = new Graphics();
-  const cornerOffsets: [number, number][] = [
-    [-hullInset, -hullInset],
-    [hullInset, -hullInset],
-    [-hullInset, hullInset],
-    [hullInset, hullInset],
-  ];
-  for (const [cx, cy] of cornerOffsets) {
-    corners
-      .rect(cx - bastion / 2, cy - bastion / 2, bastion, bastion)
-      .fill({ color: VAGUE.bg, alpha: 0.95 })
-      .stroke({ color: lighten(tint, 0.5), width: 1, alpha: 0.95 });
-  }
-  container.addChild(corners);
-
-  // Inner command deck — owner-tinted plate inside the hull.
-  const deck = new Graphics();
-  const deckSize = hullInset * 0.7;
-  deck
-    .rect(-deckSize, -deckSize, deckSize * 2, deckSize * 2)
-    .fill({ color: tint, alpha: 0.16 })
-    .stroke({ color: lighten(tint, 0.5), width: 1, alpha: 0.85 });
-  container.addChild(deck);
-
-  // Cross-hatch braces on the deck for the "command center" read —
-  // diagonal lines from corner to corner of the deck plate.
-  const braces = new Graphics();
-  const braceColor = lighten(tint, 0.45);
-  braces
-    .moveTo(-deckSize, -deckSize)
-    .lineTo(deckSize, deckSize)
-    .stroke({ color: braceColor, width: 0.75, alpha: 0.45 });
-  braces
-    .moveTo(-deckSize, deckSize)
-    .lineTo(deckSize, -deckSize)
-    .stroke({ color: braceColor, width: 0.75, alpha: 0.45 });
-  container.addChild(braces);
-
-  // Glowing command core at the center — bright owner-tinted dot with a
-  // white halo so it reads as "active" / "broadcasting."
-  const halo = new Graphics();
-  halo
-    .circle(0, 0, half * 0.22)
-    .fill({ color: lighten(tint, 0.6), alpha: 0.45 });
-  container.addChild(halo);
-
-  const core = new Graphics();
-  core
-    .circle(0, 0, half * 0.13)
-    .fill({ color: VAGUE.fg, alpha: 0.95 })
-    .stroke({ color: lighten(tint, 0.7), width: 1, alpha: 0.95 });
-  container.addChild(core);
-}
-
-/**
- * Medbay — passive heal aura. Reads as a medical pad: rounded owner-
- * tinted hull, soft greenish-white pulse halo (drawn statically here;
- * a per-frame pulse would mean adding state on the module entity),
- * bold white cross at the center for the universal "healing" cue.
- */
-function buildMedbay(container: Container, color: string) {
-  const tint = parseHexColor(color);
-  const half = SIZE / 2;
-
-  // Soft halo — hint of "aura active" without overlapping nearby modules.
-  const halo = new Graphics();
-  halo
-    .circle(0, 0, half * 1.05)
-    .fill({ color: INK.heal, alpha: 0.08 });
-  container.addChild(halo);
-
-  // Hull — rounded square, tinted by owner.
-  const hull = new Graphics();
-  hull
-    .roundRect(-half * 0.85, -half * 0.85, half * 1.7, half * 1.7, 8)
-    .fill({ color: VAGUE.surface, alpha: 0.92 })
-    .stroke({ color: lighten(tint, 0.35), width: 2, alpha: 0.95 });
-  container.addChild(hull);
-
-  // White cross — universal medic emblem.
-  const cross = new Graphics();
-  const armW = half * 0.22;
-  const armL = half * 0.62;
-  cross
-    .rect(-armW, -armL, armW * 2, armL * 2)
-    .fill({ color: VAGUE.fg, alpha: 0.95 });
-  cross
-    .rect(-armL, -armW, armL * 2, armW * 2)
-    .fill({ color: VAGUE.fg, alpha: 0.95 });
-  container.addChild(cross);
-}
-
-function buildSupply(container: Container, color: string) {
-  const tint = parseHexColor(color);
-  const frame = new Graphics();
-  const half = SIZE / 2;
-  frame
-    .roundRect(-half, -half, SIZE, SIZE, 6)
-    .fill({ color: VAGUE.surface, alpha: 0.85 })
-    .stroke({ color: lighten(tint, 0.35), width: 1.5, alpha: 0.95 });
-  container.addChild(frame);
-
-  // Stacked-crate motif — three rows of two cells, tinted in the owner's color.
-  const crates = new Graphics();
-  const cellW = SIZE * 0.32;
-  const cellH = SIZE * 0.22;
-  const gapX = SIZE * 0.06;
-  const gapY = SIZE * 0.06;
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 2; col++) {
-      const x = (col - 0.5) * (cellW + gapX) - cellW / 2;
-      const y = (row - 1) * (cellH + gapY) - cellH / 2;
-      crates
-        .rect(x, y, cellW, cellH)
-        .fill({ color: tint, alpha: 0.55 })
-        .stroke({ color: lighten(tint, 0.5), width: 0.75, alpha: 0.85 });
+/** Draw a kind, bow toward +x. Returns the part that aims, if it has one. */
+function drawModule(kind: string, body: Container, tint: number): Container | null {
+  const line = lighten(tint, 0.35);
+  const g = new Graphics();
+  switch (kind) {
+    case "armor": {
+      // Solid team-colored slab: the heaviest-looking thing on the hull.
+      body.addChild(plate(tint, { width: 2, alpha: 1 }), g);
+      g.roundRect(-10, -10, 20, 20, 2).fill({ color: tint, alpha: 0.55 });
+      for (const o of [-8, 0, 8]) g.moveTo(Math.max(-10, o - 10), Math.min(10, o + 10)).lineTo(Math.min(10, o + 10), Math.max(-10, o - 10));
+      g.stroke({ color: VAGUE.surface, width: 1.5, alpha: 0.7 });
+      return null;
+    }
+    case "turret": {
+      body.addChild(plate(tint), g);
+      g.circle(0, 0, 10).fill({ color: tint, alpha: 0.25 }).stroke({ color: line, width: 1.25 });
+      const barrel = new Container();
+      barrel.addChild(
+        new Graphics().rect(0, -2.5, 17, 5).fill({ color: line }).circle(0, 0, 5).fill({ color: line }),
+        new Graphics().circle(17, 0, 2.5).fill({ color: INK.hot }),
+      );
+      body.addChild(barrel);
+      return barrel;
+    }
+    case "bay": {
+      // Launch doors: two leaves with a gap, and a runway chevron on each.
+      body.addChild(plate(tint), g);
+      g.rect(-11, -11, 22, 9.5).rect(-11, 1.5, 22, 9.5).fill({ color: tint, alpha: 0.3 });
+      for (const y of [-6.25, 6.25]) g.moveTo(-3, y - 3).lineTo(1, y).lineTo(-3, y + 3);
+      g.stroke({ color: line, width: 1.5 });
+      return null;
+    }
+    case "medbay": {
+      body.addChild(plate(tint), g);
+      g.rect(-2.75, -9, 5.5, 18).rect(-9, -2.75, 18, 5.5).fill({ color: VAGUE.fg, alpha: 0.95 });
+      return null;
+    }
+    case "hull":
+    default: {
+      // Bare truss: visibly the weak link between heavier pieces.
+      body.addChild(plate(tint, { alpha: 0.6 }), g);
+      g.moveTo(-10, -10).lineTo(10, 10).moveTo(-10, 10).lineTo(10, -10);
+      g.stroke({ color: line, width: 1, alpha: 0.45 });
+      return null;
     }
   }
-  container.addChild(crates);
 }
 
 /**
- * Translucent ghost rendered at the snapped grid cell while the player is
- * in placement mode. Green when the spot is legal; red with a reason label
- * underneath when it isn't. `reject()` shakes it after a refused click.
- * `setKind` resizes the ghost to match the chosen module's footprint
- * so a wall ghost (100u) doesn't visually under-represent the actual
- * placement.
+ * Placement preview, drawn in the ship's own frame: every cell that can take
+ * a module is outlined, and the one under the cursor is filled, white
+ * when legal and red with a reason when it isn't. `reject()` shakes it after
+ * a refused click.
  */
 export function createPlacementGhost(): {
   container: Container;
-  setPos: (x: number, y: number) => void;
-  /** `null` when the spot is legal, otherwise the reason to show. */
+  /** The ship's pose, its modules, and the cell under the cursor. */
+  update: (pose: HullPose, modules: readonly HullCell[], cell: HullCell) => void;
+  /** `null` when the cell is legal, otherwise the reason to show. */
   setBlocked: (reason: string | null) => void;
-  setKind: (kind: string) => void;
-  /** Shake once (a click on an illegal spot). */
   reject: () => void;
   tick: (dtSeconds: number) => void;
 } {
-  const container = new Container();
+  const container = new Container({ zIndex: 20 });
+  const open = new Graphics();
+  const cursor = new Container();
   const body = new Container();
   const g = new Graphics();
   const label = new Text({
@@ -477,34 +225,42 @@ export function createPlacementGhost(): {
   });
   label.anchor.set(0.5, 0);
   label.resolution = 2;
-  body.addChild(g);
-  body.addChild(label);
-  container.addChild(body);
+  label.y = SIZE * 0.75;
+  // The label hangs below the cell on screen, whatever way the ship points.
+  const upright = new Container();
+  upright.addChild(label);
+  body.addChild(g, upright);
+  cursor.addChild(body);
+  container.addChild(open, cursor);
+
   let lastReason: string | null | undefined = undefined;
-  let lastKind = "";
-  let size = SIZE;
+  let lastHull = "";
   let shake = 0;
 
   const draw = (valid: boolean) => {
-    g.clear();
-    const half = size / 2;
     const color = valid ? VAGUE.fg : INK.danger;
-    g
-      .roundRect(-half, -half, size, size, 6)
-      .fill({ color, alpha: 0.15 })
-      .stroke({ color, width: 1.5, alpha: 0.85 });
-    // Crosshair marker for the snap center.
-    g.moveTo(-6, 0).lineTo(6, 0).stroke({ color, width: 1, alpha: 0.7 });
-    g.moveTo(0, -6).lineTo(0, 6).stroke({ color, width: 1, alpha: 0.7 });
-    label.y = half + 8;
+    g.clear()
+      .roundRect(-HALF + 1, -HALF + 1, SIZE - 2, SIZE - 2, 3)
+      .fill({ color, alpha: 0.2 })
+      .stroke({ color, width: 1.5, alpha: 0.9 });
   };
   draw(true);
 
   return {
     container,
-    setPos(x, y) {
-      container.x = x;
-      container.y = y;
+    update(pose, modules, cell) {
+      container.position.set(pose.x, pose.y);
+      container.rotation = pose.rotation;
+      upright.rotation = -pose.rotation;
+      cursor.position.set(cell.gx * SIZE, cell.gy * SIZE);
+      const hull = modules.map((m) => `${m.gx},${m.gy}`).join(" ");
+      if (hull === lastHull && open.context.instructions.length > 0) return;
+      lastHull = hull;
+      open.clear();
+      for (const c of openCells(modules)) {
+        open.roundRect(c.gx * SIZE - HALF + 3, c.gy * SIZE - HALF + 3, SIZE - 6, SIZE - 6, 3);
+      }
+      open.stroke({ color: VAGUE.fg, width: 1, alpha: 0.35 });
     },
     setBlocked(reason) {
       if (reason === lastReason) return;
@@ -523,20 +279,5 @@ export function createPlacementGhost(): {
       shake = Math.max(0, shake - dt / 0.3);
       body.x = Math.sin(shake * 40) * 6 * shake;
     },
-    setKind(kind) {
-      if (kind === lastKind) return;
-      lastKind = kind;
-      // Kinds with an explicit cuboid footprint draw at full halfExtent×2;
-      // ball-collider kinds keep the legacy SIZE so the existing supply/
-      // turret ghosts look unchanged.
-      const meta = MODULE_KIND_META[kind];
-      size =
-        meta?.colliderShape === "cuboid" && meta.halfExtent
-          ? meta.halfExtent * 2
-          : SIZE;
-      // Force redraw at new size; preserve current valid color.
-      draw(lastReason == null);
-    },
   };
 }
-

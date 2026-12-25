@@ -48,10 +48,6 @@ export interface PlayerSnapshot {
   /** Player's click-designated focus target (combatant or asteroid id).
    *  Empty string ⇒ no focus. Drives the local crosshair render. */
   focusTargetId: string;
-  /** Live owned-unit count (excludes wreckage orphans). The local
-   *  predictor reads this to compute the fleet-drag speed factor in
-   *  lockstep with the server. */
-  ownedUnitCount: number;
   /** Server's tick time when this state was sampled — use for jitter-free interpolation. */
   serverTime: number;
 }
@@ -72,8 +68,9 @@ export interface ModuleSnapshot {
   ownerId: string;
   kind: string;
   color: string;
-  x: number;
-  y: number;
+  /** Cell on its ship's grid. */
+  gx: number;
+  gy: number;
   hp: number;
   maxHp: number;
   shield: number;
@@ -169,7 +166,7 @@ export interface NetClientHandlers {
   onError?: (code: number, message: string) => void;
   /** Every patch, after its entity callbacks, with the snapshot's serverTime. */
   onSnapshot?: (serverTime: number) => void;
-  /** Server-broadcast game event (kill, emote, base-attack). Fired from
+  /** Server-broadcast game event (kill, emote, bounty). Fired from
    *  the Colyseus message channel — NOT in-state, so AOI filtering
    *  doesn't apply. Callers feed these into the toast feed + (for
    *  emotes) the world-space bubble effect. */
@@ -187,7 +184,7 @@ export interface NetClient {
   getLeaderboard(): LeaderboardSnapshot[];
   send(input: PlayerInput): void;
   spawnUnit(kind?: string): void;
-  buildModule(kind: string, x: number, y: number): void;
+  buildModule(kind: string, gx: number, gy: number): void;
   /** Reclaim an owned module. Server validates ownership and refunds
    *  credits scaled by the module's current HP fraction. */
   recycleModule(id: string): void;
@@ -339,8 +336,8 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
       const msg: SpawnUnitMessage = { kind };
       room.send("spawn-unit", msg);
     },
-    buildModule(kind, x, y) {
-      const msg: BuildModuleMessage = { kind, x, y };
+    buildModule(kind, gx, gy) {
+      const msg: BuildModuleMessage = { kind, gx, gy };
       room.send("build-module", msg);
     },
     recycleModule(id) {
@@ -390,7 +387,6 @@ function toPlayerSnapshot(p: Player, serverTime: number): PlayerSnapshot {
     dashing: p.dashing,
     invulnerableUntil: p.invulnerableUntil,
     focusTargetId: p.focusTargetId,
-    ownedUnitCount: p.ownedUnitCount,
     serverTime,
   };
 }
@@ -414,8 +410,8 @@ function toModuleSnapshot(s: Module, id: string): ModuleSnapshot {
     ownerId: s.ownerId,
     kind: s.kind,
     color: s.color,
-    x: s.x,
-    y: s.y,
+    gx: s.gx,
+    gy: s.gy,
     hp: s.hp,
     maxHp: s.maxHp,
     shield: s.shield,

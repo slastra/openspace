@@ -1,12 +1,13 @@
-import { MODULE_KIND_META, moduleBuildProgress } from "@openspace/shared";
+import { Container } from "pixi.js";
+import { HullPose, MODULE_KIND_META, cellToWorld, moduleBuildProgress } from "@openspace/shared";
 import { Renderer } from "../render/renderer.js";
-import { ModuleView, createModuleView } from "../render/modules.js";
+import { ModuleView, createCorePlate, createModuleView } from "../render/modules.js";
 import { ModuleSnapshot } from "../net/client.js";
 
 /**
- * Client-side mirror of a server Module. Static, no interpolation —
- * modules don't move once placed. Slotted into the entity layer beneath
- * units so ships/drones draw on top.
+ * Client-side mirror of a server Module. The server doesn't send where it is
+ * in the world: `Hulls.setPose` derives that from the pose its ship is drawn
+ * at, so a module can't drift from its hull.
  */
 export class Module {
   readonly id: string;
@@ -14,6 +15,11 @@ export class Module {
   readonly view: ModuleView;
   readonly kind: string;
   readonly color: string;
+  readonly gx: number;
+  readonly gy: number;
+  /** Where it was last drawn. */
+  worldX = 0;
+  worldY = 0;
   hp: number;
   maxHp: number;
   targetId: string;
@@ -22,24 +28,24 @@ export class Module {
   /** Server time construction finishes; 0 once complete. */
   completesAt: number;
 
-  constructor(snap: ModuleSnapshot, renderer: Renderer) {
+  constructor(snap: ModuleSnapshot) {
     this.id = snap.id;
     this.ownerId = snap.ownerId;
     this.kind = snap.kind;
     this.color = snap.color;
+    this.gx = snap.gx;
+    this.gy = snap.gy;
     this.hp = snap.hp;
     this.maxHp = snap.maxHp;
     this.targetId = snap.targetId;
     this.lastFireCount = snap.fireCount;
     this.completesAt = snap.completesAt;
     this.view = createModuleView(snap.kind, snap.color);
-    this.view.container.x = snap.x;
-    this.view.container.y = snap.y;
+    // The hull's own frame: its container carries the ship's pose.
+    const at = cellToWorld({ x: 0, y: 0, rotation: 0 }, snap.gx, snap.gy);
+    this.view.container.position.set(at.x, at.y);
     this.view.setHp(snap.maxHp > 0 ? snap.hp / snap.maxHp : 1);
     this.view.setRotation(snap.rotation);
-    // addChildAt 0 puts modules at the back of the entities layer so
-    // units and ships render on top.
-    renderer.entities.addChildAt(this.view.container, 0);
   }
 
   /** True once the server has marked construction complete. */
@@ -65,9 +71,66 @@ export class Module {
     this.view.setHp(snap.maxHp > 0 ? snap.hp / snap.maxHp : 0);
     this.view.setRotation(snap.rotation);
   }
+}
 
-  destroy(renderer: Renderer) {
-    renderer.entities.removeChild(this.view.container);
-    this.view.container.destroy({ children: true });
+interface HullEntry {
+  container: Container;
+  modules: Module[];
+}
+
+const NO_MODULES: readonly Module[] = [];
+
+/**
+ * Every ship's modules, grouped by owner. A module can reach the client
+ * before its ship does (or outlive it by a snapshot), so hulls are keyed by
+ * owner id and stay hidden until the game loop gives them a pose.
+ */
+export class Hulls {
+  private readonly byOwner = new Map<string, HullEntry>();
+
+  constructor(private readonly renderer: Renderer) {}
+
+  /** The modules on `ownerId`'s ship. Don't hold on to it: it is live. */
+  of(ownerId: string): readonly Module[] {
+    return this.byOwner.get(ownerId)?.modules ?? NO_MODULES;
+  }
+
+  add(m: Module) {
+    let hull = this.byOwner.get(m.ownerId);
+    if (!hull) {
+      // zIndex under the ships (10+), so the core draws on top of its hull.
+      hull = { container: new Container({ zIndex: 5, visible: false }), modules: [] };
+      hull.container.addChild(createCorePlate(m.color));
+      this.renderer.entities.addChild(hull.container);
+      this.byOwner.set(m.ownerId, hull);
+    }
+    hull.modules.push(m);
+    hull.container.addChild(m.view.container);
+  }
+
+  remove(m: Module) {
+    const hull = this.byOwner.get(m.ownerId);
+    if (!hull) return;
+    hull.modules = hull.modules.filter((other) => other !== m);
+    m.view.container.destroy({ children: true });
+    if (hull.modules.length > 0) return;
+    hull.container.destroy({ children: true });
+    this.byOwner.delete(m.ownerId);
+  }
+
+  /** Draw a ship's hull at the pose its core is drawn at this frame. */
+  setPose(ownerId: string, pose: HullPose, alpha: number, visible: boolean) {
+    const hull = this.byOwner.get(ownerId);
+    if (!hull) return;
+    hull.container.position.set(pose.x, pose.y);
+    hull.container.rotation = pose.rotation;
+    hull.container.alpha = alpha;
+    hull.container.visible = visible;
+    for (const m of hull.modules) {
+      const p = cellToWorld(pose, m.gx, m.gy);
+      m.worldX = p.x;
+      m.worldY = p.y;
+      m.view.setHullRotation(pose.rotation);
+    }
   }
 }

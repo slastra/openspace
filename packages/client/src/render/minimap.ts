@@ -1,8 +1,7 @@
 import { Application, Container, Graphics } from "pixi.js";
-import { SPAWN_BUBBLE_RADIUS_U, WORLD_HEIGHT, WORLD_WIDTH } from "@openspace/shared";
+import { WORLD_HEIGHT, WORLD_WIDTH } from "@openspace/shared";
 import type { Asteroid } from "../entities/asteroids.js";
 import type { LocalPlayer, RemotePlayer } from "../entities/players.js";
-import type { Module } from "../entities/modules.js";
 import type { Unit } from "../entities/units.js";
 import type { Wreckage } from "../entities/wreckages.js";
 import type { Camera } from "./camera.js";
@@ -23,8 +22,8 @@ const MIN_RENDER_INTERVAL_MS = 100;
 
 /**
  * Bottom-right minimap, pinned to screen space (on app.stage, not the
- * camera-transformed world). Shows the arena edge and spawn ring, the
- * camera's view rectangle, asteroids, modules, wrecks, ships, and the
+ * camera-transformed world). Shows the arena edge, the
+ * camera's view rectangle, asteroids, wrecks, ships, and the
  * local fleet as faint dots.
  *
  * Server-side AOI already limits what's in local state to roughly vision
@@ -48,7 +47,6 @@ export class Minimap {
     // Hidden until the first layout read places it.
     this.container.visible = false;
 
-    const sx = INNER / WORLD_WIDTH;
     frame
       .roundRect(0, 0, MAP_SIZE, MAP_SIZE, CORNER_RADIUS)
       .fill({ color: VAGUE.surface, alpha: 0.9 })
@@ -62,14 +60,11 @@ export class Minimap {
       .lineTo(INSET + INNER, INSET + INNER / 2)
       .stroke({ color: VAGUE.line, width: 1, alpha: 0.9 })
       .rect(INSET, INSET, INNER, INNER)
-      .stroke({ color: VAGUE.visual, width: 1, alpha: 1 })
-      .circle(INSET + INNER / 2, INSET + INNER / 2, SPAWN_BUBBLE_RADIUS_U * sx)
-      .stroke({ color: VAGUE.comment, width: 1, alpha: 0.6 });
+      .stroke({ color: VAGUE.visual, width: 1, alpha: 1 });
   }
 
   render(
     asteroids: Iterable<Asteroid>,
-    modules: Iterable<Module>,
     units: Iterable<Unit>,
     wreckages: Iterable<Wreckage>,
     local: LocalPlayer | null,
@@ -107,16 +102,6 @@ export class Minimap {
       anyUnit = true;
     }
     if (anyUnit) d.fill({ color: fleetColor, alpha: 0.55 });
-
-    for (const st of modules) {
-      const px = mx(st.view.container.x);
-      const py = my(st.view.container.y);
-      const size = st.kind === "base" ? 5 : 3;
-      d.rect(px - size / 2, py - size / 2, size, size).fill({
-        color: parseHexColor(st.color),
-        alpha: 0.9,
-      });
-    }
 
     for (const w of wreckages) {
       const px = mx(w.view.container.x);

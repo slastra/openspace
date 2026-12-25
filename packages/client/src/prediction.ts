@@ -1,11 +1,13 @@
 import {
-  PLAYER_CONTACT_RADIUS,
+  CircleObstacle,
+  HullCell,
   PlayerInput,
   RECONCILE_SNAP_THRESHOLD,
   TICK_DT,
   clamp01,
   lerp,
   lerpAngle,
+  resolveHull,
   shortestAngleDelta,
   stepPlayer,
 } from "@openspace/shared";
@@ -13,15 +15,16 @@ import {
 /** Decay rate (per second) for the reconcile error vector. Half-life = ln2 / rate ≈ 87ms. */
 const RECONCILE_ERROR_DECAY_RATE = 8;
 
-/** Obstacle the predictor knows about (currently only asteroids). */
-export interface PredictedObstacle {
-  x: number;
-  y: number;
-  radius: number;
+/** The world as the predictor needs it, read fresh at every step so it
+ *  always matches what's on screen. */
+export interface PredictionWorld {
+  /** The local ship's modules. */
+  hull: () => readonly HullCell[];
+  /** Rocks. Enemy ships are left to the server: they push back. */
+  obstacles: () => Iterable<CircleObstacle>;
 }
 
-/** Pulled at predict-time so the obstacle set always matches what's on screen. */
-export type ObstacleProvider = () => Iterable<PredictedObstacle>;
+const EMPTY_WORLD: PredictionWorld = { hull: () => [], obstacles: () => [] };
 
 /**
  * Client-side prediction for the local player.
@@ -46,7 +49,7 @@ export type ObstacleProvider = () => Iterable<PredictedObstacle>;
 export class LocalPrediction {
   private nextSeq = 1;
   private accumulator = 0;
-  /** Unacked inputs. Each carries its own dash flag and fleet count, so a
+  /** Unacked inputs. Each carries its own dash flag and hull weight, so a
    *  replay steps it at exactly the speed it was first predicted with. */
   private buffer: PlayerInput[] = [];
 
@@ -78,11 +81,11 @@ export class LocalPrediction {
   private errorRot = 0;
 
   private lastAckSeq = 0;
-  private getObstacles: ObstacleProvider;
+  private readonly world: PredictionWorld;
   /** Magnitude of the most recent reconcile drift (state vs cur). For F1 debug. */
   lastReconcileDrift = 0;
 
-  constructor(initialX: number, initialY: number, getObstacles?: ObstacleProvider) {
+  constructor(initialX: number, initialY: number, world: PredictionWorld = EMPTY_WORLD) {
     this.serverX = initialX;
     this.serverY = initialY;
     this.prevX = initialX;
@@ -91,13 +94,13 @@ export class LocalPrediction {
     this.curY = initialY;
     this.displayX = initialX;
     this.displayY = initialY;
-    this.getObstacles = getObstacles ?? (() => []);
+    this.world = world;
   }
 
   /**
    * Step time forward. Returns any new inputs that should be sent this frame
-   * (zero or more, depending on accumulated time). `dash` and `fleet` (the
-   * owned-unit count for fleet drag) are stamped onto each input, and the
+   * (zero or more, depending on accumulated time). `dash` and `weight` (the
+   * hull's, for drag and turn rate) are stamped onto each input, and the
    * server simulates that input with them, so prediction and authority use
    * the same speed for every tick.
    */
@@ -105,7 +108,7 @@ export class LocalPrediction {
     dtSeconds: number,
     target: { x: number; y: number },
     dash: boolean,
-    fleet: number,
+    weight: number,
   ): PlayerInput[] {
     this.accumulator += dtSeconds;
     const out: PlayerInput[] = [];
@@ -125,13 +128,13 @@ export class LocalPrediction {
         targetX: target.x,
         targetY: target.y,
         dash,
-        fleet,
+        weight,
       };
       this.buffer.push(input);
       out.push(input);
 
       const next = stepPlayer({ x: this.curX, y: this.curY, rotation: this.curRot }, input, TICK_DT);
-      const resolved = resolveObstacles(next.x, next.y, this.getObstacles());
+      const resolved = resolveHull(next, this.world.hull(), this.world.obstacles());
       this.curX = resolved.x;
       this.curY = resolved.y;
       this.curRot = next.rotation;
@@ -184,10 +187,11 @@ export class LocalPrediction {
     // Each replay step gets the same obstacle resolution as live prediction
     // so we end up at the same place the live tick would have produced.
     let state = { x, y, rotation };
-    const obstacles = this.getObstacles();
+    const hull = this.world.hull();
+    const obstacles = [...this.world.obstacles()];
     for (const input of this.buffer) {
       const next = stepPlayer(state, input, TICK_DT);
-      const resolved = resolveObstacles(next.x, next.y, obstacles);
+      const resolved = resolveHull(next, hull, obstacles);
       state = { x: resolved.x, y: resolved.y, rotation: next.rotation };
     }
 
@@ -257,42 +261,3 @@ export class LocalPrediction {
     return this.buffer.length;
   }
 }
-
-/**
- * Push (x, y) out of any overlapping obstacle along the contact normal so
- * the player's circular hitbox sits flush against the surface rather than
- * inside it. Single-pass — resolves each obstacle once. The server's Rapier
- * solver behaves close enough that residual drift after this stays inside
- * the small-drift smoothing branch in onServerUpdate.
- *
- * Note: rest of the codebase expects this to be approximate, not perfect.
- * If two asteroids overlap a single resolution might wedge the player; in
- * practice spawn placement keeps them well apart so it's not a concern.
- */
-function resolveObstacles(
-  x: number,
-  y: number,
-  obstacles: Iterable<PredictedObstacle>,
-): { x: number; y: number } {
-  let nx = x;
-  let ny = y;
-  for (const o of obstacles) {
-    const dx = nx - o.x;
-    const dy = ny - o.y;
-    const minDist = PLAYER_CONTACT_RADIUS + o.radius;
-    const distSq = dx * dx + dy * dy;
-    if (distSq >= minDist * minDist) continue;
-    const dist = Math.sqrt(distSq);
-    if (dist < 1e-4) {
-      // Degenerate: player center exactly at obstacle center. Pick an
-      // arbitrary axis to push out along.
-      nx = o.x + minDist;
-      ny = o.y;
-      continue;
-    }
-    nx = o.x + (dx / dist) * minDist;
-    ny = o.y + (dy / dist) * minDist;
-  }
-  return { x: nx, y: ny };
-}
-

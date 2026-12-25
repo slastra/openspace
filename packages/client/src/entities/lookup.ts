@@ -33,6 +33,6 @@ export function resolveRenderedPosition(
   const u = units.get(id);
   if (u) return { x: u.view.container.x, y: u.view.container.y };
   const s = modules.get(id);
-  if (s) return { x: s.view.container.x, y: s.view.container.y };
+  if (s) return { x: s.worldX, y: s.worldY };
   return null;
 }

@@ -25,12 +25,7 @@ export function generateBuildIcons(app: Application): Map<string, HTMLCanvasElem
     icons.set(kind, snapshot(app, createUnitBody(kind, ICON_TINT)));
   }
   for (const kind of Object.keys(MODULE_KIND_META)) {
-    // decorations: false strips in-world extras (base claim ring) that
-    // would dominate the auto-fit and shrink the actual module shape.
-    const view = createModuleView(kind, ICON_TINT, {
-      bars: false,
-      decorations: false,
-    });
+    const view = createModuleView(kind, ICON_TINT, { bars: false });
     icons.set(kind, snapshot(app, view.container));
   }
   return icons;
@@ -38,7 +33,7 @@ export function generateBuildIcons(app: Application): Map<string, HTMLCanvasElem
 
 function snapshot(app: Application, body: Container): HTMLCanvasElement {
   // Auto-fit: scale so the larger bound dimension sits within the padded
-  // icon area. Big shapes (modules ~70px) and small shapes (units ~18px)
+  // icon area. Big shapes (modules ~32px) and small shapes (units ~18px)
   // both end up filling the icon nicely.
   const bounds = body.getLocalBounds();
   const max = Math.max(bounds.width, bounds.height);

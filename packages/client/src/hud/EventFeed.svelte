@@ -49,7 +49,6 @@
     <div
       class="toast"
       class:involves-local={entry.kind === "kill" && entry.involvesLocal}
-      class:base-attack={entry.kind === "base-attack"}
       class:bounty={entry.kind === "bounty"}
       class:notice={entry.kind === "notice"}
       style="opacity: {alphaFor(entry.pushedAt)}"
@@ -74,8 +73,6 @@
           >{entry.senderName}</span
         >
         <span class="emote">{EMOTE_GLYPHS[entry.emote] ?? "•"}</span>
-      {:else if entry.kind === "base-attack"}
-        <span class="alert">⚠ BASE UNDER ATTACK</span>
       {:else if entry.kind === "bounty"}
         <span>Destroyed</span>
         {#if entry.victimName}
@@ -126,19 +123,6 @@
   .toast.involves-local {
     border-color: var(--text-faint);
   }
-  .toast.base-attack {
-    background: rgba(28, 28, 36, 0.96);
-    border-color: var(--danger);
-    padding: 7px 18px;
-    animation:
-      toast-in 180ms ease-out,
-      alarm 900ms ease-in-out infinite;
-  }
-  @keyframes alarm {
-    50% {
-      background: rgba(216, 100, 126, 0.22);
-    }
-  }
   .name {
     font-weight: 600;
   }
@@ -164,11 +148,6 @@
   .emote {
     margin-left: 8px;
     font-size: 15px;
-  }
-  .alert {
-    color: var(--danger);
-    font-weight: 600;
-    letter-spacing: 0.16em;
   }
   @media (--compact) {
     /* Left column under the status strip, clear of the minimap. */

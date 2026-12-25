@@ -1,11 +1,14 @@
 import { Container, Graphics } from "pixi.js";
 import {
+  HullPose,
+  MODULE_RADIUS,
   PLAYER_CONTACT_RADIUS,
   PLAYER_MINING_REACH,
   UNIT_KIND_META,
 } from "@openspace/shared";
 import type { Asteroid } from "../entities/asteroids.js";
 import type { LocalPlayer, RemotePlayer } from "../entities/players.js";
+import type { Hulls } from "../entities/modules.js";
 import type { Unit } from "../entities/units.js";
 import { INK } from "./palette.js";
 
@@ -51,6 +54,7 @@ export class MiningParticleLayer {
     units: Map<string, Unit>,
     local: LocalPlayer | null,
     remotes: Iterable<RemotePlayer>,
+    hulls: Hulls,
     dt: number,
   ) {
     const spawnP = dt * SPAWN_CHANCE_PER_SECOND;
@@ -60,7 +64,7 @@ export class MiningParticleLayer {
       const ay = a.view.container.y;
       // Spawn one stream per active miner on this asteroid (not just the
       // first one) so a stack of miners reads as proportionally busier.
-      collectMinersNear(a, ax, ay, units, local, remotes, (mx, my) => {
+      collectMinersNear(a, ax, ay, units, local, remotes, hulls, (mx, my) => {
         if (Math.random() >= spawnP) return;
         const angle = Math.atan2(my - ay, mx - ax) + (Math.random() - 0.5) * 0.8;
         this.particles.push({
@@ -102,6 +106,7 @@ function collectMinersNear(
   units: Map<string, Unit>,
   local: LocalPlayer | null,
   remotes: Iterable<RemotePlayer>,
+  hulls: Hulls,
   yield_: (mx: number, my: number) => void,
 ): void {
   for (const u of units.values()) {
@@ -116,17 +121,20 @@ function collectMinersNear(
     const dy = ay - uy;
     if (dx * dx + dy * dy <= reach * reach) yield_(ux, uy);
   }
-  const shipReach =
-    PLAYER_CONTACT_RADIUS + a.radius + PLAYER_MINING_REACH + VISUAL_REACH_SLACK;
-  const shipReachSq = shipReach * shipReach;
-  if (local) {
-    const px = local.prediction.position.x;
-    const py = local.prediction.position.y;
-    if ((ax - px) ** 2 + (ay - py) ** 2 <= shipReachSq) yield_(px, py);
-  }
-  for (const r of remotes) {
-    if ((ax - r.renderedX) ** 2 + (ay - r.renderedY) ** 2 <= shipReachSq) {
-      yield_(r.renderedX, r.renderedY);
+  // A ship mines with whichever part of its hull is nearest the rock.
+  const ship = (id: string, pose: HullPose) => {
+    let best = Math.hypot(ax - pose.x, ay - pose.y) - PLAYER_CONTACT_RADIUS;
+    let bx = pose.x;
+    let by = pose.y;
+    for (const m of hulls.of(id)) {
+      const d = Math.hypot(ax - m.worldX, ay - m.worldY) - MODULE_RADIUS;
+      if (d >= best) continue;
+      best = d;
+      bx = m.worldX;
+      by = m.worldY;
     }
-  }
+    if (best <= a.radius + PLAYER_MINING_REACH + VISUAL_REACH_SLACK) yield_(bx, by);
+  };
+  if (local) ship(local.id, local.pose);
+  for (const r of remotes) ship(r.id, r.pose);
 }
