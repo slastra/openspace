@@ -45,8 +45,8 @@ export const Player = schema(
     supplyCap: t.uint16().default(0),
     /** Supply currently consumed by living owned units. Decrements on unit death. */
     supplyUsed: t.uint16().default(0),
-    /** True while the input being simulated has dash held (2× speed; every
-     *  owned unit takes DASH_FLEET_BURN_DPS HP/sec from the engine wash). */
+    /** True while the input being simulated has dash held (2× speed, drones
+     *  recalled, and the core loses DASH_BURN_DPS HP/sec). */
     dashing: t.boolean().default(false),
     /** Server time (ms) until which incoming damage to this ship is fully
      *  ignored. Set on join + respawn to give a fresh / just-respawned

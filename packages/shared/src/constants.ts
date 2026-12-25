@@ -8,7 +8,7 @@ export const TICK_DT = 1 / TICK_RATE_HZ;
 export const TICK_MS = 1000 / TICK_RATE_HZ;
 
 export const PLAYER_SPEED = 300;
-export const PLAYER_MAX_HP = 100;
+export const PLAYER_MAX_HP = 150;
 /** Collision radius of a ship's core: it fills its cell like any module. */
 export const PLAYER_CONTACT_RADIUS = 16;
 /** Cursor must be at least this far from the ship for any movement (deadzone). */
@@ -64,7 +64,7 @@ export const HULL_TURN_RATE_FLOOR = 1.2;
 /** HP/s a ship's own core loses while dashing. Its drones and modules are
  *  spared: a dash calls the drones home, and burning them on the way would
  *  punish exactly that. */
-export const DASH_BURN_DPS = 12;
+export const DASH_BURN_DPS = 18;
 
 /** Smallest wreckage square (player died with no credits) — still claimable. */
 export const WRECKAGE_HALF_SIZE_MIN = 12;

@@ -86,7 +86,7 @@ export const RAMMER: UnitKindMeta = {
   // Rammers carry a payload — going boom is the whole point. Big AOE
   // means a stack of enemies eats catastrophic chain damage.
   explodeRadius: 75,
-  explodeDamage: 22,
+  explodeDamage: 18,
   // Outermost — they're the first to crash into things, want them on the
   // perimeter so they intercept threats before reaching support kinds.
   formationTier: 4,
