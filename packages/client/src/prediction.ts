@@ -1,4 +1,5 @@
 import {
+  CONTACT_SUBSTEPS,
   CircleObstacle,
   HullCell,
   type HullPose,
@@ -7,8 +8,10 @@ import {
   type JumpState,
   PlayerInput,
   RECONCILE_SNAP_THRESHOLD,
+  type Kick,
   TICK_DT,
   clamp01,
+  decayKick,
   jumpChargeDrag,
   jumpChargeFrac,
   jumpLanding,
@@ -29,9 +32,21 @@ const RECONCILE_ERROR_DECAY_RATE = 8;
 export interface PredictionWorld {
   /** The local ship's modules. */
   hull: () => readonly HullCell[];
-  /** Rocks. Enemy ships are left to the server: they push back. */
   obstacles: () => Iterable<CircleObstacle>;
+  /** Other ships nearby, where the newest snapshot has them. */
+  ships?: () => MovingShip[];
 }
+
+/** Another ship as of the newest snapshot, and how far it moves per tick. */
+export interface MovingShip {
+  cells: CircleObstacle[];
+  dx: number;
+  dy: number;
+}
+
+/** Other ships are carried forward at most this many ticks: a guess any
+ *  older than that is worth less than leaving them where they were. */
+const MAX_CARRY_TICKS = 12;
 
 /** A jump the predictor just made. */
 export interface PredictedJump {
@@ -107,6 +122,10 @@ export class LocalPrediction {
 
   /** Jump progress as of the last predicted input. */
   private jump: JumpState = { chargeSeq: 0, jumpReadySeq: 0 };
+  /** Speed left from a crash, as of the last predicted input. */
+  private kick: Kick = { kickVx: 0, kickVy: 0 };
+  /** Steps predicted past the newest snapshot. */
+  private stepsAhead = 0;
   /** The jump key: held, or let go with the jump still to be sent. */
   private jumpKey: "up" | "held" | "released" = "up";
   private jumped: PredictedJump | null = null;
@@ -190,9 +209,35 @@ export class LocalPrediction {
     obstacles: Iterable<CircleObstacle>,
   ): HullPose & { jumped: boolean } {
     const landing = stepJump(jump, from, input, input.weight, hull, () => obstacles);
-    if (landing) return { ...landing, rotation: from.rotation, jumped: true };
-    const next = stepPlayer(from, input, TICK_DT, jumpChargeDrag(jump));
-    return { ...resolveHull(next, hull, obstacles), rotation: next.rotation, jumped: false };
+    this.stepsAhead++;
+    if (landing) {
+      this.kick = { kickVx: 0, kickVy: 0 };
+      return { ...landing, rotation: from.rotation, jumped: true };
+    }
+    const next = stepPlayer(from, input, TICK_DT, jumpChargeDrag(jump), this.kick);
+    decayKick(this.kick);
+    const at = this.passShips(from, next, hull);
+    return { ...resolveHull({ ...at, rotation: next.rotation }, hull, obstacles), rotation: next.rotation, jumped: false };
+  }
+
+  /** Fly from one pose to the next around any ships in the way, in the same
+   *  small steps the server takes. They are solid here, and only shoved aside
+   *  on the server: once a shove is under way the snapshots carry its speed,
+   *  so the two agree. */
+  private passShips(from: HullPose, to: HullPose, hull: readonly HullCell[]): { x: number; y: number } {
+    const ships = this.world.ships?.() ?? [];
+    if (ships.length === 0) return to;
+    let { x, y } = from;
+    for (let n = 1; n <= CONTACT_SUBSTEPS; n++) {
+      const t = Math.min(this.stepsAhead - 1 + n / CONTACT_SUBSTEPS, MAX_CARRY_TICKS);
+      const cells = ships.flatMap((s) =>
+        s.cells.map((c) => ({ x: c.x + s.dx * t, y: c.y + s.dy * t, radius: c.radius })),
+      );
+      x += (to.x - from.x) / CONTACT_SUBSTEPS;
+      y += (to.y - from.y) / CONTACT_SUBSTEPS;
+      ({ x, y } = resolveHull({ x, y, rotation: to.rotation }, hull, cells));
+    }
+    return { x, y };
   }
 
   /** Jump key down: charge for as long as it is held. */
@@ -286,7 +331,7 @@ export class LocalPrediction {
    * player was at (x, y, rotation). Reconcile our local prediction with that.
    * `coastedSteps` of that motion stand in for inputs that hadn't arrived; the
    * server will skip them when they do, so they are not replayed here, except
-   * for a jump. `jump` is the ship's jump progress as of the same input.
+   * for a jump. `ship` is its jump progress and kick as of the same input.
    */
   onServerUpdate(
     x: number,
@@ -294,7 +339,7 @@ export class LocalPrediction {
     rotation: number,
     lastProcessedInputSeq: number,
     coastedSteps: number,
-    jump: JumpState,
+    ship: JumpState & Partial<Kick>,
   ) {
     this.serverX = x;
     this.serverY = y;
@@ -309,7 +354,9 @@ export class LocalPrediction {
     let state = { x, y, rotation };
     const hull = this.world.hull();
     const obstacles = [...this.world.obstacles()];
-    this.jump = { chargeSeq: jump.chargeSeq, jumpReadySeq: jump.jumpReadySeq };
+    this.jump = { chargeSeq: ship.chargeSeq, jumpReadySeq: ship.jumpReadySeq };
+    this.kick = { kickVx: ship.kickVx ?? 0, kickVy: ship.kickVy ?? 0 };
+    this.stepsAhead = 0;
     this.buffer.forEach((input, i) => {
       if (i < coastedSteps) {
         const landing = stepJump(this.jump, state, input, input.weight, hull, () => obstacles);

@@ -6,6 +6,7 @@ import {
   UNIT_KIND_META,
   Unit,
   UnitKindMeta,
+  areAllies,
   isInert,
   lookupCombatant,
   teamOf,
@@ -52,7 +53,7 @@ function focusTargetFor(unit: Unit, state: ArenaState): Combatant | null {
   if (!owner || !owner.focusTargetId) return null;
   const t = lookupCombatant(state, owner.focusTargetId);
   if (!t || t.hp <= 0 || isInert(t)) return null;
-  if (teamOf(t) === teamOf(unit) || !inControlRange(owner, t)) return null;
+  if (areAllies(teamOf(t), teamOf(unit)) || !inControlRange(owner, t)) return null;
   return t;
 }
 

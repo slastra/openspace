@@ -150,6 +150,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     ownerBitOf: (sessionId: string) => this.ownerBitBySession.get(sessionId),
     hulls: new Map(),
     carriers: new Map(),
+    crashedUntil: new Map(),
     pendingEvents: [],
   };
 
@@ -554,7 +555,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       this.pendingAsteroidRespawnAt = kept ?? [];
     }
     this.recomputeLeaderboard();
-    recomputeViews(this.state, this.simCtx.grids, this.clients, this.visibleByClient);
+    recomputeViews(this.state, this.simCtx.grids, this.clients, this.visibleByClient, (id) => {
+      const last = this.simCtx.inputCursors.get(id)?.last;
+      return last ? { x: last.targetX, y: last.targetY } : null;
+    });
     // One snapshot per tick (patchRate is null, see onCreate), sent before
     // this tick's events so clients see the state an event refers to.
     this.broadcastPatch();

@@ -84,6 +84,7 @@ export async function createTestWorld(): Promise<TestWorld> {
     ownerBitOf: (id) => ownerBits.get(id),
     hulls: new Map(),
     carriers: new Map(),
+    crashedUntil: new Map(),
     pendingEvents: [],
   };
 

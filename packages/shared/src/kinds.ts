@@ -141,7 +141,7 @@ export const LASER: UnitKindMeta = {
   releaseRadius: 600,
   abilityRange: 560,
   abilityCooldownSeconds: 1.6,
-  abilityDamage: 12,
+  abilityDamage: 14,
   // Turret-like aim delay: barrel swings toward target at ~286°/sec and only
   // fires once aligned. Means the laser can't track a strafing rammer point-
   // blank and has to physically reorient when its parent ship moves.

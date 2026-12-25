@@ -52,6 +52,15 @@ export const Player = schema(
     jumpReadySeq: t.uint32().default(0),
     /** Goes up with every jump, so clients can tell one from fast flight. */
     jumpCount: t.uint16().default(0),
+    /** Speed a crash gave it, on top of its flight (crash.ts). */
+    kickVx: t.float32().default(0),
+    kickVy: t.float32().default(0),
+    /** Goes up with every crash into another ship; where it was, and how
+     *  fast they met. */
+    crashCount: t.uint16().default(0),
+    crashX: t.uint16().default(0),
+    crashY: t.uint16().default(0),
+    crashSpeed: t.uint16().default(0),
     /** Server time (ms) until which incoming damage to this ship is fully
      *  ignored. Set on join + respawn to give a fresh / just-respawned
      *  player a window to build / get oriented without being insta-

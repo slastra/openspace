@@ -7,6 +7,7 @@ import {
   UNIT_KIND_META,
   cellProblem,
   disconnectedModules,
+  openShare,
   shortestAngleDelta,
   hullWeight,
 } from "@openspace/shared";
@@ -87,6 +88,18 @@ describe("Pirates", () => {
     run(45);
     expect(pirates.size).toBeGreaterThan(0);
     expect(heard).toEqual([]);
+  });
+});
+
+describe("guns on pirate ships", () => {
+  it("all have a clear shot", () => {
+    const designs = PIRATE_STYLES.flatMap((style) => [40, 90, 200, 400].map((budget) => designPirate(style, budget)));
+    for (const { modules } of [bossDesign(), ...designs]) {
+      for (const m of modules) {
+        if (m.kind === "turret") expect(openShare(m, modules)).toBeGreaterThan(0.2);
+        if (m.kind === "cannon") expect(openShare(m, modules)).toBeGreaterThan(0.45);
+      }
+    }
   });
 });
 

@@ -38,6 +38,8 @@ export class Minimap {
   private lastRenderAt = 0;
   private boss: { x: number; y: number; at: number } | null = null;
   private slot: Element | null = null;
+  /** Where the jump being charged would come down. */
+  landing: { x: number; y: number } | null = null;
 
   constructor(app: Application) {
     this.app = app;
@@ -139,6 +141,14 @@ export class Minimap {
       width: 1,
       alpha: 0.35,
     });
+
+    if (local && this.landing) {
+      const lx = mx(this.landing.x);
+      const ly = my(this.landing.y);
+      d.moveTo(mx(local.prediction.position.x), my(local.prediction.position.y)).lineTo(lx, ly);
+      d.stroke({ color: VAGUE.fg, width: 1, alpha: 0.5 });
+      d.circle(lx, ly, 3).stroke({ color: VAGUE.fg, width: 1.25 });
+    }
 
     if (local && local.hp > 0) {
       d.circle(mx(local.prediction.position.x), my(local.prediction.position.y), 3.25)

@@ -51,7 +51,7 @@ export const HULL: ModuleKindMeta = {
   cost: 2,
   hp: 70,
   weight: 1,
-  supplyContribution: 2,
+  supplyContribution: 3,
   buildSeconds: 2,
   killBounty: 2,
 };
@@ -66,7 +66,8 @@ export const ARMOR: ModuleKindMeta = {
   killBounty: 6,
 };
 
-/** Turret: fires a hitscan laser at the nearest enemy in range (13 DPS). */
+/** Turret: fires a hitscan laser at the nearest enemy in range that its own
+ *  ship isn't in the way of (19 DPS). */
 export const TURRET: ModuleKindMeta = {
   cost: 20,
   hp: 80,
@@ -75,7 +76,7 @@ export const TURRET: ModuleKindMeta = {
   buildSeconds: 12,
   killBounty: 20,
   abilityRange: 400,
-  abilityDamage: 10,
+  abilityDamage: 14,
   abilityCooldownSeconds: 0.75,
 };
 

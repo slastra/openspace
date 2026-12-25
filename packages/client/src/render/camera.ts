@@ -18,8 +18,8 @@ export interface Camera {
   apply(): void;
   /** The ship jumped by (dx, dy): sweep after it instead of cutting. */
   glide(dx: number, dy: number): void;
-  /** Pull back until a point this far from the ship is in view, as far as
-   *  the server streams. (0, 0) eases back to the player's own zoom. */
+  /** Pull back until a point this far from the ship is in view, and look
+   *  toward it if that isn't enough. (0, 0) eases back. */
   setReach(dx: number, dy: number): void;
   /** Kick a screen shake (world units of peak offset); decays quickly. */
   shake(amount: number): void;
@@ -27,8 +27,8 @@ export interface Camera {
   zoomBy(factor: number): void;
   /** Zoom in for building on a touch screen, and ease back out after. */
   setCloseUp(on: boolean): void;
-  /** Where a screen point is once any glide has settled, so that steering
-   *  during one aims from the ship and not from behind it. */
+  /** Where a screen point is once the view is back on the ship, so that
+   *  steering always aims from the middle of the screen. */
   screenToWorld(screenX: number, screenY: number): { x: number; y: number };
 }
 
@@ -70,6 +70,9 @@ export function createCamera(
   let reachY = 0;
   /** Zoom factor for the pull-back, easing toward what the reach needs. */
   let pull = 1;
+  /** How far the view has moved off the ship to show the reach. */
+  let panX = 0;
+  let panY = 0;
   let lastApply = performance.now();
 
   // Read from the canvas's actual rendered CSS rect — Pixi's renderer.width
@@ -101,6 +104,10 @@ export function createCamera(
     const want = Math.min(1, Math.max(min, fit) / zoom);
     pull += (want - pull) * (1 - Math.exp(-dt * REACH_RATE));
     zoom *= pull;
+    const beyond = (d: number, half: number) => Math.sign(d) * Math.max(0, Math.abs(d) - (half - REACH_MARGIN_PX) / zoom);
+    const ease = 1 - Math.exp(-dt * REACH_RATE);
+    panX += (beyond(reachX, w / 2) - panX) * ease;
+    panY += (beyond(reachY, h / 2) - panY) * ease;
     let sx = 0;
     let sy = 0;
     if (shakeMag > 0.05) {
@@ -114,8 +121,8 @@ export function createCamera(
     glideX *= settle;
     glideY *= settle;
     if (Math.hypot(glideX, glideY) < 0.5) glideX = glideY = 0;
-    const vx = x + glideX;
-    const vy = y + glideY;
+    const vx = x + panX + glideX;
+    const vy = y + panY + glideY;
     world.scale.set(zoom);
     world.position.set(w / 2 - vx * zoom + sx, h / 2 - vy * zoom + sy);
     onApply(vx, vy, w, h);
@@ -125,10 +132,10 @@ export function createCamera(
 
   return {
     get x() {
-      return x + glideX;
+      return x + panX + glideX;
     },
     get y() {
-      return y + glideY;
+      return y + panY + glideY;
     },
     get zoom() {
       return zoom;
@@ -139,8 +146,11 @@ export function createCamera(
     },
     apply,
     glide(dx, dy) {
-      glideX -= dx;
-      glideY -= dy;
+      // Whatever it had moved ahead already counts toward the jump.
+      glideX += panX - dx;
+      glideY += panY - dy;
+      panX = panY = 0;
+      reachX = reachY = 0;
     },
     setReach(dx, dy) {
       reachX = dx;

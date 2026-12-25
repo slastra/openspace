@@ -4,6 +4,7 @@ import {
   Combatant,
   Module,
   WORLD_WIDTH,
+  areAllies,
   isInert,
   teamOf,
 } from "@openspace/shared";
@@ -164,16 +165,18 @@ export function gridNearestEnemy(
   x: number,
   y: number,
   radius: number,
+  /** Passed over when this says no. */
+  accept?: (c: Combatant) => boolean,
 ): Combatant | null {
   let best: Combatant | null = null;
   let bestD2 = radius * radius;
   grid.forEachOtherTeamInRadius(team, x, y, radius, (c) => {
     if (c.hp <= 0) return;
-    if (teamOf(c) === team) return;
+    if (areAllies(teamOf(c), team)) return;
     const dx = c.x - x;
     const dy = c.y - y;
     const d2 = dx * dx + dy * dy;
-    if (d2 < bestD2) {
+    if (d2 < bestD2 && (!accept || accept(c))) {
       bestD2 = d2;
       best = c;
     }

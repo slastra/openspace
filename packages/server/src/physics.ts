@@ -135,12 +135,15 @@ const GROUPS_DEFAULT = makeGroups(PLAYER_BITS_MASK, PLAYER_BITS_MASK);
 const ASTEROID_BIT = 1 << 15;
 /** Asteroids push on everything except ships (see SHIP_SOLVER_GROUPS). */
 const ASTEROID_SOLVER_GROUPS = makeGroups(ASTEROID_BIT, 0xffff);
+/** Solver-only bit for ships, so they can leave each other out. */
+const SHIP_BIT = 1 << 14;
 /** Ships still report contacts with asteroids, for impact damage, but aren't
- *  pushed by them: the simulation moves a hull out of rocks with the same
+ *  pushed by them or by other ships: the simulation moves a hull out of both
+ *  (`moveShips`), out of rocks with the same
  *  `resolveHull` the client predicts with. Rapier's solver eases overlaps out
  *  over several ticks, which put a turning hull up to 20u per tick away from
  *  its prediction. */
-const SHIP_SOLVER_GROUPS = makeGroups(0xffff, 0xffff & ~ASTEROID_BIT);
+const SHIP_SOLVER_GROUPS = makeGroups(SHIP_BIT, 0xffff & ~ASTEROID_BIT & ~SHIP_BIT);
 
 /** Memberships = single owner bit, filter = all player bits. */
 function ownerMemberGroups(ownerBit: number): number {

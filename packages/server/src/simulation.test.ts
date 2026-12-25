@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  firstCellHit,
   PLAYER_SPEED,
   Projectile,
   MODULE_BUILD_START_HP_FRAC,
@@ -596,6 +597,69 @@ describe("hull combat", () => {
     tickPinned(w, drone, 90);
     expect(ship.hp).toBeLessThan(ship.maxHp);
     expect(armor.hp).toBe(armor.maxHp);
+  });
+
+  it("a turret holds fire rather than shoot through its own ship", async () => {
+    const w = await createTestWorld();
+    w.addPlayer("a", 3000, 3000);
+    const foe = w.addPlayer("b", 3200, 3000);
+    const turret = w.addModule("a", "turret", -1, 0); // the core is in the way
+    for (let i = 0; i < 60; i++) w.tick();
+    expect(turret.fireCount).toBe(0);
+    expect(foe.hp).toBe(foe.maxHp);
+    // Something else it can see gets shot instead.
+    const other = w.addPlayer("c", 2700, 3000);
+    for (let i = 0; i < 60; i++) w.tick();
+    expect(turret.fireCount).toBeGreaterThan(0);
+    expect(other.hp).toBeLessThan(other.maxHp);
+    expect(foe.hp).toBe(foe.maxHp);
+  });
+
+  it("a cannon needs the cells in front of it clear", async () => {
+    for (const walled of [false, true]) {
+      const w = await createTestWorld();
+      w.addPlayer("a", 3000, 3000);
+      w.addPlayer("b", 3300, 3000);
+      const cannon = w.addModule("a", "cannon", 1, 0);
+      if (walled) w.addModule("a", "armor", 2, 0);
+      for (let i = 0; i < 60; i++) w.tick();
+      expect(cannon.fireCount > 0).toBe(!walled);
+    }
+  });
+
+  it("a laser drone waits until its own ship is out of the way", async () => {
+    const w = await createTestWorld();
+    const ship = w.addPlayer("a", 3000, 3000);
+    const foe = w.addPlayer("b", 3300, 3000);
+    foe.invulnerableUntil = 1e12;
+    w.holdEscorts("a");
+    const laser = w.addUnit("a", "laser", 2900, 3000);
+    let fired = 0;
+    for (let i = 0; i < 300; i++) {
+      w.tick();
+      if (laser.fireCount === fired) continue;
+      fired = laser.fireCount;
+      expect(firstCellHit(ship, [], laser, foe)).toBeNull();
+    }
+    expect(fired).toBeGreaterThan(0);
+  });
+
+  it("pirates don't fight each other", async () => {
+    const w = await createTestWorld();
+    const ships = ["pirate:1", "pirate:2"].map((id, i) => {
+      const p = w.addPlayer(id, 3000 + i * 250, 3000);
+      w.addModule(id, "turret", 0, 1);
+      w.addModule(id, "cannon", 1, 0);
+      w.addUnit(id, "gunner", p.x, p.y + 60);
+      return p;
+    });
+    for (let i = 0; i < 90; i++) w.tick();
+    expect(w.state.projectiles.size).toBe(0);
+    for (const p of ships) expect(p.hp).toBe(p.maxHp);
+    // Both still go for a pilot.
+    const pilot = w.addPlayer("c", 3300, 3100);
+    for (let i = 0; i < 90; i++) w.tick();
+    expect(pilot.hp).toBeLessThan(pilot.maxHp);
   });
 
   it("projectiles hit the nearest cell", async () => {

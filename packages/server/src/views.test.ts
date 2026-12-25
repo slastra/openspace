@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { StateView } from "@colyseus/schema";
-import { AOI_RADIUS_U } from "@openspace/shared";
+import { AOI_RADIUS_U, JUMP_RANGE_MAX } from "@openspace/shared";
 import { createTestWorld } from "./testWorld.js";
 import { recomputeViews } from "./views.js";
 
@@ -29,6 +29,29 @@ describe("recomputeViews", () => {
     const now = tick();
     expect(now.has("bob")).toBe(false);
     expect(now.has(module.id)).toBe(false);
+  });
+
+  it("sends the rocks where a charging jump would land, and only then", async () => {
+    const { w } = await watching();
+    const ann = w.state.players.get("ann")!;
+    const rock = w.addAsteroid(12_000, 12_000 + JUMP_RANGE_MAX, 50);
+    const elsewhere = w.addAsteroid(12_000, 12_000 - JUMP_RANGE_MAX, 50);
+    const seen = new Map([["ann", new Set<string>()]]);
+    const clients = [{ sessionId: "ann", view: new StateView() }];
+    const see = () => {
+      w.tick();
+      recomputeViews(w.state, w.ctx.grids, clients, seen, () => ({ x: ann.x, y: ann.y + 500 }));
+      return seen.get("ann")!;
+    };
+    expect(see().has(rock.id)).toBe(false);
+    for (let i = 0; i < 70; i++) {
+      w.pushInput("ann", ann.x, ann.y + 500, { charge: true });
+      see();
+    }
+    expect(see().has(rock.id)).toBe(true);
+    expect(see().has(elsewhere.id)).toBe(false);
+    w.pushInput("ann", ann.x, ann.y + 500);
+    expect(see().has(rock.id)).toBe(false); // canceled
   });
 
   it("keeps a ship that dies in view, so clients can show it come apart", async () => {

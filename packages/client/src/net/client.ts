@@ -44,6 +44,12 @@ export interface PlayerSnapshot {
   chargeSeq: number;
   jumpReadySeq: number;
   jumpCount: number;
+  kickVx: number;
+  kickVy: number;
+  crashCount: number;
+  crashX: number;
+  crashY: number;
+  crashSpeed: number;
   /** Server time (ms) until which this ship ignores all incoming damage.
    *  Compare against `serverTime` to decide whether the spawn-invuln
    *  visual should render. Zero ⇒ not invulnerable. */
@@ -390,6 +396,12 @@ function toPlayerSnapshot(p: Player, serverTime: number): PlayerSnapshot {
     chargeSeq: p.chargeSeq,
     jumpReadySeq: p.jumpReadySeq,
     jumpCount: p.jumpCount,
+    kickVx: p.kickVx,
+    kickVy: p.kickVy,
+    crashCount: p.crashCount,
+    crashX: p.crashX,
+    crashY: p.crashY,
+    crashSpeed: p.crashSpeed,
     invulnerableUntil: p.invulnerableUntil,
     focusTargetId: p.focusTargetId,
     serverTime,

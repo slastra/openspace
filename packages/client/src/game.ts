@@ -22,7 +22,10 @@ import {
   hullRadius,
   hullWeight,
   jumpCooldownTicks,
+  isGun,
   isPirate,
+  openField,
+  openShare,
 } from "@openspace/shared";
 import { Renderer } from "./render/renderer.js";
 import { InputState } from "./input.js";
@@ -41,6 +44,9 @@ import { createDeathBurst } from "./effects/death.js";
 import { createRespawnPulse } from "./effects/respawn.js";
 import { createBeam } from "./effects/beam.js";
 import { createJumpEffect } from "./effects/jump.js";
+import { createCrashEffect } from "./effects/crash.js";
+import type { PlayerSnapshot } from "./net/client.js";
+import type { MovingShip } from "./prediction.js";
 import { createJumpMarker } from "./render/jump-marker.js";
 import { createDelayedBlast, createDriftingModule } from "./effects/hull-breakup.js";
 import { createBulletPop } from "./effects/bullet-pop.js";
@@ -266,6 +272,32 @@ export function startGame({ renderer, input, net }: GameDeps) {
     hud.emoteMenu = { x: rect.left + x, y: rect.top + y };
   });
 
+  /** Ships near enough for yours to run into. */
+  const solidShips = (): MovingShip[] => {
+    const out: MovingShip[] = [];
+    if (!local) return out;
+    const own = hullRadius(hulls.of(local.id));
+    const at = local.pose;
+    for (const r of remotes.values()) {
+      if (r.hp <= 0) continue;
+      const reach = own + hullRadius(hulls.of(r.id)) + CRASH_LOOKOUT;
+      if (Math.hypot(r.renderedX - at.x, r.renderedY - at.y) < reach) out.push(r.solid(lastSeenServerTime));
+    }
+    return out;
+  };
+
+  /** Two ships hit each other. Both report it; one report is enough. */
+  let lastCrash = "";
+  const showCrash = (snap: PlayerSnapshot, own: boolean) => {
+    const force = Math.min(1, snap.crashSpeed / CRASH_HARDEST);
+    if (own) renderer.camera.shake(5 + 9 * force);
+    const key = `${snap.crashX},${snap.crashY},${snap.serverTime}`;
+    if (key === lastCrash) return;
+    lastCrash = key;
+    effects.add(createCrashEffect(snap.crashX, snap.crashY, force));
+    sfx.play("crash", { x: snap.crashX, y: snap.crashY, volume: 0.5 + 0.7 * force });
+  };
+
   const jumpMarker = createJumpMarker();
   renderer.entities.addChild(jumpMarker.graphic);
   let jumpWasCooling = false;
@@ -288,12 +320,14 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const preview = prediction.jumpPreview(target);
       jumpMarker.show(ship.pose, hull, preview);
       const { landing } = preview;
+      minimap.landing = preview.ready ? landing : null;
       if (landing && preview.ready) renderer.camera.setReach(landing.x - ship.pose.x, landing.y - ship.pose.y);
       else renderer.camera.setReach(0, 0);
       ship.ship.setCharge(preview.ready ? preview.charge : null);
       if (preview.ready) sfx.play("charge", { volume: 0.4 + 0.6 * preview.charge });
     } else {
       jumpMarker.hide();
+      minimap.landing = null;
       ship.ship.setCharge(null);
       renderer.camera.setReach(0, 0);
     }
@@ -507,7 +541,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       updateOffset(snap.serverTime);
       // Prediction moves the hull out of rocks exactly as the server does;
       // without them, every contact would end in a correction.
-      local = new LocalPlayer(snap, renderer, hulls, () => rockObstacles(asteroids.values()));
+      local = new LocalPlayer(snap, renderer, hulls, () => rockObstacles(asteroids.values()), solidShips);
       renderer.camera.setTarget(snap.x, snap.y);
     },
     onLocalUpdate(snap) {
@@ -534,6 +568,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         renderer.camera.shake(14);
         local.ship.container.visible = false;
         jumpMarker.hide();
+        minimap.landing = null;
         renderer.camera.setReach(0, 0);
         hud.jumpCooldown = 0;
         jumpWasCooling = false;
@@ -553,6 +588,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         local.ship.container.visible = true;
         sfx.play("respawn");
       }
+      if (snap.crashCount !== local.crashCount && !justRespawned) showCrash(snap, true);
       local.applyServerUpdate(snap);
       syncFocusCrosshair(snap.focusTargetId, snap.color);
     },
@@ -579,6 +615,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         effects.add(createRespawnPulse(snap.x, snap.y, snap.color));
         r.ship.container.visible = true;
       }
+      if (snap.crashCount !== r.crashCount && !justRespawned) showCrash(snap, false);
       r.applyServerUpdate(snap);
     },
     onRemoteRemove(sessionId) {
@@ -597,6 +634,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // Advances the snapshot clock even when nothing in view changed, so
       // interpolators can tell a still entity from a late stream.
       updateOffset(serverTime);
+      local?.reconcile();
     },
     onUnitAdd(snap) {
       updateOffset(snap.serverTime);
@@ -991,7 +1029,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
       placementGhost.update(local.pose, hulls.of(net.sessionId), cell);
       const block = placeBlock(placing, cell, local, remotes.values(), hulls, asteroids.values());
       placementGhost.showOpenCells(true);
-      placementGhost.setNote(block === null, block ? PLACE_BLOCK_TEXT[block] : "");
+      placementGhost.showFields(gunFields(hulls.of(net.sessionId), block === null ? { ...cell, kind: placing } : null));
+      const blind =
+        isGun(MODULE_KIND_META[placing]) && openShare({ ...cell, kind: placing }, hulls.of(net.sessionId)) < BLIND_BELOW;
+      placementGhost.setNote(block === null, block ? PLACE_BLOCK_TEXT[block] : blind ? "Your ship blocks its shots" : "");
     }
     if (recycling && local) {
       const own = hulls.of(net.sessionId);
@@ -1003,6 +1044,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         const holds = holdsOthers(target, own);
         placementGhost.update(local.pose, own, cell);
         placementGhost.showOpenCells(false);
+        placementGhost.showFields([]);
         placementGhost.setNote(!holds, holds ? "Holds others" : `+${recycleValue(target)}`);
       }
     }
@@ -1351,6 +1393,22 @@ function* rockObstacles(asteroids: Iterable<Asteroid>): Iterable<CircleObstacle>
   for (const a of asteroids) {
     yield { x: a.view.container.x, y: a.view.container.y, radius: a.radius };
   }
+}
+
+/** How much farther than touching a ship can be and still matter to the next
+ *  few predicted steps. */
+const CRASH_LOOKOUT = 250;
+/** Closing speed of the hardest crash there is to show. */
+const CRASH_HARDEST = 500;
+/** A gun that can use less of its field than this is as good as walled in. */
+const BLIND_BELOW = 0.08;
+
+/** What each gun on the ship can hit, with `added` in place. */
+function gunFields(modules: readonly (HullCell & { kind: string })[], added: (HullCell & { kind: string }) | null) {
+  const hull = added ? [...modules, added] : modules;
+  return hull
+    .filter((m) => isGun(MODULE_KIND_META[m.kind]))
+    .map((m) => ({ gx: m.gx, gy: m.gy, open: openField(m, hull), bright: m === added }));
 }
 
 const MODULE_BLAST_RADIUS = MODULE_RADIUS * 1.75;

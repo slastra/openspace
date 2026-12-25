@@ -1,9 +1,9 @@
 import {
   type ArenaState,
+  MAX_MODULES_PER_SHIP,
   type GameEvent,
   JUMP_FULL_CHARGE_TICKS,
   JUMP_MIN_CHARGE_TICKS,
-  JUMP_RANGE_MAX,
   JUMP_RANGE_MIN,
   MODULE_KIND_META,
   type ModuleKindName,
@@ -20,9 +20,11 @@ import {
   WORLD_WIDTH,
   asteroidRadius,
   clamp,
+  isGun,
   isPirate,
   jumpRange,
   openCells,
+  openShare,
   shortestAngleDelta,
 } from "@openspace/shared";
 import type { Hull } from "./simulation.js";
@@ -75,13 +77,14 @@ const STYLES: Style[] = [
 
 /** The Dreadnought: one ship everybody can see on the map, too tough for a
  *  lone beginner and worth the trouble. Rows run port to starboard and
- *  columns stern to bow; the core sits where the `@` is. */
+ *  columns stern to bow; the core sits where the `@` is. Its guns are all on
+ *  the outside, with a clear shot. */
 const BOSS_HULL = [
-  ".ETAA..",
-  "HBHTKA.",
-  ".HM@TKA",
-  "HBHTKA.",
-  ".ETAA..",
+  ".ETAT..",
+  ".BHAAK.",
+  "THM@HAK",
+  ".BHAAK.",
+  ".ETAT..",
 ];
 const BOSS_KEY: Record<string, ModuleKindName> = {
   H: "hull", A: "armor", T: "turret", B: "bay", M: "medbay", E: "engine", K: "cannon",
@@ -158,6 +161,8 @@ const SPIN_SECONDS = 5;
 const JUMPER_BUDGET = 40;
 /** Odds of taking a jump it would like, each time it thinks about it. */
 const JUMP_CHANCE = 0.35;
+/** Farthest they jump. A pilot can go farther, which is one way to lose them. */
+const PIRATE_JUMP_MAX = 800;
 /** Room left between a jump at a pilot and the range it fights at. */
 const JUMP_SHORT_BY = 90;
 const FLEE_HP_FRAC = 0.4;
@@ -216,32 +221,60 @@ export interface Design {
   drones: string[];
 }
 
+/** Where a design puts its next module: near the core, armor toward the bow,
+ *  in mirrored pairs, and guns where they can see. */
+function bestCell(kind: string, modules: Design["modules"]): { gx: number; gy: number } | null {
+  const gun = isGun(MODULE_KIND_META[kind]);
+  const bow = kind === "armor" || kind === "cannon" ? 1 : kind === "bay" || kind === "engine" ? -1 : 0;
+  let best: { gx: number; gy: number } | null = null;
+  let bestScore = Infinity;
+  for (const c of openCells(modules)) {
+    let score = Math.hypot(c.gx, c.gy * 1.1) - bow * c.gx * 0.55;
+    if (c.gy !== 0 && modules.some((m) => m.kind === kind && m.gx === c.gx && m.gy === -c.gy)) score -= 1.5;
+    if (gun) {
+      score += (1 - openShare({ ...c, kind }, modules)) * (kind === "cannon" ? 12 : 8);
+      // Nor in the way of a gun that is already there.
+      for (const m of modules) {
+        if (!isGun(MODULE_KIND_META[m.kind])) continue;
+        if (m.kind === "cannon" && c.gx > m.gx && c.gy === m.gy) score += 12;
+        else if (Math.abs(m.gx - c.gx) + Math.abs(m.gy - c.gy) === 1) score += 3;
+      }
+    }
+    if (score < bestScore) {
+      bestScore = score;
+      best = c;
+    }
+  }
+  return best;
+}
+
 /** Spend `budget` on a hull and drones. Armor and guns go to the bow, bays
  *  and engines astern, and pieces are mirrored where they can be. */
 export function designPirate(style: Style, budget: number): Design {
   const design: Design = { modules: [], drones: [] };
   let left = budget * style.hullShare;
   let supply = STARTING_SUPPLY_CAP;
-  const count = (kind: string) => design.modules.filter((m) => m.kind === kind).length;
+  const kinds: ModuleKindName[] = [];
+  const count = (kind: string) => kinds.filter((k) => k === kind).length;
   for (let skipped = 0, i = 0; skipped < style.modules.length; i++) {
     const kind = style.modules[i % style.modules.length]!;
     const meta = MODULE_KIND_META[kind]!;
-    const cells = openCells(design.modules);
-    if (meta.cost > left || cells.length === 0 || count(kind) >= (meta.maxPerPlayer ?? Infinity)) {
+    if (meta.cost > left || kinds.length >= MAX_MODULES_PER_SHIP || count(kind) >= (meta.maxPerPlayer ?? Infinity)) {
       skipped++;
       continue;
     }
     skipped = 0;
-    const bow = kind === "armor" || kind === "cannon" ? 1 : kind === "bay" || kind === "engine" ? -1 : 0;
-    const score = (c: { gx: number; gy: number }) =>
-      Math.hypot(c.gx, c.gy * 1.1) -
-      bow * c.gx * 0.55 -
-      (c.gy !== 0 && design.modules.some((m) => m.kind === kind && m.gx === c.gx && m.gy === -c.gy) ? 1.5 : 0);
-    const cell = cells.reduce((best, c) => (score(c) < score(best) ? c : best));
-    design.modules.push({ kind, gx: cell.gx, gy: cell.gy });
+    kinds.push(kind);
     left -= meta.cost;
     supply += meta.supplyContribution;
   }
+  // Guns go on last, on the outside, where the ship isn't in their way.
+  const guns = kinds.filter((k) => isGun(MODULE_KIND_META[k]));
+  for (const kind of [...kinds.filter((k) => !guns.includes(k)), ...guns]) {
+    const cell = bestCell(kind, design.modules);
+    if (cell) design.modules.push({ kind, ...cell });
+  }
+
   left += budget * (1 - style.hullShare);
   for (let skipped = 0, i = 0; skipped < style.drones.length; i++) {
     const kind = style.drones[i % style.drones.length]!;
@@ -709,13 +742,13 @@ export class Pirates {
 
   /** How far it would like to jump: toward its prey, away if negative. */
   private jumpWish(brain: Brain, distance: number, now: number): number {
-    if (now < brain.fleeUntil) return distance < 900 ? -JUMP_RANGE_MAX : 0;
+    if (now < brain.fleeUntil) return distance < 900 ? -PIRATE_JUMP_MAX : 0;
     const { tactic, range } = brain.style;
     // Kept at arm's length by design, so it backs off when crowded.
     if (tactic === "orbit" && range > 400 && distance < range * 0.55) return -Math.max(JUMP_RANGE_MIN, range - distance);
     // Otherwise it closes in, to a little outside where it likes to fight.
     const gap = distance - range - JUMP_SHORT_BY;
-    return gap > (tactic === "ram" ? JUMP_RANGE_MIN : 450) ? Math.min(gap, JUMP_RANGE_MAX) : 0;
+    return gap > (tactic === "ram" ? JUMP_RANGE_MIN : 450) ? Math.min(gap, PIRATE_JUMP_MAX) : 0;
   }
 }
 

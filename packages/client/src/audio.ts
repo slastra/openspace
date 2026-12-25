@@ -15,6 +15,7 @@ export type SfxName =
   | "hit"
   | "explode"
   | "bigExplode"
+  | "crash"
   | "mineral"
   | "spawn"
   | "build"
@@ -48,6 +49,7 @@ const RULES: Record<SfxName, { gap: number; gain: number }> = {
   hit: { gap: 35, gain: 0.12 },
   explode: { gap: 60, gain: 0.35 },
   bigExplode: { gap: 200, gain: 0.7 },
+  crash: { gap: 90, gain: 0.6 },
   mineral: { gap: 110, gain: 0.12 },
   spawn: { gap: 70, gain: 0.12 },
   build: { gap: 100, gain: 0.35 },
@@ -224,6 +226,13 @@ const RECIPES: Record<SfxName, Recipe> = {
     burst(c, o, n, t, "lowpass", 3000, 90, 1.1);
     tone(c, o, t, "sine", 110, 28, 0.9, 1);
     burst(c, o, n, t + 0.08, "bandpass", 900, 200, 0.6, 0.5);
+  },
+  // Two hulls: a thud, then metal giving way.
+  crash: (c, o, n, t) => {
+    tone(c, o, t, "sine", 130, 34, 0.3, 1);
+    burst(c, o, n, t, "lowpass", 1600, 140, 0.22, 0.9);
+    burst(c, o, n, t + 0.04, "bandpass", 1500, 520, 0.38, 0.5);
+    tone(c, o, t + 0.03, "sawtooth", 310, 96, 0.26, 0.22);
   },
   mineral: (c, o, _n, t) => {
     tone(c, o, t, "sine", 1320, 1320, 0.1, 0.6);

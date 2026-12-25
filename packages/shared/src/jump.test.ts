@@ -70,7 +70,7 @@ describe("jump", () => {
     expect(step(50, { jump: true }, 5000)).toBeNull(); // cursor on the ship
     expect(state.jumpReadySeq).toBe(0);
     for (let seq = 60; seq < 90; seq++) step(seq, { charge: true });
-    expect(step(90, { jump: true })!.x).toBeCloseTo(5800);
+    expect(step(90, { jump: true })!.x).toBeCloseTo(5000 + jumpRange(30));
     const ready = 90 + jumpCooldownTicks(0);
     expect(state).toEqual({ chargeSeq: 0, jumpReadySeq: ready });
     // Holding on through the cooldown starts the charge when it ends.

@@ -7,6 +7,7 @@ import {
   UNIT_KIND_META,
   Unit,
   UnitKindMeta,
+  areAllies,
   isInert,
   lookupCombatant,
   MODULE_KIND_META,
@@ -165,7 +166,7 @@ function scan(state: ArenaState, ship: Player, hull: Hull, ctx: SimContext): Con
   const { x, y } = ship;
   const ordered = ship.focusTargetId ? lookupCombatant(state, ship.focusTargetId) : null;
   const focus =
-    ordered && ordered.hp > 0 && !isInert(ordered) && teamOf(ordered) !== ship.id && inControlRange(ship, ordered)
+    ordered && ordered.hp > 0 && !isInert(ordered) && !areAllies(teamOf(ordered), ship.id) && inControlRange(ship, ordered)
       ? ordered
       : null;
   const enemy = gridNearestEnemy(ctx.grids.combatants, ship.id, x, y, CONTROL_RANGE);

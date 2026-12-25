@@ -1,4 +1,4 @@
-import { MODULE_RADIUS, PLAYER_CONTACT_RADIUS } from "./constants.js";
+import { MODULE_RADIUS, PLAYER_CONTACT_RADIUS, isPirate } from "./constants.js";
 import { UNIT_KIND_META } from "./kinds.js";
 import { isKnownModuleKind } from "./modules.js";
 import type { ArenaState, Asteroid, Player, Module, Unit } from "./schema.js";
@@ -42,6 +42,12 @@ export function isInert(c: Combatant): boolean {
 /** All Combatants are tagged with a "team" — same team = friendly. */
 export function teamOf(c: Combatant): string {
   return isPlayer(c) ? c.id : (c as Unit | Module).ownerId;
+}
+
+/** Whether two teams leave each other be. Every ship is a team of its own,
+ *  but pirates are all on the same side. */
+export function areAllies(a: string, b: string): boolean {
+  return a === b || (isPirate(a) && isPirate(b));
 }
 
 export function contactRadiusOf(c: Combatant): number {

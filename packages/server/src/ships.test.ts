@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MODULE_CELL, cellToWorld } from "@openspace/shared";
-import { createTestWorld } from "./testWorld.js";
+import { MODULE_CELL, type Player, cellToWorld } from "@openspace/shared";
+import { type TestWorld, createTestWorld } from "./testWorld.js";
 
 const ARM = [1, 2, 3];
 
@@ -28,5 +28,94 @@ describe("ships in contact", () => {
     }
     // A long arm can swing over a cell within one tick, but is pushed out right away.
     expect(overlapping).toBeLessThanOrEqual(3);
+  });
+});
+
+const BLOCK = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
+
+/** Health of a whole ship, modules included. */
+function health(w: TestWorld, p: Player): number {
+  let hp = p.hp;
+  for (const m of w.state.modules.values()) if (m.ownerId === p.id) hp += m.hp;
+  return hp;
+}
+
+async function facing(offset: number, ids: [string, string] = ["a", "b"]) {
+  const w = await createTestWorld();
+  const a = w.addPlayer(ids[0], 5700, 6000);
+  const b = w.addPlayer(ids[1], 6300, 6000 + offset);
+  b.rotation = Math.PI;
+  for (const p of [a, b]) for (const [gx, gy] of BLOCK) w.addModule(p.id, "armor", gx, gy);
+  const fly = (ticks: number, each?: () => void) => {
+    for (let t = 0; t < ticks; t++) {
+      w.pushInput(a.id, 12_000, 6000);
+      w.pushInput(b.id, 0, 6000 + offset);
+      w.tick();
+      each?.();
+    }
+  };
+  return { w, a, b, fly };
+}
+
+describe("ships crashing", () => {
+  it("hurts both once, throws them apart, and then they only shove", async () => {
+    const { w, a, b, fly } = await facing(0);
+    const before = [health(w, a), health(w, b)];
+    let apart = 0;
+    fly(60, () => {
+      if (a.crashCount > 0) apart = Math.max(apart, b.x - a.x);
+    });
+    expect(a.crashCount).toBe(1);
+    expect(b.crashCount).toBe(1);
+    expect(before[0]! - health(w, a)).toBeGreaterThan(30);
+    expect(before[1]! - health(w, b)).toBeGreaterThan(30);
+    expect(apart).toBeGreaterThan(3 * MODULE_CELL + 20); // they bounced
+    const after = health(w, a);
+    fly(120);
+    expect(a.crashCount).toBe(1);
+    expect(health(w, a)).toBe(after);
+  });
+
+  it("scraping past does no more than a crash would", async () => {
+    // Used to cost each of these about 350: every cell that slid past another hit it.
+    const { w, a, b, fly } = await facing(3 * MODULE_CELL - 3);
+    const before = health(w, a);
+    fly(120);
+    expect(a.x).toBeGreaterThan(b.x); // got past
+    expect(before - health(w, a)).toBeLessThan(70);
+  });
+
+  it("interlocked hulls rest instead of rattling", async () => {
+    const { a, fly } = await facing(60);
+    fly(90);
+    let last = a.y;
+    let moved = 0;
+    fly(30, () => {
+      moved = Math.max(moved, Math.abs(a.y - last));
+      last = a.y;
+    });
+    expect(moved).toBeLessThan(0.7); // was 3 every tick
+  });
+
+  it("the lighter ship comes off worse", async () => {
+    const w = await createTestWorld();
+    const big = w.addPlayer("a", 5700, 6000);
+    const small = w.addPlayer("b", 6100, 6000);
+    for (const [gx, gy] of BLOCK) w.addModule("a", "armor", gx, gy);
+    const before = [health(w, big), health(w, small)];
+    for (let t = 0; t < 40; t++) {
+      w.pushInput("a", 12_000, 6000);
+      w.pushInput("b", 0, 6000);
+      w.tick();
+    }
+    expect(before[1]! - health(w, small)).toBeGreaterThan(2 * (before[0]! - health(w, big)));
+  });
+
+  it("pirates bump each other without damage", async () => {
+    const { w, a, fly } = await facing(0, ["pirate:1", "pirate:2"]);
+    const before = health(w, a);
+    fly(60);
+    expect(a.crashCount).toBe(1);
+    expect(health(w, a)).toBe(before);
   });
 });

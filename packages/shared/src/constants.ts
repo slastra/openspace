@@ -50,9 +50,9 @@ export const MAX_HULL_RADIUS = Math.SQRT2 * HULL_MAX_CELL * MODULE_CELL + MODULE
 /** Space jump (see jump.ts). Input ticks of charge for the shortest jump, */
 export const JUMP_MIN_CHARGE_TICKS = 3;
 /** and for the longest. Holding on past this changes nothing. */
-export const JUMP_FULL_CHARGE_TICKS = 30;
+export const JUMP_FULL_CHARGE_TICKS = 75;
 export const JUMP_RANGE_MIN = 200;
-export const JUMP_RANGE_MAX = 800;
+export const JUMP_RANGE_MAX = 3200;
 /** Speed factor on a ship that is charging. */
 export const JUMP_CHARGE_SPEED = 0.5;
 /** Seconds between jumps for a bare core, rising with hull weight */
@@ -221,3 +221,23 @@ export const PLAYER_MINING_REACH = 4;
 export const PROJECTILE_RADIUS = 2.5;
 /** Extra ms tacked onto computed projectile lifetime so it doesn't pop just before reaching max range. */
 export const PROJECTILE_LIFETIME_GRACE_MS = 100;
+
+// --- Ships running into each other (crash.ts). ---
+/** Closing speed (units/s) under which contact is only a nudge. Scraping
+ *  along another hull closes slowly, however fast the ships are. */
+export const CRASH_MIN_SPEED = 120;
+/** Damage per unit/s of closing speed, for two ships of equal mass. */
+export const CRASH_DAMAGE_PER_SPEED = 0.15;
+/** Cells on each side that share a crash's damage, deepest contact first. */
+export const CRASH_CELLS = 3;
+/** Share of the closing speed two equal ships are thrown back at. */
+export const CRASH_KICK_RESTITUTION = 0.6;
+export const CRASH_KICK_MAX = 420;
+/** Share of a kick left after each tick. */
+export const CRASH_KICK_DECAY = 0.86;
+/** At a kick this fast the engines have no grip at all. */
+export const CRASH_GRIP_SPEED = 220;
+/** The same two ships don't crash again for this long; they just shove. */
+export const CRASH_AGAIN_TICKS = 45;
+/** Steps a tick of flight is cut into while two ships are in contact. */
+export const CONTACT_SUBSTEPS = 4;

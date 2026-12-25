@@ -42,7 +42,7 @@ near an asteroid, and spend what they bring in on modules and drones.
   drifts away, leaving salvage worth half its cost.
 - **Drones live inside.** They launch when there's something to shoot,
   mine or fix, and come home to heal. Every piece of hull makes room for
-  more of them (2 supply), and every bay gets them out faster.
+  more of them (3 supply), and every bay gets them out faster.
 - **Jump out of trouble, or into it.** The longer you charge, the farther
   you go. Drones aboard come along, any still out are left behind, and
   enemy drones where you land are thrown back. Heavy ships take longer to

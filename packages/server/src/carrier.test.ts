@@ -133,15 +133,15 @@ describe("carrier drones", () => {
     seconds(w, 3);
     expect(deployed(w)).toBe(4);
     for (let i = 0; i < 90; i++) {
-      w.pushInput("a", 0, 3000, { charge: true });
+      w.pushInput("a", 20_000, 3000, { charge: true });
       w.tick();
     }
     expect(deployed(w)).toBe(0);
     for (const u of drones) expect(u.hp).toBe(u.maxHp);
     const { x } = ship;
-    w.pushInput("a", 0, 3000, { jump: true });
+    w.pushInput("a", 20_000, 3000, { jump: true });
     w.tick();
-    expect(x - ship.x).toBeCloseTo(JUMP_RANGE_MAX, 0);
+    expect(ship.x - x).toBeCloseTo(JUMP_RANGE_MAX, 0);
     expect(deployed(w)).toBe(0);
   });
 

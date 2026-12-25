@@ -11,6 +11,7 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from "./constants.js";
+import { type Kick, kickedVelocity } from "./crash.js";
 import { clamp, shortestAngleDelta } from "./math.js";
 import type { PlayerInput } from "./types.js";
 
@@ -31,6 +32,8 @@ export function turnHull(rotation: number, desired: number, weight: number, dt: 
   const next = rotation + clamp(shortestAngleDelta(rotation, desired), -step, step);
   return next > Math.PI ? next - 2 * Math.PI : next < -Math.PI ? next + 2 * Math.PI : next;
 }
+
+const NO_KICK: Kick = { kickVx: 0, kickVy: 0 };
 
 export interface PlayerKinematics {
   x: number;
@@ -74,9 +77,8 @@ export function playerDesiredVelocity(
  * Advance a kinematic player one tick toward the cursor target. Used by the
  * CLIENT for local-player prediction; the server uses Rapier dynamics.
  *
- * The two diverge on collisions (server pushes the player around; client
- * doesn't see it) — `RECONCILE_SNAP_THRESHOLD` plus the standard reconcile
- * keeps the displayed position aligned with authority.
+ * The predictor clears rocks and other ships from the result (`resolveHull`),
+ * and reconcile takes care of what it couldn't know.
  */
 export function stepPlayer(
   current: PlayerKinematics,
@@ -84,6 +86,7 @@ export function stepPlayer(
   dt: number = TICK_DT,
   /** Extra speed factor: `jumpChargeDrag` of the ship's jump. */
   drag: number = 1,
+  kick: Kick = NO_KICK,
 ): PlayerKinematics {
   const desired = playerDesiredVelocity(
     current.x,
@@ -92,15 +95,16 @@ export function stepPlayer(
     input.targetY,
     hullDragFactor(input.weight) * drag,
   );
-  if (desired.speed === 0) {
-    return { x: current.x, y: current.y, rotation: current.rotation };
-  }
-  const nx = current.x + desired.vx * dt;
-  const ny = current.y + desired.vy * dt;
+  const v = kickedVelocity(desired.vx, desired.vy, kick);
+  const nx = current.x + v.vx * dt;
+  const ny = current.y + v.vy * dt;
   return {
     x: clamp(nx, 0, WORLD_WIDTH),
     y: clamp(ny, 0, WORLD_HEIGHT),
-    rotation: turnHull(current.rotation, Math.atan2(desired.vy, desired.vx), input.weight, dt),
+    rotation:
+      desired.speed > 0
+        ? turnHull(current.rotation, Math.atan2(desired.vy, desired.vx), input.weight, dt)
+        : current.rotation,
   };
 }
 

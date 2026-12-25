@@ -153,7 +153,7 @@ with the hull.
   the 900u control range. A pulsing crosshair marks the target. The server
   clears it on death or when it no longer resolves.
 - **Modules**: hull (Q) is cheap and light and adds 2 supply, armor (W) is tough and heavy,
-  turrets (E) are 13 DPS hitscan, bays (R) launch drones, medbays (T) heal
+  turrets (E) are 19 DPS hitscan, bays (R) launch drones, medbays (T) heal
   modules and drones within 200u. Recycling (X) refunds up to 75% of cost,
   scaled by remaining HP, and is refused if it would cut off other modules.
 - **Construction**: a new module does nothing until its `buildSeconds` are

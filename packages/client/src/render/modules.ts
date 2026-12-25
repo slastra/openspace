@@ -203,6 +203,18 @@ function drawModule(kind: string, body: Container, tint: number): Container | nu
   }
 }
 
+/** One gun's field of fire, in the ship's frame. */
+export interface GunField {
+  gx: number;
+  gy: number;
+  open: [from: number, to: number][];
+  /** The one being placed, rather than one already on the ship. */
+  bright: boolean;
+}
+
+/** Drawn size of a field: enough to read its shape, not its real range. */
+const FIELD_RADIUS = 130;
+
 /**
  * Placement preview, drawn in the ship's own frame: every cell that can take
  * a module is outlined, and the one under the cursor is filled, white
@@ -216,6 +228,8 @@ export function createPlacementGhost(): {
   update: (pose: HullPose, modules: readonly HullCell[], cell: HullCell) => void;
   /** Whether the outlines of open cells show. */
   showOpenCells: (show: boolean) => void;
+  /** What each gun could hit: the stretches its own ship leaves open. */
+  showFields: (fields: GunField[]) => void;
   /** Whether a click here works, and the note under the cell: the reason
    *  why not, or what it pays. */
   setNote: (ok: boolean, note: string) => void;
@@ -224,6 +238,7 @@ export function createPlacementGhost(): {
 } {
   const container = new Container({ zIndex: 20 });
   const open = new Graphics();
+  const fields = new Graphics();
   const cursor = new Container();
   const body = new Container();
   const g = new Graphics();
@@ -246,11 +261,12 @@ export function createPlacementGhost(): {
   upright.addChild(label);
   body.addChild(g, upright);
   cursor.addChild(body);
-  container.addChild(open, cursor);
+  container.addChild(fields, open, cursor);
 
   let lastNote = "";
   let lastOk = true;
   let lastHull = "";
+  let lastFields = "";
   let shake = 0;
 
   const draw = (valid: boolean) => {
@@ -282,6 +298,20 @@ export function createPlacementGhost(): {
     },
     showOpenCells(show) {
       open.visible = show;
+    },
+    showFields(guns) {
+      const key = JSON.stringify(guns);
+      if (key === lastFields) return;
+      lastFields = key;
+      fields.clear();
+      for (const gun of guns) {
+        const x = gun.gx * SIZE;
+        const y = gun.gy * SIZE;
+        for (const [from, to] of gun.open) {
+          fields.moveTo(x, y).arc(x, y, FIELD_RADIUS, from, to).lineTo(x, y);
+        }
+        if (gun.open.length > 0) fields.fill({ color: VAGUE.fg, alpha: gun.bright ? 0.13 : 0.04 });
+      }
     },
     setNote(ok, note) {
       if (ok === lastOk && note === lastNote) return;

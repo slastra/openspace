@@ -12,3 +12,5 @@ export * from "./combat.js";
 export * from "./formation.js";
 export * from "./build-info.js";
 export { BUILD_INFO } from "./build-info.generated.js";
+export * from "./firing.js";
+export * from "./crash.js";

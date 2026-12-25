@@ -1,0 +1,47 @@
+import { Container, Graphics } from "pixi.js";
+import { VAGUE } from "../render/palette.js";
+import type { Effect } from "./manager.js";
+
+const DURATION = 0.45;
+
+/**
+ * Two hulls meeting at (x, y): a flash and a fan of sparks thrown out along
+ * the line between them, more and longer the harder they hit (`force`, 0..1).
+ */
+export function createCrashEffect(x: number, y: number, force: number): Effect {
+  const container = new Container();
+  container.position.set(x, y);
+  const g = new Graphics();
+  container.addChild(g);
+  const sparks = Array.from({ length: Math.round(8 + 16 * force) }, () => ({
+    angle: Math.random() * Math.PI * 2,
+    speed: (90 + 260 * Math.random()) * (0.5 + force),
+    life: 0.5 + 0.5 * Math.random(),
+  }));
+  let elapsed = 0;
+  return {
+    container,
+    update(dt: number) {
+      elapsed += dt;
+      if (elapsed >= DURATION) return false;
+      const t = elapsed / DURATION;
+      g.clear();
+      const flash = 1 - t * 4;
+      if (flash > 0) g.circle(0, 0, (10 + 22 * force) * (1.3 - flash * 0.3)).fill({ color: VAGUE.fg, alpha: 0.75 * flash });
+      for (const s of sparks) {
+        const age = t / s.life;
+        if (age >= 1) continue;
+        const r = s.speed * DURATION * s.life * (1 - (1 - age) ** 2);
+        const tail = 3 + 12 * (1 - age) * (0.5 + force);
+        const c = Math.cos(s.angle);
+        const n = Math.sin(s.angle);
+        g.moveTo(c * Math.max(0, r - tail), n * Math.max(0, r - tail))
+          .lineTo(c * r, n * r)
+          .stroke({ color: SPARK, width: 1.75, alpha: 1 - age });
+      }
+      return true;
+    },
+  };
+}
+
+const SPARK = "#f3be7c";

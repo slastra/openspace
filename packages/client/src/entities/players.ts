@@ -4,6 +4,7 @@ import {
   MODULE_RADIUS,
   PLAYER_CONTACT_RADIUS,
   PlayerInput,
+  TICK_MS,
   cellToWorld,
   hullRadius,
   hullWeight,
@@ -12,7 +13,7 @@ import {
 } from "@openspace/shared";
 import { Renderer } from "../render/renderer.js";
 import { ShipView, createShipView } from "../render/ship.js";
-import { LocalPrediction } from "../prediction.js";
+import { LocalPrediction, type MovingShip } from "../prediction.js";
 import { RemoteInterpolator } from "../interpolation.js";
 import { PlayerSnapshot } from "../net/client.js";
 import type { Hulls } from "./modules.js";
@@ -39,12 +40,15 @@ export class LocalPlayer {
   supplyCap: number;
   supplyUsed: number;
   invulnerableUntil: number;
+  crashCount: number;
+  private latest: PlayerSnapshot | null = null;
 
   constructor(
     snap: PlayerSnapshot,
     renderer: Renderer,
     private readonly hulls: Hulls,
     obstacles: () => Iterable<CircleObstacle>,
+    ships: () => MovingShip[],
   ) {
     this.id = snap.id;
     this.ship = createShipView();
@@ -61,6 +65,7 @@ export class LocalPlayer {
     this.prediction = new LocalPrediction(snap.x, snap.y, {
       hull: () => hulls.of(snap.id),
       obstacles,
+      ships,
     });
     this.color = snap.color;
     this.name = snap.name;
@@ -73,9 +78,11 @@ export class LocalPlayer {
     this.supplyCap = snap.supplyCap;
     this.supplyUsed = snap.supplyUsed;
     this.invulnerableUntil = snap.invulnerableUntil;
+    this.crashCount = snap.crashCount;
   }
 
   applyServerUpdate(snap: PlayerSnapshot) {
+    this.crashCount = snap.crashCount;
     this.color = snap.color;
     this.name = snap.name;
     this.hp = snap.hp;
@@ -87,6 +94,16 @@ export class LocalPlayer {
     this.supplyCap = snap.supplyCap;
     this.supplyUsed = snap.supplyUsed;
     this.invulnerableUntil = snap.invulnerableUntil;
+    this.latest = snap;
+  }
+
+  /** Bring the prediction in line with the newest snapshot. Called once the
+   *  whole patch is in, so that ship, hull and the ships around it are all
+   *  from the same tick. */
+  reconcile() {
+    const snap = this.latest;
+    if (!snap) return;
+    this.latest = null;
     this.prediction.onServerUpdate(
       snap.x,
       snap.y,
@@ -148,7 +165,12 @@ export class RemotePlayer {
   maxHp: number;
   deathCount: number;
   jumpCount: number;
+  crashCount: number;
   invulnerableUntil: number;
+  /** The newest snapshot, and how far it moved per tick up to it. */
+  private newest: PlayerSnapshot;
+  private stepX = 0;
+  private stepY = 0;
   /** Last position written to the view (used as the death-effect anchor). */
   renderedX: number;
   renderedY: number;
@@ -186,6 +208,8 @@ export class RemotePlayer {
     this.maxHp = snap.maxHp;
     this.deathCount = snap.deathCount;
     this.jumpCount = snap.jumpCount;
+    this.crashCount = snap.crashCount;
+    this.newest = snap;
     this.invulnerableUntil = snap.invulnerableUntil;
     this.renderedX = snap.x;
     this.renderedY = snap.y;
@@ -197,7 +221,14 @@ export class RemotePlayer {
   }
 
   applyServerUpdate(snap: PlayerSnapshot) {
-    if (snap.deathCount > this.deathCount || snap.jumpCount !== this.jumpCount) {
+    const appeared = snap.deathCount > this.deathCount || snap.jumpCount !== this.jumpCount;
+    const ticks = Math.max(1, Math.round((snap.serverTime - this.newest.serverTime) / TICK_MS));
+    // Turning updates it too, so a ship that stopped reads as stopped.
+    this.stepX = appeared ? 0 : (snap.x - this.newest.x) / ticks;
+    this.stepY = appeared ? 0 : (snap.y - this.newest.y) / ticks;
+    this.newest = snap;
+    this.crashCount = snap.crashCount;
+    if (appeared) {
       // Respawned or jumped: appear there rather than sliding over.
       this.interp = new RemoteInterpolator();
       this.interp.setColor(snap.color);
@@ -239,6 +270,18 @@ export class RemotePlayer {
     this.renderedX = s.x;
     this.renderedY = s.y;
     this.renderedRotation = s.rotation;
+  }
+
+  /** Where the newest snapshot has it, for the pilot's prediction to run into. */
+  solid(latestSnapshotT: number): MovingShip {
+    const { x, y, rotation } = this.newest;
+    const cells = [{ x, y, radius: PLAYER_CONTACT_RADIUS }];
+    for (const m of this.hulls.of(this.id)) {
+      cells.push({ ...cellToWorld({ x, y, rotation }, m.gx, m.gy), radius: MODULE_RADIUS });
+    }
+    // Missing from newer patches: it hasn't moved since.
+    const still = latestSnapshotT - this.newest.serverTime > TICK_MS / 2;
+    return { cells, dx: still ? 0 : this.stepX, dy: still ? 0 : this.stepY };
   }
 
   /** Draw it clear of the ship at `own`. The two are drawn from different
