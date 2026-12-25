@@ -7,6 +7,7 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
   clamp,
+  FORMATION_INNER_RADIUS,
   formationRadius,
   formationSlotOffset,
   shortestAngleDelta,
@@ -32,6 +33,8 @@ const SPIN_FREEZE_LO_SPEED = 30;
 const SPIN_FREEZE_HI_SPEED = 100;
 /** Gap kept between a slot and the world edge (beyond the unit's radius). */
 const WORLD_EDGE_MARGIN = 30;
+/** Gap between a ship's outermost cell and its innermost escorts. */
+const HULL_CLEARANCE = 60;
 /** Proportional gain (1/s) of the formation controller: position error
  *  decays with time constant 1/K = 0.25 s. */
 const FORMATION_GAIN = 4;
@@ -59,6 +62,8 @@ interface Anchor {
   y: number;
   vx: number;
   vy: number;
+  /** Inner radius of the disc: clear of the anchor's own hull. */
+  inner: number;
 }
 
 /** Anchor key for a unit: its wreckage while orphaned, else its owner. */
@@ -75,11 +80,12 @@ export function planFormations(
   state: ArenaState,
   formations: Map<string, FormationState>,
   ownerVelocity: (ownerId: string) => { x: number; y: number },
+  hullRadiusOf: (ownerId: string) => number,
   dt: number,
 ): Map<string, FormationTarget> {
   const groups = new Map<string, Unit[]>();
   for (const u of state.units.values()) {
-    if (u.hp <= 0) continue;
+    if (u.hp <= 0 || u.docked || u.returning) continue;
     const key = anchorKeyOf(u);
     let list = groups.get(key);
     if (!list) {
@@ -95,7 +101,7 @@ export function planFormations(
 
   const targets = new Map<string, FormationTarget>();
   for (const [key, units] of groups) {
-    const anchor = resolveAnchor(state, units[0]!, ownerVelocity);
+    const anchor = resolveAnchor(state, units[0]!, ownerVelocity, hullRadiusOf);
     if (!anchor) continue;
 
     let f = formations.get(key);
@@ -115,11 +121,11 @@ export function planFormations(
       0,
       1,
     );
-    const omega = (RIM_SPEED / formationRadius(units.length)) * spin;
+    const omega = (RIM_SPEED / formationRadius(units.length, anchor.inner)) * spin;
     f.angle += omega * dt;
 
     for (const u of units) {
-      const off = formationSlotOffset(f.slotOf.get(u.id) ?? 0, f.angle);
+      const off = formationSlotOffset(f.slotOf.get(u.id) ?? 0, f.angle, anchor.inner);
       const margin = (UNIT_KIND_META[u.kind]?.contactRadius ?? 0) + WORLD_EDGE_MARGIN;
       const rawX = anchor.x + off.x;
       const rawY = anchor.y + off.y;
@@ -144,15 +150,17 @@ function resolveAnchor(
   state: ArenaState,
   unit: Unit,
   ownerVelocity: (ownerId: string) => { x: number; y: number },
+  hullRadiusOf: (ownerId: string) => number,
 ): Anchor | null {
   if (unit.wreckageId) {
     const w = state.wreckages.get(unit.wreckageId);
-    return w ? { x: w.x, y: w.y, vx: 0, vy: 0 } : null;
+    return w ? { x: w.x, y: w.y, vx: 0, vy: 0, inner: FORMATION_INNER_RADIUS } : null;
   }
   const owner = state.players.get(unit.ownerId);
   if (!owner) return null;
   const v = ownerVelocity(owner.id);
-  return { x: owner.x, y: owner.y, vx: v.x, vy: v.y };
+  const inner = Math.max(FORMATION_INNER_RADIUS, hullRadiusOf(owner.id) + HULL_CLEARANCE);
+  return { x: owner.x, y: owner.y, vx: v.x, vy: v.y, inner };
 }
 
 /**
@@ -204,7 +212,7 @@ function assignBand(
     let bestD2 = Infinity;
     for (let index = firstSlot; index < lastSlot; index++) {
       if (taken.has(index)) continue;
-      const off = formationSlotOffset(index, f.angle);
+      const off = formationSlotOffset(index, f.angle, anchor.inner);
       const d2 = (anchor.x + off.x - u.x) ** 2 + (anchor.y + off.y - u.y) ** 2;
       if (d2 < bestD2) {
         bestD2 = d2;

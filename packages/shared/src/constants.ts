@@ -59,10 +59,10 @@ export const HULL_HALF_TURN_WEIGHT = 15;
 /** Slowest turn rate (radians/s) hull weight can reach. */
 export const HULL_TURN_RATE_FLOOR = 1.2;
 
-/** HP per second drained from EVERY owned unit while the player is dashing.
- *  Engine wash — gives the ship raw speed at the cost of cooking the fleet
- *  trailing behind. At ~12/sec, a 30 HP rammer pops in ~2.5s of held thrust. */
-export const DASH_FLEET_BURN_DPS = 12;
+/** HP/s a ship's own core loses while dashing. Its drones and modules are
+ *  spared: a dash calls the drones home, and burning them on the way would
+ *  punish exactly that. */
+export const DASH_BURN_DPS = 12;
 
 /** Smallest wreckage square (player died with no credits) — still claimable. */
 export const WRECKAGE_HALF_SIZE_MIN = 12;

@@ -31,7 +31,7 @@ import {
   hullReaches,
   isModule,
   RecycleModuleMessage,
-  isNeutral,
+  isInert,
   lookupCombatant,
   moduleRecycleRefund,
   MODULE_BUILD_START_HP_FRAC,
@@ -67,6 +67,7 @@ import {
   PhysicsWorld,
   removeBody,
 } from "../physics.js";
+import { RECALL_HOLD_MS, dockUnit } from "../carrier.js";
 import {
   SimContext,
   forgetUnit,
@@ -147,6 +148,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     moduleCooldownById: new Map(),
     ownerBitOf: (sessionId: string) => this.ownerBitBySession.get(sessionId),
     hulls: new Map(),
+    carriers: new Map(),
     pendingEvents: [],
   };
 
@@ -246,13 +248,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     });
 
     this.onMessage("recall", (client) => {
-      // Drop every owned unit's chase target so they all head back to
-      // formation around the owner. Per-tick AI re-acquires next frame
-      // if an enemy is still in aggro range, but the moment of reset
-      // gives the player a "regroup now" tactical lever.
-      for (const u of this.state.units.values()) {
-        if (u.ownerId === client.sessionId) u.targetId = "";
-      }
+      // Everyone back inside, and nobody out again for a moment.
+      const player = this.state.players.get(client.sessionId);
+      if (player) player.recallUntil = this.state.serverTime + RECALL_HOLD_MS;
     });
 
     this.onMessage<DesignateTargetMessage>("designate-target", (client, payload) => {
@@ -273,7 +271,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         // wreckage units). Repair drones still pick damaged friendlies
         // automatically; this slot is for offense.
         if (teamOf(combatant) === client.sessionId) return;
-        if (isNeutral(combatant)) return;
+        if (isInert(combatant)) return;
         player.focusTargetId = payload.targetId;
         return;
       }
@@ -340,6 +338,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       passSameOwner: true,
     });
     this.bodyRefs.set(unit.id, ref);
+    // Built inside the ship; it launches when there is something to do.
+    dockUnit(unit, this.bodyRefs);
   }
 
   override onJoin(client: Client, options?: { name?: unknown }) {
@@ -644,6 +644,16 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         for (const m of modules) {
           if (!prev.has(m.id)) view.add(m);
           next.add(m.id);
+        }
+      }
+      // Docked drones too: if they left the view as they docked, clients
+      // couldn't tell that from being shot down.
+      for (const [ownerId, units] of unitsByOwner) {
+        if (!next.has(ownerId)) continue;
+        for (const u of units) {
+          if (!u.docked || next.has(u.id)) continue;
+          if (!prev.has(u.id)) view.add(u);
+          next.add(u.id);
         }
       }
 

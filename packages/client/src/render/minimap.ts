@@ -97,7 +97,7 @@ export class Minimap {
     if (local) fleetColor = parseHexColor(local.color);
     let anyUnit = false;
     for (const u of units) {
-      if (u.ownerId !== localSessionId) continue;
+      if (u.docked || u.ownerId !== localSessionId) continue;
       d.rect(mx(u.view.container.x) - 0.5, my(u.view.container.y) - 0.5, 1, 1);
       anyUnit = true;
     }

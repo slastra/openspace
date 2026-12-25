@@ -56,7 +56,7 @@ export const ARMOR: ModuleKindMeta = {
   killBounty: 6,
 };
 
-/** Turret: fires a hitscan laser at the nearest enemy in range (96 DPS). */
+/** Turret: fires a hitscan laser at the nearest enemy in range (16 DPS). */
 export const TURRET: ModuleKindMeta = {
   cost: 18,
   hp: 80,
@@ -65,8 +65,8 @@ export const TURRET: ModuleKindMeta = {
   buildSeconds: 12,
   killBounty: 18,
   abilityRange: 440,
-  abilityDamage: 24,
-  abilityCooldownSeconds: 0.25,
+  abilityDamage: 12,
+  abilityCooldownSeconds: 0.75,
 };
 
 /** Bay: room for more drones. */
@@ -89,8 +89,8 @@ export const MEDBAY: ModuleKindMeta = {
   buildSeconds: 12,
   killBounty: 16,
   maxPerPlayer: 2,
-  healHps: 25,
-  healRange: 320,
+  healHps: 8,
+  healRange: 200,
 };
 
 export const MODULE_KIND_META: Record<string, ModuleKindMeta> = {

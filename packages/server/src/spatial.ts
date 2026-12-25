@@ -4,7 +4,7 @@ import {
   Combatant,
   Module,
   WORLD_WIDTH,
-  isNeutral,
+  isInert,
   teamOf,
 } from "@openspace/shared";
 import type { Unit } from "@openspace/shared";
@@ -143,7 +143,7 @@ export function rebuildTickGrids(grids: TickGrids, state: ArenaState) {
   }
   for (const u of state.units.values()) {
     if (u.hp <= 0) continue;
-    if (isNeutral(u)) continue;
+    if (isInert(u)) continue;
     grids.combatants.insert(u);
     grids.units.insert(u);
   }

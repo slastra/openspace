@@ -15,7 +15,7 @@ import type { Unit } from "./units.js";
  * would silently get a partially-consumed iterator.
  *
  * Returns null if the id matches nothing currently on screen (e.g. the entity
- * just died but the caller hasn't dropped its reference yet).
+ * just died or docked but the caller hasn't dropped its reference yet).
  */
 export function resolveRenderedPosition(
   id: string,
@@ -31,7 +31,7 @@ export function resolveRenderedPosition(
   const r = remotes.get(id);
   if (r) return { x: r.renderedX, y: r.renderedY };
   const u = units.get(id);
-  if (u) return { x: u.view.container.x, y: u.view.container.y };
+  if (u && !u.docked) return { x: u.view.container.x, y: u.view.container.y };
   const s = modules.get(id);
   if (s) return { x: s.worldX, y: s.worldY };
   return null;

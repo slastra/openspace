@@ -528,7 +528,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // see exactly how much area each death threatens.
       const radius = UNIT_KIND_META[u.kind]?.explodeRadius ?? 0;
       const { x, y } = u.view.container;
-      if (!leftView(x, y)) {
+      if (!u.docked && !leftView(x, y)) {
         effects.add(createExplosion(x, y, radius, u.color));
         sfx.play("explode", { x, y, volume: radius > 0 ? 1 : 0.5 });
       }
@@ -796,7 +796,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       hulls.setPose(r.id, r.pose, spawnInvulnAlpha(r.invulnerableUntil, serverNow), r.hp > 0);
     }
     showRemovedModules();
-    renderUnits(units, renderTime, lastSeenServerTime);
+    renderUnits(units, renderTime, lastSeenServerTime, dt);
     renderProjectiles(projectiles, serverNow);
     tickAsteroids(asteroids, dt);
     tickWreckages(wreckages, dt, serverNow);
@@ -1137,7 +1137,7 @@ function pickTarget(
 ): { id: string } | null {
   // Enemy units first — small + numerous, want them most pickable.
   for (const u of units.values()) {
-    if (u.ownerId === ownerId) continue;
+    if (u.ownerId === ownerId || u.docked) continue;
     const meta = UNIT_KIND_META[u.kind];
     if (!meta) continue;
     const r = meta.contactRadius * PICK_PADDING;

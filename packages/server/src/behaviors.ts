@@ -5,7 +5,7 @@ import {
   UNIT_KIND_META,
   Unit,
   UnitKindMeta,
-  isNeutral,
+  isInert,
   lookupCombatant,
   teamOf,
 } from "@openspace/shared";
@@ -15,6 +15,7 @@ import {
   gridNearestEnemy,
   gridNearestFriendlyDamaged,
 } from "./spatial.js";
+import { inControlRange } from "./carrier.js";
 
 export interface Velocity {
   vx: number;
@@ -41,16 +42,16 @@ export interface KindBehavior {
 /**
  * Owner-designated focus target (combatant). When set, attack-kind
  * `acquireTarget` returns this directly — bypassing release/aggro radii
- * — so a click order pulls the swarm across the map. Returns null when
- * unset, dead, neutral (orphaned wreckage), or on the same team as the
+ * — so a click order pulls the swarm onto one target. Returns null when
+ * unset, dead, inert, out of the ship's control range, or on the same team as the
  * unit (defense against self-team focus snuck through validation).
  */
 function focusTargetFor(unit: Unit, state: ArenaState): Combatant | null {
   const owner = state.players.get(unit.ownerId);
   if (!owner || !owner.focusTargetId) return null;
   const t = lookupCombatant(state, owner.focusTargetId);
-  if (!t || t.hp <= 0 || isNeutral(t)) return null;
-  if (teamOf(t) === teamOf(unit)) return null;
+  if (!t || t.hp <= 0 || isInert(t)) return null;
+  if (teamOf(t) === teamOf(unit) || !inControlRange(owner, t)) return null;
   return t;
 }
 
@@ -63,7 +64,16 @@ function focusAsteroidFor(unit: Unit, state: ArenaState): Asteroid | null {
   const owner = state.players.get(unit.ownerId);
   if (!owner || !owner.focusTargetId) return null;
   const a = state.asteroids.get(owner.focusTargetId);
-  return a && a.hp > 0 ? a : null;
+  return a && a.hp > 0 && inControlRange(owner, a) ? a : null;
+}
+
+/** Attackers keep a target anywhere their ship controls: they launch at
+ *  things well past their own release radius, and the ship is what limits
+ *  them. Escorts never leave formation, so their own reach decides. */
+function isHeld(unit: Unit, target: Combatant, state: ArenaState, meta: UnitKindMeta): boolean {
+  const owner = state.players.get(unit.ownerId);
+  if (meta.role === "attack" && owner) return inControlRange(owner, target);
+  return Math.hypot(target.x - unit.x, target.y - unit.y) <= meta.releaseRadius;
 }
 
 /** Sticky nearest-enemy targeting — most attack kinds reuse this. */
@@ -81,17 +91,14 @@ export function defaultAcquireTarget(
 
   if (unit.targetId) {
     const t = lookupCombatant(state, unit.targetId);
-    // isNeutral guard: when the held target was a unit whose owner died,
-    // it becomes a wreckage orphan (neutral). Projectiles pass through
-    // neutrals (see stepProjectiles), so without this the shooter would
-    // sit there firing at a ghost forever — recall fixed it manually by
-    // clearing targetId and forcing re-acquire through the grid (which
-    // already excludes neutrals).
+    // isInert guard: a held target can dock, or be orphaned by its owner's
+    // death. Projectiles pass through both, so the shooter would fire at a
+    // ghost forever.
     if (
       t &&
       t.hp > 0 &&
-      !isNeutral(t) &&
-      Math.hypot(t.x - unit.x, t.y - unit.y) <= meta.releaseRadius
+      !isInert(t) &&
+      isHeld(unit, t, state, meta)
     ) {
       return t;
     }

@@ -290,6 +290,11 @@ export function setBodyPosition(body: RAPIER.RigidBody, x: number, y: number) {
   body.setTranslation({ x, y }, true);
 }
 
+/** A disabled body is out of the simulation: no movement, no contacts. */
+export function setBodyEnabled(body: RAPIER.RigidBody, enabled: boolean) {
+  body.setEnabled(enabled);
+}
+
 export function setBodyVelocity(body: RAPIER.RigidBody, vx: number, vy: number) {
   body.setLinvel({ x: vx, y: vy }, true);
 }

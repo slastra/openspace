@@ -3,6 +3,8 @@ import { UnitView, createUnitSpriteView } from "../render/units.js";
 import { RemoteInterpolator } from "../interpolation.js";
 import { UnitSnapshot } from "../net/client.js";
 
+const LAUNCH_POP_SECONDS = 0.18;
+
 /**
  * Client-side mirror of a server Unit. Server-authoritative position lives
  * on the schema and is rendered via snapshot interpolation. No client-side
@@ -14,7 +16,7 @@ export class Unit {
   readonly id: string;
   readonly ownerId: string;
   readonly view: UnitView;
-  readonly interp: RemoteInterpolator;
+  interp: RemoteInterpolator;
   kind: string;
   color: string;
   hp: number;
@@ -22,7 +24,10 @@ export class Unit {
   shield: number;
   maxShield: number;
   targetId: string;
-  deactivated: boolean;
+  /** Inside its ship: not drawn, and nothing on screen should point at it. */
+  docked: boolean;
+  /** Seconds since it left its bay; it grows to full size as it emerges. */
+  private launchAge = LAUNCH_POP_SECONDS;
   /** Last fireCount seen from server. An increase is a fire event. */
   lastFireCount: number;
 
@@ -52,12 +57,21 @@ export class Unit {
     this.shield = snap.shield;
     this.maxShield = snap.maxShield;
     this.targetId = snap.targetId;
-    this.deactivated = snap.deactivated;
+    this.docked = snap.docked;
     this.lastFireCount = snap.fireCount;
-    this.view.container.alpha = snap.deactivated ? 0.45 : 1;
+    this.view.container.visible = !snap.docked;
   }
 
   applyServerUpdate(snap: UnitSnapshot) {
+    if (this.docked !== snap.docked) {
+      this.docked = snap.docked;
+      this.view.container.visible = !snap.docked;
+      if (!snap.docked) {
+        // Launched: start from the bay, not from where it last docked.
+        this.interp = new RemoteInterpolator();
+        this.launchAge = 0;
+      }
+    }
     this.interp.push({
       t: snap.serverTime,
       x: snap.x,
@@ -71,10 +85,20 @@ export class Unit {
     this.shield = snap.shield;
     this.maxShield = snap.maxShield;
     this.targetId = snap.targetId;
-    if (this.deactivated !== snap.deactivated) {
-      this.deactivated = snap.deactivated;
-      this.view.container.alpha = snap.deactivated ? 0.45 : 1;
+  }
+
+  render(renderTime: number, latestSnapshotT: number, dt: number) {
+    if (this.docked) return;
+    const sample = this.interp.sample(renderTime, latestSnapshotT);
+    if (!sample) return;
+    this.view.container.position.set(sample.x, sample.y);
+    if (this.launchAge < LAUNCH_POP_SECONDS) {
+      this.launchAge = Math.min(LAUNCH_POP_SECONDS, this.launchAge + dt);
+      this.view.container.scale.set(0.3 + 0.7 * (this.launchAge / LAUNCH_POP_SECONDS));
     }
+    this.view.setRotation(sample.rotation);
+    this.view.setHp(this.maxHp > 0 ? this.hp / this.maxHp : 0);
+    this.view.setShield(this.maxShield > 0 ? this.shield / this.maxShield : 0);
   }
 
   destroy(renderer: Renderer) {
@@ -87,14 +111,7 @@ export function renderUnits(
   units: Map<string, Unit>,
   renderTime: number,
   latestSnapshotT: number,
+  dt: number,
 ) {
-  for (const unit of units.values()) {
-    const sample = unit.interp.sample(renderTime, latestSnapshotT);
-    if (!sample) continue;
-    unit.view.container.x = sample.x;
-    unit.view.container.y = sample.y;
-    unit.view.setRotation(sample.rotation);
-    unit.view.setHp(unit.maxHp > 0 ? unit.hp / unit.maxHp : 0);
-    unit.view.setShield(unit.maxShield > 0 ? unit.shield / unit.maxShield : 0);
-  }
+  for (const unit of units.values()) unit.render(renderTime, latestSnapshotT, dt);
 }

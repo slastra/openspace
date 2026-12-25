@@ -1,0 +1,177 @@
+import { describe, expect, it } from "vitest";
+import { MODULE_KIND_META, TICK_RATE_HZ, UNIT_KIND_META, type Unit } from "@openspace/shared";
+import { CONTROL_RANGE, dockUnit } from "./carrier.js";
+import { createTestWorld, type TestWorld } from "./testWorld.js";
+
+const ids = (w: TestWorld) => [...w.state.units.values()];
+const deployed = (w: TestWorld) => ids(w).filter((u) => !u.docked).length;
+function seconds(w: TestWorld, s: number) {
+  for (let i = 0; i < s * TICK_RATE_HZ; i++) w.tick();
+}
+/** A ship at 3000,3000 with `n` drones inside. */
+async function carrier(kind: string, n: number) {
+  const w = await createTestWorld();
+  const ship = w.addPlayer("a", 3000, 3000);
+  const drones: Unit[] = [];
+  for (let i = 0; i < n; i++) {
+    const u = w.addUnit("a", kind, 3000, 3000);
+    dockUnit(u, w.bodyRefs);
+    drones.push(u);
+  }
+  return { w, ship, drones };
+}
+
+describe("carrier drones", () => {
+  it("stay inside until an enemy is in reach, then come home when it is gone", async () => {
+    const { w, drones } = await carrier("gunner", 3);
+    seconds(w, 1);
+    expect(deployed(w)).toBe(0);
+    const foe = w.addPlayer("b", 3500, 3000);
+    foe.invulnerableUntil = 1e12;
+    seconds(w, 1);
+    expect(deployed(w)).toBe(3);
+    foe.hp = 0;
+    seconds(w, 4);
+    expect(deployed(w)).toBe(0);
+    for (const u of drones) expect(w.bodyRefs.get(u.id)!.body.isEnabled()).toBe(false);
+  });
+
+  it("stream out, faster with more bays", async () => {
+    const count = async (bays: number) => {
+      const { w } = await carrier("gunner", 12);
+      for (let i = 1; i <= bays; i++) w.addModule("a", "bay", -i, 0);
+      w.addPlayer("b", 3500, 3000).invulnerableUntil = 1e12;
+      for (let i = 0; i < 10; i++) w.tick();
+      return deployed(w);
+    };
+    const bare = await count(0);
+    expect(bare).toBeGreaterThan(1);
+    expect(bare).toBeLessThan(5);
+    expect(await count(2)).toBe(bare * 3);
+  });
+
+  it("go home hurt, heal inside, and launch again", async () => {
+    const { w, drones } = await carrier("gunner", 1);
+    w.addPlayer("b", 3500, 3000).invulnerableUntil = 1e12;
+    seconds(w, 1);
+    const [u] = drones as [Unit];
+    expect(u.docked).toBe(false);
+    u.hp = u.maxHp * 0.3;
+    let t = 0;
+    while (!u.docked && t++ < 150) w.tick();
+    expect(u.docked).toBe(true);
+    expect(u.hp).toBeLessThan(u.maxHp * 0.5);
+    seconds(w, 1);
+    expect(u.docked).toBe(true); // still healing
+    seconds(w, 3);
+    expect(u.docked).toBe(false);
+    expect(u.hp).toBeGreaterThanOrEqual(u.maxHp * 0.9);
+  });
+
+  it("take no damage and draw no fire while docked", async () => {
+    const { w, drones } = await carrier("miner", 5);
+    w.addPlayer("b", 3000, 3900);
+    const bomb = w.addUnit("b", "rammer", 3030, 3000);
+    bomb.hp = 0;
+    const laser = w.addUnit("b", "laser", 3000, 3300);
+    laser.targetId = drones[0]!.id;
+    w.tick();
+    expect(laser.targetId).not.toBe(drones[0]!.id);
+    for (const u of drones) expect(u.hp).toBe(u.maxHp);
+  });
+
+  it("are not written to while docked and idle", async () => {
+    const { w, ship, drones } = await carrier("miner", 1);
+    const { x, y } = drones[0]!;
+    for (let i = 0; i < 60; i++) {
+      w.pushInput("a", 9000, 3000);
+      w.tick();
+    }
+    expect(ship.x).toBeGreaterThan(3500);
+    expect(drones[0]).toMatchObject({ x, y });
+  });
+
+  it("over the cap after losing a bay are grounded, not lost", async () => {
+    const { w, ship } = await carrier("gunner", 5);
+    const bay = w.addModule("a", "bay", 1, 0);
+    ship.supplyCap = 4 + MODULE_KIND_META.bay!.supplyContribution;
+    w.addPlayer("b", 3500, 3000).invulnerableUntil = 1e12;
+    seconds(w, 1.5);
+    expect(deployed(w)).toBe(5);
+    bay.hp = 0;
+    seconds(w, 4);
+    expect(w.state.units.size).toBe(5);
+    expect(deployed(w) * UNIT_KIND_META.gunner!.supplyCost).toBe(ship.supplyCap);
+  });
+
+  it("escorts hold formation near an enemy and leave when it does", async () => {
+    const { w } = await carrier("shielder", 6);
+    const foe = w.addPlayer("b", 3600, 3000);
+    foe.invulnerableUntil = 1e12;
+    seconds(w, 3);
+    for (const u of ids(w)) {
+      expect(u.docked).toBe(false);
+      expect(Math.hypot(u.x - 3000, u.y - 3000)).toBeGreaterThan(140);
+    }
+    foe.hp = 0;
+    seconds(w, 6);
+    expect(deployed(w)).toBe(0);
+  });
+
+  it("don't chase past control range, even on orders", async () => {
+    const { w, ship } = await carrier("rammer", 4);
+    const foe = w.addPlayer("b", 3000 + CONTROL_RANGE + 60, 3000);
+    foe.invulnerableUntil = 1e12;
+    ship.focusTargetId = "b";
+    seconds(w, 2);
+    expect(deployed(w)).toBe(0);
+  });
+
+  it("a dash calls everyone in without burning them", async () => {
+    const { w, ship, drones } = await carrier("gunner", 4);
+    w.addPlayer("b", 3500, 3000).invulnerableUntil = 1e12;
+    seconds(w, 1);
+    expect(deployed(w)).toBe(4);
+    for (let i = 0; i < 90; i++) {
+      w.pushInput("a", 0, 3000, { dash: true });
+      w.tick();
+    }
+    expect(deployed(w)).toBe(0);
+    for (const u of drones) expect(u.hp).toBe(u.maxHp);
+    expect(ship.hp).toBeLessThan(ship.maxHp);
+  });
+
+  it("repair drones launch for a damaged module and mend it", async () => {
+    const { w } = await carrier("repair", 1);
+    const m = w.addModule("a", "armor", 2, 0);
+    m.hp = m.maxHp - 40;
+    seconds(w, 5);
+    expect(m.hp).toBe(m.maxHp);
+    seconds(w, 3);
+    expect(deployed(w)).toBe(0);
+  });
+
+  it("miners work a rock and come back when it is spent", async () => {
+    const { w } = await carrier("miner", 3);
+    const rock = w.addAsteroid(3350, 3000, 30, 60);
+    seconds(w, 6);
+    expect(w.state.asteroids.has(rock.id)).toBe(false);
+    seconds(w, 4);
+    expect(deployed(w)).toBe(0);
+  });
+
+  it("spill out as orphans when their ship dies, docked ones included", async () => {
+    const { w, ship } = await carrier("gunner", 6);
+    ship.hp = 0;
+    w.tick();
+    expect(deployed(w)).toBe(6);
+    for (const u of ids(w)) {
+      expect(u.wreckageId).not.toBe("");
+      expect(w.bodyRefs.get(u.id)!.body.isEnabled()).toBe(true);
+    }
+    // Whoever claims the wreck takes them aboard.
+    w.addPlayer("b", 3000, 3010);
+    seconds(w, 5);
+    expect(ids(w).every((u) => u.ownerId === "b" && u.docked)).toBe(true);
+  });
+});

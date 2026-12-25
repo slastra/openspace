@@ -293,7 +293,8 @@ describe("grid-indexed passes", () => {
 });
 
 describe("formation", () => {
-  const KINDS = ["rammer", "miner", "gunner", "laser", "repair", "shielder"];
+  /** The kinds that hold formation while there is no one to fight. */
+  const ESCORTS = ["laser", "shielder"];
 
   /** Max |second difference| of each unit's ship-relative position over
    *  `ticks` ticks: zero when the swarm moves rigidly with the ship. */
@@ -328,7 +329,8 @@ describe("formation", () => {
   it("holds a large swarm rigid around a cruising, turning ship", async () => {
     const w = await createTestWorld();
     const ship = w.addPlayer("a", 3000, 3000);
-    for (let i = 0; i < 200; i++) w.addUnit("a", KINDS[i % KINDS.length]!, 3000 + (i % 20) * 10, 2800 + i);
+    w.holdEscorts("a");
+    for (let i = 0; i < 200; i++) w.addUnit("a", ESCORTS[i % ESCORTS.length]!, 3000 + (i % 20) * 10, 2800 + i);
     let k = 0;
     const steer = () => {
       const ang = Math.sin(k++ / 40) * 1.2;
@@ -342,7 +344,8 @@ describe("formation", () => {
     const w = await createTestWorld();
     w.addPlayer("a", 3000, 3000);
     w.addModule("a", "armor", 1, 0);
-    for (let i = 0; i < 160; i++) w.addUnit("a", KINDS[i % KINDS.length]!, 3000, 3150);
+    w.holdEscorts("a");
+    for (let i = 0; i < 160; i++) w.addUnit("a", ESCORTS[i % ESCORTS.length]!, 3000, 3150);
     measureJerk(w, "a", 200, () => {}); // settle
     expect(measureJerk(w, "a", 150, () => {})).toBeLessThan(0.05);
   });
@@ -350,11 +353,12 @@ describe("formation", () => {
   it("a spawn moves at most one existing unit per formation tier", async () => {
     const w = await createTestWorld();
     w.addPlayer("a", 3000, 3000);
-    for (let i = 0; i < 60; i++) w.addUnit("a", KINDS[i % KINDS.length]!, 3000, 3000);
+    w.holdEscorts("a");
+    for (let i = 0; i < 60; i++) w.addUnit("a", ESCORTS[i % ESCORTS.length]!, 3000, 3000);
     for (let i = 0; i < 200; i++) w.tick();
     const before = new Map(w.ctx.formations.get("a")!.slotOf);
-    w.addUnit("a", "repair", 3000, 3000); // innermost tier: shifts every band
-    w.addUnit("a", "rammer", 3000, 3000); // outermost tier
+    w.addUnit("a", "shielder", 3000, 3000); // innermost tier: shifts every band
+    w.addUnit("a", "laser", 3000, 3000); // outermost tier here
     w.tick();
     const after = w.ctx.formations.get("a")!.slotOf;
     let moved = 0;
@@ -368,7 +372,8 @@ describe("formation", () => {
     // velocity on into the wall.
     const w = await createTestWorld();
     const ship = w.addPlayer("a", WORLD_WIDTH - 1500, 6000);
-    for (let i = 0; i < 150; i++) w.addUnit("a", KINDS[i % KINDS.length]!, WORLD_WIDTH - 1500, 6000);
+    w.holdEscorts("a");
+    for (let i = 0; i < 150; i++) w.addUnit("a", ESCORTS[i % ESCORTS.length]!, WORLD_WIDTH - 1500, 6000);
     for (let i = 0; i < 150; i++) w.tick(); // settle into formation
     let reach = 0;
     for (let i = 0; i < 240; i++) {
@@ -385,8 +390,10 @@ describe("formation", () => {
     for (const rocks of [[{ x: 3200, y: 3372, r: 252 }], [{ x: 2900, y: 2780, r: 50 }, { x: 3400, y: 3240, r: 32 }]]) {
       const w = await createTestWorld();
       const ship = w.addPlayer("a", 2000, 3000);
+      w.holdEscorts("a");
       // Lasers never engage rocks, and nothing here heals them.
-      for (let i = 0; i < 150; i++) w.addUnit("a", "laser", 2000, 3000);
+      w.holdEscorts("a");
+    for (let i = 0; i < 150; i++) w.addUnit("a", "laser", 2000, 3000);
       for (const k of rocks) w.addAsteroid(k.x, k.y, k.r);
       for (let i = 0; i < 90; i++) w.tick();
       const hp = () => [...w.state.units.values()].reduce((sum, u) => sum + u.hp, 0);
@@ -405,7 +412,7 @@ describe("formation", () => {
   it("orphans regroup around their wreckage", async () => {
     const w = await createTestWorld();
     const owner = w.addPlayer("a", 3000, 3000);
-    for (let i = 0; i < 30; i++) w.addUnit("a", KINDS[i % KINDS.length]!, 3000, 3000);
+    for (let i = 0; i < 30; i++) w.addUnit("a", ESCORTS[i % ESCORTS.length]!, 3000, 3000);
     for (let i = 0; i < 60; i++) w.tick();
     owner.hp = 0;
     w.tick(); // death: wreckage spawned, units orphaned
@@ -568,7 +575,7 @@ describe("hull combat", () => {
   async function armored() {
     const w = await createTestWorld();
     const ship = w.addPlayer("a", 3000, 3000);
-    const raider = w.addPlayer("b", 3000, 6000);
+    const raider = w.addPlayer("b", 3000, 3600); // its drones stay in control range
     const link = w.addModule("a", "hull", 1, 0);
     const armor = w.addModule("a", "armor", 2, 0);
     return { w, ship, raider, link, armor };

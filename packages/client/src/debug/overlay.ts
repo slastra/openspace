@@ -96,6 +96,7 @@ export class DebugOverlay {
 
     // Units: hitboxes + target lines.
     for (const u of units.values()) {
+      if (u.docked) continue;
       const ux = u.view.container.x;
       const uy = u.view.container.y;
       const r = UNIT_KIND_META[u.kind]?.contactRadius ?? 9;

@@ -1,0 +1,299 @@
+import {
+  ArenaState,
+  Combatant,
+  Module,
+  Player,
+  TICK_DT,
+  TICK_MS,
+  UNIT_KIND_META,
+  Unit,
+  UnitKindMeta,
+  isInert,
+  lookupCombatant,
+  MODULE_KIND_META,
+  teamOf,
+} from "@openspace/shared";
+import {
+  BodyRef,
+  bodyVelocity,
+  setBodyEnabled,
+  setBodyPosition,
+  setBodyVelocity,
+} from "./physics.js";
+import type { Hull, SimContext } from "./simulation.js";
+import { gridNearestAsteroid, gridNearestEnemy, gridNearestFriendlyDamaged } from "./spatial.js";
+
+/**
+ * Carrier drones. A ship's drones live inside it: hidden, safe and healing.
+ * They launch from its bays when there is work in reach, and fly home when
+ * hurt, idle, recalled, too far out, or over the supply cap.
+ *
+ *   docked -> deployed -> returning -> docked
+ *
+ * This module decides who launches and who goes home, and handles both
+ * moves. What a deployed drone does in between is its kind's behavior
+ * (behaviors.ts), or its place in the formation (formation.ts).
+ */
+
+/** Deployed drones work within this distance of their ship, ordered targets
+ *  included, and turn back past it. */
+export const CONTROL_RANGE = 900;
+/** Attackers launch at enemies this far beyond their own aggro radius: that
+ *  radius is measured from a drone, and here the ship does the looking. */
+const LAUNCH_REACH = 250;
+/** Escorts launch while an enemy is within this distance of the ship. */
+const ESCORT_RANGE = 700;
+/** How long escorts stay out after the last enemy leaves that range. */
+const ESCORT_LINGER_MS = 2500;
+
+/** A drone needs this much HP to launch, */
+const LAUNCH_HP_FRAC = 0.9;
+/** and goes home below this much. */
+const RETREAT_HP_FRAC = 0.35;
+/** Seconds without a target before a drone goes home. */
+const IDLE_SECONDS = 1;
+/** Each launch point sends out one drone per this many ms, so a swarm
+ *  streams out instead of appearing at once. */
+const LAUNCH_INTERVAL_MS = 150;
+/** Speed a drone leaves its launch point with, on top of the ship's. */
+const LAUNCH_SPEED = 160;
+/** No launches for this long after a recall. */
+export const RECALL_HOLD_MS = 2500;
+/** A returning drone docks within this distance of a dock point. */
+const DOCK_DISTANCE = 22;
+/** HP/s a docked drone regains; finished medbays add theirs on top. */
+const DOCK_HEAL_HPS = 10;
+
+/** One ship's launch bookkeeping, kept across ticks. */
+export interface CarrierState {
+  /** Server time each launch point (bay id, or the ship's) is ready again. */
+  readyAt: Map<string, number>;
+  /** Server time until which escorts stay out. */
+  escortUntil: number;
+}
+
+/** A place drones leave from and return to. */
+interface DockPoint {
+  id: string;
+  x: number;
+  y: number;
+}
+
+/** The core and every finished bay. */
+function dockPoints(ship: Player, hull: Hull): DockPoint[] {
+  const points: DockPoint[] = [];
+  for (const m of hull.modules) if (isWorkingBay(m)) points.push(m);
+  points.push(ship);
+  return points;
+}
+
+function isWorkingBay(m: Module): boolean {
+  return m.hp > 0 && m.completesAt <= 0 && (MODULE_KIND_META[m.kind]?.supplyContribution ?? 0) > 0;
+}
+
+/** Advance every ship's drones: launch, send home, dock and heal. */
+export function runCarriers(
+  state: ArenaState,
+  bodyRefs: Map<string, BodyRef>,
+  hullOf: (ownerId: string) => Hull,
+  ctx: SimContext,
+) {
+  const fleets = new Map<string, Unit[]>();
+  for (const u of state.units.values()) {
+    if (u.wreckageId || u.hp <= 0) continue;
+    const fleet = fleets.get(u.ownerId);
+    if (fleet) fleet.push(u);
+    else fleets.set(u.ownerId, [u]);
+  }
+  for (const id of ctx.carriers.keys()) if (!fleets.has(id)) ctx.carriers.delete(id);
+
+  for (const [ownerId, fleet] of fleets) {
+    const ship = state.players.get(ownerId);
+    if (!ship || ship.hp <= 0) continue;
+    let carrier = ctx.carriers.get(ownerId);
+    if (!carrier) ctx.carriers.set(ownerId, (carrier = { readyAt: new Map(), escortUntil: 0 }));
+    const hull = hullOf(ownerId);
+    const docks = dockPoints(ship, hull);
+    const contacts = scan(state, ship, hull, ctx);
+    if (contacts.enemyDistance <= ESCORT_RANGE) {
+      carrier.escortUntil = Math.max(carrier.escortUntil, state.serverTime + ESCORT_LINGER_MS);
+    }
+    const escorting = state.serverTime < carrier.escortUntil;
+    const recalled = ship.dashing || state.serverTime < ship.recallUntil;
+
+    groundExcess(ship, fleet);
+    healDocked(fleet, hull);
+    for (const unit of fleet) {
+      const meta = UNIT_KIND_META[unit.kind];
+      if (!meta) continue;
+      if (unit.docked) {
+        if (recalled || unit.grounded || unit.hp < unit.maxHp * LAUNCH_HP_FRAC) continue;
+        const target = launchTarget(meta, contacts, escorting);
+        if (target === null) continue;
+        const from = docks.find((d) => (carrier.readyAt.get(d.id) ?? 0) <= state.serverTime);
+        if (!from) continue; // every launch point is busy: wait for a turn
+        carrier.readyAt.set(from.id, state.serverTime + LAUNCH_INTERVAL_MS - TICK_MS / 2);
+        launch(unit, target, from, ship, bodyRefs);
+        continue;
+      }
+      if (!unit.returning) unit.returning = recalled || shouldReturn(unit, meta, ship, escorting);
+      if (!unit.returning) continue;
+      unit.targetId = "";
+      const dock = nearestDock(unit, docks);
+      if (Math.hypot(dock.x - unit.x, dock.y - unit.y) <= DOCK_DISTANCE) dockUnit(unit, bodyRefs);
+    }
+  }
+}
+
+/** What a ship can see that would make drones launch. */
+interface Contacts {
+  /** Ordered target, if it is an enemy in control range. */
+  focus: Combatant | null;
+  enemy: Combatant | null;
+  enemyDistance: number;
+  rockId: string;
+  /** Something of ours that a repair drone could go and fix. */
+  damaged: Combatant | null;
+}
+
+function scan(state: ArenaState, ship: Player, hull: Hull, ctx: SimContext): Contacts {
+  const { x, y } = ship;
+  const ordered = ship.focusTargetId ? lookupCombatant(state, ship.focusTargetId) : null;
+  const focus =
+    ordered && ordered.hp > 0 && !isInert(ordered) && teamOf(ordered) !== ship.id && inControlRange(ship, ordered)
+      ? ordered
+      : null;
+  const enemy = gridNearestEnemy(ctx.grids.combatants, ship.id, x, y, CONTROL_RANGE);
+  const miningRange = UNIT_KIND_META.miner?.miningRange ?? 0;
+  const orderedRock = state.asteroids.get(ship.focusTargetId);
+  const rock =
+    orderedRock && orderedRock.hp > 0 && inControlRange(ship, orderedRock)
+      ? orderedRock
+      : gridNearestAsteroid(ctx.grids.asteroids, x, y, miningRange + hull.radius);
+  const repairRange = UNIT_KIND_META.repair?.repairRange ?? 0;
+  return {
+    focus,
+    enemy,
+    enemyDistance: enemy ? Math.hypot(enemy.x - x, enemy.y - y) : Infinity,
+    rockId: rock?.id ?? "",
+    damaged: gridNearestFriendlyDamaged(ctx.grids.combatants, ship.id, "", x, y, repairRange + hull.radius),
+  };
+}
+
+export function inControlRange(ship: { x: number; y: number }, p: { x: number; y: number }): boolean {
+  return Math.hypot(p.x - ship.x, p.y - ship.y) <= CONTROL_RANGE;
+}
+
+/** Whether a docked drone of this kind has something to do: the id of its
+ *  first target ("" for escorts, who just take up position), or null. */
+function launchTarget(meta: UnitKindMeta, contacts: Contacts, escorting: boolean): string | null {
+  switch (meta.role) {
+    case "attack": {
+      if (contacts.focus) return contacts.focus.id;
+      return contacts.enemy && contacts.enemyDistance <= meta.aggroRadius + LAUNCH_REACH ? contacts.enemy.id : null;
+    }
+    case "mine":
+      return contacts.rockId || null;
+    case "repair":
+      return contacts.damaged?.id ?? null;
+    case "escort":
+      return escorting ? "" : null;
+  }
+}
+
+function shouldReturn(unit: Unit, meta: UnitKindMeta, ship: Player, escorting: boolean): boolean {
+  if (unit.grounded || unit.hp < unit.maxHp * RETREAT_HP_FRAC || !inControlRange(ship, unit)) return true;
+  if (meta.role === "escort") return !escorting;
+  unit.idleSeconds = unit.targetId ? 0 : unit.idleSeconds + TICK_DT;
+  return unit.idleSeconds >= IDLE_SECONDS;
+}
+
+/** Ground the newest drones of a fleet that is over its supply cap (a bay
+ *  was lost). They come home and stay docked until there is room again.
+ *  `slotIndex` never changes while a drone lives, so the choice is stable. */
+function groundExcess(ship: Player, fleet: Unit[]) {
+  let over = -ship.supplyCap;
+  for (const u of fleet) over += UNIT_KIND_META[u.kind]?.supplyCost ?? 1;
+  if (over > 0) fleet.sort((a, b) => b.slotIndex - a.slotIndex);
+  for (const u of fleet) {
+    u.grounded = over > 0;
+    if (over > 0) over -= UNIT_KIND_META[u.kind]?.supplyCost ?? 1;
+  }
+}
+
+function healDocked(fleet: Unit[], hull: Hull) {
+  let hps = DOCK_HEAL_HPS;
+  for (const m of hull.modules) {
+    if (m.hp > 0 && m.completesAt <= 0) hps += MODULE_KIND_META[m.kind]?.healHps ?? 0;
+  }
+  for (const u of fleet) {
+    if (u.docked && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + hps * TICK_DT);
+  }
+}
+
+function launch(unit: Unit, targetId: string, from: DockPoint, ship: Player, bodyRefs: Map<string, BodyRef>) {
+  undock(unit, from.x, from.y, bodyRefs);
+  unit.targetId = targetId;
+  // Outward from the core; from the core itself, toward the bow.
+  const dx = from.x - ship.x;
+  const dy = from.y - ship.y;
+  const angle = dx || dy ? Math.atan2(dy, dx) : ship.rotation;
+  unit.rotation = angle;
+  const shipRef = bodyRefs.get(ship.id);
+  const ref = bodyRefs.get(unit.id);
+  if (!ref || !shipRef) return;
+  const v = bodyVelocity(shipRef.body);
+  setBodyVelocity(ref.body, v.x + Math.cos(angle) * LAUNCH_SPEED, v.y + Math.sin(angle) * LAUNCH_SPEED);
+}
+
+/** Put a docked drone into the world at (x, y). */
+export function undock(unit: Unit, x: number, y: number, bodyRefs: Map<string, BodyRef>) {
+  unit.docked = false;
+  unit.returning = false;
+  unit.idleSeconds = 0;
+  unit.x = x;
+  unit.y = y;
+  const ref = bodyRefs.get(unit.id);
+  if (!ref) return;
+  setBodyEnabled(ref.body, true);
+  setBodyPosition(ref.body, x, y);
+  setBodyVelocity(ref.body, 0, 0);
+}
+
+/** Take a drone inside. Its position is left as it was: nothing reads it
+ *  while docked, and not touching it keeps docked drones off the wire. */
+export function dockUnit(unit: Unit, bodyRefs: Map<string, BodyRef>) {
+  unit.docked = true;
+  unit.returning = false;
+  unit.targetId = "";
+  const ref = bodyRefs.get(unit.id);
+  if (!ref) return;
+  setBodyVelocity(ref.body, 0, 0);
+  setBodyEnabled(ref.body, false);
+}
+
+function nearestDock(unit: Unit, docks: DockPoint[]): DockPoint {
+  let best = docks[0]!;
+  let bestD2 = Infinity;
+  for (const d of docks) {
+    const d2 = (d.x - unit.x) ** 2 + (d.y - unit.y) ** 2;
+    if (d2 < bestD2) {
+      bestD2 = d2;
+      best = d;
+    }
+  }
+  return best;
+}
+
+/** Where a returning drone steers: its nearest dock, moving with the ship. */
+export function homeTarget(
+  unit: Unit,
+  ship: Player,
+  hull: Hull,
+  bodyRefs: Map<string, BodyRef>,
+): { x: number; y: number; vx: number; vy: number } {
+  const dock = nearestDock(unit, dockPoints(ship, hull));
+  const ref = bodyRefs.get(ship.id);
+  const v = ref ? bodyVelocity(ref.body) : { x: 0, y: 0 };
+  return { x: dock.x, y: dock.y, vx: v.x, vy: v.y };
+}

@@ -8,7 +8,13 @@
  *
  * No code change to the simulation tick or render loop should be required.
  */
+/** What makes a docked drone launch (see server/src/carrier.ts): an enemy,
+ *  a rock, something of ours that is damaged, or, for escorts, any fight
+ *  near the ship, which they join by holding formation around it. */
+export type UnitRole = "attack" | "mine" | "repair" | "escort";
+
 export interface UnitKindMeta {
+  role: UnitRole;
   /** Mineral cost charged to the owner on spawn. Server rejects if unaffordable. */
   cost: number;
   /** Supply slots this unit consumes from its owner's supply cap. Defaults to 1. */
@@ -67,6 +73,7 @@ export interface UnitKindMeta {
 }
 
 export const RAMMER: UnitKindMeta = {
+  role: "attack",
   cost: 2,
   supplyCost: 1,
   maxHp: 30,
@@ -93,6 +100,7 @@ export const RAMMER: UnitKindMeta = {
  * One miner alone can clear a rock; concurrent miners stack linearly.
  */
 export const MINER: UnitKindMeta = {
+  role: "mine",
   cost: 5,
   supplyCost: 1,
   maxHp: 50,
@@ -119,6 +127,7 @@ export const MINER: UnitKindMeta = {
  * watches for that rising edge to render the beam visual.
  */
 export const LASER: UnitKindMeta = {
+  role: "escort",
   cost: 10,
   supplyCost: 2,
   maxHp: 40,
@@ -149,6 +158,7 @@ export const LASER: UnitKindMeta = {
  * shots can be juked at long range. Cheaper too.
  */
 export const GUNNER: UnitKindMeta = {
+  role: "attack",
   cost: 9,
   supplyCost: 2,
   maxHp: 35,
@@ -176,6 +186,7 @@ export const GUNNER: UnitKindMeta = {
  * be picked off if left exposed.
  */
 export const REPAIR: UnitKindMeta = {
+  role: "repair",
   cost: 8,
   supplyCost: 1,
   maxHp: 35,
@@ -206,6 +217,7 @@ export const REPAIR: UnitKindMeta = {
  * still in aura range.
  */
 export const SHIELDER: UnitKindMeta = {
+  role: "escort",
   cost: 9,
   supplyCost: 2,
   maxHp: 45,

@@ -41,6 +41,8 @@ export interface TestWorld {
   addUnit(ownerId: string, kind: string, x: number, y: number): Unit;
   /** A finished module on `ownerId`'s ship. */
   addModule(ownerId: string, kind: string, gx: number, gy: number): Module;
+  /** Keep this player's escort drones out in formation with no enemy near. */
+  holdEscorts(playerId: string): void;
   addAsteroid(x: number, y: number, radius: number, hp?: number): Asteroid;
   /** Queue an input for `playerId` with the next sequence number. `weight`
    *  defaults to the ship's current hull weight, as an honest client
@@ -81,6 +83,7 @@ export async function createTestWorld(): Promise<TestWorld> {
     moduleCooldownById: new Map(),
     ownerBitOf: (id) => ownerBits.get(id),
     hulls: new Map(),
+    carriers: new Map(),
     pendingEvents: [],
   };
 
@@ -121,7 +124,7 @@ export async function createTestWorld(): Promise<TestWorld> {
     addUnit(ownerId, kind, x, y) {
       const meta = UNIT_KIND_META[kind]!;
       const owner = state.players.get(ownerId)!;
-      const u = new Unit();
+      const u = new Unit(); // starts deployed: tests that want it inside dock it
       u.id = `u${++counter}`;
       u.ownerId = ownerId;
       u.kind = kind;
@@ -176,6 +179,9 @@ export async function createTestWorld(): Promise<TestWorld> {
       state.asteroids.set(a.id, a);
       bodyRefs.set(a.id, addAsteroidBody(phys, { entityId: a.id, x, y, radius }));
       return a;
+    },
+    holdEscorts(playerId) {
+      ctx.carriers.set(playerId, { readyAt: new Map(), escortUntil: Infinity });
     },
     pushInput(playerId, targetX, targetY, opts) {
       const seq = (seqs.get(playerId) ?? 0) + 1;

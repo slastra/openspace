@@ -31,12 +31,12 @@ export function isUnit(c: Combatant): c is Unit {
 }
 
 /**
- * Orphan units (their owner died, awaiting wreckage claim) are inert —
- * they don't fight back, don't get targeted by enemies, and shouldn't take
- * stray projectile / AOE damage. Effectively floating loot until claimed.
+ * Units that take no part in combat: orphans (their owner died; floating loot
+ * until the wreck is claimed) and drones docked inside their ship. Nothing
+ * targets them, and stray shots and blasts pass them by.
  */
-export function isNeutral(c: Combatant): boolean {
-  return isUnit(c) && c.wreckageId !== "";
+export function isInert(c: Combatant): boolean {
+  return isUnit(c) && (c.wreckageId !== "" || c.docked);
 }
 
 /** All Combatants are tagged with a "team" — same team = friendly. */
@@ -143,7 +143,7 @@ export function nearestFriendlyDamaged(
     if (c.hp >= c.maxHp) continue;
     if (teamOf(c) !== team) continue;
     if (c.id === selfId) continue;
-    if (isNeutral(c)) continue;
+    if (isInert(c)) continue;
     const d = Math.hypot(c.x - x, c.y - y);
     if (d < bestDist) {
       bestDist = d;
@@ -168,7 +168,7 @@ export function nearestEnemy(
   let bestDist = radius;
   for (const c of allCombatants(state)) {
     if (c.hp <= 0 || teamOf(c) === team) continue;
-    if (isNeutral(c)) continue;
+    if (isInert(c)) continue;
     const d = Math.hypot(c.x - x, c.y - y);
     if (d < bestDist) {
       bestDist = d;

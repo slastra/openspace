@@ -58,6 +58,8 @@ export const Player = schema(
     /** Live owned-unit count (excludes wreckage orphans). Maintained by
      *  the server alongside `supplyUsed`; server-only, for the unit cap. */
     ownedUnitCount: t.number().noSync().default(0),
+    /** Server-only. Server time until which a recall keeps drones in. */
+    recallUntil: t.number().noSync().default(0),
   },
   "Player",
 );
@@ -91,16 +93,20 @@ export const Unit = schema(
     targetId: t.string().default(""),
     /** Server-only (noSync). Per-owner ordinal: a spawn or claim takes the
      *  owner's lowest free value, and survivors are never renumbered when a
-     *  peer dies. Picks which units sleep when over the supply cap, staggers
+     *  peer dies. Picks which units are grounded when over the supply cap, staggers
      *  target re-acquisition, and breaks ties in formation slot assignment. */
     slotIndex: t.number().noSync().default(0),
     /** Set when this unit is orphaned by its owner's death — it orbits the
      *  named wreckage instead of chasing/mining/etc. Cleared when claimed. */
     wreckageId: t.string().default(""),
-    /** Set when the owner has insufficient supply cap to support this unit
-     *  (computed per-tick from slotIndex priority). Same inert-orbit behavior
-     *  as orphans, just anchored to the owner ship. Clears once supply recovers. */
-    deactivated: t.boolean().default(false),
+    /** Inside its ship: hidden, untouchable and healing. `x`, `y` are stale. */
+    docked: t.boolean().default(false),
+    /** Server-only. On its way back to a bay (see server/src/carrier.ts). */
+    returning: t.boolean().noSync().default(false),
+    /** Server-only. Seconds deployed without a target. */
+    idleSeconds: t.number().noSync().default(0),
+    /** Server-only. Over the supply cap: stays docked until there is room. */
+    grounded: t.boolean().noSync().default(false),
   },
   "Unit",
 );

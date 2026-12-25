@@ -44,13 +44,13 @@ import {
   WRECKAGE_LIFETIME_MS,
   Wreckage,
   wreckageHalfSize,
-  DASH_FLEET_BURN_DPS,
+  DASH_BURN_DPS,
   MODULE_KIND_META,
   Combatant,
   applyDamage,
   clamp,
   contactRadiusOf,
-  isNeutral,
+  isInert,
   isPlayer,
   GameEvent,
   isInvulnerable,
@@ -77,6 +77,7 @@ import {
   setColliderOwnerBit,
   stepWorld,
 } from "./physics.js";
+import { CarrierState, homeTarget, runCarriers, undock } from "./carrier.js";
 import { KindBehavior, Velocity, lookupKind } from "./behaviors.js";
 import {
   FormationState,
@@ -202,6 +203,8 @@ export interface SimContext {
   moduleCooldownById: Map<string, number>;
   /** Every ship's hull, by owner. Rebuilt at the top of every tick. */
   hulls: Map<string, Hull>;
+  /** Per-ship drone launch state, by owner. Maintained by `runCarriers`. */
+  carriers: Map<string, CarrierState>;
   /** Owner-bit lookup from sessionId — lets claimed units pass through
    *  their new ship. Optional so existing test SimContexts that don't
    *  build the room scaffolding still construct cleanly. */
@@ -224,8 +227,8 @@ export function simulateTick(
   rebuildHulls(state, ctx.hulls);
   applyPlayerInputs(state, inputQueues, bodyRefs, ctx);
   advanceConstruction(state);
-  applySupplyDeactivation(state);
   rebuildTickGrids(ctx.grids, state);
+  runCarriers(state, bodyRefs, (id) => hullOf(ctx, id), ctx);
   runUnitAI(state, bodyRefs, ctx);
   stepWorld(phys);
   // Ships first: contact damage uses how fast they really moved.
@@ -243,7 +246,7 @@ export function simulateTick(
   runMedbays(state, ctx);
   runShieldAuras(state, ctx);
   stepProjectiles(state, ctx);
-  burnFleetWhileDashing(state);
+  burnWhileDashing(state);
   runExplosions(state, ctx);
   claimWreckages(state, bodyRefs, phys, ctx);
   return cullAndRespawn(state, bodyRefs, phys, ctx);
@@ -343,60 +346,6 @@ function applyPlayerInputs(
 }
 
 
-/**
- * Deactivate units when their owner is over supply cap. Sorts each owner's
- * units by `slotIndex` desc and flips the highest-slot ones to deactivated
- * until the active total fits under `supplyCap`. Stable per-unit (slotIndex
- * doesn't reshuffle on death), so the same units stay deactivated across
- * ticks until the cap recovers — no flicker.
- *
- * Orphan units (wreckageId set) are skipped — they're not on the cap.
- */
-function applySupplyDeactivation(state: ArenaState) {
-  const byOwner = new Map<string, Unit[]>();
-  for (const u of state.units.values()) {
-    if (u.wreckageId) {
-      u.deactivated = false;
-      continue;
-    }
-    let list = byOwner.get(u.ownerId);
-    if (!list) {
-      list = [];
-      byOwner.set(u.ownerId, list);
-    }
-    list.push(u);
-  }
-
-  for (const [ownerId, units] of byOwner) {
-    const player = state.players.get(ownerId);
-    if (!player) {
-      for (const u of units) u.deactivated = false;
-      continue;
-    }
-    let totalSupply = 0;
-    for (const u of units) {
-      totalSupply += UNIT_KIND_META[u.kind]?.supplyCost ?? 1;
-    }
-    if (totalSupply <= player.supplyCap) {
-      for (const u of units) u.deactivated = false;
-      continue;
-    }
-    // Over cap: walk highest slotIndex → lowest, deactivating until the
-    // remaining active set fits the cap.
-    units.sort((a, b) => b.slotIndex - a.slotIndex);
-    let overflow = totalSupply - player.supplyCap;
-    for (const u of units) {
-      const cost = UNIT_KIND_META[u.kind]?.supplyCost ?? 1;
-      if (overflow > 0) {
-        u.deactivated = true;
-        overflow -= cost;
-      } else {
-        u.deactivated = false;
-      }
-    }
-  }
-}
-
 function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimContext) {
   // Each owner's commanded velocity this tick (set by applyPlayerInputs):
   // the feed-forward that keeps a formation locked to a moving ship.
@@ -407,10 +356,12 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
       const ref = bodyRefs.get(ownerId);
       return ref ? bodyVelocity(ref.body) : { x: 0, y: 0 };
     },
+    (ownerId) => hullOf(ctx, ownerId).radius,
     TICK_DT,
   );
 
   for (const [unitId, unit] of state.units) {
+    if (unit.docked) continue;
     const ref = bodyRefs.get(unitId);
     if (!ref) continue;
     if (unit.hp <= 0) {
@@ -422,13 +373,15 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
     const { behavior, meta } = resolved;
     const owner = state.players.get(unit.ownerId) ?? null;
 
-    // Orphans (wreckage), over-supply sleepers, and every unit of a
-    // dashing owner (dash doubles as fleet recall) drop their target and
-    // hold formation. Everyone else may engage.
-    const dashing = !unit.wreckageId && owner?.dashing === true;
-    const holding = unit.wreckageId !== "" || unit.deactivated || dashing;
+    // Orphans hold formation around their wreck. Everyone else may engage.
     let desired: Velocity | null = null;
-    if (holding) {
+    if (unit.returning && owner) {
+      // Home to the nearest bay, around any rocks on the way.
+      const home = homeTarget(unit, owner, hullOf(ctx, owner.id), bodyRefs);
+      desired =
+        detourVelocity(unit, home, meta.contactRadius, ctx.grids, meta.formationSpeed * DETOUR_SPEED_FACTOR) ??
+        holdFormation(unit, home, meta.formationSpeed);
+    } else if (unit.wreckageId) {
       unit.targetId = "";
     } else {
       const target = currentTarget(unit, behavior, meta, state, ctx);
@@ -441,15 +394,12 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
     }
     if (!desired) {
       const slot = formation.get(unitId);
-      // While dashing, cap the catch-up below the kind's formation speed so
-      // units that fell out of formation rejoin without overshooting.
       if (slot) {
-        const cap = dashing ? meta.attackSpeed : meta.formationSpeed;
         // Rounding an obstacle goes slower, so the unit can follow the
         // rim's curve instead of skidding into it.
         desired =
-          detourVelocity(unit, slot, meta.contactRadius, ctx.grids, cap * DETOUR_SPEED_FACTOR) ??
-          holdFormation(unit, slot, cap);
+          detourVelocity(unit, slot, meta.contactRadius, ctx.grids, meta.formationSpeed * DETOUR_SPEED_FACTOR) ??
+          holdFormation(unit, slot, meta.formationSpeed);
       } else {
         desired = { vx: 0, vy: 0 };
       }
@@ -474,7 +424,7 @@ const DETOUR_SPEED_FACTOR = 0.5;
  * searches for the whole world). That includes idle units: a parked swarm
  * with nothing in range would otherwise search every tick for every unit,
  * and a new threat is still picked up within 100 ms. A unit whose target
- * died or turned neutral re-acquires immediately.
+ * died or docked re-acquires immediately.
  */
 function currentTarget(
   unit: Unit,
@@ -489,9 +439,9 @@ function currentTarget(
     const held =
       lookupCombatant(state, unit.targetId) ??
       ((state.asteroids.get(unit.targetId) as unknown as Combatant) || null);
-    // Neutral = a wreckage orphan: projectiles skip those, so a gunner held
-    // on one would fire at a ghost forever.
-    if (held && held.hp > 0 && !isNeutral(held)) return held;
+    // Projectiles skip inert units, so a gunner held on one would fire at a
+    // ghost forever.
+    if (held && held.hp > 0 && !isInert(held)) return held;
   }
   return behavior.acquireTarget(unit, state, meta, ctx.grids);
 }
@@ -598,6 +548,7 @@ function moveShips(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
 
 function readBackUnits(state: ArenaState, bodyRefs: Map<string, BodyRef>) {
   for (const [unitId, unit] of state.units) {
+    if (unit.docked) continue;
     const ref = bodyRefs.get(unitId);
     if (!ref) continue;
     const pos = bodyPosition(ref.body);
@@ -706,7 +657,7 @@ function resolveCollisions(
     if (a.hp <= 0 || b.hp <= 0) return;
     // Orphans (wreckage swarm) are inert — bodies still bump physically
     // (Rapier already resolved separation), but no damage is exchanged.
-    if (isNeutral(a) || isNeutral(b)) return;
+    if (isInert(a) || isInert(b)) return;
     const refA = bodyRefs.get(a.id);
     const refB = bodyRefs.get(b.id);
     if (!refA || !refB) return;
@@ -800,7 +751,7 @@ function runUnitAbilities(state: ArenaState, ctx: SimContext) {
       ctx.unitCooldownById.set(unit.id, cooldown);
     }
     if (unit.hp <= 0) continue;
-    if (unit.wreckageId || unit.deactivated) continue; // orphans + sleeping units don't fire
+    if (isInert(unit)) continue;
     const meta = UNIT_KIND_META[unit.kind];
     if (!meta) continue;
     const dmg = meta.abilityDamage ?? 0;
@@ -919,6 +870,7 @@ function runModuleAbilities(state: ArenaState, ctx: SimContext) {
       if (
         held &&
         held.hp > 0 &&
+        !isInert(held) &&
         teamOf(held) !== s.ownerId &&
         Math.hypot(held.x - s.x, held.y - s.y) <= range * 1.1
       ) {
@@ -981,30 +933,11 @@ function spawnProjectile(
   state.projectiles.set(p.id, p);
 }
 
-/**
- * Per-tick fleet burn — every owned unit of a player who's currently
- * dashing eats `DASH_FLEET_BURN_DPS * TICK_DT` HP. Engine wash also burns
- * the player ship itself so sustained thrust eventually kills the captain
- * (~8s on a fresh 100 HP ship).
- *
- * Damage flows through `applyDamage` so shielders + repair drones can
- * actively offset the burn. Friendly AOE explosions on death don't
- * chain back into the player's own units (cross-team only) so a fleet
- * collapse doesn't cascade-wipe.
- */
-function burnFleetWhileDashing(state: ArenaState) {
-  const burning = new Set<string>();
-  const dmg = DASH_FLEET_BURN_DPS * TICK_DT;
-  for (const [id, p] of state.players) {
-    if (!p.dashing || p.hp <= 0) continue;
-    burning.add(id);
-    if (!isInvulnerable(p, state.serverTime)) applyDamage(p, dmg);
-  }
-  if (burning.size === 0) return;
-  for (const u of state.units.values()) {
-    if (u.hp <= 0) continue;
-    if (!burning.has(u.ownerId)) continue;
-    applyDamage(u, dmg);
+/** Dashing burns the ship's own core, so held thrust ends up killing its
+ *  pilot (in about 8 s from full HP). */
+function burnWhileDashing(state: ArenaState) {
+  for (const p of state.players.values()) {
+    if (p.dashing && p.hp > 0 && !isInvulnerable(p, state.serverTime)) applyDamage(p, DASH_BURN_DPS * TICK_DT);
   }
 }
 
@@ -1038,7 +971,7 @@ function runExplosions(state: ArenaState, ctx: SimContext) {
         if (c.id === unit.id) return;
         if (c.hp <= 0) return;
         if (teamOf(c) === team) return;
-        if (isNeutral(c)) return;
+        if (isInert(c)) return;
         const dx = c.x - unit.x;
         const dy = c.y - unit.y;
         const d2 = dx * dx + dy * dy;
@@ -1102,7 +1035,7 @@ function stepProjectiles(state: ArenaState, ctx: SimContext) {
     ctx.grids.combatants.forEachOtherTeamInRadius(p.team, p.x, p.y, PROJECTILE_HIT_QUERY_RADIUS, (c) => {
       if (c.hp <= 0) return;
       if (teamOf(c) === p.team) return;
-      if (isNeutral(c)) return;
+      if (isInert(c)) return;
       const r = contactRadiusOf(c) + PROJECTILE_RADIUS;
       const dx = c.x - p.x;
       const dy = c.y - p.y;
@@ -1138,7 +1071,7 @@ const AURA_PERIOD_TICKS = 3;
 function runShieldAuras(state: ArenaState, ctx: SimContext) {
   for (const shielder of state.units.values()) {
     if (shielder.hp <= 0) continue;
-    if (shielder.wreckageId || shielder.deactivated) continue; // orphans + sleeping don't project
+    if (isInert(shielder)) continue;
     if ((ctx.tickIndex + shielder.slotIndex) % AURA_PERIOD_TICKS !== 0) continue;
     const meta = UNIT_KIND_META[shielder.kind];
     const range = meta?.shieldRange ?? 0;
@@ -1202,7 +1135,7 @@ function runMedbays(state: ArenaState, ctx: SimContext) {
 function runRepairs(state: ArenaState) {
   for (const unit of state.units.values()) {
     if (unit.hp <= 0) continue;
-    if (unit.wreckageId || unit.deactivated) continue; // orphans + sleeping don't heal
+    if (isInert(unit)) continue;
     if (!unit.targetId) continue;
     const meta = UNIT_KIND_META[unit.kind];
     const hps = meta?.repairHps ?? 0;
@@ -1258,7 +1191,7 @@ function mineAsteroids(
 function mineWithUnits(state: ArenaState, creditAccrual: Map<string, number>) {
   for (const unit of state.units.values()) {
     if (unit.hp <= 0) continue;
-    if (unit.wreckageId || unit.deactivated) continue; // orphans + sleeping don't extract
+    if (isInert(unit)) continue;
     if (!unit.targetId) continue;
     const meta = UNIT_KIND_META[unit.kind];
     const dps = meta?.miningDps ?? 0;
@@ -1409,8 +1342,8 @@ export function takeLowestFreeSlot(taken: Set<number>): number {
 
 /**
  * Take a module off its ship: collider, side tables, and the supply a
- * finished one was adding. Units over a lowered cap stay but sleep (see
- * applySupplyDeactivation).
+ * finished one was adding. Drones over a lowered cap are
+ * grounded, not lost (see carrier.ts).
  */
 export function removeModule(
   state: ArenaState,
@@ -1429,6 +1362,9 @@ export function removeModule(
   ctx.moduleCooldownById.delete(m.id);
   ctx.lastAttackerByVictim.delete(m.id);
 }
+
+/** How far from a dead ship's core its docked drones reappear. */
+const SPILL_RADIUS = 30;
 
 /** Largest hull there is room for: the far corner of the build grid. */
 const MAX_HULL_RADIUS = Math.hypot(HULL_MAX_CELL, HULL_MAX_CELL) * MODULE_CELL + MODULE_RADIUS;
@@ -1634,6 +1570,12 @@ function cullAndRespawn(
         for (const u of state.units.values()) {
           if (u.ownerId === id && !u.wreckageId) {
             u.wreckageId = wid;
+            // Drones that were inside spill out around the wreck.
+            if (u.docked) {
+              const angle = Math.random() * Math.PI * 2;
+              undock(u, player.x + Math.cos(angle) * SPILL_RADIUS, player.y + Math.sin(angle) * SPILL_RADIUS, bodyRefs);
+            }
+            u.returning = false;
             u.targetId = "";
           }
         }
@@ -1675,7 +1617,7 @@ function cullAndRespawn(
   for (const player of state.players.values()) {
     if (!player.focusTargetId) continue;
     const combatant = lookupCombatant(state, player.focusTargetId);
-    if (combatant && combatant.hp > 0 && !isNeutral(combatant)) continue;
+    if (combatant && combatant.hp > 0 && !isInert(combatant)) continue;
     const asteroid = state.asteroids.get(player.focusTargetId);
     if (asteroid && asteroid.hp > 0) continue;
     player.focusTargetId = "";

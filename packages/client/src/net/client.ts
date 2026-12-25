@@ -138,7 +138,7 @@ export interface UnitSnapshot {
   /** Per-fire counter — see ModuleSnapshot.fireCount. */
   fireCount: number;
   targetId: string;
-  deactivated: boolean;
+  docked: boolean;
   serverTime: number;
 }
 
@@ -488,7 +488,7 @@ function toUnitSnapshot(
     maxShield: u.maxShield,
     fireCount: u.fireCount,
     targetId: u.targetId,
-    deactivated: u.deactivated,
+    docked: u.docked,
     serverTime,
   };
 }
