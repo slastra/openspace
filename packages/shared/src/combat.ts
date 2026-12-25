@@ -75,7 +75,10 @@ export function applyDamage(c: Combatant, amount: number): number {
     remaining -= absorbed;
   }
   if (remaining > 0) {
-    c.hp = Math.max(0, c.hp - remaining);
+    // HP syncs as a whole number: under 1 would be alive here but dead to
+    // every client.
+    const left = c.hp - remaining;
+    c.hp = left < 1 ? 0 : left;
   }
   return amount;
 }

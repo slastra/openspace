@@ -290,10 +290,7 @@ export function homeTarget(
   unit: Unit,
   ship: Player,
   hull: Hull,
-  bodyRefs: Map<string, BodyRef>,
 ): { x: number; y: number; vx: number; vy: number } {
   const dock = nearestDock(unit, dockPoints(ship, hull));
-  const ref = bodyRefs.get(ship.id);
-  const v = ref ? bodyVelocity(ref.body) : { x: 0, y: 0 };
-  return { x: dock.x, y: dock.y, vx: v.x, vy: v.y };
+  return { x: dock.x, y: dock.y, vx: ship.movedVx, vy: ship.movedVy };
 }

@@ -377,7 +377,7 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
     let desired: Velocity | null = null;
     if (unit.returning && owner) {
       // Home to the nearest bay, around any rocks on the way.
-      const home = homeTarget(unit, owner, hullOf(ctx, owner.id), bodyRefs);
+      const home = homeTarget(unit, owner, hullOf(ctx, owner.id));
       desired =
         detourVelocity(unit, home, meta.contactRadius, ctx.grids, meta.formationSpeed * DETOUR_SPEED_FACTOR) ??
         holdFormation(unit, home, meta.formationSpeed);
@@ -539,8 +539,12 @@ function moveShips(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
         pos.y = clear.y;
       }
     }
-    player.x = clamp(pos.x, 0, WORLD_WIDTH);
-    player.y = clamp(pos.y, 0, WORLD_HEIGHT);
+    const x = clamp(pos.x, 0, WORLD_WIDTH);
+    const y = clamp(pos.y, 0, WORLD_HEIGHT);
+    player.movedVx = (x - player.x) / TICK_DT;
+    player.movedVy = (y - player.y) / TICK_DT;
+    player.x = x;
+    player.y = y;
     // Rotation was already set in applyPlayerInputs.
     for (const m of hull.modules) positionModule(m, player);
   }
@@ -1459,11 +1463,9 @@ function cullAndRespawn(
     const unit = state.units.get(id)!;
     const owner = state.players.get(unit.ownerId);
     const cost = UNIT_KIND_META[unit.kind]?.supplyCost ?? 0;
-    if (owner && cost > 0) {
-      owner.supplyUsed = Math.max(0, owner.supplyUsed - cost);
-    }
-    // Orphans (wreckageId set) left this count when their owner died.
+    // Orphans (wreckageId set) left these counts when their owner died.
     if (owner && unit.wreckageId === "") {
+      owner.supplyUsed = Math.max(0, owner.supplyUsed - cost);
       owner.ownedUnitCount = Math.max(0, owner.ownedUnitCount - 1);
     }
     const ref = bodyRefs.get(id);

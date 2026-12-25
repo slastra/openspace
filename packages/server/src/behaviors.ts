@@ -2,6 +2,7 @@ import {
   ArenaState,
   Asteroid,
   Combatant,
+  MAX_HULL_RADIUS,
   UNIT_KIND_META,
   Unit,
   UnitKindMeta,
@@ -74,6 +75,14 @@ function isHeld(unit: Unit, target: Combatant, state: ArenaState, meta: UnitKind
   const owner = state.players.get(unit.ownerId);
   if (meta.role === "attack" && owner) return inControlRange(owner, target);
   return Math.hypot(target.x - unit.x, target.y - unit.y) <= meta.releaseRadius;
+}
+
+/** Whether a working drone's ship could launch it at `target` (`range` from
+ *  the edge of its hull). A drone keeps such a target even beyond its own
+ *  reach: dropping it would send it home, only to launch again. */
+function shipReaches(unit: Unit, target: { x: number; y: number }, state: ArenaState, range: number): boolean {
+  const ship = state.players.get(unit.ownerId);
+  return !!ship && Math.hypot(target.x - ship.x, target.y - ship.y) <= range + MAX_HULL_RADIUS;
 }
 
 /** Sticky nearest-enemy targeting — most attack kinds reuse this. */
@@ -200,7 +209,7 @@ const REPAIR_BEHAVIOR: KindBehavior = {
         held.hp > 0 &&
         held.hp < held.maxHp &&
         teamOf(held) === teamOf(unit) &&
-        Math.hypot(held.x - unit.x, held.y - unit.y) <= range * 1.2
+        (Math.hypot(held.x - unit.x, held.y - unit.y) <= range * 1.2 || shipReaches(unit, held, state, range))
       ) {
         return held;
       }
@@ -257,7 +266,7 @@ const MINER: KindBehavior = {
     if (focus) return focus as unknown as Combatant;
     if (unit.targetId) {
       const held = state.asteroids.get(unit.targetId);
-      if (held && held.hp > 0 && Math.hypot(held.x - unit.x, held.y - unit.y) <= range) {
+      if (held && held.hp > 0 && (Math.hypot(held.x - unit.x, held.y - unit.y) <= range || shipReaches(unit, held, state, range))) {
         // Adapt to the Combatant return shape — the simulator only reads .id
         // off the result to assign targetId. nearestAsteroid + Asteroid both
         // have `id`, so reuse the same channel without widening the union.

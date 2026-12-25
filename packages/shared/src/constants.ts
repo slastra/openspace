@@ -44,6 +44,8 @@ export const SALVAGE_LOCK_MS = 3000;
 export const HULL_MAX_CELL = 4;
 /** Modules one ship can carry, not counting its core. */
 export const MAX_MODULES_PER_SHIP = 25;
+/** Farthest any part of a hull can be from its core. */
+export const MAX_HULL_RADIUS = Math.SQRT2 * HULL_MAX_CELL * MODULE_CELL + MODULE_RADIUS;
 
 /** Speed multiplier applied to the player ship while sustained dash is held. */
 export const DASH_SPEED_MULTIPLIER = 2.0;

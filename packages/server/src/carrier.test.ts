@@ -174,4 +174,67 @@ describe("carrier drones", () => {
     seconds(w, 5);
     expect(ids(w).every((u) => u.ownerId === "b" && u.docked)).toBe(true);
   });
+
+  it("dock while the ship pushes against a rock", async () => {
+    const { w, ship, drones } = await carrier("gunner", 2);
+    w.addAsteroid(3080, 3000, 50);
+    const foe = w.addPlayer("b", 3000, 3500);
+    foe.invulnerableUntil = 1e12;
+    const push = (s: number) => {
+      for (let i = 0; i < s * TICK_RATE_HZ; i++) {
+        w.pushInput("a", 9000, 3000);
+        w.tick();
+      }
+    };
+    push(1);
+    expect(deployed(w)).toBe(2);
+    foe.hp = 0;
+    push(4);
+    expect(ship.x).toBeLessThan(3080);
+    for (const u of drones) expect(u.docked).toBe(true);
+  });
+
+  it.each(["miner", "repair"])("a %s launched at the edge of its ship's reach stays on the job", async (kind) => {
+    const { w, ship, drones } = await carrier(kind, 1);
+    ship.rotation = 2;
+    for (let i = 1; i <= 4; i++) w.addModule("a", i === 4 ? "bay" : "hull", -i, 0);
+    let done: () => boolean;
+    if (kind === "repair") {
+      for (let i = 1; i <= 3; i++) w.addModule("a", "hull", i, 0);
+      const hurt = w.addModule("a", "armor", 4, 0);
+      hurt.hp = 60;
+      done = () => hurt.hp >= hurt.maxHp;
+    } else {
+      const at = { x: 3000 + Math.cos(2) * 700, y: 3000 + Math.sin(2) * 700 };
+      const rock = w.addAsteroid(at.x, at.y, 30);
+      done = () => rock.hp < rock.maxHp;
+    }
+    let launches = 0;
+    let wasDocked = true;
+    for (let i = 0; i < 25 * TICK_RATE_HZ && !done(); i++) {
+      w.tick();
+      if (wasDocked && !drones[0]!.docked) launches++;
+      wasDocked = drones[0]!.docked;
+    }
+    expect(done()).toBe(true);
+    expect(launches).toBe(1);
+  });
+
+  it("orphans dying don't free up supply their old owner no longer uses", async () => {
+    const { w, ship, drones } = await carrier("gunner", 1);
+    drones[0]!.docked = false;
+    drones[0]!.wreckageId = "w1";
+    ship.supplyUsed = 4;
+    drones[0]!.hp = 0;
+    w.tick();
+    expect(ship.supplyUsed).toBe(4);
+  });
+
+  it("a core worn below 1 HP is dead, as clients will see it", async () => {
+    const { w, ship } = await carrier("gunner", 0);
+    ship.hp = 1.2;
+    w.pushInput("a", 9000, 3000, { dash: true });
+    w.tick();
+    expect(ship.hp).toBe(0);
+  });
 });

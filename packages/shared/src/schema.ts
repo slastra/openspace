@@ -60,6 +60,10 @@ export const Player = schema(
     ownedUnitCount: t.number().noSync().default(0),
     /** Server-only. Server time until which a recall keeps drones in. */
     recallUntil: t.number().noSync().default(0),
+    /** Server-only: how it really moved last tick, in units/s. Unlike the
+     *  commanded velocity this is zero for a ship held up by a rock. */
+    movedVx: t.number().noSync().default(0),
+    movedVy: t.number().noSync().default(0),
   },
   "Player",
 );

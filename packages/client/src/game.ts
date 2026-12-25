@@ -500,7 +500,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const r = remotes.get(sessionId);
       if (!r) return;
       // The player left the game: fire one death burst at last seen pos.
-      if (!leftView(r.renderedX, r.renderedY)) {
+      if (r.hp > 0 && !leftView(r.renderedX, r.renderedY)) {
         effects.add(createDeathBurst(r.renderedX, r.renderedY, r.color));
       }
       r.destroy(renderer);

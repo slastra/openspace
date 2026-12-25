@@ -638,6 +638,13 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         next.add(c.id);
       });
 
+      // A ship that dies in view stays there as a wreck in progress: clients
+      // need it to show the hull coming apart.
+      for (const [id, p] of this.state.players) {
+        if (p.hp > 0 || next.has(id) || !prev.has(id)) continue;
+        if ((p.x - player.x) ** 2 + (p.y - player.y) ** 2 <= outerSq) next.add(id);
+      }
+
       // Modules, with whichever ships made it into view.
       for (const [ownerId, modules] of modulesByOwner) {
         if (!next.has(ownerId)) continue;
