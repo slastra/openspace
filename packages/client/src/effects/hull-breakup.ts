@@ -2,6 +2,7 @@ import { Container } from "pixi.js";
 import { createModuleView } from "../render/modules.js";
 import { createExplosion } from "./explosion.js";
 import type { Effect } from "./manager.js";
+import { WHOLE } from "../render/destroy.js";
 
 const DRIFT_SECONDS = 1.6;
 const DRIFT_SPEED = 55;
@@ -60,7 +61,7 @@ export function createDelayedBlast(
       if (blast) return blast.update(dt);
       left -= dt;
       if (left > 0) return true;
-      piece.destroy({ children: true });
+      piece.destroy(WHOLE);
       blast = createExplosion(at.x, at.y, radius, color);
       container.addChild(blast.container);
       onBlast();

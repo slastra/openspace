@@ -2,6 +2,7 @@ import { Renderer } from "../render/renderer.js";
 import { UnitView, createUnitSpriteView } from "../render/units.js";
 import { RemoteInterpolator } from "../interpolation.js";
 import { UnitSnapshot } from "../net/client.js";
+import { WHOLE } from "../render/destroy.js";
 
 const LAUNCH_POP_SECONDS = 0.18;
 /** How long a drone takes to shrink into its bay. It is drawn a little
@@ -123,7 +124,7 @@ export class Unit {
 
   destroy(renderer: Renderer) {
     renderer.units.removeChild(this.view.container);
-    this.view.container.destroy({ children: true });
+    this.view.container.destroy(WHOLE);
   }
 }
 

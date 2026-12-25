@@ -2,6 +2,7 @@ import { asteroidRadius } from "@openspace/shared";
 import { Renderer } from "../render/renderer.js";
 import { AsteroidView, asteroidSeed, createAsteroidView } from "../render/asteroids.js";
 import { AsteroidSnapshot } from "../net/client.js";
+import { WHOLE } from "../render/destroy.js";
 
 /**
  * Client-side mirror of a server Asteroid. Static — no interpolation
@@ -60,7 +61,7 @@ export class Asteroid {
 
   destroy(renderer: Renderer) {
     renderer.entities.removeChild(this.view.container);
-    this.view.container.destroy({ children: true });
+    this.view.container.destroy(WHOLE);
   }
 }
 

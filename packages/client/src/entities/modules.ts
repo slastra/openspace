@@ -3,6 +3,7 @@ import { HullPose, MODULE_BUILD_START_HP_FRAC, MODULE_KIND_META, cellToWorld, mo
 import { Renderer } from "../render/renderer.js";
 import { ModuleView, createModuleView } from "../render/modules.js";
 import { ModuleSnapshot } from "../net/client.js";
+import { WHOLE } from "../render/destroy.js";
 
 /**
  * Client-side mirror of a server Module. The server doesn't send where it is
@@ -117,9 +118,9 @@ export class Hulls {
     const hull = this.byOwner.get(m.ownerId);
     if (!hull) return;
     hull.modules = hull.modules.filter((other) => other !== m);
-    m.view.container.destroy({ children: true });
+    m.view.container.destroy(WHOLE);
     if (hull.modules.length > 0) return;
-    hull.container.destroy({ children: true });
+    hull.container.destroy(WHOLE);
     this.byOwner.delete(m.ownerId);
   }
 

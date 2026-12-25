@@ -2,6 +2,7 @@ import { Application, Container, Rectangle } from "pixi.js";
 import { MODULE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
 import { createModuleView } from "./modules.js";
 import { createUnitBody } from "./units.js";
+import { WHOLE } from "./destroy.js";
 
 const ICON_PX = 48;
 const ICON_PADDING = 0.85;
@@ -51,6 +52,6 @@ function snapshot(app: Application, body: Container): HTMLCanvasElement {
     clearColor: "rgba(0,0,0,0)",
   });
 
-  wrap.destroy({ children: true });
+  wrap.destroy(WHOLE);
   return canvas as HTMLCanvasElement;
 }
