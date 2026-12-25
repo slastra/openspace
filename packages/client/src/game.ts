@@ -483,6 +483,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
         sfx.play("bigExplode");
         renderer.camera.shake(14);
         local.ship.container.visible = false;
+        // Placing holds the ship still; don't carry that into the next one.
+        cancelModes();
         // The kill event follows this patch and fills in killedBy.
         hud.killedBy = null;
         hud.wreckDrones = fleet;
