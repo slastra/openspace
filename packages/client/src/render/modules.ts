@@ -253,6 +253,8 @@ export function createPlacementGhost(): {
       container.rotation = pose.rotation;
       upright.rotation = -pose.rotation;
       cursor.position.set(cell.gx * SIZE, cell.gy * SIZE);
+      // The cursor rests on the core between touches: not a rejected choice.
+      cursor.visible = cell.gx !== 0 || cell.gy !== 0;
       const hull = modules.map((m) => `${m.gx},${m.gy}`).join(" ");
       if (hull === lastHull && open.context.instructions.length > 0) return;
       lastHull = hull;

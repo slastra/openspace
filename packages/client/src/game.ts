@@ -745,6 +745,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         renderer.camera.setTarget(local.prediction.position.x, local.prediction.position.y);
       }
     }
+    renderer.camera.setCloseUp(isTouch && (placing !== null || recycling));
     renderer.camera.apply();
     sfx.setListener(renderer.camera.x, renderer.camera.y, renderer.app.screen.width);
 

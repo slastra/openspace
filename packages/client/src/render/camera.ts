@@ -20,6 +20,8 @@ export interface Camera {
   shake(amount: number): void;
   /** Multiply the player's zoom preference (wheel, pinch), clamped. */
   zoomBy(factor: number): void;
+  /** Zoom in for building on a touch screen, and ease back out after. */
+  setCloseUp(on: boolean): void;
   screenToWorld(screenX: number, screenY: number): { x: number; y: number };
 }
 
@@ -28,6 +30,9 @@ export interface Camera {
  *  would show things popping in and out. */
 const MAX_VIEW_HALF_EXTENT = AOI_RADIUS_U - 100;
 const MAX_ZOOM = 1.6;
+/** Makes a hull cell 40px, big enough for a thumb, while the whole build
+ *  grid (9 cells) still fits across a phone. */
+const CLOSE_UP_ZOOM = 1.25;
 /** Small screens zoom out so a phone sees about as much as a laptop. */
 const COMFORT_SHORT_SIDE_U = 620;
 
@@ -41,6 +46,9 @@ export function createCamera(
   let zoom = 1;
   /** Player's wheel/pinch adjustment on top of the screen-size default. */
   let userZoom = 1;
+  let closeUp = false;
+  /** 0 to 1: how far the close-up has eased in. */
+  let closeUpMix = 0;
   let shakeMag = 0;
   let lastApply = performance.now();
 
@@ -60,10 +68,12 @@ export function createCamera(
   const apply = () => {
     const { w, h } = screen();
     const { min, base } = zoomLimits(w, h);
-    zoom = Math.max(min, Math.min(MAX_ZOOM, base * userZoom));
     const now = performance.now();
     const dt = Math.min(0.1, (now - lastApply) / 1000);
     lastApply = now;
+    zoom = Math.max(min, Math.min(MAX_ZOOM, base * userZoom));
+    closeUpMix += ((closeUp ? 1 : 0) - closeUpMix) * (1 - Math.exp(-dt * 14));
+    zoom += Math.max(0, CLOSE_UP_ZOOM - zoom) * closeUpMix;
     let sx = 0;
     let sy = 0;
     if (shakeMag > 0.05) {
@@ -104,6 +114,9 @@ export function createCamera(
       // Clamp the preference itself so zooming past a limit doesn't bank
       // invisible "extra" zoom that must be scrolled back first.
       userZoom = Math.max(min / base, Math.min(MAX_ZOOM / base, userZoom * factor));
+    },
+    setCloseUp(on) {
+      closeUp = on;
     },
     screenToWorld(screenX, screenY) {
       const { w, h } = screen();

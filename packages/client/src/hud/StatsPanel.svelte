@@ -87,7 +87,7 @@
   <div class="meters">
     <div class="meter">
       <div class="meter-head">
-        <span class="hud-label">Hull</span>
+        <span class="hud-label">Core</span>
         <span class="num">
           {Math.max(0, Math.round(hud.hp))}<span class="dim">/{hud.maxHp}</span>
           {#if hud.maxShield > 0}<span class="shield-num"> +{Math.round(hud.shield)}</span>{/if}
