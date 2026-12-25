@@ -1,6 +1,6 @@
 # openspace
 
-Multiplayer top-down space arena: mine asteroids, build bases and turrets, command drones, fight other players.
+Multiplayer top-down space arena: build a ship out of modules, launch drones from it, mine asteroids and fight other players.
 
 ![openspace gameplay](docs/screenshot.png)
 
@@ -14,27 +14,31 @@ rendering, Colyseus state sync, Svelte 5 HUD.
 | Key | Action |
 | --- | --- |
 | Mouse | Steer toward cursor |
-| **Left-click** | Designate focus target: owned attack units pursue and fire on the picked enemy / miners pursue the picked asteroid. Click empty space to clear. |
-| **Space** (hold) | Recall fleet + sustained dash (burns your own units while held) |
-| **A / S / D / F / G / H** | Spawn rammer / miner / gunner / laser / repair / shielder |
-| **Q / W / E / R / T** | Toggle base / supply / turret / wall / medbay placement (click to place) |
-| **X** | Recycle mode: click an owned structure for partial credit refund (full refund while it's still being built) |
+| **Left-click** | Focus a target: attack drones go after the picked enemy, miners the picked asteroid, within 900u of your ship. Click empty space to clear. |
+| **Space** (hold) | Recall drones and dash (burns your core while held) |
+| **A / S / D / F / G / H** | Buy a rammer / miner / gunner / laser / repair / shielder drone |
+| **Q / W / E / R / T** | Toggle hull / armor / turret / bay / medbay placement (click a cell next to your ship) |
+| **X** | Recycle mode: click a module for a partial refund (full refund while it's still being built) |
 | **Esc** or **Right-click tap** | Cancel placement / recycle mode |
 | **Right-click hold + drag** | Open radial emote menu, drag to a wedge to send |
 | **F1** | Debug overlay (hitboxes, target lines, prediction divergence) |
 
-You start with a free base (Q) and a small credit pile. Drop the base to
-unlock unit production once it finishes building: units spawn at your
-base and respawn there on death. Every structure takes a few seconds to
-build, and destroying an enemy's pays a bounty. Mine asteroids with miners (per-tick drip while attached), spend
-credits on units and structures, and your base projects a 600u
-**territorial claim** that blocks enemies from building near you. Your
-buildings are one-way: your own units, ship, and projectiles pass
-through them; enemies are stopped. The world center has a no-build spawn
-bubble and fresh ships get **20s of spawn invulnerability**. Lose your
-ship and you drop a gold wreckage square holding your credits +
-orphaned units. First player to touch it claims everything (expires
-after 30s).
+You start as a bare core with 20 minerals. Buy a couple of miners, park
+near an asteroid, and spend what they bring in on modules and drones.
+
+- **Your ship is what you build.** Up to 25 modules go on a grid around
+  the core. Each takes a few seconds to build, and weight slows your
+  flight and turning.
+- **Armor blocks shots.** A shot stops at the first module in its way.
+  Lose the core and the ship is gone.
+- **Sections break off.** Destroy a connector and everything beyond it
+  drifts away, leaving salvage worth half its cost.
+- **Drones live inside.** They launch when there's something to shoot,
+  mine or fix, and come home to heal. Bays raise your supply cap and
+  launch drones faster.
+- **Death** leaves a wreck with your minerals, half your modules' value and
+  your drones. The first player to touch it within 30s takes everything.
+  You respawn as a bare core with 20s of spawn protection.
 
 ## Known landmines
 
@@ -61,19 +65,21 @@ after 30s).
   The collision-group mask is derived from this; raising the cap past
   16 requires switching the bit packing strategy (Rapier groups are
   16+16 bits).
-- **Local predictor and owned structures**: `worldObstacles` in
-  `game.ts` takes the local sessionId so it can skip every structure
-  the local player owns. Without that, prediction collides with
-  buildings the server lets you pass through, producing constant
-  reconciles.
+- **A module shares its ship's body**: `BodyRef.body` of a module is the
+  whole ship. Removing one takes out its collider only; removing the body
+  deletes the ship.
+- **Hull contact lives in shared code**: Rapier doesn't push ships out of
+  rocks. Server and client both call `resolveHull`, because solver
+  push-out left prediction as much as 20u off on a turning hull.
 
 ## How it works
 
 The server runs the whole simulation in Rapier and syncs it to clients
 through Colyseus; each client only sees entities near its ship. The
 client predicts its own ship with the shared `stepPlayer` and
-interpolates everything else. Structures let their owner through by giving
-each player a collision-group bit, which sidesteps pathfinding.
+interpolates everything else. Modules send only their grid cell and their
+place in the world follows from the ship's pose, so a moving hull costs no
+extra bandwidth.
 [docs/architecture.md](docs/architecture.md) has the package layout and
 the authority, combat and event details.
 
@@ -92,7 +98,8 @@ the cursor.
 | `pnpm dev` | Server (2567) + client (5173) with hot reload, in dev sandbox mode (`DEV_SANDBOX=1`: joins start with 100k credits and a 2000 supply cap) |
 | `pnpm typecheck` | Strict TS across all packages (incl. svelte-check) |
 | `pnpm lint` | ESLint over the repo |
-| `pnpm test` | Vitest for shared pure helpers |
+| `pnpm test` | Vitest: shared helpers and server simulation |
+| `pnpm --filter @openspace/server loadtest` | 14 bots that build hulls and buy drones, against a running server |
 | `pnpm build` | Production builds (shared, then server, then client) |
 
-[docs/extending.md](docs/extending.md) covers adding a unit or structure kind.
+[docs/extending.md](docs/extending.md) covers adding a drone or module kind.

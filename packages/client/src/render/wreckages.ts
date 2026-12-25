@@ -11,6 +11,8 @@ export interface WreckageView {
 
 const MINERAL_GOLD = INK.mineral;
 const MINERAL_BRIGHT = INK.mineralBright;
+/** A new wreck swells out of the explosion instead of covering it. */
+const GROW_SECONDS = 0.7;
 
 /**
  * Wreckage square — dead pilot's loot drop. Always rendered in mineral
@@ -97,6 +99,8 @@ export function createWreckageView(
     },
     tick(dt, locked) {
       elapsed += dt;
+      const t = Math.min(1, elapsed / GROW_SECONDS);
+      container.scale.set(1 - (1 - t) ** 3);
       drawAura(locked);
     },
   };

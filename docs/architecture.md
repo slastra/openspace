@@ -6,22 +6,24 @@ How the packages split the work, and how authority, physics, combat and events f
 
 ```
 packages/shared/      cross-process source of truth
-  schema.ts           Colyseus Schema (ArenaState, Player, Unit, Structure, Wreckage, Projectile, Asteroid)
+  schema.ts           Colyseus Schema (ArenaState, Player, Unit, Module, Wreckage, Projectile, Asteroid)
   constants.ts        world dims, tick rate, gameplay tunables
   kinds.ts            UNIT_KIND_META — rammer / miner / gunner / laser / repair / shielder
-  structures.ts       STRUCTURE_KIND_META — base / supply / turret / wall / medbay + recycle math
+  modules.ts          MODULE_KIND_META: hull / armor / turret / bay / medbay, recycle and salvage math
+  hull.ts             hull grid: cell transforms, placement, break-off, line of fire, push-out
   combat.ts           Combatant union; type guards; targeting helpers
   formation.ts        sunflower-disc formation slot layout
-  movement.ts         stepPlayer (used by client prediction; server uses Rapier)
+  movement.ts         stepPlayer (flight and turning, used by server and client prediction)
   types.ts            wire message types (inputs, build/recycle, GameEvent, EmoteMessage)
 
 packages/server/
   rooms/ArenaRoom.ts  Colyseus room; message handlers; SimContext; per-player owner-bit allocator
   physics.ts          Rapier wrapper (bodies, colliders, contact draining, owner-bit collision groups)
-  simulation.ts       per-tick orchestrator: input → AI → step → collisions →
+  simulation.ts       per-tick orchestrator: input → carriers → AI → step → collisions →
                       mining → abilities → repairs → shields → projectiles →
-                      dash burn → explosions → wreckage claim → cull/respawn,
-                      with a transient event channel (kills, base-attack alerts)
+                      dash burn → explosions → wreckage claim → cull/break-off,
+                      with a transient event channel (kills, module bounties)
+  carrier.ts          drone launch, recall, docking and docked healing
   behaviors.ts        per-kind targeting + engage-velocity registry
   formation.ts        per-anchor formation frame, slot assignment, steering
   spatial.ts          uniform-grid neighbor index for O(1) acquire / aura queries
@@ -32,10 +34,10 @@ packages/client/
   net/client.ts       Colyseus wrapper exposing typed snapshots + emote send + onEvent
   prediction.ts       client-side prediction for the local ship
   interpolation.ts    snapshot interpolation for remote entities
-  entities/           LocalPlayer, RemotePlayer, Unit, Structure, Asteroid, Projectile, Wreckage
-  render/             Pixi views (ships, units, structures, minimap, background,
+  entities/           LocalPlayer, RemotePlayer, Unit, Module, Asteroid, Projectile, Wreckage
+  render/             Pixi views (ships, units, modules, minimap, background,
                       wreckages, mining particles, heal tethers, build icons)
-  effects/            death burst, respawn pulse, explosions, beams, bullet pops, emote bubbles
+  effects/            death burst, respawn pulse, explosions, beams, bullet pops, hull breakup, emote bubbles
   hud/                Svelte 5 components — Hud (root), StatsPanel, PlayerList, BuildHud,
                       JoinOverlay, RespawnOverlay, EventFeed (top-center toasts),
                       RadialEmoteMenu (right-drag wheel), DebugPanel, Status
@@ -44,29 +46,30 @@ packages/client/
 
 ## Authority + physics
 
-- **Server runs Rapier.** Players, units, structures, asteroids are all
-  rigid bodies. Most use ball colliders; walls use cuboid colliders so
-  adjacent placements form a continuous barrier with no diagonal gaps.
-  Each tick: write desired velocities, step, drain contact events for
+- **Server runs Rapier.** A ship is one rigid body with a ball collider
+  for the core and one per module; units and asteroids are bodies of their
+  own. Each tick: write desired velocities, step, drain contact events for
   damage, read positions back into the schema.
+- **Hulls are a grid.** Modules sit on 32u cells around the core at (0,0),
+  at most 4 cells out and edge to edge. Only `gx`/`gy` are synced. The
+  server derives world positions from the ship's pose each tick, and the
+  client from the *rendered* ship, so modules never lag their hull.
+- **Rocks push ships in shared code.** The solver ignores ship/asteroid
+  pairs; `resolveHull` moves the hull out instead, on both sides, so
+  prediction agrees while scraping along a rock.
 - **Asteroids shrink as they are mined.** The schema's `radius` is the
   full size and never changes on the wire. Server and client both derive
   the current radius from hp with `asteroidRadius` (shared), so the
   collider, mining reach, pathing and the drawn rock stay in step.
 - **Owner-bit collision groups.** Each player gets one of 15 bits at
-  join (freed at leave). Every structure filters its owner's bit out of
-  its collision mask, so the owner's units, ship, and projectiles pass
-  through freely while enemies still bounce off. This sidesteps
-  pathfinding entirely: units inside a wall ring flow out to engage,
-  units spawn at the base center without being shoved out, and a
-  formation orbiting home flows through its own buildings. Bit transfer
-  is wired into wreckage claim too: claimed units re-collide against
-  their new owner's structures.
+  join (freed at leave). A ship filters its owner's bit out of its
+  collision mask, so its own drones and projectiles pass through the hull
+  while enemies bounce off. Claiming a wreck moves its drones to the new
+  owner's bit.
 - **Client predicts the local ship** kinematically (no Rapier in the
-  browser bundle) using `stepPlayer` from shared. Reconcile snaps to
-  authority when drift exceeds threshold. The predictor's obstacle
-  list excludes every structure the local player owns, so prediction
-  agrees with the server's owner-bit filter.
+  browser bundle) using `stepPlayer` and `resolveHull` from shared.
+  Reconcile snaps to authority when drift exceeds a threshold. Enemy hulls
+  aren't predicted, so bumping one is corrected by reconcile.
 - **Remote ships and units interpolate** server snapshots an adaptive
   delay behind server time (`InterpolationDelay`: one tick plus the
   recent peak of snapshot lateness, floor two ticks, ~67 ms on a steady
@@ -84,8 +87,10 @@ packages/client/
 
 ## Formations
 
-Units that aren't engaging hold a formation around their anchor: the
-owner's ship, or the wreckage they orbit once orphaned.
+Deployed drones that aren't engaging hold a formation around their anchor:
+the owner's ship, or the wreckage they orbit once orphaned. In practice
+that is mostly escorts (laser, shielder). The disc's inner radius grows
+with the hull.
 
 - **Layout** (`shared/src/formation.ts`): a sunflower disc. Slot *i* sits
   at radius `sqrt(R0² + i·A/π)` and angle `i·φ` (the golden angle), so
@@ -107,57 +112,57 @@ owner's ship, or the wreckage they orbit once orphaned.
   inside the world edge drops its velocity along that axis; otherwise the
   feed-forward settles the unit past the clamp, into the lethal boundary.
 - **Obstacles**: when the straight path to a slot crosses an asteroid or
-  an enemy structure (or the slot sits inside one), `detourVelocity` takes
+  an enemy hull (or the slot sits inside one), `detourVelocity` takes
   over: it circles the obstacle's inflated rim toward the slot's side at
   half speed, holding the rim radius, so a formation sweeping over rocks
   flows around them and a slot buried in a rock parks its unit on the rim.
 - **Behaviors only describe combat.** `KindBehavior.engage` returns a
   velocity while the unit is engaging, or `null` to hold formation.
-  Orphans, over-supply sleepers, and the whole fleet of a dashing owner
-  always hold formation. Boid separation applies only to engaging units.
+  Orphans always hold formation, and returning drones fly to their dock. Boid separation applies only to engaging units.
 
 ## Combat + economy
 
 - Every Combatant has hp/maxHp and (optionally) shield/maxShield.
   Damage drains shield first.
-- Collision damage scales with relative velocity (engine-wash from a
-  dashing ship melts your own fleet too).
-- Units acquire nearest enemy in `aggroRadius` (sticky to
-  `releaseRadius`, with neutral-target rejection so dead-player wreckage
-  units don't keep half the map locked on them). Behaviors: ram,
-  kite-and-shoot (hitscan laser, ballistic gunner), repair beam, shield
-  aura, mine.
-- **Manual focus targeting** layered on top: left-click an enemy or
-  asteroid to set `Player.focusTargetId`. Owned attack units (rammer,
-  gunner, laser) pursue that target across the map regardless of
-  aggro/release radii; miners pursue a focused asteroid the same way.
-  A pulsing crosshair tinted to the player's color marks the chosen
-  target. Server clears focus on death and per-tick when the target
-  no longer resolves.
-- Per-player **supply cap** from depots. Excess units flip to a
-  deactivated state and inertly orbit until cap returns.
-- **Base** (Q, free, max 1) gates all unit production and projects a
-  600u territorial claim that blocks enemy structure placement.
-  **Walls** (R) are tough one-way barriers, **turrets** (E) are 96-DPS
-  hitscan defenders, **medbays** (T) heal everything friendly in a
-  320u aura including walls, **supply depots** (W) raise your unit cap.
-  All structures snap to the 100u grid and can be **recycled** (X) for
-  up to 75% of their cost, scaled linearly by remaining HP.
-- **Construction**: a placed structure is a site for its kind's
-  `buildSeconds` (wall 4 s up to turret and medbay 12 s). Until
-  `Structure.completesAt` it does nothing (no firing, healing, supply or
-  unit production) and its HP climbs from 10%. Recycling a site refunds
-  it in full. Destroying an enemy structure pays its `killBounty` (base
-  40), scaled by build progress, with a private `structure-kill` event.
-- **Fleet drag**: the captain's speed is 1 / (1 + fleet / 50), floored
-  at 0.2, so big swarms move far slower than small ones. Dash doubles it.
-- **Spawn safety**: a no-build bubble around world-center prevents
-  walling in the spawn zone, and fresh / respawned ships get 20 seconds
-  of damage immunity (visualized as a pulsing alpha on the ship).
-- **Wreckage**: dying drops a gold square sized by your credit pile,
-  holding your credits and orphaned units. Touch to claim. Expires
-  after 30s. Click-to-respawn: death leaves you gone until you press
-  the button.
+- Collision damage scales with relative velocity.
+- **Line of fire**: `firstCellHit` stops hitscan shots at the first cell on
+  their path, so armor shields what is behind it. A blast damages at most
+  the 3 nearest cells of one ship.
+- **Carrier drones** (`server/src/carrier.ts`): docked → deployed →
+  returning → docked.
+  - *Launch* at 90% HP or more, when the ship has an enemy, rock or damaged
+    friendly in reach. Escorts launch while an enemy is within 700u. The
+    core and each finished bay release one drone per 150 ms.
+  - *Return* below 35% HP, after 1 s without a target, past 900u, on dash or
+    recall, or when grounded.
+  - *Docked* drones have no active body, can't be hit, send no movement, and
+    heal 10 HP/s plus the ship's medbays.
+  - *Grounded*: losing a bay grounds the newest drones over the cap.
+- **Focus targeting**: left-click sets `Player.focusTargetId`. Attack drones
+  (rammer, gunner, laser) go after an enemy and miners an asteroid, inside
+  the 900u control range. A pulsing crosshair marks the target. The server
+  clears it on death or when it no longer resolves.
+- **Modules**: hull (Q) is cheap and light, armor (W) is tough and heavy,
+  turrets (E) are 16 DPS hitscan, bays (R) add 6 supply, medbays (T) heal
+  modules and drones within 200u. Recycling (X) refunds up to 75% of cost,
+  scaled by remaining HP, and is refused if it would cut off other modules.
+- **Construction**: a new module does nothing until its `buildSeconds` are
+  up, and its HP climbs from 10%. It does hold the hull together and count
+  as weight. Recycling it before then refunds it in full. Destroying an
+  enemy module pays its `killBounty`, scaled by build progress.
+- **Break-off**: when a module dies, `disconnectedModules` flood-fills from
+  the core. Whatever it can't reach is removed and leaves one salvage wreck
+  worth half its cost, unclaimable for 3 s. The client infers the breakup
+  animation from what is left of the ship.
+- **Weight**: speed is 1 / (1 + weight / 100), floored at 0.35, and turn
+  rate falls faster. Dash doubles speed, recalls the drones and burns the
+  core at 12 HP/s.
+- **Spawn safety**: ships spawn at the most open of several random points
+  near the center, with 20 s of damage immunity for the whole hull (shown
+  as a pulsing alpha).
+- **Wreckage**: a dead ship drops a square sized by its value: its minerals
+  plus half its modules' cost, with its drones orbiting. Touch to claim.
+  Expires after 30 s. Respawning waits for the button.
 
 ## Events, emotes, alerts
 
@@ -172,5 +177,4 @@ not synced state) for one-shot signals:
   enum-validates, and broadcasts an `EmoteEvent` that renders both as
   a top-center toast AND a world-space bubble that pops above the
   sender's ship and floats up over ~2s.
-- **Base-under-attack** alerts fire privately to the base owner only,
-  cooldowned at 30s/base so a sustained attack only pings once.
+- **Module bounties** go privately to the player who destroyed the module.

@@ -1,6 +1,6 @@
 /**
  * Headless multi-client load harness. Spins up N Colyseus clients, has each
- * fly toward the world center while spamming spawn-unit requests, and prints
+ * build a full hull, circle the world center and keep buying drones, and prints
  * a periodic summary of connection state, snapshot frequency, and entity
  * counts. Pair with a real browser client as the (N+1)th seat to feel the
  * room under load.
@@ -11,7 +11,9 @@
  *
  * The bot loop is intentionally simple: every BOT_TICK_MS the bot picks a
  * cursor target near the center, sends an input message, and (every
- * SPAWN_INTERVAL_MS) a spawn-unit message. No prediction, no rendering —
+ * SPAWN_INTERVAL_MS) a spawn-unit message. Every BUILD_INTERVAL_MS it asks for
+ * its whole hull again, which rebuilds whatever is missing. Run the server with
+ * DEV_SANDBOX=1 so the bots can afford it. No prediction, no rendering —
  * just enough traffic to mimic a busy player.
  */
 import { Client } from "@colyseus/sdk";
@@ -30,6 +32,19 @@ const REPORT_INTERVAL_MS = 2000;
 const BOT_TICK_MS = 1000 / TICK_RATE_HZ;
 const SPAWN_INTERVAL_MS = UNIT_SPAWN_COOLDOWN_MS;
 const KINDS = ["rammer", "miner", "gunner", "laser", "repair", "shielder"] as const;
+
+const BUILD_INTERVAL_MS = 2000;
+/** A diamond of modules around the core, inside out so each one connects. */
+const HULL_PLAN: { kind: string; gx: number; gy: number }[] = [];
+const PLAN_KINDS = ["hull", "armor", "bay", "armor", "turret"] as const;
+for (let ring = 1; ring <= 3; ring++) {
+  for (let gx = -ring; gx <= ring; gx++) {
+    for (let gy = -ring; gy <= ring; gy++) {
+      if (Math.abs(gx) + Math.abs(gy) !== ring) continue;
+      HULL_PLAN.push({ kind: PLAN_KINDS[HULL_PLAN.length % PLAN_KINDS.length]!, gx, gy });
+    }
+  }
+}
 
 interface BotStats {
   id: number;
@@ -76,6 +91,7 @@ async function spawnBot(id: number): Promise<BotStats> {
     const phaseOffset = (id / N_CLIENTS) * Math.PI * 2;
     let seq = 0;
     let lastSpawn = 0;
+    let lastBuild = 0;
     const inputTimer = setInterval(() => {
       const t = Date.now() / 1000;
       const angle = phaseOffset + t * orbitSpeed;
@@ -92,6 +108,10 @@ async function spawnBot(id: number): Promise<BotStats> {
         room.send("spawn-unit", { kind });
         stats.spawnsSent++;
         lastSpawn = now;
+      }
+      if (now - lastBuild >= BUILD_INTERVAL_MS) {
+        for (const cell of HULL_PLAN) room.send("build-module", cell);
+        lastBuild = now;
       }
     }, BOT_TICK_MS);
 
