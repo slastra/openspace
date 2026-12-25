@@ -7,6 +7,7 @@ import {
   UNIT_KIND_META,
   cellProblem,
   disconnectedModules,
+  shortestAngleDelta,
   hullWeight,
 } from "@openspace/shared";
 import { PIRATE_STYLES, Pirates, bossDesign, designPirate, rankOf, shipWorth } from "./pirates.js";
@@ -86,6 +87,65 @@ describe("Pirates", () => {
     run(45);
     expect(pirates.size).toBeGreaterThan(0);
     expect(heard).toEqual([]);
+  });
+});
+
+describe("how pirates fly", () => {
+  /** A pirate of each style against a pilot parked in the open at (6000, 6000). */
+  async function against(style: number, budget: number, rocks: [number, number, number][] = []) {
+    const w = await createTestWorld();
+    const { pirates } = hire(w);
+    const me = w.addPlayer("a", 6000, 6000);
+    for (let i = 0; i < 16; i++) w.addModule("a", "armor", -1 - (i % 4), Math.floor(i / 4));
+    for (const [x, y, radius] of rocks) w.addAsteroid(x, y, radius, 1e6);
+    const foe = w.state.players.get(pirates.spawn(budget, PIRATE_STYLES[style]!, { x: 7600, y: 6300 })!)!;
+    const step = () => {
+      for (const c of [me, foe, ...w.state.modules.values()]) c.hp = c.maxHp;
+      pirates.update();
+      w.tick();
+    };
+    return { w, me, foe, step };
+  }
+
+  // Miners sit among rocks, and a pirate caught between circling them and
+  // dodging a rock used to turn right round and back every other tick.
+  it.each([0, 1, 2, 3])("style %i holds a steady course among rocks", async (style) => {
+    const { foe, step } = await against(style, 20, [
+      [6130, 6000, 50], [5800, 6250, 50], [6350, 5700, 32], [5700, 5750, 32], [6300, 6350, 50], [6000, 5400, 252],
+    ]);
+    let flips = 0;
+    let lastSign = 0;
+    let lastCourse = Number.NaN;
+    for (let i = 0; i < 900; i++) {
+      const { x, y } = foe;
+      step();
+      if (Math.hypot(foe.x - x, foe.y - y) < 2) continue;
+      const course = Math.atan2(foe.y - y, foe.x - x);
+      const turn = shortestAngleDelta(lastCourse, course);
+      if (Math.abs(turn) > 0.25) {
+        if (lastSign === -Math.sign(turn)) flips++;
+        lastSign = Math.sign(turn);
+      }
+      lastCourse = course;
+    }
+    expect(flips).toBeLessThan(30); // under one a second; it was 29
+  });
+
+  it("jump to close a long gap, from Raider up", async () => {
+    for (const [budget, jumps] of [[30, false], [90, true]] as const) {
+      const { me, foe, step } = await against(0, budget);
+      let warned = 0;
+      for (let i = 0; i < 240 && foe.jumpCount === 0; i++) {
+        step();
+        if (foe.chargeSeq > 0) warned++;
+      }
+      expect(foe.jumpCount > 0).toBe(jumps);
+      if (!jumps) continue;
+      expect(warned).toBeGreaterThan(10); // seen coming
+      const gap = Math.hypot(foe.x - me.x, foe.y - me.y);
+      expect(gap).toBeGreaterThan(250);
+      expect(gap).toBeLessThan(1100);
+    }
   });
 });
 

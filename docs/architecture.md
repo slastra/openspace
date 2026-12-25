@@ -207,6 +207,11 @@ simulation step, and it does so by queueing the same inputs a client sends,
 so damage, break-off, salvage and drones need no special cases. Their hulls
 are bought from a budget matched to a pilot's own ship (`designPirate`).
 
+`steer` picks their course: it weighs a ring of headings by where they want
+to go, where they are already going, and what is in the way, then turns at a
+limited rate. Summing pushes away from rocks instead made them flip back and
+forth. From Raider rank up they jump, under the same rules as pilots.
+
 They use up player slots, because every ship needs an owner bit in physics.
 One slot always stays open, and a joining pilot evicts a pirate if the room
 is full. The leaderboard panel leaves them out. The Dreadnought is mostly

@@ -35,7 +35,8 @@ near an asteroid, and spend what they bring in on modules and drones.
 - **Cannons are aimed by flying.** They only fire at what the bow points
   at, but outrange everything a ship can carry.
 - **Pirates hunt you.** They come sized to your ship and get bigger as you
-  do. Sink one and its wreck is yours, drones included. Every few minutes a
+  do, and the bigger ones can jump after you. Sink one and its wreck is
+  yours, drones included. Every few minutes a
   Dreadnought arrives and is marked on everyone's map.
 - **Sections break off.** Destroy a connector and everything beyond it
   drifts away, leaving salvage worth half its cost.

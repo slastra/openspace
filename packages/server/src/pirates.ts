@@ -1,19 +1,29 @@
 import {
   type ArenaState,
   type GameEvent,
+  JUMP_FULL_CHARGE_TICKS,
+  JUMP_MIN_CHARGE_TICKS,
+  JUMP_RANGE_MAX,
+  JUMP_RANGE_MIN,
   MODULE_KIND_META,
   type ModuleKindName,
   PIRATE_COLOR,
   PIRATE_ID_PREFIX,
+  PLAYER_FULL_SPEED_DIST,
+  PLAYER_INPUT_DEADZONE,
   type Player,
   type PlayerInput,
   STARTING_SUPPLY_CAP,
+  TICK_DT,
   UNIT_KIND_META,
   WORLD_HEIGHT,
   WORLD_WIDTH,
   asteroidRadius,
+  clamp,
   isPirate,
+  jumpRange,
   openCells,
+  shortestAngleDelta,
 } from "@openspace/shared";
 import type { Hull } from "./simulation.js";
 
@@ -129,8 +139,27 @@ const LEASH_SECONDS = 30;
 const SATED_LEAVES_AT = 1900;
 const RETHINK_TICKS = 12;
 const EDGE_MARGIN = 700;
-/** Clear space pirates like to keep between each other's hulls. */
+/** Clear space pirates like to keep between each other's hulls, */
 const PACK_SPACING = 160;
+/** and between theirs and a rock. */
+const ROCK_SPACING = 45;
+/** How far ahead they watch for either. */
+const LOOK_AHEAD = 320;
+/** Headings weighed at each step. */
+const HEADINGS = 24;
+/** Fastest they change course (radians/s). */
+const TURN_RATE = 4;
+/** Ticks of being turned aside before one circles the other way. */
+const BLOCKED_TICKS = 20;
+/** It gives each way round at least this long. */
+const SPIN_SECONDS = 5;
+
+/** Pirates below this budget (Scrappers) never jump. */
+const JUMPER_BUDGET = 40;
+/** Odds of taking a jump it would like, each time it thinks about it. */
+const JUMP_CHANCE = 0.35;
+/** Room left between a jump at a pilot and the range it fights at. */
+const JUMP_SHORT_BY = 90;
 const FLEE_HP_FRAC = 0.4;
 const FLEE_SECONDS = 7;
 const GRUDGE_SECONDS = 20;
@@ -142,6 +171,13 @@ interface Brain {
   preyId: string;
   /** Which way round it circles. */
   spin: 1 | -1;
+  /** Course it is flying (radians). */
+  heading: number;
+  blockedTicks: number;
+  spinUntil: number;
+  /** Ticks until the jump it is charging goes off; 0 when it isn't. */
+  jumpTicks: number;
+  jumpAway: boolean;
   /** On a run: still closing in, or breaking away. */
   closing: boolean;
   fleeUntil: number;
@@ -400,6 +436,11 @@ export class Pirates {
       budget,
       preyId: "",
       spin: this.random() < 0.5 ? 1 : -1,
+      heading: this.random() * Math.PI * 2,
+      blockedTicks: 0,
+      spinUntil: 0,
+      jumpTicks: 0,
+      jumpAway: false,
       closing: true,
       fleeUntil: 0,
       hasFled: false,
@@ -549,52 +590,146 @@ export class Pirates {
       vx = (dx / d) * pull - (dy / d) * circle;
       vy = (dy / d) * pull + (dx / d) * circle;
     }
-    const m = Math.hypot(vx, vy) || 1;
-    vx /= m;
-    vy /= m;
+    const want = Math.atan2(vy, vx);
+    const heading = this.steer(brain, ship, want, prey);
+    // Something keeps it from circling this way: go round the other way.
+    if (prey && brain.style.tactic === "orbit" && turnBetween(want, heading) > 0.9) {
+      if (++brain.blockedTicks > BLOCKED_TICKS && now >= brain.spinUntil) {
+        brain.spinUntil = now + SPIN_SECONDS * 1000;
+        brain.spin = brain.spin === 1 ? -1 : 1;
+        brain.blockedTicks = 0;
+      }
+    } else if (brain.blockedTicks > 0) brain.blockedTicks--;
 
-    // Bend around rocks, and stay off the walls: both hurt.
-    const reach = this.host.hullOf(brain.id).radius;
-    for (const a of state.asteroids.values()) {
-      const dx = ship.x - a.x;
-      const dy = ship.y - a.y;
-      const d = Math.hypot(dx, dy) || 1;
-      const gap = d - asteroidRadius(a.radius, a.hp, a.maxHp) - reach;
-      if (gap > 220) continue;
-      const push = 1.6 * (1 - Math.max(0, gap) / 220);
-      // Away from it, and around it on the side it is already heading.
-      const side = vx * -dy + vy * dx >= 0 ? 1 : -1;
-      vx += (dx / d) * push + (-dy / d) * side * push * 0.8;
-      vy += (dy / d) * push + (dx / d) * side * push * 0.8;
+    // A rammer eases off to turn onto its prey and to stay on it, where at
+    // full speed it would sail past and have to come round again.
+    let throttle = 1;
+    if (prey && brain.style.tactic === "ram" && now >= brain.fleeUntil) {
+      const d = Math.hypot(prey.x - ship.x, prey.y - ship.y);
+      const near = clamp((d - brain.style.range) / 200, 0, 1);
+      throttle = Math.max(0.12, near + (1 - near) * 0.6 * Math.cos(turnBetween(want, heading)) * clamp(d / brain.style.range - 0.6, 0, 1));
     }
-    // Hunting the same pilot is no reason to fly in a heap.
-    for (const other of this.brains.values()) {
-      const mate = other === brain ? undefined : state.players.get(other.id);
-      if (!mate || mate.hp <= 0) continue;
-      const dx = ship.x - mate.x;
-      const dy = ship.y - mate.y;
-      const d = Math.hypot(dx, dy) || 1;
-      const gap = d - reach - this.host.hullOf(other.id).radius;
-      if (gap > PACK_SPACING) continue;
-      const push = 1.4 * (1 - Math.max(0, gap) / PACK_SPACING);
-      vx += (dx / d) * push;
-      vy += (dy / d) * push;
-    }
-    if (ship.x < EDGE_MARGIN) vx += 2 * (1 - ship.x / EDGE_MARGIN);
-    if (ship.y < EDGE_MARGIN) vy += 2 * (1 - ship.y / EDGE_MARGIN);
-    if (ship.x > WORLD_WIDTH - EDGE_MARGIN) vx -= 2 * (1 - (WORLD_WIDTH - ship.x) / EDGE_MARGIN);
-    if (ship.y > WORLD_HEIGHT - EDGE_MARGIN) vy -= 2 * (1 - (WORLD_HEIGHT - ship.y) / EDGE_MARGIN);
 
+    const seq = ++brain.seq;
+    const jump = this.jump(brain, ship, prey, seq, now);
+    const angle = jump ? jump.angle : heading;
+    const ahead = PLAYER_INPUT_DEADZONE + throttle * (PLAYER_FULL_SPEED_DIST - PLAYER_INPUT_DEADZONE);
     queue.length = 0;
     queue.push({
-      seq: ++brain.seq,
-      targetX: ship.x + vx * 600,
-      targetY: ship.y + vy * 600,
-      charge: false,
-      jump: false,
+      seq,
+      targetX: ship.x + Math.cos(angle) * ahead,
+      targetY: ship.y + Math.sin(angle) * ahead,
+      charge: jump !== null && !jump.go,
+      jump: jump !== null && jump.go,
       weight: this.host.hullOf(brain.id).weight,
     });
   }
+
+  /**
+   * The heading to fly, given the one it wants. Looks along a ring of
+   * headings and takes the best: near the wanted one, near the current one,
+   * and clear of rocks, other pirates and the edge of the world. Favoring the
+   * current heading, and turning at a limited rate, is what keeps it from
+   * dithering between two ways round a rock.
+   */
+  private steer(brain: Brain, ship: Player, want: number, prey: Player | undefined): number {
+    const reach = this.host.hullOf(brain.id).radius;
+    // What lies behind the prey isn't in the way.
+    const look = prey ? Math.min(LOOK_AHEAD, Math.hypot(prey.x - ship.x, prey.y - ship.y)) : LOOK_AHEAD;
+    const obstacles: { dx: number; dy: number; clear: number; weight: number }[] = [];
+    const consider = (o: { x: number; y: number }, clear: number, weight: number) => {
+      const dx = o.x - ship.x;
+      const dy = o.y - ship.y;
+      if (Math.hypot(dx, dy) < look + clear) obstacles.push({ dx, dy, clear, weight });
+    };
+    for (const a of this.host.state.asteroids.values()) {
+      consider(a, asteroidRadius(a.radius, a.hp, a.maxHp) + reach + ROCK_SPACING, 3);
+    }
+    for (const other of this.brains.values()) {
+      const mate = other === brain ? undefined : this.host.state.players.get(other.id);
+      if (mate && mate.hp > 0) consider(mate, reach + this.host.hullOf(other.id).radius + PACK_SPACING, 1.2);
+    }
+
+    let best = want;
+    let bestScore = -Infinity;
+    for (let i = 0; i < HEADINGS; i++) {
+      const angle = want + (i / HEADINGS) * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      let score = Math.cos(angle - want) + 0.35 * Math.cos(angle - brain.heading);
+      for (const o of obstacles) {
+        const along = o.dx * cos + o.dy * sin;
+        if (along <= 0) continue;
+        const aside = Math.abs(o.dx * sin - o.dy * cos);
+        if (aside >= o.clear) continue;
+        // Worse the sooner it would touch, and the more squarely.
+        const gap = Math.max(0, along - Math.sqrt(o.clear ** 2 - aside ** 2));
+        score -= o.weight * Math.max(0, 1 - gap / look) * (0.4 + 0.6 * (1 - aside / o.clear));
+      }
+      const x = ship.x + cos * EDGE_MARGIN;
+      const y = ship.y + sin * EDGE_MARGIN;
+      const edge = Math.min(x, y, WORLD_WIDTH - x, WORLD_HEIGHT - y);
+      if (edge < EDGE_MARGIN) score -= 3 * (1 - edge / EDGE_MARGIN);
+      if (score > bestScore) {
+        bestScore = score;
+        best = angle;
+      }
+    }
+    const turn = shortestAngleDelta(brain.heading, best);
+    brain.heading += clamp(turn, -TURN_RATE * TICK_DT, TURN_RATE * TICK_DT);
+    return brain.heading;
+  }
+
+  /** Whether it is charging or making a jump this tick, and which way.
+   *  They jump by the same rules as pilots, warning included. */
+  private jump(
+    brain: Brain,
+    ship: Player,
+    prey: Player | undefined,
+    seq: number,
+    now: number,
+  ): { angle: number; go: boolean } | null {
+    if (brain.jumpTicks === 0) {
+      if (!prey || brain.post || brain.budget < JUMPER_BUDGET || seq < ship.jumpReadySeq) return null;
+      if ((this.tick + brain.phase) % RETHINK_TICKS !== 0) return null;
+      const range = this.jumpWish(brain, Math.hypot(prey.x - ship.x, prey.y - ship.y), now);
+      if (range === 0 || this.random() > JUMP_CHANCE) return null;
+      brain.jumpAway = range < 0;
+      brain.jumpTicks = chargeForRange(Math.abs(range));
+    }
+    if (!prey) {
+      brain.jumpTicks = 0; // it died or got away: let the charge go
+      return null;
+    }
+    const angle = Math.atan2(prey.y - ship.y, prey.x - ship.x) + (brain.jumpAway ? Math.PI : 0);
+    const go = --brain.jumpTicks === 0;
+    if (go) brain.heading = angle;
+    return { angle, go };
+  }
+
+  /** How far it would like to jump: toward its prey, away if negative. */
+  private jumpWish(brain: Brain, distance: number, now: number): number {
+    if (now < brain.fleeUntil) return distance < 900 ? -JUMP_RANGE_MAX : 0;
+    const { tactic, range } = brain.style;
+    // Kept at arm's length by design, so it backs off when crowded.
+    if (tactic === "orbit" && range > 400 && distance < range * 0.55) return -Math.max(JUMP_RANGE_MIN, range - distance);
+    // Otherwise it closes in, to a little outside where it likes to fight.
+    const gap = distance - range - JUMP_SHORT_BY;
+    return gap > (tactic === "ram" ? JUMP_RANGE_MIN : 450) ? Math.min(gap, JUMP_RANGE_MAX) : 0;
+  }
+}
+
+/** Unsigned angle between two headings. */
+function turnBetween(a: number, b: number): number {
+  return Math.abs(shortestAngleDelta(a, b));
+}
+
+/** Ticks of charge that carry a ship `range` units. */
+function chargeForRange(range: number): number {
+  let ticks = JUMP_MIN_CHARGE_TICKS;
+  while (ticks < JUMP_FULL_CHARGE_TICKS && jumpRange(ticks) < range) ticks++;
+  // One more for the input that lets go.
+  return ticks + 1;
 }
 
 function nearest(from: Player, ships: Player[]): { ship: Player | null; distance: number } {
