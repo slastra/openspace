@@ -172,6 +172,7 @@ export class RemotePlayer {
     });
     this.color = snap.color;
     this.name = snap.name;
+    this.ship.setName(snap.name);
     this.hp = snap.hp;
     this.maxHp = snap.maxHp;
     this.deathCount = snap.deathCount;
@@ -199,6 +200,7 @@ export class RemotePlayer {
     });
     this.color = snap.color;
     this.name = snap.name;
+    this.ship.setName(snap.name);
     this.hp = snap.hp;
     this.maxHp = snap.maxHp;
     this.deathCount = snap.deathCount;

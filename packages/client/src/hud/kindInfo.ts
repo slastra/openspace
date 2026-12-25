@@ -12,6 +12,8 @@ const BLURBS: Record<string, string> = {
   turret: "Fires a laser at the nearest enemy in range.",
   bay: "Room for more drones. Raises your supply cap, and every bay launches them, so more bays launch faster.",
   medbay: "Heals your ship's modules and nearby drones. Docked drones heal faster too. Two per ship.",
+  engine: "Carries weight, so a heavy ship flies and turns like a light one.",
+  cannon: "Heavy shells straight ahead. Turn your ship to aim it.",
   rammer: "Cheap kamikaze. Launches at nearby enemies and explodes on contact.",
   miner: "Launches near asteroids and mines them for minerals. Ignores fights.",
   gunner: "Launches at enemies and circles them, firing shots that can be dodged.",
@@ -43,7 +45,7 @@ export function kindInfo(kind: string): KindInfo {
   }
   const s = MODULE_KIND_META[kind];
   if (!s) return { blurb, stats: [] };
-  const stats: KindInfo["stats"] = [["HP", fmt(s.hp)], ["Weight", fmt(s.weight)]];
+  const stats: KindInfo["stats"] = [["HP", fmt(s.hp)], s.weight < 0 ? ["Lifts", fmt(-s.weight)] : ["Weight", fmt(s.weight)]];
   if (s.supplyContribution) stats.push(["Supply", `+${s.supplyContribution}`]);
   if (s.abilityDamage && s.abilityCooldownSeconds) {
     stats.push(["DPS", fmt(s.abilityDamage / s.abilityCooldownSeconds)]);

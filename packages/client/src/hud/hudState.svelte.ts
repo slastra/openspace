@@ -155,6 +155,7 @@ export type FeedEntry =
   | KillFeedEntry
   | EmoteFeedEntry
   | BountyFeedEntry
+  | HuntedFeedEntry
   | NoticeFeedEntry;
 
 /** Input shape for `pushFeedEntry` — same union but without the
@@ -163,6 +164,7 @@ export type FeedEntryInput =
   | Omit<KillFeedEntry, "pushedAt">
   | Omit<EmoteFeedEntry, "pushedAt">
   | Omit<BountyFeedEntry, "pushedAt">
+  | Omit<HuntedFeedEntry, "pushedAt">
   | Omit<NoticeFeedEntry, "pushedAt">;
 
 export interface KillFeedEntry {
@@ -193,6 +195,14 @@ export interface BountyFeedEntry {
   victimName: string;
   victimColor: string;
   reward: number;
+  pushedAt: number;
+}
+
+/** A pirate has picked you as its prey. */
+export interface HuntedFeedEntry {
+  kind: "hunted";
+  name: string;
+  color: string;
   pushedAt: number;
 }
 

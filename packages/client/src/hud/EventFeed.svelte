@@ -80,6 +80,10 @@
         {/if}
         <span>{entry.moduleLabel}</span>
         <span class="reward">+{entry.reward}</span>
+      {:else if entry.kind === "hunted"}
+        <span>A pirate</span>
+        <span class="name" style="color: {entry.color}">{entry.name}</span>
+        <span>is hunting you</span>
       {:else if entry.kind === "notice"}
         <span>{entry.text}</span>
       {/if}

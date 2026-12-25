@@ -123,7 +123,8 @@ export function hullRadius(modules: Iterable<HullCell>): number {
 export function hullWeight(modules: Iterable<{ kind: string }>): number {
   let w = 0;
   for (const m of modules) w += MODULE_KIND_META[m.kind]?.weight ?? 0;
-  return w;
+  // Engines carry weight, but can't lift a hull past weightless.
+  return Math.max(0, w);
 }
 
 /** Whether any part of the hull comes within `reach` of a point. */

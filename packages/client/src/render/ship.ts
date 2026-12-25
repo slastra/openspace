@@ -1,14 +1,15 @@
-import { Container, Graphics } from "pixi.js";
+import { Container, Graphics, Text } from "pixi.js";
 import {
   HullCell,
   MODULE_CELL,
   PLAYER_SPEED,
   hullDragFactor,
+  hullRadius,
   hullWeight,
   sternCells,
 } from "@openspace/shared";
 import { lighten, parseHexColor, shieldTint } from "./colors.js";
-import { VAGUE } from "./palette.js";
+import { CANVAS_FONT, VAGUE } from "./palette.js";
 import { createHealthBar, createShieldBar } from "./units.js";
 
 export interface ShipView {
@@ -17,6 +18,8 @@ export interface ShipView {
   container: Container;
   setColor: (hex: string) => void;
   setLocal: (isLocal: boolean) => void;
+  /** Name tag over the hull. Your own ship goes without one. */
+  setName: (name: string) => void;
   setRotation: (radians: number) => void;
   setHp: (frac: number) => void;
   setShield: (frac: number) => void;
@@ -66,6 +69,14 @@ export function createShipView(): ShipView {
   shieldBar.container.y = -HALF;
   container.addChild(hpBar.container, shieldBar.container);
 
+  const tag = new Text({
+    text: "",
+    style: { fontFamily: CANVAS_FONT, fontSize: 11, fill: VAGUE.fg, letterSpacing: 1 },
+  });
+  tag.anchor.set(0.5, 1);
+  tag.alpha = 0.8;
+  container.addChild(tag);
+
   let tint = 0xffffff;
   let isLocal = false;
   let hp = 1;
@@ -111,10 +122,16 @@ export function createShipView(): ShipView {
     if (modules === seenModules && modules.length === seenCount) return;
     seenModules = modules;
     seenCount = modules.length;
+    // Clear of the hull whichever way it turns.
+    tag.y = -hullRadius(modules) - 8;
     // The glow would only wash over the modules, and a hull needs no help.
     glow.visible = modules.length === 0;
     cruiseSpeed = PLAYER_SPEED * hullDragFactor(hullWeight(modules));
+    // Engine modules burn wherever they are; the rearmost cells always do.
     engines = sternCells(modules);
+    for (const m of modules) {
+      if (m.kind === "engine" && !engines.some((e) => e.gx === m.gx && e.gy === m.gy)) engines.push(m);
+    }
     for (const old of flames.removeChildren()) old.destroy();
     for (const e of engines) {
       const flame = new Graphics({ blendMode: "add", visible: false });
@@ -194,6 +211,9 @@ export function createShipView(): ShipView {
       isLocal = value;
       container.zIndex = value ? 11 : 10;
       redraw();
+    },
+    setName(name) {
+      if (tag.text !== name) tag.text = name;
     },
     setRotation(r) {
       body.rotation = r;

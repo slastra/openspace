@@ -50,7 +50,7 @@ export interface DesignateTargetMessage {
  * Discriminated union on `kind`. Add new event kinds here as features
  * land (killstreaks, etc.).
  */
-export type GameEvent = KillEvent | EmoteEvent | ModuleKillEvent;
+export type GameEvent = KillEvent | EmoteEvent | ModuleKillEvent | HuntedEvent;
 
 export interface KillEvent {
   kind: "kill";
@@ -85,6 +85,13 @@ export interface ModuleKillEvent {
   reward: number;
   x: number;
   y: number;
+}
+
+/** Routed PRIVATELY to a pilot a pirate has just picked as its prey. */
+export interface HuntedEvent {
+  kind: "hunted";
+  name: string;
+  color: string;
 }
 
 /** Outbound emote message from client to server. Server validates the

@@ -163,6 +163,22 @@ function drawModule(kind: string, body: Container, tint: number): Container | nu
       body.addChild(barrel);
       return barrel;
     }
+    case "cannon": {
+      // One long barrel fixed to the bow: it only points where the ship does.
+      body.addChild(plate(tint), g);
+      g.roundRect(-11, -7, 15, 14, 2).fill({ color: tint, alpha: 0.45 }).stroke({ color: line, width: 1.25 })
+        .rect(2, -3.5, 16, 7).fill({ color: line })
+        .rect(16, -4.5, 3.5, 9).fill({ color: INK.hot });
+      return null;
+    }
+    case "engine": {
+      // Nozzle astern, coils forward.
+      body.addChild(plate(tint), g);
+      g.poly([-14, -9, -4, -5, -4, 5, -14, 9]).fill({ color: line, alpha: 0.85 });
+      for (const x of [1, 5.5, 10]) g.moveTo(x, -8).lineTo(x, 8);
+      g.stroke({ color: tint, width: 2.5, alpha: 0.8 });
+      return null;
+    }
     case "bay": {
       // Launch doors: two leaves with a gap, and a runway chevron on each.
       body.addChild(plate(tint), g);

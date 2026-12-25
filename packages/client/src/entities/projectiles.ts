@@ -5,6 +5,9 @@ import { Renderer } from "../render/renderer.js";
 import { ProjectileSnapshot } from "../net/client.js";
 import { WHOLE } from "../render/destroy.js";
 
+/** Damage from which a shot counts as a shell. */
+const HEAVY_DAMAGE = 30;
+
 /**
  * Client-side mirror of a server Projectile. Constant-velocity, so we
  * extrapolate position from the latest snapshot anchor instead of
@@ -18,6 +21,8 @@ import { WHOLE } from "../render/destroy.js";
 export class Projectile {
   readonly id: string;
   readonly view: Container;
+  /** A cannon shell rather than a drone's shot. */
+  readonly heavy: boolean;
   private anchorX: number;
   private anchorY: number;
   private anchorTime: number;
@@ -29,10 +34,13 @@ export class Projectile {
     this.view = new Container();
     const tint = parseHexColor(snap.color);
     const bright = lighten(tint, 0.7);
+    // Heavier shots are drawn bigger.
+    this.heavy = snap.damage >= HEAVY_DAMAGE;
+    const size = PROJECTILE_RADIUS * (this.heavy ? 2 : 1);
     const glow = new Graphics();
-    glow.circle(0, 0, PROJECTILE_RADIUS * 1.8).fill({ color: tint, alpha: 0.45 });
+    glow.circle(0, 0, size * 1.8).fill({ color: tint, alpha: 0.45 });
     const core = new Graphics();
-    core.circle(0, 0, PROJECTILE_RADIUS * 0.8).fill({ color: bright, alpha: 1 });
+    core.circle(0, 0, size * 0.8).fill({ color: bright, alpha: 1 });
     this.view.addChild(glow);
     this.view.addChild(core);
     this.view.x = snap.x;

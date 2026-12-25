@@ -135,6 +135,15 @@ export const PLAYER_COLORS = [
   "#aeaed1", // lavender
 ] as const;
 
+/** Pirates fly bone white, which no pilot is given. */
+export const PIRATE_COLOR = "#cdcdcd";
+/** Pirate ship ids start with this; session ids never contain a colon. */
+export const PIRATE_ID_PREFIX = "pirate:";
+
+export function isPirate(id: string): boolean {
+  return id.startsWith(PIRATE_ID_PREFIX);
+}
+
 export const BACKGROUND_COLOR = 0x141415;
 export const GRID_COLOR = 0x252530;
 export const GRID_SPACING = 100;

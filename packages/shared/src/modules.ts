@@ -10,7 +10,8 @@ export interface ModuleKindMeta {
   /** Starting HP. Damage flows through the standard `applyDamage` path. */
   hp: number;
   /** Slows the ship's flight and turning (see movement.ts). Counts from the
-   *  moment the module is placed. */
+   *  moment the module is placed. Negative for engines, which carry that
+   *  much of the rest of the hull. */
   weight: number;
   /** Supply this module adds to its owner's cap once construction completes. */
   supplyContribution: number;
@@ -27,6 +28,11 @@ export interface ModuleKindMeta {
   abilityDamage?: number;
   /** Cooldown between shots in seconds (weapon modules only). */
   abilityCooldownSeconds?: number;
+  /** Set on guns fixed to the hull: they fire a shell at this speed instead
+   *  of an instant beam, and only at targets ahead of the bow. */
+  shellSpeed?: number;
+  /** Half-angle (radians) off the bow a fixed gun can still hit. */
+  fireArc?: number;
   /** Cap on this kind per ship. Omitted = only MAX_MODULES_PER_SHIP applies. */
   maxPerPlayer?: number;
   /** HP/sec restored to every friendly Combatant in `healRange`. Stacks with
@@ -69,6 +75,33 @@ export const TURRET: ModuleKindMeta = {
   abilityCooldownSeconds: 0.75,
 };
 
+/** Cannon: heavy shells straight ahead. The pilot aims it by turning the
+ *  ship, and armor or anything else in the way takes the hit (25 DPS). */
+export const CANNON: ModuleKindMeta = {
+  cost: 22,
+  hp: 90,
+  weight: 5,
+  supplyContribution: 0,
+  buildSeconds: 12,
+  killBounty: 22,
+  abilityRange: 560,
+  abilityDamage: 45,
+  abilityCooldownSeconds: 1.8,
+  shellSpeed: 620,
+  fireArc: 0.3,
+};
+
+/** Engine: carries weight, so a big hull keeps its speed and its turning.
+ *  Never makes a ship faster than a bare core. */
+export const ENGINE: ModuleKindMeta = {
+  cost: 10,
+  hp: 70,
+  weight: -14,
+  supplyContribution: 0,
+  buildSeconds: 8,
+  killBounty: 10,
+};
+
 /** Bay: room for more drones. */
 export const BAY: ModuleKindMeta = {
   cost: 12,
@@ -99,6 +132,8 @@ export const MODULE_KIND_META: Record<string, ModuleKindMeta> = {
   turret: TURRET,
   bay: BAY,
   medbay: MEDBAY,
+  engine: ENGINE,
+  cannon: CANNON,
 };
 
 export type ModuleKindName = keyof typeof MODULE_KIND_META;

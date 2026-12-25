@@ -1,0 +1,110 @@
+import { describe, expect, it } from "vitest";
+import {
+  MODULE_KIND_META,
+  type Player,
+  STARTING_SUPPLY_CAP,
+  UNIT_KIND_META,
+  cellProblem,
+  hullWeight,
+} from "@openspace/shared";
+import { PIRATE_STYLES, Pirates, designPirate, rankOf, shipWorth } from "./pirates.js";
+import { hullOf } from "./simulation.js";
+import { type TestWorld, createTestWorld } from "./testWorld.js";
+
+function hire(w: TestWorld) {
+  const heard: string[] = [];
+  const pirates = new Pirates({
+    state: w.state,
+    hullOf: (id) => hullOf(w.ctx, id),
+    addShip: (id, name, _color, at) => Object.assign(w.addPlayer(id, at.x, at.y), { name }) as Player,
+    removeShip: (id) => {
+      w.state.players.delete(id);
+    },
+    addModule: (ship, kind, gx, gy) => void w.addModule(ship.id, kind, gx, gy),
+    addDrone: (ship, kind) => void w.addUnit(ship.id, kind, ship.x, ship.y),
+    queueOf: (id) => w.inputQueues.get(id),
+    freeSlots: () => 10,
+    tell: (id, e) => heard.push(`${id}:${e.kind}`),
+  });
+  const run = (seconds: number) => {
+    for (let i = 0; i < seconds * 30; i++) {
+      pirates.update();
+      w.tick();
+    }
+  };
+  return { pirates, heard, run };
+}
+
+describe("designPirate", () => {
+  it("builds a legal ship within budget at every size", () => {
+    for (const style of PIRATE_STYLES) {
+      for (const budget of [16, 40, 90, 180, 420]) {
+        const { modules, drones } = designPirate(style, budget);
+        const built: typeof modules = [];
+        let supply = STARTING_SUPPLY_CAP;
+        for (const m of modules) {
+          expect(cellProblem(built, m.gx, m.gy)).toBeNull();
+          built.push(m);
+          supply += MODULE_KIND_META[m.kind]!.supplyContribution;
+        }
+        const cost =
+          modules.reduce((s, m) => s + MODULE_KIND_META[m.kind]!.cost, 0) +
+          drones.reduce((s, k) => s + UNIT_KIND_META[k]!.cost, 0);
+        expect(cost).toBeLessThanOrEqual(budget);
+        expect(drones.reduce((s, k) => s + UNIT_KIND_META[k]!.supplyCost, 0)).toBeLessThanOrEqual(supply);
+        expect(modules.length + drones.length).toBeGreaterThan(0);
+      }
+    }
+    expect(rankOf(16)).toBe("Scrapper");
+  });
+});
+
+describe("Pirates", () => {
+  it("arrive out of sight, then close in on a pilot worth robbing", async () => {
+    const w = await createTestWorld();
+    const { pirates, heard, run } = hire(w);
+    const me = w.addPlayer("a", 6000, 6000);
+    for (let i = 1; i <= 3; i++) w.addModule("a", "armor", i, 0);
+    run(20);
+    expect(pirates.size).toBe(0);
+    run(6);
+    expect(pirates.size).toBe(1);
+    const foe = [...w.state.players.values()].find((p) => p.id !== "a")!;
+    expect(Math.hypot(foe.x - me.x, foe.y - me.y)).toBeGreaterThan(1500);
+    expect(shipWorth(w.state, foe)).toBeGreaterThan(5);
+    run(8);
+    expect(heard).toContain("a:hunted");
+    expect(Math.hypot(foe.x - me.x, foe.y - me.y)).toBeLessThan(900);
+  });
+
+  it("leave a pilot who has nothing alone", async () => {
+    const w = await createTestWorld();
+    const { pirates, heard, run } = hire(w);
+    w.addPlayer("a", 6000, 6000);
+    run(45);
+    expect(pirates.size).toBeGreaterThan(0);
+    expect(heard).toEqual([]);
+  });
+});
+
+describe("cannon", () => {
+  it("hits what the bow points at and nothing else", async () => {
+    const w = await createTestWorld();
+    w.addPlayer("a", 3000, 3000);
+    w.addModule("a", "cannon", 1, 0);
+    const ahead = w.addPlayer("b", 3400, 3000);
+    const beside = w.addPlayer("c", 3000, 3400);
+    for (let i = 0; i < 60; i++) w.tick();
+    expect(ahead.hp).toBeLessThan(ahead.maxHp);
+    expect(beside.hp).toBe(beside.maxHp);
+  });
+});
+
+describe("engine", () => {
+  it("carries weight but never below nothing", () => {
+    const armor = { kind: "armor" };
+    const engine = { kind: "engine" };
+    expect(hullWeight([armor, armor, armor, armor, engine])).toBe(2);
+    expect(hullWeight([armor, engine])).toBe(0);
+  });
+});

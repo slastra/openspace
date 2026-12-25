@@ -17,6 +17,8 @@
     { kind: "turret", label: "Turret", hotkey: "E" },
     { kind: "bay", label: "Bay", hotkey: "R" },
     { kind: "medbay", label: "Medbay", hotkey: "T" },
+    { kind: "engine", label: "Engine", hotkey: "Y" },
+    { kind: "cannon", label: "Cannon", hotkey: "U" },
   ];
   const UNIT_CARDS = [
     { kind: "rammer", label: "Rammer", hotkey: "A" },

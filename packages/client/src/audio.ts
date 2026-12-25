@@ -11,6 +11,7 @@
 export type SfxName =
   | "laser"
   | "gun"
+  | "cannon"
   | "hit"
   | "explode"
   | "bigExplode"
@@ -40,6 +41,7 @@ const MUTE_KEY = "openspace.muted";
 const RULES: Record<SfxName, { gap: number; gain: number }> = {
   laser: { gap: 45, gain: 0.16 },
   gun: { gap: 40, gain: 0.12 },
+  cannon: { gap: 80, gain: 0.35 },
   hit: { gap: 35, gain: 0.12 },
   explode: { gap: 60, gain: 0.35 },
   bigExplode: { gap: 200, gain: 0.7 },
@@ -202,6 +204,10 @@ const RECIPES: Record<SfxName, Recipe> = {
   gun: (c, o, n, t) => {
     tone(c, o, t, "square", 520, 160, 0.05, 0.5);
     burst(c, o, n, t, "highpass", 3000, 1500, 0.03, 0.4);
+  },
+  cannon: (c, o, n, t) => {
+    tone(c, o, t, "sine", 190, 45, 0.22, 1);
+    burst(c, o, n, t, "lowpass", 1800, 200, 0.16, 0.7);
   },
   hit: (c, o, n, t) => burst(c, o, n, t, "bandpass", 2400, 900, 0.05),
   explode: (c, o, n, t) => {

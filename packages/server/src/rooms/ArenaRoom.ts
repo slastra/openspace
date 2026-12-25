@@ -77,10 +77,13 @@ import {
   takeLowestFreeSlot,
 } from "../simulation.js";
 import { createTickGrids } from "../spatial.js";
+import { Pirates } from "../pirates.js";
 import { recomputeViews } from "../views.js";
 
 /** Dev-only: rich joins for testing big swarms. Set by `pnpm dev`. */
 const DEV_SANDBOX = process.env.DEV_SANDBOX === "1";
+/** Pirates roam unless the server is started with PIRATES=0. */
+const PIRATES = process.env.PIRATES !== "0";
 /** Most ticks one loop wake-up will run to catch up after a stall. */
 const MAX_CATCHUP_TICKS = 5;
 
@@ -149,6 +152,28 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     carriers: new Map(),
     pendingEvents: [],
   };
+
+  private pirates = new Pirates({
+    state: this.state,
+    hullOf: (id) => hullOf(this.simCtx, id),
+    addShip: (id, name, color, at) =>
+      this.freeOwnerBits.length > 0 ? this.addShip(id, name, color, at) : null,
+    removeShip: (id) => this.removeShip(id),
+    addModule: (ship, kind, gx, gy) => {
+      const m = this.spawnModule(ship, kind, gx, gy);
+      if (!m) return;
+      m.hp = m.maxHp;
+      // Due already: the next tick finishes it and adds its supply.
+      m.completesAt = this.state.serverTime;
+    },
+    addDrone: (ship, kind) => {
+      ship.supplyUsed += UNIT_KIND_META[kind]?.supplyCost ?? 0;
+      this.spawnUnit(ship.id, kind, ship.x, ship.y);
+    },
+    queueOf: (id) => this.inputQueues.get(id),
+    freeSlots: () => this.freeOwnerBits.length,
+    tell: (playerId, event) => this.clients.find((c) => c.sessionId === playerId)?.send("event", event),
+  });
 
   override async onCreate() {
     await initPhysics();
@@ -341,15 +366,35 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   }
 
   override onJoin(client: Client, options?: { name?: unknown }) {
-    const { x: spawnX, y: spawnY } = openSpawnPoint(this.state);
+    // Pilots come first: a pirate gives up its slot.
+    if (this.freeOwnerBits.length === 0) this.pirates.makeRoom();
+    const name = sanitizeName(options?.name, this.colorCursor);
+    const color = PLAYER_COLORS[this.colorCursor % PLAYER_COLORS.length] ?? "#ffffff";
+    const player = this.addShip(client.sessionId, name, color, openSpawnPoint(this.state));
+    if (DEV_SANDBOX) {
+      player.credits = DEV_SANDBOX_CREDITS;
+      player.supplyCap = DEV_SANDBOX_SUPPLY_CAP;
+    }
+    this.colorCursor++;
+    // Per-client view: every entity map in ArenaState is view-filtered, so
+    // without a view the client receives nothing. recomputeViews in the
+    // tick loop populates it with everything inside AOI of this player's
+    // ship plus their own owned entities.
+    client.view = new StateView();
+    this.visibleByClient.set(client.sessionId, new Set());
 
+    console.log(`[ArenaRoom] join ${client.sessionId} name=${player.name} color=${player.color}`);
+  }
+
+  /** A bare ship with its body and input queue, for a pilot or a pirate. */
+  private addShip(id: string, name: string, color: string, at: { x: number; y: number }): Player {
     const player = new Player();
-    player.id = client.sessionId;
-    player.name = sanitizeName(options?.name, this.colorCursor);
-    player.x = spawnX;
-    player.y = spawnY;
+    player.id = id;
+    player.name = name;
+    player.x = at.x;
+    player.y = at.y;
     player.rotation = 0;
-    player.color = PLAYER_COLORS[this.colorCursor % PLAYER_COLORS.length] ?? "#ffffff";
+    player.color = color;
     player.hp = PLAYER_MAX_HP;
     player.maxHp = PLAYER_MAX_HP;
     player.credits = STARTING_CREDITS;
@@ -359,89 +404,80 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     player.invulnerableUntil = this.state.serverTime + SPAWN_INVULN_MS;
     player.supplyCap = STARTING_SUPPLY_CAP;
     player.supplyUsed = 0;
-    if (DEV_SANDBOX) {
-      player.credits = DEV_SANDBOX_CREDITS;
-      player.supplyCap = DEV_SANDBOX_SUPPLY_CAP;
-    }
-    this.colorCursor++;
 
-    this.state.players.set(client.sessionId, player);
-    this.inputQueues.set(client.sessionId, []);
+    this.state.players.set(id, player);
+    this.inputQueues.set(id, []);
     // Allocate this player's owner-bit for collision groups — must happen
     // BEFORE the player ship body is created so the ship's collision
     // group is set correctly on its first tick.
     const ownerBit = this.freeOwnerBits.pop();
     if (ownerBit !== undefined) {
-      this.ownerBitBySession.set(client.sessionId, ownerBit);
+      this.ownerBitBySession.set(id, ownerBit);
     }
-    // Per-client view: every entity map in ArenaState is view-filtered, so
-    // without a view the client receives nothing. recomputeViews in the
-    // tick loop populates it with everything inside AOI of this player's
-    // ship plus their own owned entities.
-    client.view = new StateView();
-    this.visibleByClient.set(client.sessionId, new Set());
-
     const ref = addCombatantBody(this.physics, {
-      entityId: client.sessionId,
-      x: spawnX,
-      y: spawnY,
+      entityId: id,
+      x: at.x,
+      y: at.y,
       radius: PLAYER_CONTACT_RADIUS,
       isShip: true,
       ownerBit,
     });
-    this.bodyRefs.set(client.sessionId, ref);
-
-    console.log(`[ArenaRoom] join ${client.sessionId} name=${player.name} color=${player.color}`);
+    this.bodyRefs.set(id, ref);
+    return player;
   }
 
   override onLeave(client: Client) {
-    for (const m of this.modulesOf(client.sessionId)) {
+    this.removeShip(client.sessionId);
+    console.log(`[ArenaRoom] leave ${client.sessionId}`);
+  }
+
+  /** Take a ship out of the arena, with its modules, drones and records. */
+  private removeShip(id: string) {
+    for (const m of this.modulesOf(id)) {
       removeModule(this.state, m, this.bodyRefs, this.physics, this.simCtx);
     }
-    const playerRef = this.bodyRefs.get(client.sessionId);
+    const playerRef = this.bodyRefs.get(id);
     if (playerRef) {
       removeBody(this.physics, playerRef);
-      this.bodyRefs.delete(client.sessionId);
+      this.bodyRefs.delete(id);
     }
-    this.state.players.delete(client.sessionId);
-    this.state.leaderboard.delete(client.sessionId);
-    this.inputQueues.delete(client.sessionId);
-    this.simCtx.inputCursors.delete(client.sessionId);
-    this.lastUnitSpawnAt.delete(client.sessionId);
-    this.lastEmoteAt.delete(client.sessionId);
-    this.visibleByClient.delete(client.sessionId);
+    this.state.players.delete(id);
+    this.state.leaderboard.delete(id);
+    this.inputQueues.delete(id);
+    this.simCtx.inputCursors.delete(id);
+    this.lastUnitSpawnAt.delete(id);
+    this.lastEmoteAt.delete(id);
+    this.visibleByClient.delete(id);
     // Recycle the leaver's owner-bit so a future join can take it. The
     // leaver's ship and units are torn down here too, so no live body
     // still references this bit by the time we hand it out again.
-    const leaverBit = this.ownerBitBySession.get(client.sessionId);
+    const leaverBit = this.ownerBitBySession.get(id);
     if (leaverBit !== undefined) {
-      this.ownerBitBySession.delete(client.sessionId);
+      this.ownerBitBySession.delete(id);
       this.freeOwnerBits.push(leaverBit);
     }
-    this.simCtx.creditAccrual.delete(client.sessionId);
-    this.simCtx.lastAttackerByVictim.delete(client.sessionId);
-    this.simCtx.pendingRespawnSet.delete(client.sessionId);
-    this.simCtx.deathsHandled.delete(client.sessionId);
-    this.simCtx.killsByPlayer.delete(client.sessionId);
+    this.simCtx.creditAccrual.delete(id);
+    this.simCtx.lastAttackerByVictim.delete(id);
+    this.simCtx.pendingRespawnSet.delete(id);
+    this.simCtx.deathsHandled.delete(id);
+    this.simCtx.killsByPlayer.delete(id);
     // Also drop any entries where the leaver was the attacker — stale references.
     for (const [victimId, attackerId] of this.simCtx.lastAttackerByVictim) {
-      if (attackerId === client.sessionId) this.simCtx.lastAttackerByVictim.delete(victimId);
+      if (attackerId === id) this.simCtx.lastAttackerByVictim.delete(victimId);
     }
 
     // Remove every unit owned by the leaving player + their physics bodies.
     const owned: string[] = [];
-    for (const [id, unit] of this.state.units) {
-      if (unit.ownerId === client.sessionId) owned.push(id);
+    for (const unit of this.state.units.values()) {
+      if (unit.ownerId === id) owned.push(unit.id);
     }
-    for (const id of owned) {
-      const ref = this.bodyRefs.get(id);
+    for (const unitId of owned) {
+      const ref = this.bodyRefs.get(unitId);
       if (ref) removeBody(this.physics, ref);
-      this.bodyRefs.delete(id);
-      this.state.units.delete(id);
-      forgetUnit(this.simCtx, id);
+      this.bodyRefs.delete(unitId);
+      this.state.units.delete(unitId);
+      forgetUnit(this.simCtx, unitId);
     }
-
-    console.log(`[ArenaRoom] leave ${client.sessionId}`);
   }
 
   /**
@@ -489,6 +525,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     // timer jitter as speed changes.
     const now = this.simEpochMs + (tick + 1) * TICK_MS;
     this.state.serverTime = now;
+    if (PIRATES) this.pirates.update();
     const result = simulateTick(
       this.state,
       this.inputQueues,
@@ -638,10 +675,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     return false;
   }
 
-  private spawnModule(ship: Player, kind: string, gx: number, gy: number) {
+  private spawnModule(ship: Player, kind: string, gx: number, gy: number): Module | null {
     const meta = MODULE_KIND_META[kind];
     const shipRef = this.bodyRefs.get(ship.id);
-    if (!meta || !shipRef) return;
+    if (!meta || !shipRef) return null;
     const m = new Module();
     m.id = `m${++this.moduleCounter}`;
     m.ownerId = ship.id;
@@ -656,6 +693,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.state.modules.set(m.id, m);
     const ownerBit = this.ownerBitBySession.get(ship.id);
     this.bodyRefs.set(m.id, addModuleCollider(this.physics, shipRef, { entityId: m.id, gx, gy, ownerBit }));
+    return m;
   }
 
   /**

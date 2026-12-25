@@ -912,6 +912,21 @@ function runModuleAbilities(state: ArenaState, ctx: SimContext) {
     const range = meta.abilityRange ?? 0;
     const cd = meta.abilityCooldownSeconds ?? 0;
     if (dmg <= 0 || range <= 0 || cd <= 0) continue;
+    if (meta.shellSpeed) {
+      if (cooldown > 0) continue;
+      const aim = targetAhead(state, ctx, s, range, meta.fireArc ?? 0);
+      if (!aim) continue;
+      const muzzle = {
+        x: s.x + Math.cos(aim.angle) * MODULE_RADIUS,
+        y: s.y + Math.sin(aim.angle) * MODULE_RADIUS,
+        ownerId: s.ownerId,
+        color: s.color,
+      };
+      spawnProjectile(state, ctx, muzzle, aim.x, aim.y, meta.shellSpeed, dmg, range);
+      ctx.moduleCooldownById.set(s.id, cd);
+      s.fireCount = (s.fireCount + 1) & 0xffff;
+      continue;
+    }
 
     let target: Combatant | null = null;
     if (s.targetId) {
@@ -944,6 +959,33 @@ function runModuleAbilities(state: ArenaState, ctx: SimContext) {
     ctx.moduleCooldownById.set(s.id, cd);
     s.fireCount = (s.fireCount + 1) & 0xffff;
   }
+}
+
+/** What a gun fixed to the hull should shoot at: the nearest enemy inside its
+ *  arc off the bow, ships before drones. */
+function targetAhead(
+  state: ArenaState,
+  ctx: SimContext,
+  gun: Module,
+  range: number,
+  arc: number,
+): { x: number; y: number; angle: number } | null {
+  const ship = state.players.get(gun.ownerId);
+  if (!ship) return null;
+  let best: { x: number; y: number; angle: number } | null = null;
+  let bestScore = Infinity;
+  ctx.grids.combatants.forEachOtherTeamInRadius(gun.ownerId, gun.x, gun.y, range, (c) => {
+    if (c.hp <= 0 || isInert(c)) return;
+    const d = Math.hypot(c.x - gun.x, c.y - gun.y);
+    if (d > range) return;
+    const angle = Math.atan2(c.y - gun.y, c.x - gun.x);
+    if (Math.abs(shortestAngleDelta(ship.rotation, angle)) > arc) return;
+    const score = d + (isPlayer(c) || isModule(c) ? 0 : range);
+    if (score >= bestScore) return;
+    bestScore = score;
+    best = { x: c.x, y: c.y, angle };
+  });
+  return best;
 }
 
 /** Build a projectile aimed from the unit's current position toward (tx, ty). */

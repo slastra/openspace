@@ -20,6 +20,7 @@ import {
   ModuleKindName,
   UNIT_KIND_META,
   hullRadius,
+  isPirate,
 } from "@openspace/shared";
 import { Renderer } from "./render/renderer.js";
 import { InputState } from "./input.js";
@@ -54,6 +55,7 @@ import { DebugOverlay } from "./debug/overlay.js";
 import { HealTetherLayer } from "./render/heal-tether.js";
 import { MiningParticleLayer } from "./render/mining-particles.js";
 import { Minimap } from "./render/minimap.js";
+import { Threats } from "./render/threats.js";
 import { hud, SCORE_PER_KILL, type BlockReason, type LeaderboardEntry, type DebugMetrics, type WreckPointer } from "./hud/hudState.svelte.js";
 
 export interface GameDeps {
@@ -121,6 +123,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
   // you can clearly see who's being patched up, but under burst FX.
   const healTethers = new HealTetherLayer(renderer.world);
   const miningParticles = new MiningParticleLayer(renderer.world);
+  const threats = new Threats(renderer.app);
   const minimap = new Minimap(renderer.app);
   // Placement ghost lives in world space; visibility tracks `placing` state.
   const placementGhost = createPlacementGhost();
@@ -208,6 +211,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
     ["KeyE", "turret"],
     ["KeyR", "bay"],
     ["KeyT", "medbay"],
+    ["KeyY", "engine"],
+    ["KeyU", "cannon"],
   ];
   for (const [key, kind] of BUILD_BINDINGS) {
     input.onKeyTap(key, () => {
@@ -618,8 +623,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
     },
     onProjectileAdd(snap) {
       updateOffset(snap.serverTime);
-      projectiles.set(snap.id, new Projectile(snap, renderer));
-      sfx.play("gun", { x: snap.x, y: snap.y });
+      const shot = new Projectile(snap, renderer);
+      projectiles.set(snap.id, shot);
+      sfx.play(shot.heavy ? "cannon" : "gun", { x: snap.x, y: snap.y });
+      if (shot.heavy) effects.add(createBulletPop(snap.x, snap.y, snap.color));
     },
     onProjectileUpdate(snap) {
       updateOffset(snap.serverTime);
@@ -633,8 +640,13 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // the previous render frame and could be a tick behind).
       const serverNow = serverOffset !== null ? performance.now() - serverOffset : performance.now();
       const pos = p.positionAt(serverNow);
-      effects.add(createBulletPop(pos.x, pos.y, "#f3be7c"));
-      sfx.play("hit", { x: pos.x, y: pos.y, volume: 0.6 });
+      if (p.heavy) {
+        effects.add(createDeathBurst(pos.x, pos.y, "#f3be7c"));
+        sfx.play("explode", { x: pos.x, y: pos.y, volume: 0.7 });
+      } else {
+        effects.add(createBulletPop(pos.x, pos.y, "#f3be7c"));
+        sfx.play("hit", { x: pos.x, y: pos.y, volume: 0.6 });
+      }
       p.destroy(renderer);
       projectiles.delete(id);
     },
@@ -773,6 +785,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
           reward: event.reward,
         });
         effects.add(createCreditPopup(event.x, event.y, event.reward));
+      } else if (event.kind === "hunted") {
+        hud.pushFeedEntry({ kind: "hunted", name: event.name, color: event.color });
+        sfx.play("alarm");
       }
     },
   });
@@ -860,6 +875,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     tickWreckages(wreckages, dt, serverNow);
     healTethers.render(units, modules, local, remotes, net.sessionId, now / 1000);
     miningParticles.render(asteroids, units, local, remotes.values(), hulls, dt);
+    threats.render(remotes.values(), renderer.camera, local !== null && local.hp > 0);
     minimap.render(
       asteroids.values(),
       units.values(),
@@ -1074,7 +1090,7 @@ const EMOTE_GLYPHS: Record<EmoteKind, string> = {
  */
 function pushLeaderboard(net: NetClient) {
   const board = net.getLeaderboard();
-  const entries: LeaderboardEntry[] = board.map((e) => ({
+  const entries: LeaderboardEntry[] = board.filter((e) => !isPirate(e.id)).map((e) => ({
     id: e.id,
     name: e.name,
     color: e.color,
