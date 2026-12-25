@@ -3,6 +3,7 @@ import { PROJECTILE_RADIUS } from "@openspace/shared";
 import { lighten, parseHexColor } from "../render/colors.js";
 import { Renderer } from "../render/renderer.js";
 import { ProjectileSnapshot } from "../net/client.js";
+import { WHOLE } from "../render/destroy.js";
 
 /**
  * Client-side mirror of a server Projectile. Constant-velocity, so we
@@ -61,7 +62,7 @@ export class Projectile {
 
   destroy(renderer: Renderer) {
     renderer.entities.removeChild(this.view);
-    this.view.destroy({ children: true });
+    this.view.destroy(WHOLE);
   }
 }
 

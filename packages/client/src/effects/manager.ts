@@ -1,5 +1,6 @@
 import type { Container } from "pixi.js";
 import { Container as PixiContainer } from "pixi.js";
+import { WHOLE } from "../render/destroy.js";
 
 /**
  * One transient visual effect (death burst, spawn pulse, hit spark, ...).
@@ -37,7 +38,7 @@ export class EffectManager {
       const alive = effect.update(dt);
       if (!alive) {
         this.layer.removeChild(effect.container);
-        effect.container.destroy({ children: true });
+        effect.container.destroy(WHOLE);
         this.active.splice(i, 1);
       }
     }

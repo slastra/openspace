@@ -2,6 +2,7 @@ import { Renderer } from "../render/renderer.js";
 import { UnitView, createUnitSpriteView } from "../render/units.js";
 import { RemoteInterpolator } from "../interpolation.js";
 import { UnitSnapshot } from "../net/client.js";
+import { WHOLE } from "../render/destroy.js";
 
 /**
  * Client-side mirror of a server Unit. Server-authoritative position lives
@@ -79,7 +80,7 @@ export class Unit {
 
   destroy(renderer: Renderer) {
     renderer.units.removeChild(this.view.container);
-    this.view.container.destroy({ children: true });
+    this.view.container.destroy(WHOLE);
   }
 }
 

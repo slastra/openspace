@@ -2,6 +2,7 @@ import { Container, Graphics, Rectangle, type Renderer as PixiRenderer, Sprite, 
 import { PLAYER_SIZE, PLAYER_SPEED, UNIT_KIND_META, UNIT_SIZE } from "@openspace/shared";
 import { lighten, parseHexColor, shieldTint } from "./colors.js";
 import { INK, VAGUE, meterColor } from "./palette.js";
+import { WHOLE } from "./destroy.js";
 
 export interface ShipView {
   /** Outer container — game loop sets x/y; rotation is intentionally NOT set
@@ -261,7 +262,7 @@ function bake(pixi: PixiRenderer, source: Container, resolution: number): BakedT
     antialias: true,
     textureSourceOptions: { autoGenerateMipmaps: true },
   });
-  source.destroy({ children: true });
+  source.destroy(WHOLE);
   return { texture, anchorX: -x0 / w, anchorY: -y0 / h };
 }
 

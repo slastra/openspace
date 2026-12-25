@@ -4,6 +4,7 @@ import { ShipView, createShipView } from "../render/units.js";
 import { LocalPrediction, ObstacleProvider } from "../prediction.js";
 import { RemoteInterpolator } from "../interpolation.js";
 import { PlayerSnapshot } from "../net/client.js";
+import { WHOLE } from "../render/destroy.js";
 
 /**
  * The local player. Drives prediction + reconciliation, owns the ship view,
@@ -205,6 +206,6 @@ export class RemotePlayer {
     renderer.trails.removeChild(this.ship.trail);
     this.ship.trail.destroy();
     renderer.entities.removeChild(this.ship.container);
-    this.ship.container.destroy({ children: true });
+    this.ship.container.destroy(WHOLE);
   }
 }

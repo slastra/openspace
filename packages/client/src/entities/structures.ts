@@ -2,6 +2,7 @@ import { STRUCTURE_KIND_META, structureBuildProgress } from "@openspace/shared";
 import { Renderer } from "../render/renderer.js";
 import { StructureView, createStructureView } from "../render/structures.js";
 import { StructureSnapshot } from "../net/client.js";
+import { WHOLE } from "../render/destroy.js";
 
 /**
  * Client-side mirror of a server Structure. Static, no interpolation —
@@ -68,6 +69,6 @@ export class Structure {
 
   destroy(renderer: Renderer) {
     renderer.entities.removeChild(this.view.container);
-    this.view.container.destroy({ children: true });
+    this.view.container.destroy(WHOLE);
   }
 }

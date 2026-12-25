@@ -1,6 +1,7 @@
 import { Renderer } from "../render/renderer.js";
 import { WreckageView, createWreckageView } from "../render/wreckages.js";
 import { WreckageSnapshot } from "../net/client.js";
+import { WHOLE } from "../render/destroy.js";
 
 /**
  * Client-side mirror of a server Wreckage. Static (server doesn't move
@@ -34,7 +35,7 @@ export class Wreckage {
 
   destroy(renderer: Renderer) {
     renderer.entities.removeChild(this.view.container);
-    this.view.container.destroy({ children: true });
+    this.view.container.destroy(WHOLE);
   }
 }
 
