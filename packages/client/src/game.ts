@@ -17,6 +17,7 @@ import {
   UNIT_SPAWN_COOLDOWN_MS,
   ModuleKindName,
   UNIT_KIND_META,
+  hullRadius,
 } from "@openspace/shared";
 import { Renderer } from "./render/renderer.js";
 import { InputState } from "./input.js";
@@ -38,6 +39,7 @@ import { createDelayedBlast, createDriftingModule } from "./effects/hull-breakup
 import { createBulletPop } from "./effects/bullet-pop.js";
 import { createEmoteBubble } from "./effects/emote-bubble.js";
 import { createExplosion } from "./effects/explosion.js";
+import { createBoardingTally, type BoardingTally } from "./effects/boarding-tally.js";
 import { createCreditPopup } from "./effects/credit-popup.js";
 import { createTargetCrosshair, type TargetCrosshair } from "./effects/target-crosshair.js";
 import { parseHexColor } from "./render/colors.js";
@@ -94,6 +96,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
   // effect per frame.
   let lastFocusId = "";
   let focusCrosshair: TargetCrosshair | null = null;
+  let boarding: BoardingTally | null = null;
   /** Crosshair half-extent when the focused entity isn't currently
    *  visible (out of AOI). Sized for "small ship" so the ring still
    *  reads as a target marker until the real radius comes back. */
@@ -513,6 +516,13 @@ export function startGame({ renderer, input, net }: GameDeps) {
       units.set(snap.id, new Unit(snap, renderer));
       if (snap.ownerId === net.sessionId) {
         sfx.play("spawn", { volume: 0.7 });
+        if (snap.docked && !(boarding?.kind === snap.kind && boarding.bump())) {
+          boarding = createBoardingTally(snap.kind, () => {
+            const at = local?.pose ?? { x: snap.x, y: snap.y };
+            return { x: at.x, y: at.y - hullRadius(hulls.of(net.sessionId)) - 14 };
+          });
+          effects.add(boarding);
+        }
       }
     },
     onUnitUpdate(snap) {

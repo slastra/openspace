@@ -1,5 +1,5 @@
 import { Container } from "pixi.js";
-import { HullPose, MODULE_KIND_META, cellToWorld, moduleBuildProgress } from "@openspace/shared";
+import { HullPose, MODULE_BUILD_START_HP_FRAC, MODULE_KIND_META, cellToWorld, moduleBuildProgress } from "@openspace/shared";
 import { Renderer } from "../render/renderer.js";
 import { ModuleView, createModuleView } from "../render/modules.js";
 import { ModuleSnapshot } from "../net/client.js";
@@ -44,7 +44,7 @@ export class Module {
     // The hull's own frame: its container carries the ship's pose.
     const at = cellToWorld({ x: 0, y: 0, rotation: 0 }, snap.gx, snap.gy);
     this.view.container.position.set(at.x, at.y);
-    this.view.setHp(snap.maxHp > 0 ? snap.hp / snap.maxHp : 1);
+    this.view.setHp(this.finished && snap.maxHp > 0 ? snap.hp / snap.maxHp : 1);
     this.view.setRotation(snap.rotation);
   }
 
@@ -61,6 +61,12 @@ export class Module {
     // Hold just short of done until the server confirms completion.
     const progress = this.finished ? 1 : Math.min(0.999, moduleBuildProgress(meta, this.completesAt, serverNow));
     this.view.setConstruction(progress);
+    if (this.finished || this.maxHp <= 0) return;
+    // HP climbs with the work, and the construction bar already says so. Show
+    // health only once it falls behind, which means something is shooting it.
+    const expected = MODULE_BUILD_START_HP_FRAC + (1 - MODULE_BUILD_START_HP_FRAC) * progress;
+    const health = this.hp / this.maxHp / expected;
+    this.view.setHp(health > 0.9 ? 1 : health);
   }
 
   applyServerUpdate(snap: ModuleSnapshot) {
@@ -68,7 +74,7 @@ export class Module {
     this.hp = snap.hp;
     this.maxHp = snap.maxHp;
     this.targetId = snap.targetId;
-    this.view.setHp(snap.maxHp > 0 ? snap.hp / snap.maxHp : 0);
+    if (this.finished) this.view.setHp(snap.maxHp > 0 ? snap.hp / snap.maxHp : 0);
     this.view.setRotation(snap.rotation);
   }
 }
