@@ -4,6 +4,7 @@ import {
   CircleObstacle,
   HullCell,
   MAX_MODULES_PER_SHIP,
+  MODULE_CELL,
   MODULE_RADIUS,
   PLAYER_CONTACT_RADIUS,
   cellProblem,
@@ -542,7 +543,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
         if (snap.docked && !boarding?.bump(snap.kind)) {
           boarding = createBoardingTally(snap.kind, () => {
             const at = local?.pose ?? { x: snap.x, y: snap.y };
-            return { x: at.x, y: at.y - hullRadius(hulls.of(net.sessionId)) - 14 };
+            // Open cells are outlined around the hull while placing.
+            const clear = hullRadius(hulls.of(net.sessionId)) + (placing ? MODULE_CELL : 0) + 14;
+            return { x: at.x, y: at.y - clear };
           });
           effects.add(boarding);
         }

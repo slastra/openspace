@@ -15,6 +15,12 @@
     top: var(--gutter-top);
     left: 50%;
     transform: translateX(-50%);
+    /* Between the pilot list and the stats panel, wrapping when it's tight. */
+    width: max-content;
+    max-width: calc(100vw - 2 * (var(--gutter-x) + 226px));
+    box-sizing: border-box;
+    text-align: center;
+    text-wrap: balance;
     padding: 6px 16px;
     background: var(--panel-bg);
     border-radius: var(--panel-radius);
