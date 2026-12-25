@@ -68,7 +68,9 @@ packages/client/
   owner's bit.
 - **Client predicts the local ship** kinematically (no Rapier in the
   browser bundle) using `stepPlayer` and `resolveHull` from shared.
-  Reconcile snaps to authority when drift exceeds a threshold. Enemy hulls
+  Reconcile snaps to authority when drift exceeds a threshold. When an
+  input is late the server flies on with the last one and skips one later;
+  `Player.coastedSteps` tells the client how many not to replay. Enemy hulls
   aren't predicted, so bumping one is corrected by reconcile.
 - **Remote ships and units interpolate** server snapshots an adaptive
   delay behind server time (`InterpolationDelay`: one tick plus the
