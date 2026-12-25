@@ -35,6 +35,10 @@ export const Player = schema(
     /** Increments on every respawn — clients watch this to fire death+spawn FX. */
     deathCount: t.uint32().default(0),
     lastProcessedInputSeq: t.uint32().default(0),
+    /** Steps the server flew ahead of that input while the next was late. It
+     *  skips as many later inputs to make up, so the owner's client must not
+     *  replay those. */
+    coastedSteps: t.uint8().default(0),
     /** Resource counter — accrued by mining asteroids with owned miner units. */
     credits: t.uint32().default(0),
     /** Max supply this player can field. Increases with built supply modules. */

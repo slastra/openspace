@@ -37,6 +37,7 @@ export interface PlayerSnapshot {
   maxShield: number;
   deathCount: number;
   lastProcessedInputSeq: number;
+  coastedSteps: number;
   credits: number;
   supplyCap: number;
   supplyUsed: number;
@@ -385,6 +386,7 @@ function toPlayerSnapshot(p: Player, serverTime: number): PlayerSnapshot {
     maxShield: p.maxShield,
     deathCount: p.deathCount,
     lastProcessedInputSeq: p.lastProcessedInputSeq,
+    coastedSteps: p.coastedSteps,
     credits: p.credits,
     supplyCap: p.supplyCap,
     supplyUsed: p.supplyUsed,

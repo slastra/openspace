@@ -83,6 +83,7 @@ export class LocalPlayer {
       snap.y,
       snap.rotation,
       snap.lastProcessedInputSeq,
+      snap.coastedSteps,
     );
   }
 

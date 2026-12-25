@@ -178,11 +178,13 @@ describe("player input consumption", () => {
     w.pushInput("a", 9000, 3000);
     w.tick(); // input 1
     w.tick(); // starved: coast on input 1, owe a step
+    expect(p.coastedSteps).toBe(1);
     expect(p.lastProcessedInputSeq).toBe(1);
     w.pushInput("a", 9000, 3000);
     w.pushInput("a", 9000, 3000);
     w.tick(); // input 2 repays the coast unsimulated, input 3 moves
     expect(p.lastProcessedInputSeq).toBe(3);
+    expect(p.coastedSteps).toBe(0);
     // Three inputs, three steps: identical to what the client predicted.
     expect(p.x - 3000).toBeCloseTo(3 * STEP, 1);
   });

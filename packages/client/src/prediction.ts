@@ -174,8 +174,10 @@ export class LocalPrediction {
   /**
    * The server snapshot says: as of input seq=lastProcessedInputSeq, the
    * player was at (x, y, rotation). Reconcile our local prediction with that.
+   * `coastedSteps` of that motion stand in for inputs that hadn't arrived; the
+   * server will skip them when they do, so they are not replayed here.
    */
-  onServerUpdate(x: number, y: number, rotation: number, lastProcessedInputSeq: number) {
+  onServerUpdate(x: number, y: number, rotation: number, lastProcessedInputSeq: number, coastedSteps: number) {
     this.serverX = x;
     this.serverY = y;
     this.lastAckSeq = lastProcessedInputSeq;
@@ -189,7 +191,7 @@ export class LocalPrediction {
     let state = { x, y, rotation };
     const hull = this.world.hull();
     const obstacles = [...this.world.obstacles()];
-    for (const input of this.buffer) {
+    for (const input of this.buffer.slice(coastedSteps)) {
       const next = stepPlayer(state, input, TICK_DT);
       const resolved = resolveHull(next, hull, obstacles);
       state = { x: resolved.x, y: resolved.y, rotation: next.rotation };

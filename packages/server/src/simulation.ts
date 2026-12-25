@@ -297,6 +297,7 @@ function applyPlayerInputs(
       queue.length = 0;
       cursor.last = null;
       cursor.debt = 0;
+      player.coastedSteps = 0;
       setBodyVelocity(ref.body, 0, 0);
       continue;
     }
@@ -321,6 +322,7 @@ function applyPlayerInputs(
       player.lastProcessedInputSeq = input.seq;
       cursor.last = input;
     }
+    player.coastedSteps = cursor.debt;
 
     // Simulate the input with the dash state and hull weight the client
     // predicted it with, so the two can't drift apart at dash press and
