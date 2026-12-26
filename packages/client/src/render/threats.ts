@@ -1,5 +1,5 @@
 import { type Application, Container, Graphics } from "pixi.js";
-import { AOI_RADIUS_U } from "@openspace/shared";
+import { AOI_RADIUS_U, isDerelict } from "@openspace/shared";
 import type { RemotePlayer } from "../entities/players.js";
 import type { Camera } from "./camera.js";
 import { lighten, parseHexColor } from "./colors.js";
@@ -29,7 +29,7 @@ export class Threats {
     let used = 0;
     if (show) {
       for (const r of remotes) {
-        if (r.hp <= 0) continue;
+        if (r.hp <= 0 || isDerelict(r.id)) continue;
         const dx = (r.renderedX - camera.x) * camera.zoom;
         const dy = (r.renderedY - camera.y) * camera.zoom;
         if (Math.abs(dx) < w / 2 + EDGE && Math.abs(dy) < h / 2 + EDGE) continue;

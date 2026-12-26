@@ -8,6 +8,7 @@ export * from "./kinds.js";
 export * from "./modules.js";
 export * from "./cores.js";
 export * from "./hull.js";
+export * from "./derelict.js";
 export * from "./jump.js";
 export * from "./combat.js";
 export * from "./formation.js";

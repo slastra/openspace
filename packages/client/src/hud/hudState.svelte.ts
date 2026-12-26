@@ -85,8 +85,8 @@ class HudState {
 
   /** Points at the pilot's own wreck while it is off screen. */
   wreckPointer = $state<WreckPointer | null>(null);
-  /** The way to the mother lode while it is off screen. */
-  lodePointer = $state<LodePointer | null>(null);
+  /** The way to the derelict while it is off screen. */
+  derelictPointer = $state<DerelictPointer | null>(null);
 
   /** Of those, the drones outside the ship right now. */
   launchedCounts = $state<Record<string, number>>({});
@@ -283,12 +283,12 @@ export interface WreckPointer {
   secondsLeft: number;
 }
 
-export interface LodePointer {
+export interface DerelictPointer {
   /** Direction from the ship, radians. */
   angle: number;
   /** World units, rounded. */
   distance: number;
-  /** Who has it, or when it opens. */
+  /** What is left of it, and for how long. */
   status: string;
 }
 

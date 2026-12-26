@@ -67,7 +67,7 @@ export interface DesignateTargetMessage {
  * Discriminated union on `kind`. Add new event kinds here as features
  * land (killstreaks, etc.).
  */
-export type GameEvent = KillEvent | EmoteEvent | ModuleKillEvent | CoreUsedEvent | HuntedEvent | BossEvent | LodeEvent;
+export type GameEvent = KillEvent | EmoteEvent | ModuleKillEvent | CoreUsedEvent | HuntedEvent | BossEvent | DerelictEvent;
 
 export interface KillEvent {
   kind: "kill";
@@ -131,28 +131,21 @@ export interface BossEvent {
   arrived: boolean;
 }
 
-/** How the mother lode stands. Sent to everyone every second while there is
- *  one, and at once when it changes hands. */
-export interface LodeEvent {
-  kind: "lode";
-  phase: "coming" | "open" | "over";
+/** How the derelict stands. Sent to everyone every second while there is one,
+ *  since it is mostly out of their view. */
+export interface DerelictEvent {
+  kind: "derelict";
+  phase: "here" | "over";
   /** Only the first report: worth announcing. */
   fresh: boolean;
+  /** Over because somebody broke its core, not because its time was up. */
+  stripped: boolean;
   x: number;
   y: number;
-  /** Server time at which it starts paying. */
-  opensAt: number;
-  /** Minerals still in it. */
+  /** Minerals still aboard. */
   left: number;
-  /** Who is alone in the ring. Empty when nobody is. */
-  holderId: string;
-  holderName: string;
-  holderColor: string;
-  /** Rivals are in the ring together, so nobody is paid. */
-  contested: boolean;
-  /** Who has had the most out of it so far. */
-  topName: string;
-  topAmount: number;
+  /** Server time at which it breaks up by itself. */
+  endsAt: number;
 }
 
 /** Outbound emote message from client to server. Server validates the

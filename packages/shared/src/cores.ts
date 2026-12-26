@@ -31,7 +31,7 @@ export const CORE_TYPE_META: Record<CoreType, CoreTypeMeta> = {
   fury: { name: "Fury", perk: "Guns fire faster", bonus: [0.1, 0.15, 0.2], scope: "circle" },
   /** Weighs less: faster, nimbler, and a shorter jump cooldown (hullWeight). */
   rift: { name: "Rift", perk: "Lighter ship", bonus: [0.15, 0.25, 0.35], scope: "ship" },
-  /** More minerals out of rocks and the mother lode. */
+  /** More minerals out of rocks and salvage. */
   harvest: { name: "Harvest", perk: "More minerals", bonus: [0.2, 0.35, 0.5], scope: "ship" },
 };
 

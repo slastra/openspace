@@ -25,8 +25,7 @@ import {
   firstCellHit,
   hullDragFactor,
   isGun,
-  LODE_RADIUS,
-  LODE_RING,
+  isPilot,
   isPirate,
   jumpRange,
   openCells,
@@ -60,8 +59,10 @@ export interface PirateHost {
   queueOf(id: string): PlayerInput[] | undefined;
   /** Ship slots nobody holds. */
   freeSlots(): number;
-  /** Where the mother lode is, while there is one. */
-  lode(): Point | null;
+  /** The derelict, while there is one. */
+  derelict(): Player | null;
+  /** The part of that ship nearest to a point. */
+  nearestPart(shipId: string, to: Point): string;
   tell(playerId: string, event: GameEvent): void;
 }
 
@@ -156,11 +157,13 @@ const RETHINK_TICKS = 12;
 const EDGE_MARGIN = 700;
 /** How much room it leaves pilots there. */
 const CLAIMANT_SPACING = 30;
-/** How far ahead it minds the edge of the ring. */
-const SEAT_LOOK = 80;
+/** What it brings along to carry off the salvage. */
+const CLAIMANT_MINERS = 4;
+/** Its guns start on the derelict this far from its hull. */
+const SALVAGE_RANGE = 420;
 /** How fast it goes round once it is there. */
 const CLAIMANT_THROTTLE = 0.3;
-/** A pirate this near the mother lode may go for it. */
+/** A pirate this near the derelict may go for it. */
 const CLAIM_RANGE = 9000;
 /** Clear space pirates like to keep between each other's hulls, */
 const PACK_SPACING = 160;
@@ -237,6 +240,8 @@ interface Point {
 }
 
 interface Brain {
+  /** Has been given miners for the derelict. */
+  hasMiners: boolean;
   id: string;
   style: Style;
   budget: number;
@@ -436,7 +441,7 @@ export class Pirates {
   private nextSpawnAt = 0;
   private nextBossAt = 0;
   private bossId = "";
-  /** The one that has gone to sit on the mother lode. */
+  /** The one that has gone to take the derelict apart. */
   private claimantId = "";
   private tick = 0;
 
@@ -507,29 +512,37 @@ export class Pirates {
     }
   }
 
-  /** While there is a mother lode, the nearest free pirate goes for it. */
+  /** While there is a derelict, the nearest free pirate goes for it. */
   private pickClaimant() {
-    const lode = this.host.lode();
-    if (!lode) {
+    const wreck = this.host.derelict();
+    if (!wreck) {
       this.claimantId = "";
       return;
     }
     if (this.brains.has(this.claimantId) && !this.brains.get(this.claimantId)!.sated) return;
     this.claimantId = "";
     let closest = CLAIM_RANGE;
+    let claimant: Player | null = null;
     for (const brain of this.brains.values()) {
       const ship = this.host.state.players.get(brain.id);
       if (!ship || ship.hp <= 0 || brain.post || brain.sated || brain.preyId) continue;
-      const d = Math.hypot(ship.x - lode.x, ship.y - lode.y);
+      const d = Math.hypot(ship.x - wreck.x, ship.y - wreck.y);
       if (d >= closest) continue;
       closest = d;
-      this.claimantId = brain.id;
-      brain.goal = { x: ship.x, y: ship.y };
+      claimant = ship;
     }
+    if (!claimant) return;
+    this.claimantId = claimant.id;
+    const brain = this.brains.get(claimant.id)!;
+    brain.goal = { x: claimant.x, y: claimant.y };
+    if (brain.hasMiners) return;
+    brain.hasMiners = true;
+    claimant.supplyCap += CLAIMANT_MINERS * (UNIT_KIND_META.miner?.supplyCost ?? 1);
+    for (let i = 0; i < CLAIMANT_MINERS; i++) this.host.addDrone(claimant, "miner");
   }
 
   private pilots(): Player[] {
-    return [...this.host.state.players.values()].filter((p) => !isPirate(p.id));
+    return [...this.host.state.players.values()].filter((p) => isPilot(p.id));
   }
 
   private remove(id: string) {
@@ -640,6 +653,7 @@ export class Pirates {
       goal: { ...at },
       post: null,
       phase: this.counter,
+      hasMiners: false,
       seq: 0,
     });
     return id;
@@ -708,7 +722,8 @@ export class Pirates {
    *  one that isn't covered by others, and leave them on it for a while. */
   private takeAim(brain: Brain, ship: Player, prey: Player | undefined, now: number) {
     if (!prey || prey.hp <= 0) {
-      ship.focusTargetId = "";
+      const wreck = brain.id === this.claimantId ? this.host.derelict() : null;
+      ship.focusTargetId = wreck && this.isAt(wreck, ship) ? this.host.nearestPart(wreck.id, ship) : "";
       return;
     }
     const live = this.host.hullOf(prey.id).modules.filter((m) => m.hp > 0);
@@ -728,6 +743,12 @@ export class Pirates {
       )[0];
     ship.focusTargetId = pick?.id ?? prey.id;
     brain.aimUntil = now + AIM_SECONDS * 1000;
+  }
+
+  /** Whether it is close enough to the derelict to work on it. */
+  private isAt(wreck: Player, ship: Player): boolean {
+    const reach = this.host.hullOf(wreck.id).radius + this.host.hullOf(ship.id).radius;
+    return Math.hypot(ship.x - wreck.x, ship.y - wreck.y) < reach + SALVAGE_RANGE;
   }
 
   /** Any pirate but the boss: about its own business, or after whoever hurt it. */
@@ -761,12 +782,12 @@ export class Pirates {
     }
     brain.preyId = next?.id ?? "";
     if (next) return;
-    const lode = brain.id === this.claimantId ? this.host.lode() : null;
-    if (lode) {
-      // Round the rock, well inside the ring.
-      const angle = Math.atan2(ship.y - lode.y, ship.x - lode.x) + brain.spin * 0.7;
-      const d = Math.min(LODE_RING * 0.8, LODE_RADIUS + this.host.hullOf(brain.id).radius + ROCK_SPACING + 40);
-      brain.goal = { x: lode.x + Math.cos(angle) * d, y: lode.y + Math.sin(angle) * d };
+    const wreck = brain.id === this.claimantId ? this.host.derelict() : null;
+    if (wreck) {
+      // Round it, just clear of its ends.
+      const angle = Math.atan2(ship.y - wreck.y, ship.x - wreck.x) + brain.spin * 0.7;
+      const d = this.host.hullOf(wreck.id).radius + this.host.hullOf(brain.id).radius + ROCK_SPACING + 40;
+      brain.goal = { x: wreck.x + Math.cos(angle) * d, y: wreck.y + Math.sin(angle) * d };
       return;
     }
     // At peace: drift between spots near whoever is around.
@@ -868,8 +889,8 @@ export class Pirates {
     // A rammer eases off to turn onto its prey and to stay on it, where at
     // full speed it would sail past and have to come round again.
     let throttle = prey || brain.sated ? 1 : CRUISE;
-    const lode = brain.id === this.claimantId && !prey ? this.host.lode() : null;
-    if (lode) throttle = Math.hypot(ship.x - lode.x, ship.y - lode.y) < LODE_RING * 0.85 ? CLAIMANT_THROTTLE : 1;
+    const wreck = brain.id === this.claimantId && !prey ? this.host.derelict() : null;
+    if (wreck) throttle = this.isAt(wreck, ship) ? CLAIMANT_THROTTLE : 1;
     if (prey && !wedged && !brain.desperate && brain.style.tactic === "ram" && now >= brain.fleeUntil) {
       const d = Math.hypot(prey.x - ship.x, prey.y - ship.y);
       const near = clamp((d - brain.style.range) / 200, 0, 1);
@@ -925,15 +946,13 @@ export class Pirates {
     }
 
     if (!prey) {
-      // One sitting on the mother lode gives way, but not its place.
+      // One at work on the derelict lets pilots come closer.
       const spacing = brain.id === this.claimantId ? CLAIMANT_SPACING : POLITE_SPACING;
       for (const p of this.pilots()) if (p.hp > 0) consider(p, reach + this.host.hullOf(p.id).radius + spacing, 2);
     }
 
-    // Once in the lode's ring it goes round a pilot on the inside, or waits:
-    // outside the ring it holds nothing.
-    const lode = brain.id === this.claimantId && !prey ? this.host.lode() : null;
-    const seat = lode && Math.hypot(ship.x - lode.x, ship.y - lode.y) < LODE_RING + SEAT_LOOK ? lode : null;
+    const wreck = this.host.derelict();
+    if (wreck) consider(wreck, reach + this.host.hullOf(wreck.id).radius + ROCK_SPACING, 3);
 
     const rate = (angle: number): number => {
       const cos = Math.cos(angle);
@@ -952,10 +971,6 @@ export class Pirates {
       const y = ship.y + sin * EDGE_MARGIN;
       const edge = Math.min(x, y, WORLD_WIDTH - x, WORLD_HEIGHT - y);
       if (edge < EDGE_MARGIN) score -= 3 * (1 - edge / EDGE_MARGIN);
-      if (seat) {
-        const out = Math.hypot(ship.x + cos * SEAT_LOOK - seat.x, ship.y + sin * SEAT_LOOK - seat.y);
-        score -= 4 * clamp((out - (LODE_RING - SEAT_LOOK)) / SEAT_LOOK, 0, 1);
-      }
       return score;
     };
     // It stays on its course, following small changes, unless another is

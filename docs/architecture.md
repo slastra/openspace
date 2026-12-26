@@ -26,7 +26,7 @@ packages/server/
                       explosions → wreckage claim → cull/break-off,
                       with a transient event channel (kills, module bounties)
   pirates.ts          ships without a pilot: designs, arrivals, hunting, the Dreadnought
-  lode.ts             the mother lode: when and where it appears, who holds it, what it pays
+  derelict.ts         when and where the derelict appears, and the salvage that comes off it
   carrier.ts          drone launch, recall, docking and docked healing
   behaviors.ts        per-kind targeting + engage-velocity registry
   formation.ts        per-anchor formation frame, slot assignment, steering
@@ -225,11 +225,19 @@ with the hull.
     fits. Solving the push-out at each spot stalled the server for up to 0.4 s.
   - Clients tell a jump from flight by `jumpCount` and restart interpolation.
   - Enemy drones near the landing are thrown back and can't steer for 0.4 s.
-- **Mother lode** (`server/src/lode.ts`): a `rich` asteroid nobody can mine. It is
-  announced 25 s before it opens, then pays `LODE_RATE` a second from a pool of
-  `LODE_POOL` to whoever is alone within `LODE_RING`. Pirates count as one side,
-  and one of them flies there to sit in it (`pickClaimant` in `pirates.ts`). It
-  is usually outside everyone's view, so clients follow it by `lode` events.
+- **Derelict** (`shared/derelict.ts` has the plan, `server/src/derelict.ts` runs
+  it): a `Player` with an id starting `derelict:`, nobody at the controls, no
+  player slot, and about 200 ordinary modules at half HP. `makeWreck` fixes it in
+  place and lets drones fly over it.
+  - It is only shot at on orders (`atPeace`). When the ordered part is gone the
+    order moves to the nearest one (`keepOrders`).
+  - Lost parts go to `SimContext.lostParts`. `Derelict.update` turns them into
+    chunks: asteroids with `salvage` set, which ships can't mine themselves and
+    which aren't replaced by new rocks. Parts cut off from the core count too
+    (`severedModules`: core reach doesn't apply to it).
+  - One pirate goes there with four miners (`pickClaimant` in `pirates.ts`).
+  - It is usually outside everyone's view, so clients follow it by `derelict`
+    events.
 - **Spawn safety**: ships spawn at the most open of several random points
   near the center, with 20 s of damage immunity for the whole hull (shown
   as a pulsing alpha).

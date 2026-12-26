@@ -1,4 +1,4 @@
-import { type ArenaState, areAllies, isPirate, lookupCombatant, teamOf } from "@openspace/shared";
+import { type ArenaState, areAllies, isDerelict, isPirate, lookupCombatant, teamOf } from "@openspace/shared";
 import type { SimContext } from "./simulation.js";
 
 /**
@@ -6,7 +6,8 @@ import type { SimContext } from "./simulation.js";
  * mind their own business until a pilot hurts one; that one then holds a
  * grudge against that pilot for a while. Guns and drones that pick their own
  * targets leave a peaceful pirate alone, so a fight with one only starts when
- * a pilot orders it (or runs it over).
+ * a pilot orders it (or runs it over). The derelict is nobody's enemy, so it
+ * too is only shot at on orders.
  */
 
 /** How long a pirate stays angry after the last time it was hurt. */
@@ -18,6 +19,7 @@ function hasGrudge(state: ArenaState, pirateId: string, pilotId: string): boolea
 }
 
 function atPeace(state: ArenaState, a: string, b: string): boolean {
+  if (isDerelict(a) || isDerelict(b)) return true;
   if (isPirate(a) === isPirate(b)) return false;
   return isPirate(a) ? !hasGrudge(state, a, b) : !hasGrudge(state, b, a);
 }

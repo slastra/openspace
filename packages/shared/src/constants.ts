@@ -237,16 +237,6 @@ export const ASTEROID_TIERS: AsteroidTier[] = [
 /** Share of a turret's damage that drones near the one it hit take. */
 export const BURST_SHARE = 0.6;
 
-// --- The mother lode (server/src/lode.ts). ---
-/** Radius of its rock, before it is drained. */
-export const LODE_RADIUS = 110;
-/** Alone within this distance of its middle, a ship is paid. */
-export const LODE_RING = 420;
-/** Minerals in one. */
-export const LODE_POOL = 480;
-/** Minerals per second to whoever holds the ring. */
-export const LODE_RATE = 8;
-
 /** Mining DPS the player ship itself contributes when parked on an asteroid.
  *  Intentionally far below MINER.miningDps so dedicated miners stay worth buying. */
 export const PLAYER_MINING_DPS = 5;

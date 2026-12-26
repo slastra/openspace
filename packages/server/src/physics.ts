@@ -206,6 +206,13 @@ export function addCombatantBody(phys: PhysicsWorld, opts: BodyOptions): BodyRef
   return { body, colliderHandle: handle };
 }
 
+/** Make a ship with all its modules a wreck: nothing moves it, and drones fly
+ *  over it. Contacts are still reported, so rammers go off against it. */
+export function makeWreck(body: BodyRef["body"]) {
+  body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
+  for (let i = 0; i < body.numColliders(); i++) body.collider(i).setSolverGroups(0);
+}
+
 /**
  * Attach a module's collider to its ship's body, at its cell. A ball, like
  * everything else here: ball contacts have no corner normals to flip, and

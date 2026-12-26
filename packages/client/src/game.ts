@@ -43,8 +43,8 @@ import {
   type MassPart,
   jumpCooldownTicks,
   isGun,
-  LODE_RING,
-  type LodeEvent,
+  type DerelictEvent,
+  isDerelict,
   isPirate,
   openField,
   openShare,
@@ -79,7 +79,6 @@ import { createBoardingTally, type BoardingTally } from "./effects/boarding-tall
 import { createCreditPopup } from "./effects/credit-popup.js";
 import { createTargetCrosshair, type TargetCrosshair } from "./effects/target-crosshair.js";
 import { parseHexColor } from "./render/colors.js";
-import { INK } from "./render/palette.js";
 import { pollBuildInfo } from "./net/build-info-poll.js";
 import { isTouch } from "./hud/device.js";
 import { sfx } from "./audio.js";
@@ -89,9 +88,9 @@ import { DebugOverlay } from "./debug/overlay.js";
 import { HealTetherLayer } from "./render/heal-tether.js";
 import { MiningParticleLayer } from "./render/mining-particles.js";
 import { Minimap } from "./render/minimap.js";
-import { LodeView, lodeStatus } from "./render/lode.js";
+import { DERELICT_REACH, DerelictSign, derelictStatus } from "./render/derelict.js";
 import { Threats } from "./render/threats.js";
-import { hud, SCORE_PER_KILL, type CoreUses, type BlockReason, type LeaderboardEntry, type DebugMetrics, type LodePointer, type WreckPointer, type RunSummary } from "./hud/hudState.svelte.js";
+import { hud, SCORE_PER_KILL, type CoreUses, type BlockReason, type LeaderboardEntry, type DebugMetrics, type DerelictPointer, type WreckPointer, type RunSummary } from "./hud/hudState.svelte.js";
 
 export interface GameDeps {
   renderer: Renderer;
@@ -169,7 +168,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
   const miningParticles = new MiningParticleLayer(renderer.world);
   const run = createRun();
   const threats = new Threats(renderer.app);
-  const lodeView = new LodeView(renderer.entities);
+  /** Whether the pilot has been told what to do with this derelict. */
+  let toldToShoot = false;
+  const derelictSign = new DerelictSign(renderer.entities);
   const minimap = new Minimap(renderer.app);
   // Placement ghost lives in world space; visibility tracks `placing` state.
   const placementGhost = createPlacementGhost();
@@ -516,7 +517,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         } else if (
           // Shot off: it was touching the hull that remains. Anything else
           // came away because the piece holding it did, or the sub core.
-          (m.kind === "subcore" || inReach(cores, m.gx, m.gy)) &&
+          (m.kind === "subcore" || isDerelict(shipId) || inReach(cores, m.gx, m.gy)) &&
           [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => attached.has(`${m.gx + dx!},${m.gy + dy!}`))
         ) {
           effects.add(createExplosion(at.x, at.y, MODULE_BLAST_RADIUS, m.color));
@@ -550,11 +551,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
     return way && { ...way, secondsLeft: Math.ceil((wreck.expiresAt - serverNow) / 1000) };
   }
 
-  function pointToLode(from: { x: number; y: number }, serverNow: number): LodePointer | null {
-    const lode = lodeView.current;
-    if (!lode || Math.hypot(lode.x - from.x, lode.y - from.y) < LODE_RING) return null;
-    const way = wayTo(from, lode);
-    return way && { ...way, status: lodeStatus(lode, serverNow, net.sessionId) };
+  function pointToDerelict(from: { x: number; y: number }, serverNow: number): DerelictPointer | null {
+    const wreck = derelictSign.current;
+    if (!wreck || Math.hypot(wreck.x - from.x, wreck.y - from.y) < DERELICT_REACH) return null;
+    const way = wayTo(from, wreck);
+    return way && { ...way, status: derelictStatus(wreck, serverNow) };
   }
 
   /** Direction and distance to a point off the screen; null when it's on it. */
@@ -570,29 +571,16 @@ export function startGame({ renderer, input, net }: GameDeps) {
     };
   }
 
-  /** Say what changed about the mother lode, and pass the report on. */
-  function hearLode(event: LodeEvent) {
-    const before = lodeView.current;
-    lodeView.hear(event);
+  /** Say when the derelict comes and goes, and pass the report on. */
+  function hearDerelict(event: DerelictEvent) {
+    derelictSign.hear(event);
     const say = (text: string) => hud.pushFeedEntry({ kind: "notice", text });
     if (event.fresh) {
-      say("A mother lode has turned up. It's marked on your map");
-      sfx.play("lode");
-      return;
-    }
-    if (event.phase === "over") {
-      if (event.topAmount > 0) {
-        const who = event.topName;
-        say(event.left > 0 ? `The mother lode closed. ${who} got the most, ${event.topAmount}` : `The mother lode is empty. ${who} got the most, ${event.topAmount}`);
-      } else say("The mother lode closed. Nobody claimed it");
-      return;
-    }
-    if (event.phase === "open" && before?.phase === "coming") say("The mother lode is open. Hold the ring alone to be paid");
-    const mine = event.holderId === net.sessionId;
-    const wasMine = before?.holderId === net.sessionId;
-    if (mine && !wasMine) sfx.play("claim");
-    else if (event.contested && !before?.contested && local && Math.hypot(local.pose.x - event.x, local.pose.y - event.y) <= LODE_RING + 50) {
-      sfx.play("contest");
+      toldToShoot = false;
+      say("A derelict ship has drifted in, full of minerals. It's marked on your map");
+      sfx.play("derelict");
+    } else if (event.phase === "over") {
+      say(event.stripped ? "The derelict is broken up. Send miners for what is left" : "The derelict fell apart by itself");
     }
   }
 
@@ -1112,8 +1100,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
           hud.pushFeedEntry({ kind: "boss", name: event.name, color: event.color });
           sfx.play("alarm");
         }
-      } else if (event.kind === "lode") {
-        hearLode(event);
+      } else if (event.kind === "derelict") {
+        hearDerelict(event);
       }
     },
   });
@@ -1213,16 +1201,13 @@ export function startGame({ renderer, input, net }: GameDeps) {
     tickWreckages(wreckages, dt, serverNow);
     healTethers.render(units, modules, local, remotes, net.sessionId, now / 1000);
     miningParticles.render(asteroids, units, local, remotes.values(), hulls, dt);
-    const lode = lodeView.current;
-    const holder = lode ? remotes.get(lode.holderId) : undefined;
-    const holderAt =
-      lode?.holderId === net.sessionId && local ? local.pose : holder ? { x: holder.renderedX, y: holder.renderedY } : null;
-    lodeView.render(serverNow, net.sessionId, holderAt, dt);
-    minimap.lode = lode && {
-      x: lode.x,
-      y: lode.y,
-      color: lode.contested ? INK.danger : lode.holderId ? parseHexColor(lode.holderColor) : INK.mineral,
-    };
+    const wreck = derelictSign.current;
+    if (wreck && !toldToShoot && local && local.hp > 0 && Math.hypot(wreck.x - local.pose.x, wreck.y - local.pose.y) < DERELICT_REACH + NEAR_DERELICT) {
+      toldToShoot = true;
+      hud.pushFeedEntry({ kind: "notice", text: "Click the derelict to open fire. Your miners fetch what breaks off" });
+    }
+    derelictSign.render(serverNow, isDerelict(modules.get(lastFocusId)?.ownerId ?? lastFocusId));
+    minimap.derelict = wreck;
     threats.render(remotes.values(), renderer.camera, local !== null && local.hp > 0);
     minimap.render(
       asteroids.values(),
@@ -1366,7 +1351,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     const core = local && local.hp > 0 && local.hasCore ? coreUses(local, hulls.of(net.sessionId)) : null;
     if (core?.place !== hud.core?.place || core?.upgrade !== hud.core?.upgrade || core?.heal !== hud.core?.heal) hud.core = core;
     hud.wreckPointer = local && local.hp > 0 ? pointToWreck(local.pose, serverNow) : null;
-    hud.lodePointer = local && local.hp > 0 ? pointToLode(local.pose, serverNow) : null;
+    hud.derelictPointer = local && local.hp > 0 ? pointToDerelict(local.pose, serverNow) : null;
     hud.hint = onboarding.step(local, hulls.of(net.sessionId).filter((m) => m.kind !== "engine").length, fleet, Object.keys(launched).length > 0, placing !== null || recycling || upgrading);
     if (local && local.hp > 0) run.track(shipValue(hulls.of(net.sessionId), owned));
     pushLeaderboard(net);
@@ -1760,6 +1745,8 @@ function gunFields(modules: readonly HullPart[], added: readonly HullPart[]) {
     .map((m) => ({ gx: m.gx, gy: m.gy, open: openField(m, hull), bright: added.includes(m) }));
 }
 
+/** Told how to take the derelict apart this far from its ends. */
+const NEAR_DERELICT = 350;
 const MODULE_BLAST_RADIUS = MODULE_RADIUS * 1.75;
 /** Removals this close to the streaming range count as leaving view. It is
  *  more than anything moves between two patches, and well off screen. */
@@ -1813,7 +1800,6 @@ function pickTarget(
   // Asteroids last — large rocks otherwise eat clicks meant for the
   // turret sitting on them.
   for (const a of asteroids.values()) {
-    if (a.rich) continue;
     const r = a.radius * PICK_PADDING;
     const dx = a.view.container.x - x;
     const dy = a.view.container.y - y;

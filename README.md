@@ -68,9 +68,12 @@ near an asteroid, and spend what they bring in on modules and drones.
   nothing left to shoot. They come sized to your ship, and the bigger ones
   can jump after you. Sink one and its wreck is yours, drones included. Every
   few minutes a Dreadnought arrives and is marked on everyone's map.
-- **A mother lode turns up now and then**, a gold rock marked on everyone's
-  map. It pays whoever is alone in its ring, and nobody while two are in it. A
-  pirate usually wants it too.
+- **A derelict drifts in now and then**, a huge dead ship marked on everyone's
+  map, with about 1,000 minerals aboard. Click it and your guns take it apart
+  piece by piece. What breaks off is salvage that only miners can carry home,
+  and it belongs to whoever gets it first. Break its armored core and the rest
+  goes up at once. After five minutes it falls apart by itself. A pirate usually
+  wants some too.
 - **Guns can't shoot through your own ship.** Mount turrets on the outside and
   keep the cells ahead of a cannon clear. Placing one shows what it can hit.
   Turret shots burst among drones, so a few turrets can thin out a swarm.

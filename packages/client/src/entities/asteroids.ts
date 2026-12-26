@@ -13,8 +13,6 @@ import { WHOLE } from "../render/destroy.js";
 export class Asteroid {
   readonly id: string;
   readonly view: AsteroidView;
-  /** The mother lode: nothing to click on or mine. */
-  readonly rich: boolean;
   /** Radius when fresh; what the view was built at. */
   readonly fullRadius: number;
   /** Current radius, shrinking with hp. */
@@ -26,10 +24,9 @@ export class Asteroid {
 
   constructor(snap: AsteroidSnapshot, renderer: Renderer) {
     this.id = snap.id;
-    this.rich = snap.rich;
     this.fullRadius = snap.radius;
     this.radius = asteroidRadius(snap.radius, snap.hp, snap.maxHp);
-    this.view = createAsteroidView(snap.radius, asteroidSeed(snap.id), snap.rich);
+    this.view = createAsteroidView(snap.radius, asteroidSeed(snap.id), snap.salvage);
     this.view.container.x = snap.x;
     this.view.container.y = snap.y;
     // Start invisible and small; tick() ramps both up over FADE_IN.

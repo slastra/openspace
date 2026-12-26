@@ -60,7 +60,6 @@ export class MiningParticleLayer {
     const spawnP = dt * SPAWN_CHANCE_PER_SECOND;
 
     for (const a of asteroids.values()) {
-      if (a.rich) continue;
       const ax = a.view.container.x;
       const ay = a.view.container.y;
       // Spawn one stream per active miner on this asteroid (not just the

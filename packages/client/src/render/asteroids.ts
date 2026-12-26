@@ -1,5 +1,6 @@
 import { Container, Graphics } from "pixi.js";
-import { asteroidRadius } from "@openspace/shared";
+import { DERELICT_COLOR, asteroidRadius } from "@openspace/shared";
+import { parseHexColor } from "./colors.js";
 import { INK, VAGUE } from "./palette.js";
 import { mulberry32 } from "./random.js";
 
@@ -30,8 +31,8 @@ const PALETTES: { weight: number; palette: RockPalette }[] = [
   // Slightly green-gray, like weathered stone.
   { weight: 2.5, palette: { lit: 0x99a2a3, shade: 0x687173, pit: 0x52595b } },
 ];
-/** The mother lode, in the color of minerals. */
-const RICH: RockPalette = { lit: 0xe8b589, shade: 0xa9764f, pit: 0x85593a };
+/** Torn edge of a piece of the derelict. */
+const SCRAP_EDGE = parseHexColor(DERELICT_COLOR);
 const PALETTE_WEIGHT = PALETTES.reduce((s, p) => s + p.weight, 0);
 
 /** Angle toward the light (top-left). */
@@ -53,7 +54,7 @@ interface Crater {
 }
 
 /**
- * Build an asteroid view: a flat, vector-style rock, generated once from
+ * Build the view of a chunk of `salvage` or of an asteroid: a flat, vector-style rock, generated once from
  * `seed` (a hash of the asteroid id, so the same rock always looks the same).
  *
  *  - a round body the size of the collider, in one flat tone;
@@ -64,25 +65,16 @@ interface Crater {
  * `radius` is the rock's full size. `setHp` scales the whole rock down as it
  * is mined, in step with the server's collider.
  */
-export function createAsteroidView(radius: number, seed: number, rich = false): AsteroidView {
+export function createAsteroidView(radius: number, seed: number, salvage = false): AsteroidView {
   const rng = mulberry32(seed);
-  const roll = rng();
-  const palette = rich ? RICH : pickPalette(roll);
   const container = new Container();
-
   const rock = new Graphics();
-  rock.circle(0, 0, radius).fill(palette.shade);
-  rock.poly(lens(0, 0, radius, LIGHT, radius * TERMINATOR_SHIFT)).fill(palette.lit);
+  if (salvage) drawSalvage(rock, rng, radius);
+  else drawRock(rock, rng, radius);
   container.addChild(rock);
-
-  const count = Math.max(3, Math.min(13, Math.round(1 + Math.sqrt(radius) * 0.72)));
-  const placed: Crater[] = [];
-  placeCraters(placed, rng, radius, count);
-  drawCraters(rock, placed, palette);
 
   const hpBar = createHealthBar(Math.min(radius * 1.5, 160));
   hpBar.container.position.set(0, -radius - 8);
-  hpBar.container.visible = !rich; // the ring shows what is left
   container.addChild(hpBar.container);
 
   return {
@@ -94,6 +86,33 @@ export function createAsteroidView(radius: number, seed: number, rich = false): 
       hpBar.container.y = -radius * scale - 8;
     },
   };
+}
+
+function drawRock(rock: Graphics, rng: () => number, radius: number) {
+  const palette = pickPalette(rng());
+  rock.circle(0, 0, radius).fill(palette.shade);
+  rock.poly(lens(0, 0, radius, LIGHT, radius * TERMINATOR_SHIFT)).fill(palette.lit);
+  const count = Math.max(3, Math.min(13, Math.round(1 + Math.sqrt(radius) * 0.72)));
+  const placed: Crater[] = [];
+  placeCraters(placed, rng, radius, count);
+  drawCraters(rock, placed, palette);
+}
+
+/** A torn piece of hull plate with the minerals still in it. */
+function drawSalvage(g: Graphics, rng: () => number, radius: number) {
+  const corners = 6;
+  const turn = rng() * Math.PI * 2;
+  const outline: number[] = [];
+  for (let i = 0; i < corners; i++) {
+    const a = turn + ((i + (rng() - 0.5) * 0.5) / corners) * Math.PI * 2;
+    const r = radius * (0.85 + rng() * 0.25);
+    outline.push(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  g.poly(outline).fill({ color: VAGUE.visual }).stroke({ color: SCRAP_EDGE, width: 1.75 });
+  const s = radius * 0.5;
+  g.poly([0, -s, s * 0.85, -s * 0.2, s * 0.55, s * 0.9, -s * 0.55, s * 0.9, -s * 0.85, -s * 0.2])
+    .fill({ color: INK.mineral })
+    .stroke({ color: INK.mineralBright, width: 1.25 });
 }
 
 function pickPalette(roll: number): RockPalette {

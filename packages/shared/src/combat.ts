@@ -1,4 +1,5 @@
 import { MODULE_RADIUS, PLAYER_CONTACT_RADIUS, isPirate } from "./constants.js";
+import { isDerelict } from "./derelict.js";
 import { UNIT_KIND_META } from "./kinds.js";
 import { isKnownModuleKind } from "./modules.js";
 import type { ArenaState, Asteroid, Player, Module, Unit } from "./schema.js";
@@ -42,6 +43,11 @@ export function isInert(c: Combatant): boolean {
 /** All Combatants are tagged with a "team" — same team = friendly. */
 export function teamOf(c: Combatant): string {
   return isPlayer(c) ? c.id : (c as Unit | Module).ownerId;
+}
+
+/** Whether somebody is playing this ship. */
+export function isPilot(id: string): boolean {
+  return !isPirate(id) && !isDerelict(id);
 }
 
 /** Whether two teams leave each other be. Every ship is a team of its own,

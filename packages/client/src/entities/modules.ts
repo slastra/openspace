@@ -1,5 +1,5 @@
 import { Container } from "pixi.js";
-import { HullPose, MODULE_BUILD_START_HP_FRAC, MODULE_KIND_META, cellToWorld, moduleBuildProgress, moduleLevel, upgradeSeconds } from "@openspace/shared";
+import { HullPose, MODULE_BUILD_START_HP_FRAC, MODULE_KIND_META, cellToWorld, isDerelict, moduleBuildProgress, moduleLevel, upgradeSeconds } from "@openspace/shared";
 import { Renderer } from "../render/renderer.js";
 import { ModuleView, createModuleView } from "../render/modules.js";
 import { ModuleSnapshot } from "../net/client.js";
@@ -52,6 +52,7 @@ export class Module {
     this.view.setCore(snap.core, snap.level);
     this.view.setLevel(moduleLevel(this));
     this.view.setShield(snap.maxShield > 0 ? snap.shield / snap.maxShield : 0);
+    if (isDerelict(snap.ownerId)) this.view.container.tint = burnt(snap.gx, snap.gy);
     // The hull's own frame: its container carries the ship's pose.
     const at = cellToWorld({ x: 0, y: 0, rotation: 0 }, snap.gx, snap.gy);
     this.view.container.position.set(at.x, at.y);
@@ -106,6 +107,15 @@ export class Module {
     if (this.finished) this.view.setHp(snap.maxHp > 0 ? snap.hp / snap.maxHp : 0);
     this.view.setRotation(snap.rotation);
   }
+}
+
+/** How dark a part of the derelict has gone: patchy, and worst around a few
+ *  old hits. Always the same for the same cell. */
+function burnt(gx: number, gy: number): number {
+  const speckle = Math.abs(Math.sin(gx * 12.9898 + gy * 78.233) * 43758.5453) % 1;
+  const scorch = Math.sin(gx * 0.55 + 1) * Math.cos(gy * 0.7 - gx * 0.2);
+  const level = Math.round(255 * Math.min(1, Math.max(0.35, 0.68 + 0.3 * scorch + 0.24 * (speckle - 0.5))));
+  return (level << 16) | (level << 8) | level;
 }
 
 interface HullEntry {

@@ -6,6 +6,9 @@
 import {
   ArenaState,
   Asteroid,
+  DERELICT_CORE_HP,
+  DERELICT_HP_SHARE,
+  DERELICT_PARTS,
   PLAYER_CONTACT_RADIUS,
   PLAYER_MAX_HP,
   Player,
@@ -26,6 +29,7 @@ import {
   addWorldWalls,
   createPhysicsWorld,
   initPhysics,
+  makeWreck,
 } from "./physics.js";
 import { SimContext, positionModule, simulateTick } from "./simulation.js";
 import { createTickGrids } from "./spatial.js";
@@ -41,6 +45,8 @@ export interface TestWorld {
   addPlayer(id: string, x: number, y: number): Player;
   /** A ship as pilots start out: a core with one engine behind it. */
   addPilot(id: string, x: number, y: number): Player;
+  /** The derelict, with all its parts. */
+  addDerelict(id: string, x: number, y: number): Player;
   addUnit(ownerId: string, kind: string, x: number, y: number): Unit;
   /** A finished module on `ownerId`'s ship. */
   addModule(ownerId: string, kind: string, gx: number, gy: number): Module;
@@ -72,6 +78,7 @@ export async function createTestWorld(): Promise<TestWorld> {
   let tickCount = 0;
   const ctx: SimContext = {
     creditAccrual: new Map(),
+    lostParts: [],
     repairDebt: new Map(),
     lastAttackerByVictim: new Map(),
     allocProjectileId: () => `p${++counter}`,
@@ -131,6 +138,16 @@ export async function createTestWorld(): Promise<TestWorld> {
     addPilot(id, x, y) {
       const p = world.addPlayer(id, x, y);
       world.addModule(id, "engine", -1, 0);
+      return p;
+    },
+    addDerelict(id, x, y) {
+      const p = world.addPlayer(id, x, y);
+      p.hp = p.maxHp = DERELICT_CORE_HP;
+      for (const part of DERELICT_PARTS) {
+        const m = world.addModule(id, part.kind, part.gx, part.gy);
+        m.hp = m.maxHp = Math.round(m.maxHp * DERELICT_HP_SHARE);
+      }
+      makeWreck(bodyRefs.get(id)!.body);
       return p;
     },
     addUnit(ownerId, kind, x, y) {

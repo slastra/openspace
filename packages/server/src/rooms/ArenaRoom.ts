@@ -18,8 +18,12 @@ import {
   DesignateTargetMessage,
   DEV_SANDBOX_CREDITS,
   DEV_SANDBOX_SUPPLY_CAP,
-  LODE_POOL,
-  LODE_RADIUS,
+  DERELICT_COLOR,
+  DERELICT_HP_SHARE,
+  DERELICT_NAME,
+  DERELICT_PARTS,
+  SALVAGE_RADIUS,
+  isDerelict,
   LeaderboardEntry,
   MAX_PLAYERS_PER_ROOM,
   MAX_UNITS_PER_PLAYER,
@@ -58,7 +62,6 @@ import {
   isKnownKind,
   isKnownModuleKind,
   isCoreType,
-  coreBonus,
 } from "@openspace/shared";
 import {
   addAsteroidBody,
@@ -71,6 +74,8 @@ import {
   initPhysics,
   PhysicsWorld,
   removeBody,
+  makeWreck,
+  setBodyRotation,
 } from "../physics.js";
 import { dockUnit } from "../carrier.js";
 import {
@@ -80,6 +85,7 @@ import {
   openSpawnPoint,
   ownerSlotIndexes,
   positionModule,
+  nearestPart,
   removeModule,
   upgradeCore,
   upgradeModule,
@@ -89,7 +95,7 @@ import {
   takeLowestFreeSlot,
 } from "../simulation.js";
 import { createTickGrids } from "../spatial.js";
-import { Lode } from "../lode.js";
+import { Derelict } from "../derelict.js";
 import { Pirates } from "../pirates.js";
 import { recomputeViews } from "../views.js";
 
@@ -148,6 +154,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   /** Mutable per-tick side tables threaded into `simulateTick`. */
   private simCtx: SimContext = {
     creditAccrual: new Map(),
+    lostParts: [],
     repairDebt: new Map(),
     lastAttackerByVictim: new Map(),
     allocProjectileId: () => `r${++this.projectileCounter}`,
@@ -170,25 +177,17 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     pendingEvents: [],
   };
 
-  private lode = new Lode({
+  private derelict = new Derelict({
     state: this.state,
+    takeLostParts: () => this.simCtx.lostParts.splice(0),
     isClear: (x, y, radius) => this.isAsteroidPlacementClear(x, y, radius),
-    addRock: (x, y) => {
-      const rock = this.addAsteroid(x, y, LODE_RADIUS, LODE_POOL);
-      rock.rich = true;
-      return rock;
-    },
-    removeRock: (id) => {
-      const ref = this.bodyRefs.get(id);
-      if (ref) removeBody(this.physics, ref);
-      this.bodyRefs.delete(id);
-      this.state.asteroids.delete(id);
-    },
-    pay: (id, minerals) => {
-      const { creditAccrual } = this.simCtx;
-      const paid = minerals * (1 + coreBonus(hullOf(this.simCtx, id).modules, "harvest"));
-      creditAccrual.set(id, (creditAccrual.get(id) ?? 0) + paid);
-      return paid;
+    addDerelict: (id, x, y, rotation) => this.addDerelict(id, { x, y }, rotation),
+    removeModules: (id) => this.removeModulesOf(id),
+    removeShip: (id) => this.removeShip(id),
+    addSalvage: (x, y, minerals) => {
+      const chunk = this.addAsteroid(x, y, SALVAGE_RADIUS, minerals / CREDITS_PER_ASTEROID_HP);
+      chunk.salvage = true;
+      return chunk;
     },
     announce: (event) => this.broadcast("event", event),
   });
@@ -206,7 +205,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     },
     queueOf: (id) => this.inputQueues.get(id),
     freeSlots: () => this.freeOwnerBits.length,
-    lode: () => this.lode.place,
+    derelict: () => this.derelict.ship,
+    nearestPart: (shipId, to) => nearestPart(this.state, this.simCtx, shipId, to),
     tell: (playerId, event) => this.clients.find((c) => c.sessionId === playerId)?.send("event", event),
   });
 
@@ -355,7 +355,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         return;
       }
       const asteroid = this.state.asteroids.get(payload.targetId);
-      if (asteroid && asteroid.hp > 0 && !asteroid.rich) {
+      if (asteroid && asteroid.hp > 0) {
         player.focusTargetId = payload.targetId;
         return;
       }
@@ -445,7 +445,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   }
 
   /** A bare ship with its body and input queue, for a pilot or a pirate. */
-  private addShip(id: string, name: string, color: string, at: { x: number; y: number }): Player {
+  private addShip(id: string, name: string, color: string, at: { x: number; y: number }, slot = true): Player {
     const player = new Player();
     player.id = id;
     player.name = name;
@@ -468,7 +468,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     // Allocate this player's owner-bit for collision groups — must happen
     // BEFORE the player ship body is created so the ship's collision
     // group is set correctly on its first tick.
-    const ownerBit = this.freeOwnerBits.pop();
+    const ownerBit = slot ? this.freeOwnerBits.pop() : undefined;
     if (ownerBit !== undefined) {
       this.ownerBitBySession.set(id, ownerBit);
     }
@@ -489,11 +489,31 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     console.log(`[ArenaRoom] leave ${client.sessionId}`);
   }
 
+  private removeModulesOf(id: string) {
+    for (const m of this.modulesOf(id)) removeModule(this.state, m, this.bodyRefs, this.physics, this.simCtx);
+  }
+
+  /** The derelict takes no slot and is nailed in place. */
+  private addDerelict(id: string, at: { x: number; y: number }, rotation: number): Player {
+    const ship = this.addShip(id, DERELICT_NAME, DERELICT_COLOR, at, false);
+    ship.credits = 0;
+    ship.invulnerableUntil = 0;
+    ship.rotation = rotation;
+    const { body } = this.bodyRefs.get(id)!;
+    setBodyRotation(body, rotation);
+    for (const part of DERELICT_PARTS) {
+      const m = this.spawnModule(ship, part.kind, part.gx, part.gy);
+      if (!m) continue;
+      m.completesAt = 0;
+      m.hp = m.maxHp = Math.round(m.maxHp * DERELICT_HP_SHARE);
+    }
+    makeWreck(body);
+    return ship;
+  }
+
   /** Take a ship out of the arena, with its modules, drones and records. */
   private removeShip(id: string) {
-    for (const m of this.modulesOf(id)) {
-      removeModule(this.state, m, this.bodyRefs, this.physics, this.simCtx);
-    }
+    this.removeModulesOf(id);
     const playerRef = this.bodyRefs.get(id);
     if (playerRef) {
       removeBody(this.physics, playerRef);
@@ -585,7 +605,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     // timer jitter as speed changes.
     const now = this.simEpochMs + (tick + 1) * TICK_MS;
     this.state.serverTime = now;
-    this.lode.update();
+    this.derelict.update();
     if (PIRATES) this.pirates.update();
     const result = simulateTick(
       this.state,
@@ -662,6 +682,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       unitCounts.set(u.ownerId, (unitCounts.get(u.ownerId) ?? 0) + 1);
     }
     for (const [sessionId, player] of this.state.players) {
+      if (isDerelict(sessionId)) continue;
       let entry = this.state.leaderboard.get(sessionId);
       if (!entry) {
         entry = new LeaderboardEntry();

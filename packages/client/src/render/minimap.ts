@@ -1,5 +1,5 @@
 import { Application, Container, Graphics } from "pixi.js";
-import { AOI_RADIUS_U, WORLD_HEIGHT, WORLD_WIDTH } from "@openspace/shared";
+import { isDerelict, AOI_RADIUS_U, WORLD_HEIGHT, WORLD_WIDTH } from "@openspace/shared";
 import type { Asteroid } from "../entities/asteroids.js";
 import type { LocalPlayer, RemotePlayer } from "../entities/players.js";
 import type { Unit } from "../entities/units.js";
@@ -69,8 +69,8 @@ export class Minimap {
       .stroke({ color: VAGUE.visual, width: 1, alpha: 1 });
   }
 
-  /** The mother lode, or null while there is none. `color` is its holder's. */
-  lode: { x: number; y: number; color: number } | null = null;
+  /** The derelict, or null while there is none. */
+  derelict: { x: number; y: number } | null = null;
 
   /** Note where the Dreadnought was just reported. */
   markBoss(x: number, y: number) {
@@ -128,15 +128,15 @@ export class Minimap {
     }
 
     for (const r of remotes) {
-      if (r.hp <= 0) continue;
+      if (r.hp <= 0 || isDerelict(r.id)) continue; // that has a mark of its own
       d.circle(mx(r.renderedX), my(r.renderedY), 2.5).fill({ color: parseHexColor(r.color), alpha: r.peaceful ? 0.45 : 0.95 });
     }
 
-    if (this.lode) {
-      const lx = mx(this.lode.x);
-      const ly = my(this.lode.y);
+    if (this.derelict) {
+      const lx = mx(this.derelict.x);
+      const ly = my(this.derelict.y);
       const pulse = 0.5 + 0.5 * Math.sin(now / 420);
-      d.circle(lx, ly, 6 + pulse * 1.5).stroke({ color: this.lode.color, width: 1.25, alpha: 0.95 - pulse * 0.35 });
+      d.circle(lx, ly, 6 + pulse * 1.5).stroke({ color: INK.mineral, width: 1.25, alpha: 0.95 - pulse * 0.35 });
       d.poly([lx, ly - 3.2, lx + 3.2, ly, lx, ly + 3.2, lx - 3.2, ly]).fill({ color: INK.mineral });
     }
 

@@ -152,6 +152,12 @@ export function looseModules<T extends HullPart>(modules: readonly T[]): T[] {
   return modules.filter((m) => !stays.has(m));
 }
 
+/** The modules with no path back to the core, whatever a core's reach. */
+export function severedModules<T extends HullPart>(modules: readonly T[]): T[] {
+  const stays = new Set(joinedToCore(modules));
+  return modules.filter((m) => !stays.has(m));
+}
+
 function joinedToCore<T extends HullCell>(modules: readonly T[]): T[] {
   const left = new Map<string, T>();
   for (const m of modules) left.set(keyOf(m.gx, m.gy), m);

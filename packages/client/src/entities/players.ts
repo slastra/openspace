@@ -8,6 +8,7 @@ import {
   cellToWorld,
   hullRadius,
   hullWeight,
+  isDerelict,
   isPirate,
   jumpChargeFrac,
   resolveHull,
@@ -268,6 +269,7 @@ export class RemotePlayer {
    *  whether you have. */
   private setStance(snap: PlayerSnapshot) {
     const foe = snap.foes.split(" ").includes(this.viewerId);
+    if (isDerelict(this.id)) return; // it has a sign of its own
     this.peaceful = isPirate(this.id) && !foe;
     if (this.peaceful) this.ship.setName(`${snap.name} (neutral)`, NEUTRAL);
     else this.ship.setName(snap.name, foe ? INK.danger : VAGUE.fg);

@@ -115,8 +115,8 @@ export interface AsteroidSnapshot {
   maxHp: number;
   resourceValue: number;
   lastHitBy: string;
-  /** The mother lode. */
-  rich: boolean;
+  /** Came off the derelict. */
+  salvage: boolean;
   serverTime: number;
 }
 
@@ -494,7 +494,7 @@ function toAsteroidSnapshot(
     maxHp: a.maxHp,
     resourceValue: a.resourceValue,
     lastHitBy: a.lastHitBy,
-    rich: a.rich,
+    salvage: a.salvage,
     serverTime,
   };
 }

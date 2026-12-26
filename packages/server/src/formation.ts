@@ -1,4 +1,5 @@
 import {
+  isDerelict,
   ASTEROID_TIERS,
   asteroidRadius,
   ArenaState,
@@ -253,8 +254,8 @@ const MAX_OBSTACLE_RADIUS = Math.max(MODULE_RADIUS, ...ASTEROID_TIERS.map((t) =>
 
 /**
  * Detour for a formation unit whose way to its slot is blocked by a solid
- * obstacle (an asteroid or an enemy module; its own ship lets it
- * through). Returns null when the path is clear, so the caller uses
+ * obstacle (an asteroid or an enemy module; its own ship and the derelict
+ * let it through). Returns null when the path is clear, so the caller uses
  * `holdFormation`.
  *
  * Blocked means the straight path to the slot crosses the obstacle's
@@ -302,7 +303,7 @@ export function detourVelocity(
     if (a.hp > 0) consider(a.x, a.y, asteroidRadius(a.radius, a.hp, a.maxHp));
   });
   grids.modules.forEachInRadius(midX, midY, reach, (s) => {
-    if (s.hp > 0 && s.ownerId !== unit.ownerId) consider(s.x, s.y, MODULE_RADIUS);
+    if (s.hp > 0 && s.ownerId !== unit.ownerId && !isDerelict(s.ownerId)) consider(s.x, s.y, MODULE_RADIUS);
   });
   if (!block) return null;
 

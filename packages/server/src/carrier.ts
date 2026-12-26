@@ -196,7 +196,7 @@ function scan(state: ArenaState, ship: Player, hull: Hull, ctx: SimContext): Con
   const miningRange = UNIT_KIND_META.miner?.miningRange ?? 0;
   const orderedRock = state.asteroids.get(ship.focusTargetId);
   const rock =
-    orderedRock && orderedRock.hp > 0 && !orderedRock.rich && inControlRange(ship, orderedRock)
+    orderedRock && orderedRock.hp > 0 && inControlRange(ship, orderedRock)
       ? orderedRock
       : gridNearestAsteroid(ctx.grids.asteroids, x, y, miningRange + hull.radius);
   const repairRange = UNIT_KIND_META.repair?.repairRange ?? 0;

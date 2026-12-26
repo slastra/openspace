@@ -40,6 +40,9 @@ import {
   SUB_CORE_BLAST_DAMAGE,
   SUB_CORE_BLAST_REACH,
   areAllies,
+  isDerelict,
+  SALVAGE_LOADING,
+  severedModules,
   CRASH_AGAIN_TICKS,
   CRASH_ARMOR_DEALS,
   CRASH_ARMOR_TAKES,
@@ -133,6 +136,13 @@ import {
 } from "./spatial.js";
 import { coolGrudges, mayAttack, provoke } from "./grudges.js";
 import type { Player, Module, Unit, UnitKindMeta } from "@openspace/shared";
+
+/** A part of the derelict that came off. */
+export interface LostPart {
+  kind: string;
+  x: number;
+  y: number;
+}
 
 /** A ship's modules plus the totals derived from them. Rebuilt every tick. */
 export interface Hull {
@@ -228,6 +238,8 @@ export interface SimContext {
   /** Per-player fractional credit accumulator. Mining drips into this and
    *  the room flushes integer parts into player.credits each tick. */
   creditAccrual: Map<string, number>;
+  /** What came off the derelict this tick (derelict.ts turns it to salvage). */
+  lostParts: LostPart[];
   /** Per-pilot minerals owed for repairs, under one (see `mend`). */
   repairDebt: Map<string, number>;
   /** victim sessionId → sessionId of the player credited with most recent
@@ -360,6 +372,7 @@ function applyPlayerInputs(
   ctx: SimContext,
 ) {
   for (const [sessionId, player] of state.players) {
+    if (isDerelict(sessionId)) continue;
     const queue = queues.get(sessionId) ?? [];
     const ref = bodyRefs.get(sessionId);
     if (!ref) continue;
@@ -718,6 +731,8 @@ function separateShips(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: S
     });
   }
   const pairs: [MovingShip, MovingShip][] = [];
+  // Last, so it is always the second of a pair (partShips).
+  ships.sort((a, b) => Number(isDerelict(a.player.id)) - Number(isDerelict(b.player.id)));
   ships.forEach((a, i) => {
     for (const b of ships.slice(i + 1)) {
       const reach = a.hull.radius + b.hull.radius + SHIP_PAIR_SLACK;
@@ -747,20 +762,32 @@ function separateShips(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: S
 /** Push two ships out of each other, if they overlap. */
 function partShips(a: MovingShip, b: MovingShip, state: ArenaState, ctx: SimContext) {
   if (Math.hypot(a.pose.x - b.pose.x, a.pose.y - b.pose.y) >= a.hull.radius + b.hull.radius) return;
-  const cells: CircleObstacle[] = [{ x: b.pose.x, y: b.pose.y, radius: PLAYER_CONTACT_RADIUS }];
-  for (const m of b.hull.modules) cells.push({ ...cellToWorld(b.pose, m.gx, m.gy), radius: MODULE_RADIUS });
+  // Only what of b is near enough to touch a: the derelict is mostly not.
+  const cells: ShipCell[] = [];
+  const consider = (part: Combatant, at: { x: number; y: number }, radius: number) => {
+    if (Math.hypot(at.x - a.pose.x, at.y - a.pose.y) < a.hull.radius + radius) cells.push({ ...at, radius, part });
+  };
+  consider(b.player, { x: b.pose.x, y: b.pose.y }, PLAYER_CONTACT_RADIUS);
+  for (const m of b.hull.modules) consider(m, cellToWorld(b.pose, m.gx, m.gy), MODULE_RADIUS);
+  if (cells.length === 0) return;
   const clear = resolveHull(a.pose, a.hull.modules, cells);
   const dx = clear.x - a.pose.x;
   const dy = clear.y - a.pose.y;
   const depth = Math.hypot(dx, dy);
   if (depth === 0) return;
-  const share = (b.hull.modules.length + 1) / (a.hull.modules.length + b.hull.modules.length + 2);
+  // The derelict doesn't budge.
+  const share = isDerelict(b.player.id) ? 1 : (b.hull.modules.length + 1) / (a.hull.modules.length + b.hull.modules.length + 2);
   crashShips(a, b, { x: dx / depth, y: dy / depth }, share, cells, state, ctx);
   const push = Math.min(depth, (MAX_SHIP_PUSH * 2) / CONTACT_SUBSTEPS) / depth;
   a.pose.x += dx * push * share;
   a.pose.y += dy * push * share;
   b.pose.x -= dx * push * (1 - share);
   b.pose.y -= dy * push * (1 - share);
+}
+
+/** One part of a ship, where it is in the world. */
+interface ShipCell extends CircleObstacle {
+  part: Combatant;
 }
 
 interface MovingShip {
@@ -785,7 +812,7 @@ function crashShips(
   b: MovingShip,
   normal: { x: number; y: number },
   share: number,
-  cellsOfB: CircleObstacle[],
+  cellsOfB: ShipCell[],
   state: ArenaState,
   ctx: SimContext,
 ) {
@@ -800,17 +827,16 @@ function crashShips(
 
   // Every pair of touching cells, deepest first.
   const partsOfA: Combatant[] = [a.player, ...a.hull.modules];
-  const partsOfB: Combatant[] = [b.player, ...b.hull.modules];
   const touching: { partA: Combatant; partB: Combatant; depth: number; x: number; y: number }[] = [];
   for (const partA of partsOfA) {
     if (partA.hp <= 0) continue;
     const at = isModule(partA) ? cellToWorld(a.pose, partA.gx, partA.gy) : a.pose;
     const radius = contactRadiusOf(partA);
-    cellsOfB.forEach((c, i) => {
-      const partB = partsOfB[i]!;
+    for (const c of cellsOfB) {
+      const partB = c.part;
       const depth = radius + c.radius - Math.hypot(at.x - c.x, at.y - c.y);
       if (depth > 0 && partB.hp > 0) touching.push({ partA, partB, depth, x: (at.x + c.x) / 2, y: (at.y + c.y) / 2 });
-    });
+    }
   }
   touching.sort((p, q) => q.depth - p.depth);
   if (!areAllies(a.player.id, b.player.id)) {
@@ -912,7 +938,7 @@ function moveShips(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
   separateShips(state, bodyRefs, ctx);
   for (const [sessionId, player] of state.players) {
     const ref = bodyRefs.get(sessionId);
-    if (!ref) continue;
+    if (!ref || isDerelict(sessionId)) continue; // that one never moves
     const hull = hullOf(ctx, sessionId);
     const pos = bodyPosition(ref.body);
     if (player.hp > 0) {
@@ -1034,6 +1060,8 @@ function resolveCollisions(
     const bIsAsteroid = state.asteroids.has(idB);
     if (aIsAsteroid && bIsAsteroid) return;
     if (aIsAsteroid || bIsAsteroid) {
+      // Drones work in between the chunks of salvage, and bump them all the time.
+      if (state.asteroids.get(aIsAsteroid ? idA : idB)?.salvage) return;
       const victim = lookupCombatant(state, aIsAsteroid ? idB : idA);
       if (!victim || victim.hp <= 0) return;
       if (!isUnit(victim)) return; // ships: see hitRock
@@ -1055,6 +1083,8 @@ function resolveCollisions(
     // Orphans (wreckage swarm) are inert — bodies still bump physically
     // (Rapier already resolved separation), but no damage is exchanged.
     if (isInert(a) || isInert(b)) return;
+    // Working around the derelict, drones brush against it all the time.
+    if ((isDerelict(teamOf(a)) && b.kind !== "rammer") || (isDerelict(teamOf(b)) && a.kind !== "rammer")) return;
     const refA = bodyRefs.get(a.id);
     const refB = bodyRefs.get(b.id);
     if (!refA || !refB) return;
@@ -1313,7 +1343,7 @@ function runModuleAbilities(state: ArenaState, ctx: SimContext) {
       cooldown = Math.max(0, cooldown - TICK_DT);
       ctx.moduleCooldownById.set(s.id, cooldown);
     }
-    if (s.hp <= 0 || s.completesAt > 0) continue;
+    if (s.hp <= 0 || s.completesAt > 0 || isDerelict(s.ownerId)) continue;
     const meta = MODULE_KIND_META[s.kind];
     if (!meta) continue;
     const dmg = (meta.abilityDamage ?? 0) * modulePower(s);
@@ -1783,7 +1813,7 @@ function mineWithUnits(state: ArenaState) {
     if (dx * dx + dy * dy > reach * reach) continue;
     // Only as much as still fits aboard. A full one goes home (carrier.ts).
     const room = ((meta!.cargo ?? 0) - unit.hold) / CREDITS_PER_ASTEROID_HP;
-    const damage = Math.min(asteroid.hp, dps * TICK_DT, room);
+    const damage = Math.min(asteroid.hp, dps * (asteroid.salvage ? SALVAGE_LOADING : 1) * TICK_DT, room);
     if (damage <= 0) continue;
     asteroid.hp = Math.max(0, asteroid.hp - damage);
     asteroid.lastHitBy = unit.ownerId;
@@ -1801,7 +1831,7 @@ function mineWithShips(state: ArenaState, ctx: SimContext) {
     const hull = hullOf(ctx, sessionId);
     const query = hull.radius + MAX_ASTEROID_RADIUS + PLAYER_MINING_REACH;
     grids.asteroids.forEachInRadius(player.x, player.y, query, (asteroid) => {
-      if (asteroid.hp <= 0 || asteroid.rich) return;
+      if (asteroid.hp <= 0 || asteroid.salvage) return;
       const reach = asteroidRadius(asteroid.radius, asteroid.hp, asteroid.maxHp) + PLAYER_MINING_REACH;
       if (!hullReaches(player, hull.modules, asteroid.x, asteroid.y, reach)) return;
       const damage = Math.min(asteroid.hp, PLAYER_MINING_DPS * TICK_DT);
@@ -2014,7 +2044,9 @@ function breakOff(
 ) {
   const ship = state.players.get(ownerId);
   if (!ship || ship.hp <= 0) return;
-  const loose = looseModules(hullOf(ctx, ownerId).modules.filter((m) => state.modules.has(m.id)));
+  const dead = isDerelict(ownerId);
+  const attached = hullOf(ctx, ownerId).modules.filter((m) => state.modules.has(m.id));
+  const loose = dead ? severedModules(attached) : looseModules(attached);
   if (loose.length === 0) return;
   let x = 0;
   let y = 0;
@@ -2022,8 +2054,34 @@ function breakOff(
     x += m.x / loose.length;
     y += m.y / loose.length;
     removeModule(state, m, bodyRefs, phys, ctx);
+    if (!dead) continue;
+    ctx.lostParts.push({ kind: m.kind, x: m.x, y: m.y });
+    keepOrders(state, m.id, ownerId, ctx);
   }
+  if (dead) return;
   dropWreckage(state, ctx, ship, x, y, salvageValue(loose), SALVAGE_LOCK_MS, loose.some(isUpgraded));
+}
+
+/** Whoever was ordered onto part `lostId` of the derelict goes on to the part
+ *  nearest to them, so taking it apart isn't a click for every piece. */
+function keepOrders(state: ArenaState, lostId: string, derelictId: string, ctx: SimContext) {
+  for (const p of state.players.values()) {
+    if (p.focusTargetId === lostId) p.focusTargetId = nearestPart(state, ctx, derelictId, p);
+  }
+}
+
+/** The part of a ship nearest to a point: its core's id with nothing left. */
+export function nearestPart(state: ArenaState, ctx: SimContext, shipId: string, to: { x: number; y: number }): string {
+  let best = shipId;
+  let bestDistance = Infinity;
+  for (const m of hullOf(ctx, shipId).modules) {
+    if (m.hp <= 0 || !state.modules.has(m.id)) continue;
+    const d = Math.hypot(m.x - to.x, m.y - to.y);
+    if (d >= bestDistance) continue;
+    bestDistance = d;
+    best = m.id;
+  }
+  return best;
 }
 
 /** Losing one of these leaves a broken core for whoever gets there first, which
@@ -2107,6 +2165,14 @@ function cullAndRespawn(
   }
   for (const id of deadModules) {
     const s = state.modules.get(id)!;
+    if (isDerelict(s.ownerId)) {
+      // Worth nothing to whoever shot it off: miners have to fetch it.
+      ctx.lostParts.push({ kind: s.kind, x: s.x, y: s.y });
+      removeModule(state, s, bodyRefs, phys, ctx);
+      brokenShips.add(s.ownerId);
+      keepOrders(state, id, s.ownerId, ctx);
+      continue;
+    }
     const meta = MODULE_KIND_META[s.kind];
     const attackerId = lastAttackerByVictim.get(id);
     const attacker = attackerId ? state.players.get(attackerId) : undefined;
@@ -2144,7 +2210,7 @@ function cullAndRespawn(
   const culledAsteroidIds: string[] = [];
   for (const [id, asteroid] of state.asteroids) {
     if (asteroid.hp > 0) continue;
-    culledAsteroidIds.push(id);
+    if (!asteroid.salvage) culledAsteroidIds.push(id);
     const ref = bodyRefs.get(id);
     if (ref) removeBody(phys, ref);
     bodyRefs.delete(id);
@@ -2158,7 +2224,7 @@ function cullAndRespawn(
   // Until respawn requested via `"respawn"`, the player stays dead and the
   // client shows the RESPAWN button.
   for (const [id, player] of state.players) {
-    if (player.hp > 0) continue;
+    if (player.hp > 0 || isDerelict(id)) continue;
     const ref = bodyRefs.get(id);
     if (!ref) continue;
 

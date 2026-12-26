@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  LODE_RADIUS,
-  LODE_RING,
+  DERELICT_PARTS,
+  hullRadius,
   MODULE_KIND_META,
   type Player,
   STARTING_SUPPLY_CAP,
@@ -17,10 +17,10 @@ import {
 } from "@openspace/shared";
 import { PIRATE_STYLES, Pirates, SUB_CORE_BUDGET, bossDesign, designPirate, rankOf, shipWorth } from "./pirates.js";
 import { provoke } from "./grudges.js";
-import { hullOf } from "./simulation.js";
+import { hullOf, nearestPart } from "./simulation.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
-function hire(w: TestWorld, lode: { x: number; y: number } | null = null) {
+function hire(w: TestWorld, derelict: Player | null = null) {
   const heard: string[] = [];
   const pirates = new Pirates({
     state: w.state,
@@ -33,7 +33,8 @@ function hire(w: TestWorld, lode: { x: number; y: number } | null = null) {
     addDrone: (ship, kind) => void w.addUnit(ship.id, kind, ship.x, ship.y),
     queueOf: (id) => w.inputQueues.get(id),
     freeSlots: () => 10,
-    lode: () => lode,
+    derelict: () => derelict,
+    nearestPart: (shipId, to) => nearestPart(w.state, w.ctx, shipId, to),
     tell: (id, e) => heard.push(`${id}:${e.kind}`),
   });
   const run = (seconds: number) => {
@@ -173,24 +174,22 @@ describe("Pirates", () => {
   });
 });
 
-describe("the mother lode", () => {
-  it("draws one pirate into its ring, which still leaves pilots be", async () => {
+describe("the derelict", () => {
+  it("draws one pirate, which shoots it up and mines it but leaves pilots be", async () => {
     const w = await createTestWorld();
-    const at = { x: 9000, y: 6000 };
-    w.addAsteroid(at.x, at.y, LODE_RADIUS, 1e6);
-    const { pirates, run } = hire(w, at);
-    w.addPlayer("a", 9000, 6350);
+    const wreck = w.addDerelict("derelict:1", 9000, 6000);
+    const { pirates, run } = hire(w, wreck);
+    w.addPlayer("a", 9000, 6900);
     const ids = [1, 2].map((i) => pirates.spawn(60, PIRATE_STYLES[i]!, { x: 6500 - i * 300, y: 6000 })!);
-    run(22);
-    const inside = ids.filter((id) => {
-      const p = w.state.players.get(id);
-      return p && Math.hypot(p.x - at.x, p.y - at.y) < LODE_RING;
-    });
-    expect(inside).toContain(ids[0]); // the other may drift by, but has no business there
-    expect(w.state.players.get(ids[0]!)!.foes).toBe("");
-    run(8); // and it stays there
+    run(25);
     const p = w.state.players.get(ids[0]!)!;
-    expect(Math.hypot(p.x - at.x, p.y - at.y)).toBeLessThan(LODE_RING);
+    expect(Math.hypot(p.x - wreck.x, p.y - wreck.y)).toBeLessThan(hullRadius(DERELICT_PARTS) + 400);
+    expect([...w.state.units.values()].filter((u) => u.ownerId === p.id && u.kind === "miner")).toHaveLength(4);
+    expect([...w.state.units.values()].filter((u) => u.ownerId === ids[1] && u.kind === "miner")).toHaveLength(0);
+    run(15);
+    expect([...w.state.modules.values()].some((m) => m.ownerId === wreck.id && m.hp < m.maxHp)).toBe(true);
+    expect(p.foes).toBe("");
+    expect(p.hp).toBe(p.maxHp);
   });
 });
 
