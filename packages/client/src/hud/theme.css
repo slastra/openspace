@@ -241,6 +241,10 @@
   background: var(--accent);
   color: var(--bg);
 }
+/* The button is light, so a key on it is as dark as its words. */
+.btn-primary .keycap {
+  color: inherit;
+}
 .btn-primary:hover {
   background: var(--accent-hi);
 }
