@@ -1,4 +1,5 @@
 <script lang="ts">
+  import KeyText from "./KeyText.svelte";
   import { hud } from "./hudState.svelte.js";
 </script>
 
@@ -6,7 +7,7 @@
   <div class="banner status">{hud.status}</div>
 {/if}
 {#if hud.modeHint}
-  <div class="banner mode" class:second={hud.status}>{hud.modeHint}</div>
+  <div class="banner mode" class:second={hud.status}><KeyText text={hud.modeHint} /></div>
 {/if}
 
 <style>
@@ -39,8 +40,14 @@
     color: var(--danger);
   }
   .mode {
+    --key: 16px;
+    line-height: 20px;
     border: 1px solid var(--line-strong);
     color: var(--text);
+  }
+  .mode :global(:is(.keycap, .mouse)) {
+    margin: 0 2px;
+    vertical-align: middle;
   }
   .second {
     /* Shift down if both banners are visible. */

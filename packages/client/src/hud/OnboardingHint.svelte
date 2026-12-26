@@ -1,4 +1,5 @@
 <script lang="ts">
+  import KeyText from "./KeyText.svelte";
   import { hud } from "./hudState.svelte.js";
 </script>
 
@@ -6,7 +7,7 @@
   {#key hud.hint}
     <div class="hint">
       <span class="dot"></span>
-      <span>{hud.hint}</span>
+      <span class="words"><KeyText text={hud.hint} /></span>
     </div>
   {/key}
 {/if}
@@ -72,5 +73,12 @@
     .hint {
       max-width: min(560px, calc(100vw - 2 * var(--gutter-x) - 2 * var(--thumb-lane)));
     }
+  }
+  .words {
+    --key: 17px;
+  }
+  .words :global(:is(.keycap, .mouse)) {
+    margin: 0 2px;
+    vertical-align: middle;
   }
 </style>

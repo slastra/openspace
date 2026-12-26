@@ -1,6 +1,7 @@
 <script lang="ts">
   import { CORE_HEAL, CORE_TYPES, CORE_TYPE_META, type CoreType, MODULE_KIND_META } from "@openspace/shared";
   import { isTouch } from "./device.js";
+  import Key from "./Key.svelte";
   import { hud } from "./hudState.svelte.js";
 
   let { onPress, onRelease }: { onPress: (code: string) => void; onRelease: (code: string) => void } =
@@ -33,18 +34,18 @@
         style:--type={COLOR[type]}
         onpointerdown={tap(`Digit${i + 1}`)}
       >
-        <span class="name">{#if !isTouch}<span class="keycap">{i + 1}</span>{/if}<span class="dot"></span>{CORE_TYPE_META[type].name}</span>
+        <span class="name">{#if !isTouch}<Key k={`${i + 1}`} />{/if}<span class="dot"></span>{CORE_TYPE_META[type].name}</span>
         <span class="perk">{CORE_TYPE_META[type].perk}</span>
       </button>
     {/each}
   </div>
   <div class="row">
     <button type="button" class:off={!hud.core?.upgrade} class:on={hud.coreMode === "upgrade"} onpointerdown={tap("KeyI")}>
-      <span class="name">{#if !isTouch}<span class="keycap">I</span>{/if}Upgrade</span>
+      <span class="name">{#if !isTouch}<Key k="I" />{/if}Upgrade</span>
       <span class="perk">Free</span>
     </button>
     <button type="button" class:off={!hud.core?.heal} onpointerdown={tap("KeyC")}>
-      <span class="name">{#if !isTouch}<span class="keycap">C</span>{/if}Heal</span>
+      <span class="name">{#if !isTouch}<Key k="C" />{/if}Heal</span>
       <span class="perk">+{CORE_HEAL} HP</span>
     </button>
   </div>
@@ -52,6 +53,7 @@
 
 <style>
   .core {
+    --key: 16px;
     position: absolute;
     left: 50%;
     bottom: calc(var(--gutter-bottom) + var(--build-bar-h) + 12px);
@@ -128,11 +130,6 @@
     height: 7px;
     border-radius: 50%;
     background: var(--type);
-  }
-  .keycap {
-    min-width: 15px;
-    height: 15px;
-    padding: 0 3px;
   }
   /* Portrait: two rows, above the action buttons over the dock. */
   @media (--narrow) {

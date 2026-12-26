@@ -1366,15 +1366,15 @@ export function startGame({ renderer, input, net }: GameDeps) {
     hud.modeHint = recycling
       ? isTouch
         ? "Recycle · tap a module to reclaim it"
-        : "Recycle · click a module to reclaim it · Esc when done"
+        : "Recycle · [Click] a module to reclaim it · [Esc] when done"
       : placing === "subcore"
-        ? `Place the ${CORE_TYPE_META[coreType].name} core · ${isTouch ? "tap a cell" : "click a cell · Esc to keep it"}`
+        ? `Place the ${CORE_TYPE_META[coreType].name} core · ${isTouch ? "tap a cell" : "[Click] a cell · [Esc] to keep it"}`
         : upgrading
-        ? `Upgrade · ${isTouch ? "tap" : "click"} one of your cores`
+        ? `Upgrade · ${isTouch ? "tap" : "[Click]"} one of your cores`
         : placing
         ? isTouch
           ? `Add ${moduleName(placing)} · ${raises ? "tap yours to upgrade it" : "tap, or drag across cells"}`
-          : `Add ${moduleName(placing)} · click or drag across cells${raises ? ", or click yours to upgrade it" : ""} · Esc when done`
+          : `Add ${moduleName(placing)} · [Click] or drag across cells${raises ? ", or on yours to upgrade it" : ""} · [Esc] when done`
         : "";
 
     const owned: Record<string, number> = {};
@@ -1573,7 +1573,7 @@ function createOnboarding() {
       if (fleet < 2 && modules === 0) {
         return isTouch
           ? "Tap Miner twice to put two miners aboard."
-          : "Press S twice to put two miners aboard.";
+          : "Press [S] twice to put two miners aboard.";
       }
       if (modules === 0 && !hasLaunched) {
         return isTouch
@@ -1583,7 +1583,7 @@ function createOnboarding() {
       if (modules === 0) {
         return isTouch
           ? "Now grow your ship. Tap Hull or Armor, then tap a cell next to your core."
-          : "Now grow your ship. Press Q for hull or W for armor, then click a cell next to your core.";
+          : "Now grow your ship. Press [Q] for hull or [W] for armor, then [Click] a cell next to your core.";
       }
       done = true;
       try {

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import Key from "./Key.svelte";
+  import KeyText from "./KeyText.svelte";
   import { isTouch } from "./device.js";
 
   let { initialName = "", onSubmit }: { initialName?: string; onSubmit: (name: string) => void } =
@@ -25,18 +27,18 @@
   // build + spawn keys on the right. Single source of truth for the
   // controls a new player needs before their first match.
   const MOVE_KEYS: ReadonlyArray<readonly [string, string]> = [
-    ["Mouse", "Steer"],
-    ["Click", "Attack or mine"],
-    ["Hold Space", "Charge a jump"],
-    ["Right-drag", "Emotes"],
-    ["1-4", "Repair a core"],
-    ["I", "Upgrade a core"],
-    ["C", "Heal with a core"],
-    ["X", "Recycle"],
-    ["Esc", "Cancel"],
-    ["Wheel", "Zoom"],
-    ["M", "Mute"],
-    ["F1", "Debug"],
+    ["[Mouse]", "Steer"],
+    ["[Click]", "Attack or mine"],
+    ["[Space]", "Hold to charge a jump"],
+    ["[RightClick]", "Drag for emotes"],
+    ["[1]-[4]", "Repair a core"],
+    ["[I]", "Upgrade a core"],
+    ["[C]", "Heal with a core"],
+    ["[X]", "Recycle"],
+    ["[Esc]", "Cancel"],
+    ["[Wheel]", "Zoom"],
+    ["[M]", "Mute"],
+    ["[F1]", "Debug"],
   ];
   const SPAWN_KEYS: ReadonlyArray<readonly [string, string]> = [
     ["A", "Rammer"],
@@ -87,14 +89,14 @@
         bind:value={name}
         bind:this={inputEl}
       />
-      <button type="submit" class="btn btn-primary">Launch <span class="keycap">↵</span></button>
+      <button type="submit" class="btn btn-primary">Launch <Key k="Enter" /></button>
     </div>
 
     {#if isTouch}
       <div class="touch-help">
         {#each TOUCH_CONTROLS as [k, label] (k)}
           <div class="touch-row">
-            <span class="keycap wide">{k}</span>
+            <span class="gesture">{k}</span>
             <span class="label">{label}</span>
           </div>
         {/each}
@@ -105,7 +107,7 @@
         <div class="hud-label heading">Pilot</div>
         {#each MOVE_KEYS as [k, label] (k)}
           <div class="row">
-            <span class="keycap" class:wide={k.length > 1}>{k}</span>
+            <span class="keys"><KeyText text={k} /></span>
             <span class="label">{label}</span>
           </div>
         {/each}
@@ -114,7 +116,7 @@
         <div class="hud-label heading">Build</div>
         {#each BUILD_KEYS as [k, label] (k)}
           <div class="row">
-            <span class="keycap">{k}</span>
+            <Key {k} />
             <span class="label">{label}</span>
           </div>
         {/each}
@@ -123,7 +125,7 @@
         <div class="hud-label heading">Spawn</div>
         {#each SPAWN_KEYS as [k, label] (k)}
           <div class="row">
-            <span class="keycap">{k}</span>
+            <Key {k} />
             <span class="label">{label}</span>
           </div>
         {/each}
@@ -251,12 +253,25 @@
     align-items: center;
     gap: 10px;
   }
-  .keycap {
-    min-width: 22px;
-    height: 22px;
+  .controls {
+    --key: 21px;
   }
-  .keycap.wide {
-    min-width: 72px;
+  .keys {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 60px;
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+  /* What a finger does: words, not keys. */
+  .gesture {
+    min-width: 56px;
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text);
   }
   .label {
     font-family: var(--font-ui);

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { isTouch } from "./device.js";
+  import Key from "./Key.svelte";
   import { hud } from "./hudState.svelte.js";
 
   let { onPress, onRelease }: { onPress: (code: string) => void; onRelease: (code: string) => void } =
@@ -55,16 +56,16 @@
 <div class="rail" class:thumb={isTouch} class:keys={!isTouch}>
   {#if hud.inMode}
     <button type="button" class="act cancel" onpointerdown={tap("Escape")} aria-label="Cancel">
-      {#if isTouch}{@render icon("cancel")}{:else}<span class="keycap">Esc</span>{/if}
+      {#if isTouch}{@render icon("cancel")}{:else}<Key k="Esc" />{/if}
       <span class="name">Cancel</span>
     </button>
   {/if}
-  <button type="button" class="act" onpointerdown={openEmotes} aria-label="Emote">
-    {#if isTouch}{@render icon("emote")}{:else}<span class="keycap">Right-drag</span>{/if}
+  <button type="button" class="act" onpointerdown={openEmotes} aria-label="Emote (hold the right mouse button and drag)">
+    {#if isTouch}{@render icon("emote")}{:else}<Key k="RightClick" />{/if}
     <span class="name">Emote</span>
   </button>
   <button type="button" class="act" onpointerdown={tap("KeyX")} aria-label="Recycle a module">
-    {#if isTouch}{@render icon("recycle")}{:else}<span class="keycap">X</span>{/if}
+    {#if isTouch}{@render icon("recycle")}{:else}<Key k="X" />{/if}
     <span class="name">Recycle</span>
   </button>
   <button
@@ -78,7 +79,7 @@
     onlostpointercapture={jump.up}
     aria-label="Charge a jump (hold), then release"
   >
-    {#if isTouch}{@render icon("jump")}{:else}<span class="keycap">Space</span>{/if}
+    {#if isTouch}{@render icon("jump")}{:else}<Key k="Space" />{/if}
     <span class="name">Jump</span>
   </button>
 </div>
@@ -146,16 +147,12 @@
     gap: 6px;
   }
   .keys .act {
-    height: 30px;
+    --key: 19px;
+    height: 32px;
     gap: 8px;
     padding: 0 12px 0 6px;
     border-radius: var(--panel-radius);
     font-size: 11px;
-  }
-  .keys .keycap {
-    min-width: 18px;
-    height: 18px;
-    padding: 0 5px;
   }
   /* Not enough room beside the dock: stack above it instead. */
   @media (--crowded), (--short) {

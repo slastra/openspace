@@ -1,6 +1,7 @@
 <script lang="ts">
   import { hud, type BlockReason } from "./hudState.svelte.js";
   import { kindInfo } from "./kindInfo.js";
+  import Key from "./Key.svelte";
   import { isTouch } from "./device.js";
 
   let {
@@ -90,7 +91,7 @@
   onpointercancel={up}
   onlostpointercapture={up}
 >
-  {#if !isTouch}<span class="keycap">{hotkey}</span>{/if}
+  {#if !isTouch}<span class="key"><Key k={hotkey} /></span>{/if}
   <span class="cost" class:short={reason === "credits"}>{cost}</span>
   <div class="icon" bind:this={iconHost}></div>
   {#if count > 0}<span class="count" class:launched={launched > 0}>{launched > 0 ? `${launched}/${count}` : count}</span>{/if}
@@ -102,7 +103,7 @@
   <div class="tip" role="tooltip">
     <div class="tip-head">
       <span class="tip-name">{label}</span>
-      <span class="keycap">{hotkey}</span>
+      <Key k={hotkey} />
     </div>
     <p class="tip-blurb">{info.blurb}</p>
     <div class="tip-stats">
@@ -230,13 +231,12 @@
     background: var(--accent-soft);
     transform: translateY(-2px);
   }
-  .keycap {
+  .key {
+    --key: 17px;
     position: absolute;
-    top: 5px;
+    top: 4px;
     left: 5px;
-    min-width: 17px;
-    height: 17px;
-    padding: 0 4px;
+    display: flex;
   }
   .count {
     position: absolute;
@@ -279,7 +279,7 @@
   .card.blocked .icon {
     opacity: 0.35;
   }
-  .card.blocked .keycap {
+  .card.blocked .key {
     opacity: 0.55;
   }
   .footer {
@@ -326,6 +326,10 @@
   }
   /* No key to show on a touch screen, so the count takes its corner. */
   @media (--touch) {
+    .count.launched {
+      padding: 0 1px;
+      letter-spacing: -0.06em;
+    }
     .count {
       top: 3px;
       left: 3px;
@@ -350,13 +354,10 @@
       top: 2px;
       right: 4px;
     }
-    .keycap {
-      top: 3px;
+    .key {
+      --key: 14px;
+      top: 2px;
       left: 3px;
-      min-width: 14px;
-      height: 14px;
-      padding: 0 2px;
-      font-size: 8px;
     }
     .count {
       bottom: 14px;
