@@ -195,6 +195,12 @@ describe("the mother lode", () => {
 });
 
 describe("guns on pirate ships", () => {
+  it("are upgraded on the big ones", () => {
+    const best = (budget: number) =>
+      Math.max(...PIRATE_STYLES.flatMap((s) => designPirate(s, budget).modules.map((m) => m.level ?? 1)));
+    expect(best(180)).toBe(1);
+    expect(best(420)).toBeGreaterThan(1);
+  });
   it("all have a clear shot", () => {
     const designs = PIRATE_STYLES.flatMap((style) => [40, 90, 200, 400].map((budget) => designPirate(style, budget)));
     for (const { modules } of [bossDesign(), ...designs]) {

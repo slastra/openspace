@@ -228,7 +228,7 @@ export const SUB_CORE_BUDGET = 30;
 
 /** What they shoot at, best first. They stay with one part of a ship until it
  *  is gone, out of sight behind the rest, or this long has passed. */
-const AIM_ORDER = ["subcore", "cannon", "turret", "bay", "medbay", "engine"];
+const AIM_ORDER = ["subcore", "cannon", "turret", "shield", "bay", "medbay", "engine"];
 const AIM_SECONDS = 6;
 
 interface Point {
@@ -336,11 +336,18 @@ function bestCell(kind: string, modules: Design["modules"]): { gx: number; gy: n
   return best;
 }
 
+/** From this budget up a pirate keeps this share of its hull money for better
+ *  guns, as a pilot with a ship that size would. */
+const UPGRADES_FROM = 240;
+const UPGRADE_SHARE = 0.3;
+
 /** Spend `budget` on a hull and drones. Armor and guns go to the bow, bays
  *  and engines astern, and pieces are mirrored where they can be. */
 export function designPirate(style: Style, budget: number): Design {
   const design: Design = { modules: [], drones: [] };
-  let left = budget * style.hullShare;
+  const armed = style.modules.some((k) => isGun(MODULE_KIND_META[k]));
+  const saved = armed && budget >= UPGRADES_FROM ? budget * style.hullShare * UPGRADE_SHARE : 0;
+  let left = budget * style.hullShare - saved;
   let supply = STARTING_SUPPLY_CAP;
   // The first engine is free, as a pilot's is.
   const kinds: ModuleKindName[] = ["engine"];
@@ -383,7 +390,7 @@ export function designPirate(style: Style, budget: number): Design {
     if (clear !== undefined && openShare(m, design.modules) < clear) m.kind = "armor";
   }
 
-  // One with all the modules it can hold puts the rest into its guns.
+  left += saved;
   for (let level = 1; level < MAX_MODULE_LEVEL; level++) {
     for (const m of design.modules) {
       const price = isGun(MODULE_KIND_META[m.kind]) && moduleLevel(m) === level ? upgradeCost(m) : null;
@@ -843,8 +850,10 @@ export class Pirates {
     }
     const want = Math.atan2(vy, vx);
     const heading = this.steer(brain, ship, want, prey);
-    // Something keeps it from circling this way: go round the other way.
-    if (prey && !brain.desperate && brain.style.tactic === "orbit" && turnBetween(want, heading) > 0.9) {
+    // Something keeps it from circling this way, or its guns are on the far side
+    // of its own ship: go round the other way.
+    const orbiting = prey && !brain.desperate && brain.style.tactic === "orbit";
+    if (orbiting && (turnBetween(want, heading) > 0.9 || this.gunsBlind(brain, ship, prey))) {
       if (++brain.blockedTicks > BLOCKED_TICKS && now >= brain.spinUntil) {
         brain.spinUntil = now + SPIN_SECONDS * 1000;
         const spin = brain.spin === 1 ? -1 : 1;
@@ -880,6 +889,13 @@ export class Pirates {
       jump: jump !== null && jump.go,
       weight: this.host.hullOf(brain.id).weight,
     });
+  }
+
+  /** Whether it has turrets close enough to fire, and none that sees a target. */
+  private gunsBlind(brain: Brain, ship: Player, prey: Point): boolean {
+    const turrets = this.host.hullOf(brain.id).modules.filter((m) => m.kind === "turret" && m.hp > 0);
+    const reach = MODULE_KIND_META.turret!.abilityRange! * 0.9;
+    return turrets.length > 0 && Math.hypot(prey.x - ship.x, prey.y - ship.y) < reach && turrets.every((m) => !m.targetId);
   }
 
   /**
