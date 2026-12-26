@@ -44,6 +44,7 @@ import {
   jumpCooldownTicks,
   isGun,
   type AllyNewsEvent,
+  type CoreBlastEvent,
   type AllyWhereEvent,
   type DerelictEvent,
   INVITE_MS,
@@ -83,7 +84,7 @@ import { JUMP_SIGHT, createJumpMarker } from "./render/jump-marker.js";
 import { createDelayedBlast, createDriftingModule } from "./effects/hull-breakup.js";
 import { createBulletPop } from "./effects/bullet-pop.js";
 import { createEmoteBubble } from "./effects/emote-bubble.js";
-import { createCoreBlast, createExplosion } from "./effects/explosion.js";
+import { createCoreBlast, createCoreFuse, createExplosion } from "./effects/explosion.js";
 import { createBoardingTally, type BoardingTally } from "./effects/boarding-tally.js";
 import { createCreditPopup } from "./effects/credit-popup.js";
 import { createTargetCrosshair, type TargetCrosshair } from "./effects/target-crosshair.js";
@@ -107,6 +108,8 @@ export interface GameDeps {
   net: NetClient;
 }
 
+/** Size of the pop as a ship breaks up, before its core goes. */
+const SHIP_POP = 70;
 /** How far off a blast still shakes the view. */
 const RUMBLE_REACH = 900;
 /** A ship this near to a wreck that goes (from its hull) is who took it. */
@@ -491,6 +494,19 @@ export function startGame({ renderer, input, net }: GameDeps) {
     if (near > 0) renderer.camera.shake(strength * near);
   }
 
+  /** A core is going up: a ship's own after a moment's warning. */
+  function hearCoreBlast({ ownerId, x, y, radius, color, fuseMs }: CoreBlastEvent) {
+    const blow = () => {
+      effects.add(createCoreBlast(fx, x, y, color, radius));
+      rumble(x, y, 6 + radius / 25);
+      sfx.play("bigExplode", { x, y, volume: Math.min(1.3, 0.5 + radius / 400) });
+    };
+    if (fuseMs <= 0) return blow();
+    const threat = ownerId !== net.sessionId && !remotes.get(ownerId)?.ally && (truces.get(ownerId) ?? 0) < performance.now();
+    effects.add(createCoreFuse(fx, { x, y }, radius, color, fuseMs / 1000, threat, blow));
+    if (threat && local && local.hp > 0 && Math.hypot(local.pose.x - x, local.pose.y - y) < radius + 60) sfx.play("alarm");
+  }
+
   /** A rock mined out: what is left of it falls apart. */
   function rockCrumbles(x: number, y: number, radius: number) {
     fx.smoke(x, y, 7, Math.min(40, radius * 0.7), radius * 0.6);
@@ -671,12 +687,18 @@ export function startGame({ renderer, input, net }: GameDeps) {
   input.onKeyTap("KeyJ", () => answer(true));
   input.onKeyTap("KeyK", () => answer(false));
 
+  /** Those who invited us and have been in the list of pilots since. */
+  const met = new Set<string>();
+
   /** Per frame: who is on our side, and where they are. */
   function trackAllies(now: number, dt: number) {
     const pilots = new Map(hud.players.map((p) => [p.id, p]));
     const alliance = pilots.get(net.sessionId)?.alliance ?? "";
     for (const r of remotes.values()) r.sideWith(alliance);
-    if (hud.invites.some((i) => now >= i.until || !pilots.has(i.id))) hud.invites = hud.invites.filter((i) => now < i.until && pilots.has(i.id));
+    // The list can be older than the invitation, when the tab was in the back.
+    for (const i of hud.invites) if (pilots.has(i.id)) met.add(i.id);
+    const isOver = (i: { id: string; until: number }) => now >= i.until || (met.has(i.id) && !pilots.has(i.id));
+    if (hud.invites.some(isOver)) hud.invites = hud.invites.filter((i) => !isOver(i));
     for (const [id, until] of Object.entries(hud.asked)) if (now >= until || !pilots.has(id)) delete hud.asked[id];
 
     const pointers: AllyPointer[] = [];
@@ -892,10 +914,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
         sfx.play("hurt", { volume: 0.6 + frac * 3 });
       }
       if (justDied) {
-        effects.add(
-          createCoreBlast(fx, local.prediction.position.x, local.prediction.position.y, local.color),
-        );
-        sfx.play("bigExplode");
+        // Its core goes up a moment later: see "core-blast".
+        effects.add(createExplosion(fx, local.prediction.position.x, local.prediction.position.y, SHIP_POP, local.color));
+        sfx.play("explode", { volume: 1.6 });
         renderer.camera.shake(14);
         local.ship.container.visible = false;
         jumpMarker.hide();
@@ -939,9 +960,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const justRespawned = snap.deathCount > r.deathCount;
       if (snap.hp < r.hp && !justDied) hitFeedback(r.renderedX, r.renderedY, r.color);
       if (justDied) {
-        effects.add(createCoreBlast(fx, r.renderedX, r.renderedY, r.color));
-        rumble(r.renderedX, r.renderedY, 11);
-        sfx.play("bigExplode", { x: r.renderedX, y: r.renderedY });
+        effects.add(createExplosion(fx, r.renderedX, r.renderedY, SHIP_POP, r.color));
+        rumble(r.renderedX, r.renderedY, 6);
+        sfx.play("explode", { x: r.renderedX, y: r.renderedY, volume: 1.6 });
         r.ship.container.visible = false;
       }
       if (snap.jumpCount !== r.jumpCount && !justRespawned) {
@@ -960,7 +981,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // The player left the game: fire one death burst at last seen pos.
       if (r.hp > 0) {
         onRemoved(r.renderedX, r.renderedY, () =>
-          effects.add(createCoreBlast(fx, r.renderedX, r.renderedY, r.color)),
+          effects.add(createCoreBlast(fx, r.renderedX, r.renderedY, r.color, 210)),
         );
       }
       r.destroy(renderer);
@@ -1218,6 +1239,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
         if (event.victimId === net.sessionId && event.killerName) {
           hud.killedBy = { name: event.killerName, color: event.killerColor };
         }
+      } else if (event.kind === "core-blast") {
+        hearCoreBlast(event);
       } else if (event.kind === "emote") {
         hud.pushFeedEntry({
           kind: "emote",
@@ -1275,6 +1298,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         hearDerelict(event);
       } else if (event.kind === "ally-invited") {
         const until = performance.now() + INVITE_MS;
+        met.delete(event.id);
         hud.invites = [...hud.invites.filter((i) => i.id !== event.id), { id: event.id, name: event.name, color: event.color, until }];
         sfx.play("claim");
       } else if (event.kind === "ally-news") {

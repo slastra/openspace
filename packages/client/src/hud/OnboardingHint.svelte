@@ -32,22 +32,19 @@
 {/if}
 
 <style>
+  /* Stands on the bottom bar. */
   .hint {
     position: absolute;
     left: 50%;
-    bottom: calc(var(--gutter-bottom) + var(--build-bar-h) + 12px);
+    bottom: calc(var(--bottom-bar-h) - 1px);
     transform: translateX(-50%);
     display: flex;
-    align-items: center;
-    gap: 10px;
+    align-items: stretch;
     width: max-content;
-    max-width: min(560px, calc(100vw - 2 * var(--gutter-x)));
+    max-width: min(620px, 100vw);
     box-sizing: border-box;
-    padding: 9px 16px;
     background: var(--panel-bg);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--panel-radius);
-    box-shadow: var(--panel-shadow);
+    border: 1px solid var(--line);
     font-family: var(--font-ui);
     font-size: 12px;
     font-weight: 400;
@@ -56,17 +53,23 @@
     user-select: none;
     animation: hint-in 260ms ease-out;
   }
+  .hint > * {
+    display: flex;
+    align-items: center;
+    flex: none;
+    padding: 0 14px;
+  }
+  .hint > * + * {
+    border-left: 1px solid var(--line);
+  }
   /* One mark per step of the guided start. */
   .steps {
-    display: flex;
-    flex: none;
     gap: 3px;
   }
   .steps i {
-    width: 5px;
+    width: 6px;
     height: 12px;
-    border-radius: 1px;
-    background: var(--line-strong);
+    background: var(--line);
     transition: background 200ms ease;
   }
   .steps .past {
@@ -77,25 +80,34 @@
     animation: blink 1.4s ease-in-out infinite;
   }
   .tag {
-    flex: none;
     font-size: var(--label-size);
-    letter-spacing: 0.08em;
+    letter-spacing: var(--label-spacing);
     text-transform: uppercase;
     color: var(--mineral);
   }
+  .hint .words {
+    --key: 17px;
+    display: block;
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 10px 16px;
+    line-height: 20px;
+  }
+  .words :global(:is(.keycap, .mouse)) {
+    margin: 0 2px;
+    vertical-align: middle;
+  }
   .hint button {
-    flex: none;
-    display: flex;
-    margin: -6px -10px -6px -4px;
-    padding: 7px;
+    margin: 0;
     background: none;
-    border: 0;
+    border-width: 0 0 0 1px;
     color: var(--text-dim);
     cursor: pointer;
     pointer-events: auto;
     touch-action: none;
   }
   .hint button:hover {
+    background: var(--control);
     color: var(--text-strong);
   }
   .hint svg {
@@ -103,9 +115,8 @@
     height: 14px;
     fill: none;
     stroke: currentColor;
-    stroke-width: 2.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
+    stroke-width: 2;
+    stroke-linecap: square;
   }
   .hint.done .words {
     color: var(--text-dim);
@@ -117,7 +128,6 @@
   @keyframes hint-in {
     from {
       opacity: 0;
-      transform: translate(-50%, 6px);
     }
   }
   @keyframes blink {
@@ -128,27 +138,24 @@
   @media (--compact) {
     .hint {
       font-size: 11px;
-      padding: 7px 12px;
+    }
+    .hint > * {
+      padding: 0 11px;
+    }
+    .hint .words {
+      padding: 8px 12px;
     }
   }
-  /* Portrait: sit above the row of action buttons over the dock. */
+  /* Portrait: on top of the row of action buttons. */
   @media (--narrow) {
     .hint {
-      bottom: calc(var(--gutter-bottom) + var(--build-bar-h) + 8px + var(--action-rail-h));
+      bottom: calc(var(--bottom-bar-h) + var(--action-rail-h) - 2px);
     }
   }
-  /* Landscape: stay between the thumbs. */
+  /* Landscape: clear of the thumb buttons. */
   @media (--short) {
     .hint {
-      max-width: min(560px, calc(100vw - 2 * var(--gutter-x) - 2 * var(--thumb-lane)));
+      max-width: min(560px, calc(100vw - 2 * var(--thumb-w) - 2 * var(--safe-r)));
     }
-  }
-  .words {
-    --key: 17px;
-    line-height: 20px;
-  }
-  .words :global(:is(.keycap, .mouse)) {
-    margin: 0 2px;
-    vertical-align: middle;
   }
 </style>

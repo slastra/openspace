@@ -3,6 +3,8 @@
   import { onMount } from "svelte";
   import { Tween } from "svelte/motion";
   import { cubicOut } from "svelte/easing";
+  import PilotStrip from "./PilotStrip.svelte";
+  import SoundToggle from "./SoundToggle.svelte";
 
   /** Minerals run up and down to the new total instead of switching to it. */
   const shown = new Tween(hud.minerals, { duration: 260, easing: cubicOut });
@@ -65,11 +67,13 @@
   }
 </script>
 
-<div class="stats hud-panel" class:alarm={hud.hp > 0 && hpPct <= 35} style:--team={teamColor}>
+<!-- The bar along the top: a row of cells, and under them the pilots' strip. -->
+<header class="stats" class:alarm={hud.hp > 0 && hpPct <= 35} style:--team={teamColor}>
+  <div class="cell name" aria-hidden="true">open<span>space</span></div>
   <!-- On a compact screen the rank is the button that opens the pilot list. -->
   <button
     type="button"
-    class="place"
+    class="cell place"
     aria-label={place > 0 ? `Rank ${place} of ${hud.players.length}. Show pilots` : "Show pilots"}
     aria-expanded={hud.pilotsOpen}
     onpointerdown={togglePilots}
@@ -80,7 +84,9 @@
     </span>
   </button>
 
-  <div class="minerals">
+  <div class="cell minerals">
+    <span class="hud-label">Minerals</span>
+    <span class="amount">
     <!-- One gem of render/minerals.ts. -->
     <svg class="crystal" viewBox="1 1 14 14" aria-hidden="true">
       <path fill="#45291e" stroke="#45291e" stroke-width="1.2" stroke-linejoin="round" d="M13.1 1.8 7.4 3.4 3.1 8.6 2.8 14.1 8.8 12.9 12.7 8.1Z" />
@@ -90,15 +96,16 @@
       <path fill="#8a553a" d="M2.8 14.1 5.3 11 7.2 12.7ZM13.1 1.8 12.7 8.1 8.8 12.9 2.8 14.1 7.2 12.7 11.1 8Z" />
     </svg>
     <span class="mineral-value" bind:this={mineralEl}>{Math.round(shown.current).toLocaleString("en-US")}</span>
+    </span>
   </div>
 
-  <div class="fleet">
+  <div class="cell fleet">
     <span class="hud-label">Drones out</span>
     <span class="fleet-value">{launched}<span class="of">/{hud.fleetSize}</span></span>
   </div>
 
   <div class="meters">
-    <div class="meter">
+    <div class="cell meter">
       <div class="meter-head">
         <span class="hud-label">Core</span>
         <span class="num">
@@ -119,27 +126,30 @@
       </div>
     </div>
 
-    <div class="meter">
+    <div class="cell meter">
       <div class="meter-head">
         <span class="hud-label">Supply</span>
         <span class="num">{hud.supplyUsed}<span class="dim">/{hud.supplyCap}</span></span>
       </div>
-      <div class="track thin">
+      <div class="track">
         <div class="fill supply {supplyState}" style:width="{supplyPct}%"></div>
       </div>
     </div>
 
-    <div class="meter">
+    <div class="cell meter">
       <div class="meter-head">
         <span class="hud-label">Speed</span>
         <span class="num" class:limping={hud.speed.limping}>{hud.speed.percent}<span class="dim">%</span></span>
       </div>
-      <div class="track thin">
+      <div class="track">
         <div class="fill supply" class:high={hud.speed.percent < 60} class:full={hud.speed.limping} style:width="{hud.speed.percent}%"></div>
       </div>
     </div>
   </div>
-</div>
+
+  <div class="sound"><SoundToggle /></div>
+  <div class="strip"><PilotStrip /></div>
+</header>
 
 <style>
   .stats {
@@ -147,99 +157,117 @@
      * shieldTint() on the canvas. */
     --shield: color-mix(in srgb, var(--team, var(--text)) 55%, white);
     position: absolute;
-    top: var(--gutter-top);
-    right: var(--gutter-x);
-    width: 208px;
-    padding: 12px 14px 14px;
+    inset: 0 0 auto;
+    height: var(--top-bar-h);
+    padding: var(--safe-t) var(--safe-r) 0 var(--safe-l);
     box-sizing: border-box;
+    display: grid;
+    grid-template-columns: var(--side-w) auto auto minmax(0, 1fr) auto 48px;
+    grid-template-rows: minmax(0, 1fr) 3px;
+    grid-template-areas:
+      "name place minerals meters fleet sound"
+      "strip strip strip strip strip strip";
+    background: var(--panel-bg);
     pointer-events: none;
     user-select: none;
-    display: grid;
-    grid-template-columns: 1fr auto;
-    grid-template-areas:
-      "place fleet"
-      "minerals minerals"
-      "meters meters";
-    gap: 10px;
+    z-index: 7;
   }
-  .stats.alarm {
-    animation: alarm 1.14s ease-in-out infinite;
+  .cell {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 0 16px;
+    border-right: 1px solid var(--line);
   }
-  @keyframes alarm {
-    50% {
-      border-color: var(--danger);
-    }
+  /* The wordmark in small. */
+  .name {
+    grid-area: name;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0;
+    font-family: var(--font-ui);
+    font-stretch: 112.5%;
+    font-weight: 300;
+    font-size: 17px;
+    letter-spacing: -0.02em;
+    color: var(--text-faint);
+  }
+  .name span {
+    color: var(--text-strong);
+    font-weight: 500;
   }
   .place {
     grid-area: place;
-    display: flex;
-    flex-direction: column;
     align-items: flex-start;
-    gap: 2px;
+    min-width: 84px;
     margin: 0;
-    padding: 0;
     background: none;
-    border: 0;
+    border-width: 0 1px 0 0;
     color: inherit;
     font: inherit;
     font-stretch: inherit;
+    text-align: left;
     touch-action: none;
-  }
-  .fleet {
-    grid-area: fleet;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 2px;
   }
   .minerals {
     grid-area: minerals;
+    min-width: 116px;
+  }
+  .amount {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .fleet {
+    grid-area: fleet;
+    min-width: 116px;
   }
   .meters {
     grid-area: meters;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+    display: grid;
+    grid-template-columns: 1.5fr 1fr 1fr;
     min-width: 0;
   }
-  .place-value {
-    font-family: var(--font-num);
-    font-weight: 600;
-    font-size: 26px;
-    line-height: 1;
-    color: var(--text-strong);
+  .meter {
+    gap: 7px;
   }
-  .of {
-    font-size: 13px;
-    color: var(--text-faint);
-    margin-left: 2px;
+  .sound {
+    grid-area: sound;
+    pointer-events: auto;
   }
-  .fleet-value {
-    font-family: var(--font-num);
-    font-weight: 600;
-    font-size: 26px;
-    line-height: 1;
-    color: var(--text-strong);
-  }
-  .minerals {
+  .strip {
+    grid-area: strip;
     display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 7px 10px;
-    background: var(--inset-bg);
-    border: 1px solid var(--line);
-    border-radius: 4px;
+    margin: 0 calc(-1 * var(--safe-r)) 0 calc(-1 * var(--safe-l));
   }
-  .crystal {
-    width: 18px;
-    height: 18px;
-  }
+  .place-value,
+  .fleet-value,
   .mineral-value {
     font-family: var(--font-num);
     font-weight: 600;
-    font-size: 18px;
-    color: var(--mineral);
+    font-size: 17px;
+    line-height: 1;
+    color: var(--text-strong);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .mineral-value {
+    color: var(--mineral);
+  }
+  .of {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-faint);
+    margin-left: 2px;
+  }
+  .crystal {
+    width: 15px;
+    height: 15px;
+    flex: none;
   }
   .mineral-value:global(.bump) {
     animation: mineral-pulse 320ms ease-out;
@@ -249,22 +277,20 @@
       color: #ffffff;
     }
   }
-  .meter {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
   .meter-head {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
+    gap: 8px;
   }
   .num {
     font-family: var(--font-num);
     font-size: 12px;
     font-weight: 600;
+    line-height: 1;
     color: var(--text-strong);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
   .dim {
     color: var(--text-faint);
@@ -278,21 +304,23 @@
   }
   .track {
     position: relative;
-    height: 6px;
-    background: var(--line);
-    border: 1px solid transparent;
-    border-radius: 2px;
+    height: 4px;
+    background: var(--control);
     overflow: hidden;
-  }
-  .track.thin {
-    height: 3px;
   }
   .track:global(.hit) {
     animation: hull-hit 420ms ease-out;
   }
   @keyframes hull-hit {
     0% {
-      border-color: var(--danger);
+      background: var(--danger);
+    }
+  }
+  .stats.alarm .meter:first-child {
+    animation: alarm 1.14s ease-in-out infinite;
+  }
+  @keyframes alarm {
+    50% {
       background: var(--danger-soft);
     }
   }
@@ -301,7 +329,6 @@
     left: 0;
     top: 0;
     bottom: 0;
-    border-radius: 1px;
     transition: width 180ms ease-out;
   }
   .fill.hp {
@@ -327,92 +354,96 @@
   .fill.supply.full {
     background: var(--danger);
   }
-  /* Compact screens: the same data as one slim strip along the top. */
-  @media (--compact) {
+  /* The name is the first to go. */
+  @media (--crowded) {
     .stats {
-      right: auto;
-      left: var(--gutter-x);
-      width: auto;
-      align-items: center;
-      gap: 6px 14px;
+      grid-template-columns: auto auto minmax(0, 1fr) auto 48px;
+      grid-template-areas:
+        "place minerals meters fleet sound"
+        "strip strip strip strip strip";
     }
-    .place {
-      flex-direction: row;
-      align-items: center;
-      align-self: stretch;
-      min-height: 44px;
+    .name {
+      display: none;
+    }
+    .cell {
       padding: 0 12px;
-      border-right: 1px solid var(--line);
+    }
+    .minerals,
+    .fleet {
+      min-width: 92px;
+    }
+  }
+  /* Phones: the numbers without their labels, and the rank is a button. */
+  @media (--compact) {
+    .place {
+      min-width: 64px;
       pointer-events: auto;
       cursor: pointer;
     }
-    .place .hud-label {
+    .place[aria-expanded="true"] {
+      background: var(--control);
+    }
+    .place .hud-label,
+    .minerals .hud-label {
       display: none;
     }
-    .place[aria-expanded="true"] {
-      background: var(--accent-soft);
+    .minerals {
+      min-width: 0;
     }
     .place-value,
     .fleet-value,
     .mineral-value {
-      font-size: 16px;
-    }
-    .of {
-      font-size: 11px;
-    }
-    .fleet {
-      flex-direction: row;
-      align-items: baseline;
-      gap: 6px;
-    }
-    .minerals {
-      padding: 0;
-      background: none;
-      border: 0;
-      gap: 6px;
-    }
-    .meters {
-      flex-direction: row;
-      gap: 14px;
-    }
-    .meter {
-      flex: 1 1 0;
-      min-width: 56px;
+      font-size: 15px;
     }
     .num {
       font-size: 11px;
-      white-space: nowrap;
     }
   }
-  /* Portrait: full width, numbers on top and the two bars under them. */
+  /* Portrait: the meters in a row of their own. */
   @media (--narrow) {
     .stats {
-      right: var(--gutter-x);
-      padding: 0 10px 10px 0;
-      grid-template-columns: auto 1fr auto;
+      grid-template-columns: auto minmax(0, 1fr) auto 48px;
+      grid-template-rows: 44px minmax(0, 1fr) 3px;
       grid-template-areas:
-        "place minerals fleet"
-        "meters meters meters";
+        "place minerals fleet sound"
+        "meters meters meters meters"
+        "strip strip strip strip";
+    }
+    .fleet {
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
     }
     .meters {
-      padding-left: 10px;
-    }
-  }
-  /* Landscape: one row in the top-left, clear of the minimap and sound. */
-  @media (--short) {
-    .stats {
-      height: var(--strip-h);
-      max-width: calc(100vw - 2 * var(--gutter-x) - var(--minimap-size) - 44px - 16px);
-      padding: 0 12px 0 0;
-      grid-template-columns: auto auto auto minmax(0, 1fr);
-      grid-template-areas: "place minerals fleet meters";
+      grid-template-columns: 1.4fr 1fr 1fr;
+      border-top: 1px solid var(--line);
     }
     .meter {
-      flex: 1 1 132px;
-      max-width: 140px;
+      gap: 6px;
     }
-    .meter-head {
-      gap: 8px;
+    .meter:last-child {
+      border-right: 0;
+    }
+  }
+  /* Landscape: one slim row. */
+  @media (--short) {
+    .stats {
+      grid-template-columns: auto auto minmax(0, 1fr) auto 48px;
+    }
+    .fleet {
+      min-width: 64px;
+    }
+    .fleet .hud-label {
+      font-size: 8px;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+    }
+    .cell {
+      padding: 0 10px;
+      gap: 3px;
+    }
+    .meter {
+      gap: 5px;
     }
     /* No room for three: the bar already shows the proportion. */
     .dim {

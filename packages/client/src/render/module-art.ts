@@ -66,8 +66,8 @@ const BODIES: Record<string, (g: Graphics, m: Metal, level: number, tint: number
  *  seam where the panels join. */
 function drawPlate(g: Graphics, m: Metal) {
   g.rect(-HALF, -HALF, SIZE, SIZE).fill({ color: m.pit });
-  g.roundRect(-HALF + 0.75, -HALF + 0.75, SIZE - 1.5, SIZE - 1.5, 2.5).fill({ color: m.plate });
-  g.roundRect(-HALF + 1.5, -HALF + 1.5, SIZE - 3, SIZE - 3, 2).stroke({ color: m.edge, width: 0.75, alpha: 0.3 });
+  g.rect(-HALF + 0.75, -HALF + 0.75, SIZE - 1.5, SIZE - 1.5).fill({ color: m.plate });
+  g.rect(-HALF + 1.5, -HALF + 1.5, SIZE - 3, SIZE - 3).stroke({ color: m.edge, width: 0.75, alpha: 0.3 });
 }
 
 function bolts(g: Graphics, at: number, r: number, color: number, alpha = 1) {
@@ -141,7 +141,7 @@ function drawTurretBarrel(tint: number, level: number): Container {
 
 /** The breech. */
 function drawCannon(g: Graphics, m: Metal) {
-  g.roundRect(-13, -10.5, 17, 21, 2.5).fill({ color: m.raised }).stroke({ color: m.edge, width: 1, alpha: 0.8 });
+  g.rect(-13, -10.5, 17, 21).fill({ color: m.raised }).stroke({ color: m.edge, width: 1, alpha: 0.8 });
   for (const y of [-6.5, 6.5]) g.rect(-10.5, y - 1.5, 11, 3);
   g.fill({ color: m.pit, alpha: 0.7 });
 }
@@ -165,8 +165,8 @@ function drawCannonBarrel(tint: number, level: number): Container {
 
 /** Coils forward, nozzle astern: a wide single, then two and three. */
 function drawEngine(g: Graphics, m: Metal, level: number) {
-  g.roundRect(-4, -11.5, 17, 23, 2.5).fill({ color: m.raised }).stroke({ color: m.edge, width: 1, alpha: 0.7 });
-  for (const x of [-0.5, 4, 8.5]) g.roundRect(x, -9, 2.4, 18, 1);
+  g.rect(-4, -11.5, 17, 23).fill({ color: m.raised }).stroke({ color: m.edge, width: 1, alpha: 0.7 });
+  for (const x of [-0.5, 4, 8.5]) g.rect(x, -9, 2.4, 18);
   g.fill({ color: m.bold });
   for (const x of [-0.5, 4, 8.5]) g.rect(x + 0.3, -9, 0.8, 18);
   g.fill({ color: m.shine, alpha: 0.6 });
@@ -184,9 +184,9 @@ function drawEngine(g: Graphics, m: Metal, level: number) {
 
 /** Launch doors: two leaves with a gap, and runway lights that point out. */
 function drawBay(g: Graphics, m: Metal, level: number) {
-  g.roundRect(-13, -13, 26, 26, 2.5).fill({ color: m.pit });
+  g.rect(-13, -13, 26, 26).fill({ color: m.pit });
   for (const s of [-1, 1]) {
-    g.roundRect(-12, s > 0 ? 1.2 : -12, 24, 10.8, 1.5).fill({ color: m.raised }).stroke({ color: m.edge, width: 0.9, alpha: 0.75 });
+    g.rect(-12, s > 0 ? 1.2 : -12, 24, 10.8).fill({ color: m.raised }).stroke({ color: m.edge, width: 0.9, alpha: 0.75 });
     for (let i = 0; i <= level; i++) {
       const x = -5.5 + i * 4.6;
       g.poly([x - 1.5, s * 6.6 - 3.4, x + 1.6, s * 6.6, x - 1.5, s * 6.6 + 3.4, x - 0.2, s * 6.6]);
@@ -197,7 +197,7 @@ function drawBay(g: Graphics, m: Metal, level: number) {
 }
 
 function drawMedbay(g: Graphics, m: Metal, level: number) {
-  g.roundRect(-12, -12, 24, 24, 5).fill({ color: m.deep }).stroke({ color: m.edge, width: 1, alpha: 0.7 });
+  g.rect(-12, -12, 24, 24).fill({ color: m.deep }).stroke({ color: m.edge, width: 1, alpha: 0.7 });
   const arm = 7.5 + level * 0.6;
   const w = 2.7 + level * 0.3;
   g.poly([-w, -arm, w, -arm, w, -w, arm, -w, arm, w, w, w, w, arm, -w, arm, -w, w, -arm, w, -arm, -w, -w, -w])
@@ -284,7 +284,7 @@ export function drawSilhouette(g: Graphics, cells: readonly { gx: number; gy: nu
     for (const { gx, gy } of cells) {
       const x = gx * SIZE;
       const y = gy * SIZE;
-      g.roundRect(x - HALF - grow, y - HALF - grow, SIZE + grow * 2, SIZE + grow * 2, 3 + grow);
+      g.rect(x - HALF - grow, y - HALF - grow, SIZE + grow * 2, SIZE + grow * 2);
       for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
         // The corner between this cell and the one diagonal to it.
         if (has.has(`${gx + dx},${gy}`) || !has.has(`${gx + dx},${gy + dy}`)) continue;

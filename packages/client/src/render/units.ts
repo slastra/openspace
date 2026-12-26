@@ -9,6 +9,8 @@ import { metal } from "./module-art.js";
 export interface UnitView {
   /** Outer container — game loop sets x/y; never rotated so HP bars stay world-aligned. */
   container: Container;
+  /** A shielder's reach. Goes under the ships and follows the container. */
+  aura: Container | null;
   /** Rotates the inner hull only. Pass radians (0 = facing +x). */
   setRotation: (radians: number) => void;
   setHp: (frac: number) => void;
@@ -70,14 +72,8 @@ const AURA_DETAIL = 2;
 export function createUnitSpriteView(kind: string, color: string): UnitView {
   const container = new Container();
   const tint = parseHexColor(color);
-  if (kind === "shielder") {
-    const auraRadius = UNIT_KIND_META.shielder?.shieldRange ?? 0;
-    if (auraRadius > 0) {
-      container.addChild(
-        bakedSprite(`aura|${color}`, () => buildShieldAura(auraRadius, tint), AURA_DETAIL),
-      );
-    }
-  }
+  const auraRadius = kind === "shielder" ? (UNIT_KIND_META.shielder?.shieldRange ?? 0) : 0;
+  const aura = auraRadius > 0 ? bakedSprite(`aura|${color}`, () => buildShieldAura(auraRadius, tint), AURA_DETAIL) : null;
   const body = bakedSprite(`unit|${kind}|${color}`, () => createUnitBody(kind, color));
   container.addChild(body);
   let nugget: Graphics | null = null;
@@ -90,6 +86,7 @@ export function createUnitSpriteView(kind: string, color: string): UnitView {
   const meters = attachMeters(container, UNIT_SIZE * (kind === "rammer" ? 0.75 : 0.85), tint);
   return {
     container,
+    aura,
     setRotation(r) {
       body.rotation = r;
     },

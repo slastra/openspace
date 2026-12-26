@@ -52,6 +52,26 @@ export const MAX_HULL_RADIUS = (CORE_REACH + MAX_SUB_CORES * SUB_CORE_REACH[2]) 
 export const SUB_CORE_BLAST_REACH = 1.5;
 export const SUB_CORE_BLAST_DAMAGE = 40;
 
+/** A core going up hurts every enemy around it (core-blast.ts). A ship's own
+ *  core takes this long (ms) to go, so there is time to get away. */
+export const CORE_BLAST_FUSE_MS = 1200;
+/** How far it reaches, from a bare core */
+export const CORE_BLAST_REACH_MIN = 150;
+/** to a ship worth CORE_BLAST_FULL_WORTH minerals or more. */
+export const CORE_BLAST_REACH_MAX = 420;
+export const CORE_BLAST_FULL_WORTH = 800;
+/** The share of its full HP that anything right beside it loses, if it
+ *  belongs to a ship worth as much as the one that died. */
+export const CORE_BLAST_SHARE = 0.25;
+/** The bigger its ship is next to the dead one the more it loses, and the
+ *  other way around, up to this many times. */
+export const CORE_BLAST_TILT_MAX = 2;
+/** What is left of that at the edge. */
+export const CORE_BLAST_EDGE = 0.4;
+/** A placed core's blast, next to that of a ship's own, and its reach by level. */
+export const SUB_CORE_BLAST_POWER = 0.6;
+export const SUB_CORE_BLAST_RADIUS = [130, 165, 200] as const;
+
 /** Space jump (see jump.ts). Input ticks of charge for the shortest jump, */
 export const JUMP_MIN_CHARGE_TICKS = 3;
 /** and for the longest. Holding on past this changes nothing. */
@@ -192,7 +212,7 @@ export function isPirate(id: string): boolean {
   return id.startsWith(PIRATE_ID_PREFIX);
 }
 
-export const BACKGROUND_COLOR = 0x141415;
+export const BACKGROUND_COLOR = 0x000000;
 export const GRID_COLOR = 0x252530;
 export const GRID_SPACING = 100;
 

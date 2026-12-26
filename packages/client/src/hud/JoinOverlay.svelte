@@ -111,9 +111,9 @@
     ["Tap", "Attack a ship or mine a rock"],
     ["Pinch", "Zoom"],
     ["Build", "Pick a card, tap your ship"],
-    ["Jump", "Hold to charge, then let go"],
+    ["Jump", "Hold, aim, let go"],
     ["Recycle", "Turn a part into minerals"],
-    ["Core", "Win one, repair it, place it"],
+    ["Core", "Win, repair and place"],
     ["Rank", "Tap to see other pilots"],
   ];
 </script>
@@ -122,22 +122,24 @@
   <form class="modal panel" onsubmit={submit}>
     <div class="brand">
       <h1 class="wordmark">open<span>space</span></h1>
-      <p class="tagline">Build your ship. Launch your drones. Take the arena.</p>
+      <p class="tagline serif">Build your ship. Launch your drones. Take the arena.</p>
     </div>
 
-    <label class="hud-label field-label" for="pilot-name">Pilot name</label>
     <div class="join-row">
-      <input
-        id="pilot-name"
-        type="text"
-        maxlength="16"
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck="false"
-        placeholder="Pilot"
-        bind:value={name}
-        bind:this={inputEl}
-      />
+      <label class="field">
+        <span class="hud-label">Pilot name</span>
+        <input
+          id="pilot-name"
+          type="text"
+          maxlength="16"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="Pilot"
+          bind:value={name}
+          bind:this={inputEl}
+        />
+      </label>
       <button type="submit" class="btn btn-primary">Launch{#if !isTouch}<Key k="Enter" />{/if}</button>
     </div>
 
@@ -176,6 +178,7 @@
                     {/each}
                   </div>
                 {/each}
+                <div class="left-over hatch" aria-hidden="true"></div>
               </div>
             {/each}
           </div>
@@ -197,7 +200,7 @@
 
 <style>
   .join {
-    background: linear-gradient(90deg, rgba(20, 20, 21, 0) 25%, rgba(20, 20, 21, 0.6) 62%);
+    background: linear-gradient(90deg, rgba(0, 0, 0, 0) 25%, rgba(0, 0, 0, 0.6) 62%);
     /* Short screens (landscape phones): scroll instead of clipping. */
     overflow-y: auto;
     align-items: safe center;
@@ -214,32 +217,22 @@
     }
   }
   /* The top stays put when the list of controls opens, so the switch stays
-   * under the cursor. Centered for the open one, about 620px tall. */
+   * under the cursor. Centered for the open one, about 640px tall. */
   .join.still {
     align-items: flex-start;
-    padding-top: max(16px, calc(50vh - 310px));
+    padding-top: max(16px, calc(50vh - 320px));
   }
-  .touch-help {
-    --key: 20px;
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 11px 24px;
-    margin: 22px -36px 0;
-    padding: 18px 36px 0;
-    border-top: 1px solid var(--line);
-  }
-  .touch-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
+  /* One sheet, ruled into cells from edge to edge. */
   .panel {
-    padding: 30px 36px 0;
-    width: min(680px, calc(100vw - 32px));
+    --pad: 32px;
+    width: min(640px, calc(100vw - 32px));
     box-sizing: border-box;
   }
+  .panel > :global(* + *) {
+    border-top: 1px solid var(--line);
+  }
   .brand {
-    margin-bottom: 28px;
+    padding: 30px var(--pad) 26px;
   }
   /* Lowercase, light and wide: the one place the typeface runs at full
    * width. "open" recedes so "space" carries the name. */
@@ -258,66 +251,73 @@
     font-weight: 500;
   }
   .tagline {
-    margin: 12px 0 0;
-    font-family: var(--font-ui);
-    font-size: 12px;
-    letter-spacing: 0.02em;
-    color: var(--text-dim);
-  }
-  .field-label {
-    display: block;
-    margin-bottom: 6px;
+    margin: 16px 0 0;
+    font-size: 21px;
+    font-weight: 400;
+    text-wrap: balance;
+    color: var(--text);
   }
   .join-row {
     display: flex;
-    gap: 10px;
+  }
+  .field {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px var(--pad) 8px;
+    cursor: text;
+  }
+  .field:focus-within {
+    background: var(--surface);
   }
   input {
     -webkit-user-select: text;
     user-select: text;
-    flex: 1;
+    width: 100%;
     min-width: 0;
-    padding: 10px 12px;
-    background: var(--inset-bg);
-    border: 1px solid var(--line-strong);
-    border-radius: 4px;
+    box-sizing: border-box;
+    padding: 4px 0;
+    background: none;
+    border: 0;
     color: var(--text-strong);
     font-family: var(--font-ui);
     font-weight: 400;
-    font-size: 16px;
-    letter-spacing: 0.02em;
-    transition: border-color 120ms ease;
+    font-size: 18px;
   }
   input::placeholder {
     color: var(--text-faint);
   }
   input:focus {
     outline: none;
-    border-color: var(--text-dim);
   }
-  .controls {
-    margin: 26px -36px 0;
-    padding: 16px 36px 0;
-    border-top: 1px solid var(--line);
+  .join-row .btn {
+    flex: none;
+    min-width: 168px;
+    font-size: 13px;
   }
   .controls-head {
     display: flex;
-    align-items: center;
+    align-items: stretch;
     justify-content: space-between;
-    margin-bottom: 14px;
+    height: 34px;
+    padding-left: var(--pad);
+    border-bottom: 1px solid var(--line);
+  }
+  .controls-head .hud-label {
+    align-self: center;
   }
   .views {
     display: flex;
-    padding: 2px;
-    background: var(--inset-bg);
-    border: 1px solid var(--line);
-    border-radius: 5px;
   }
   .views button {
-    padding: 4px 12px;
+    min-width: 84px;
+    margin: 0;
+    padding: 0 12px;
     background: none;
-    border: 0;
-    border-radius: 3px;
+    border: solid var(--line);
+    border-width: 0 0 0 1px;
     font-family: var(--font-ui);
     font-stretch: inherit;
     font-size: 11px;
@@ -331,29 +331,31 @@
     color: var(--text-strong);
   }
   .views button[aria-pressed="true"] {
-    background: var(--line-strong);
+    background: var(--control);
     color: var(--accent-hi);
   }
   .views button:focus-visible {
     outline: 1px solid var(--text-dim);
-    outline-offset: 1px;
+    outline-offset: -1px;
   }
-  /* Tiles like the build cards: the key, and what it does under it. */
+  /* The gaps are the rules: whatever is behind the cells shows through. */
+  .basics,
+  .all {
+    display: grid;
+    gap: 1px;
+    background: var(--line);
+  }
   .basics {
     --key: 26px;
-    display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
   }
   .tile {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
-    padding: 16px 6px 13px;
-    background: var(--inset-bg);
-    border: 1px solid var(--line);
-    border-radius: 4px;
+    gap: 12px;
+    padding: 22px 6px 18px;
+    background: var(--bg);
   }
   .tile-key {
     display: flex;
@@ -366,25 +368,35 @@
     color: var(--text);
   }
   .all {
+    /* The longest column ends on the footer's line. */
+    margin-bottom: -1px;
     --key: 20px;
-    display: grid;
-    grid-template-columns: 1.25fr 1fr 1fr;
-    gap: 28px;
+    grid-template-columns: 1.2fr 1fr 1fr;
   }
   .col {
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    background: var(--bg);
   }
   .group {
     display: flex;
     flex-direction: column;
     gap: 7px;
+    padding: 14px 16px 15px;
+  }
+  .col:first-child .group {
+    padding-left: var(--pad);
+  }
+  .group + .group {
+    border-top: 1px solid var(--line);
+  }
+  /* What a shorter column leaves over. */
+  .left-over {
+    flex: 1;
+    border-top: 1px solid var(--line);
   }
   .heading {
-    padding-bottom: 6px;
-    margin-bottom: 2px;
-    border-bottom: 1px solid var(--line);
+    padding-bottom: 4px;
   }
   .row {
     display: flex;
@@ -407,6 +419,18 @@
     min-width: 54px;
   }
   /* What a finger does: words, not keys. */
+  .touch-help {
+    --key: 20px;
+  }
+  .touch-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px var(--pad);
+  }
+  .touch-row + .touch-row {
+    border-top: 1px solid var(--line-soft);
+  }
   .gesture {
     min-width: 56px;
     font-family: var(--font-ui);
@@ -419,30 +443,26 @@
     font-size: 11px;
     color: var(--text-dim);
   }
-  /* Runs edge to edge along the bottom of the card. */
   .hint {
-    margin: 18px -36px 0;
-    padding: 14px 36px;
-    background: var(--inset-bg);
-    border-top: 1px solid var(--line);
-    border-radius: 0 0 7px 7px;
+    padding: 13px var(--pad);
     font-family: var(--font-ui);
     font-size: 11px;
-    text-align: center;
     text-wrap: balance;
     color: var(--text-dim);
   }
   @media (--slim) {
     .panel {
-      padding: 22px 20px 0;
+      --pad: 20px;
     }
-    .controls,
-    .touch-help,
-    .hint {
-      margin-left: -20px;
-      margin-right: -20px;
-      padding-left: 20px;
-      padding-right: 20px;
+    .brand {
+      padding: 22px var(--pad) 20px;
+    }
+    .tagline {
+      margin-top: 12px;
+      font-size: 17px;
+    }
+    .join-row .btn {
+      min-width: 116px;
     }
     .all {
       grid-template-columns: 1fr 1fr;
@@ -450,37 +470,41 @@
     .col:first-child {
       grid-column: 1 / -1;
     }
-    .tagline {
-      font-size: 11px;
-    }
   }
   /* Landscape phones: all of it on one screen, the help in two columns. */
   @media (--short) {
-    .panel {
-      padding-top: 16px;
-    }
     .brand {
-      margin-bottom: 12px;
+      padding: 14px var(--pad) 12px;
     }
     .wordmark {
-      font-size: 28px;
+      font-size: 26px;
     }
     .tagline {
       margin-top: 6px;
+      font-size: 16px;
+    }
+    .field {
+      padding-top: 8px;
+      padding-bottom: 4px;
     }
     .touch-help {
+      display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 9px 20px;
-      margin-top: 16px;
-      padding-top: 14px;
     }
     .touch-row {
       gap: 9px;
+      padding: 6px 16px;
+    }
+    .touch-row:nth-child(odd) {
+      padding-left: var(--pad);
+      border-right: 1px solid var(--line-soft);
+    }
+    .touch-row:nth-child(2) {
+      border-top: 0;
     }
     .hint {
-      margin-top: 14px;
-      padding-top: 10px;
-      padding-bottom: 10px;
+      padding-top: 9px;
+      padding-bottom: 9px;
     }
   }
 </style>

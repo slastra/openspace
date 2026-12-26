@@ -67,7 +67,7 @@ export interface DesignateTargetMessage {
  * Discriminated union on `kind`. Add new event kinds here as features
  * land (killstreaks, etc.).
  */
-export type GameEvent = KillEvent | EmoteEvent | ModuleKillEvent | CoreUsedEvent | HuntedEvent | BossEvent | DerelictEvent | AllyInvitedEvent | AllyNewsEvent | AllyWhereEvent;
+export type GameEvent = KillEvent | CoreBlastEvent | EmoteEvent | ModuleKillEvent | CoreUsedEvent | HuntedEvent | BossEvent | DerelictEvent | AllyInvitedEvent | AllyNewsEvent | AllyWhereEvent;
 
 export interface KillEvent {
   kind: "kill";
@@ -80,6 +80,19 @@ export interface KillEvent {
   victimId: string;
   victimName: string;
   victimColor: string;
+}
+
+/** A core is about to go up, hurting everybody within `radius` who isn't on
+ *  `ownerId`'s side. */
+export interface CoreBlastEvent {
+  kind: "core-blast";
+  ownerId: string;
+  x: number;
+  y: number;
+  radius: number;
+  color: string;
+  /** From now until it does; 0 for a placed core, which goes at once. */
+  fuseMs: number;
 }
 
 export interface EmoteEvent {

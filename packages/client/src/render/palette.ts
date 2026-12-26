@@ -10,13 +10,15 @@ import type { CoreType } from "@openspace/shared";
  */
 export const VAGUE = {
   /** Page and world background. */
-  bg: 0x141415,
+  bg: 0x000000,
   /** Raised surfaces: module and panel fills. */
   surface: 0x1c1c24,
   /** Hairlines and minor grid. */
   line: 0x252530,
   /** Stronger hairlines, tracks, major grid. */
   visual: 0x333738,
+  /** The HUD's ruled lines, where the canvas draws one (--line). */
+  rule: 0x383838,
   /** Faint ink: labels, world border. */
   comment: 0x606079,
   /** Dim ink. */

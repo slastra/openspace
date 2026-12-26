@@ -15,10 +15,6 @@ interface Point {
 
 /** Drawing size; the container is scaled to the HUD's `.minimap-slot`. */
 const MAP_SIZE = 168;
-const INSET = 8;
-const INNER = MAP_SIZE - INSET * 2;
-/** Matches the HUD panel tokens in hud/theme.css. */
-const CORNER_RADIUS = 6;
 const ASTEROID_COLOR = VAGUE.comment;
 const WRECK_COLOR = INK.mineral;
 /** Minimum interval (ms) between minimap redraws. 10 Hz looks identical
@@ -63,19 +59,18 @@ export class Minimap {
     this.container.visible = false;
 
     frame
-      .roundRect(0, 0, MAP_SIZE, MAP_SIZE, CORNER_RADIUS)
-      .fill({ color: VAGUE.surface, alpha: 0.9 })
-      .stroke({ color: VAGUE.line, width: 1, alpha: 1 })
-      // Arena: faint grid quarters + edge.
-      .rect(INSET, INSET, INNER, INNER)
-      .fill({ color: VAGUE.bg, alpha: 0.7 })
-      .moveTo(INSET + INNER / 2, INSET)
-      .lineTo(INSET + INNER / 2, INSET + INNER)
-      .moveTo(INSET, INSET + INNER / 2)
-      .lineTo(INSET + INNER, INSET + INNER / 2)
-      .stroke({ color: VAGUE.line, width: 1, alpha: 0.9 })
-      .rect(INSET, INSET, INNER, INNER)
-      .stroke({ color: VAGUE.visual, width: 1, alpha: 1 });
+      .rect(0, 0, MAP_SIZE, MAP_SIZE)
+      .fill({ color: VAGUE.bg, alpha: 0.88 });
+    for (let i = 1; i < 4; i++) {
+      const at = (i * MAP_SIZE) / 4;
+      frame.moveTo(at, 0).lineTo(at, MAP_SIZE).moveTo(0, at).lineTo(MAP_SIZE, at);
+    }
+    frame.stroke({ color: VAGUE.line, width: 1 });
+    // The map runs to its edges, so what sits near one is cut there. The
+    // line around it is the HUD's (.minimap-slot).
+    const edge = new Graphics().rect(0, 0, MAP_SIZE, MAP_SIZE).fill({ color: 0xffffff });
+    this.container.addChild(edge);
+    this.dots.mask = edge;
   }
 
   /** A ship jumped: leave a streak on the map. */
@@ -115,10 +110,10 @@ export class Minimap {
 
     const d = this.dots;
     d.clear();
-    const s = INNER / WORLD_WIDTH;
-    const sy = INNER / WORLD_HEIGHT;
-    const mx = (x: number) => INSET + x * s;
-    const my = (y: number) => INSET + y * sy;
+    const s = MAP_SIZE / WORLD_WIDTH;
+    const sy = MAP_SIZE / WORLD_HEIGHT;
+    const mx = (x: number) => x * s;
+    const my = (y: number) => y * sy;
 
     for (const a of asteroids) {
       // A long jump streams rocks from beyond the pilot's sight, so prediction

@@ -65,6 +65,7 @@ export class LocalPlayer {
     this.ship.setShield(snap.maxShield > 0 ? snap.shield / snap.maxShield : 0);
     renderer.trails.addChild(this.ship.trail);
     renderer.entities.addChild(this.ship.container);
+    renderer.marks.attach(...this.ship.marks);
 
     this.prediction = new LocalPrediction(snap.x, snap.y, {
       hull: () => hulls.of(snap.id),
@@ -210,6 +211,7 @@ export class RemotePlayer {
     this.ship.setRotation(snap.rotation);
     renderer.trails.addChild(this.ship.trail);
     renderer.entities.addChild(this.ship.container);
+    renderer.marks.attach(...this.ship.marks);
 
     this.interp = new RemoteInterpolator();
     this.interp.setColor(snap.color);

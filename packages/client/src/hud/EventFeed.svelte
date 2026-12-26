@@ -44,7 +44,7 @@
   }
 </script>
 
-<div class="feed" class:below={hud.modeHint} class:asked={hud.invites.length > 0}>
+<div class="feed">
   {#each hud.events as entry (entry.pushedAt)}
     <div
       class="toast"
@@ -102,53 +102,33 @@
 
 <style>
   .feed {
-    position: absolute;
-    top: calc(var(--gutter-top) + 2px);
-    left: 50%;
-    transform: translateX(-50%);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
-    pointer-events: none;
-    user-select: none;
-    z-index: 6;
-  }
-  /* Under the banner that says what a click does. */
-  .below {
-    margin-top: 34px;
-  }
-  /* And under an invitation. */
-  .asked {
-    margin-top: 88px;
+    max-width: 100%;
   }
   .toast {
-    padding: 5px 14px;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 6px 16px;
     background: var(--panel-bg);
-    border: 1px solid var(--panel-border);
-    border-radius: var(--panel-radius);
-    box-shadow: var(--panel-shadow);
+    border: 1px solid var(--line);
     font-family: var(--font-ui);
     font-size: 11px;
     letter-spacing: 0.02em;
     color: var(--text);
     transition: opacity 120ms ease;
-    white-space: nowrap;
-    animation: toast-in 180ms ease-out;
+    text-align: center;
+    text-wrap: balance;
   }
-  @keyframes toast-in {
-    from {
-      transform: translateY(-6px);
-    }
+  .toast + .toast {
+    margin-top: -1px;
   }
   .toast.involves-local {
-    border-color: var(--text-faint);
+    background: var(--control);
   }
   .name {
     font-weight: 600;
-  }
-  .toast.bounty {
-    border-color: rgba(232, 181, 137, 0.45);
   }
   .reward {
     margin-left: 8px;
@@ -156,12 +136,10 @@
     color: var(--mineral);
   }
   .toast.notice {
-    border-color: rgba(243, 190, 124, 0.4);
     color: var(--warn);
   }
   .toast.good {
-    border-color: rgba(127, 165, 99, 0.45);
-    color: #a5c88c;
+    color: var(--ok-hi);
   }
   .sep {
     margin: 0 7px;
@@ -175,26 +153,13 @@
     font-size: 15px;
   }
   @media (--compact) {
-    /* Left column under the status strip, clear of the minimap. */
     .feed {
-      top: calc(var(--gutter-top) + var(--strip-h) + 8px);
-      left: var(--gutter-x);
-      transform: none;
       align-items: flex-start;
-      max-width: calc(100vw - 2 * var(--gutter-x) - 100px);
-    }
-    .below {
-      margin-top: 46px;
-    }
-    .asked {
-      margin-top: 96px;
     }
     .toast {
       font-size: 10px;
-      padding: 4px 10px;
-      max-width: 100%;
-      box-sizing: border-box;
-      white-space: normal;
+      padding: 5px 12px;
+      text-align: left;
     }
     .toast:nth-child(n + 4) {
       display: none;

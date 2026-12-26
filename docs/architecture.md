@@ -23,7 +23,7 @@ packages/server/
   physics.ts          Rapier wrapper (bodies, colliders, contact draining, owner-bit collision groups)
   simulation.ts       per-tick orchestrator: input → carriers → AI → step → collisions →
                       mining → abilities → repairs → shields → projectiles →
-                      explosions → wreckage claim → cull/break-off,
+                      core blasts → explosions → wreckage claim → cull/break-off,
                       with a transient event channel (kills, module bounties)
   pirates.ts          ships without a pilot: designs, arrivals, hunting, the Dreadnought
   crashes.ts          ships pushing each other apart, and crash damage
@@ -33,6 +33,7 @@ packages/server/
   derelict.ts         when and where the derelict appears, and the salvage that comes off it
   carrier.ts          drone launch, recall, docking and docked healing
   behaviors.ts        per-kind targeting registry: what each kind goes after
+  core-blast.ts       what a dying core does to everyone around it
   fronts.ts           how every working drone moves: a place on an arc by its work (POSTS)
   formation.ts        one target per drone, the disc around a wreck, steering, detours
   spatial.ts          uniform-grid neighbor index for O(1) acquire / aura queries
@@ -46,7 +47,8 @@ packages/client/
   entities/           LocalPlayer, RemotePlayer, Unit, Module, Asteroid, Projectile, Wreckage
   render/             Pixi views (ships, units, modules, minimap, background,
                       wreckages, mining particles, heal tethers, build icons)
-    fx.ts             all light, sparks and smoke, in two pooled batches
+    renderer.ts       the camera, and the order the layers are drawn in
+    fx.ts             all light, sparks and smoke, in pooled batches; drone flames have their own
     module-art.ts     how each part, core and hull outline is drawn, per level
     bake.ts           drawings turned into textures, one per kind, color and level
     showcase.ts       the ship behind the join screen
@@ -188,6 +190,15 @@ with the hull.
   from a sub core by its level (`subCoreReach`), and a sub core is live only within reach of another live one.
   `looseModules` finds what comes off when a module dies, by reach and by
   connection together. A finished sub core also blasts its neighbors.
+- **Core blasts** (`server/src/core-blast.ts`): a ship's core goes up
+  `CORE_BLAST_FUSE_MS` after it dies, where it died. The reach grows with what
+  the ship was worth (`shipWorth`). Everything in it that isn't spared loses a
+  share of its *full* HP: `CORE_BLAST_SHARE` beside it, `CORE_BLAST_EDGE` of that
+  at the rim, and up to `CORE_BLAST_TILT_MAX` times more or less for a ship worth
+  more or less than the dead one. Armor doesn't shelter anything. Kills count for
+  the dead pilot, but no pirate takes offense. A placed core does the same at
+  once, smaller. The `core-blast` event carries the reach and the fuse, so the
+  client's ring is exactly what gets hurt.
 - **Cores** (`shared/src/cores.ts`): a pilot killed by someone drops a broken
   core in their wreck (`Wreckage.core`) if they had `invested` at least
   `CORE_DROP_WORTH`; the Dreadnought carries one, and a derelict leaves one
@@ -266,6 +277,16 @@ with the hull.
 A transient event channel rides alongside the schema (Colyseus messages,
 not synced state) for one-shot signals:
 
+- **The frame** (`hud/theme.css`): a ruled grid of black cells divided by 1px
+  lines, square corners, no shadows. A bar along the top (`StatsPanel`, with the
+  pilot strip as its lower rule), one along the bottom (`BuildHud`), the map in the
+  corner, and everything else hangs off those. `--top-bar-h`, `--bottom-bar-h` and
+  `--minimap-size` are what the parts measure from. The arena still fills the
+  window behind them. Serif is for titles, monospace for the rest.
+- **Layers, bottom to top** (`render/renderer.ts`): ship trails and shielder
+  rings; rocks, wrecks and ships; drone flames; drones; names and bars; sparks,
+  shots and smoke. A drone and its flame are both above every ship, so neither
+  shows without the other.
 - **Kill toasts** stack top-center for everyone in earshot: name vs
   name, dimmed for environmental kills.
 - **Emotes**: right-click hold opens a 9-wedge radial menu (greet,

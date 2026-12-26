@@ -104,7 +104,7 @@
   {/if}
   <div class="tip" role="tooltip">
     <div class="tip-head">
-      <span class="tip-name">{label}</span>
+      <span class="tip-name serif">{label}</span>
       <Key k={hotkey} />
     </div>
     <p class="tip-blurb">{info.blurb}</p>
@@ -119,23 +119,21 @@
 <style>
   .card {
     position: relative;
-    width: var(--card-w);
     height: var(--card-h);
+    min-width: 0;
     box-sizing: border-box;
-    background: var(--inset-bg);
-    border: 1px solid var(--line);
-    border-radius: 4px;
+    border-right: 1px solid var(--line);
+    /* Highlights go inside the cell, over its own rule, so nothing moves. */
+    outline: 1px solid transparent;
+    outline-offset: -1px;
     transition:
-      border-color 120ms ease,
-      background 120ms ease,
-      transform 120ms ease;
-  }
-  .card {
+      outline-color 120ms ease,
+      background 120ms ease;
     cursor: pointer;
   }
   @media (hover: hover) {
     .card:hover {
-      border-color: var(--text-faint);
+      background: var(--control);
     }
     .card:hover .tip {
       opacity: 1;
@@ -146,13 +144,11 @@
   .tip {
     position: absolute;
     left: 50%;
-    bottom: calc(100% + 12px);
-    width: 230px;
-    padding: 10px 12px;
-    background: var(--panel-solid);
-    border: 1px solid var(--line-strong);
-    border-radius: 6px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    /* Stands on the bar, over the group's heading. */
+    bottom: calc(100% + 20px);
+    width: 256px;
+    background: var(--bg);
+    border: 1px solid var(--line);
     opacity: 0;
     transform: translate(-50%, 4px);
     transition:
@@ -166,52 +162,52 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    padding: 10px 14px 0;
   }
   .tip-name {
-    font-family: var(--font-ui);
-    font-weight: 600;
-    font-size: 12px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--text-strong);
+    font-size: 21px;
   }
   .tip-blurb {
-    margin: 6px 0 8px;
+    text-wrap: pretty;
+    margin: 6px 14px 12px;
     font-family: var(--font-ui);
     font-size: 11px;
     line-height: 1.5;
     color: var(--text-dim);
   }
+  /* Two to a row, with a rule around each. */
   .tip-stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--line);
+    border-top: 1px solid var(--line);
   }
   .stat {
-    padding: 2px 6px;
-    border-radius: 3px;
-    background: var(--inset-bg);
-    border: 1px solid var(--line);
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 14px;
+    background: var(--bg);
     font-family: var(--font-num);
-    font-size: 9px;
+    font-size: 10px;
     font-weight: 500;
     color: var(--text-strong);
   }
+  .stat:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
   .stat .k {
-    margin-right: 4px;
     color: var(--text-faint);
-    font-weight: 500;
   }
   .card:active {
-    transform: scale(0.95);
-    border-color: var(--text);
+    background: var(--line);
   }
   /* A light runs over a card the moment it can be afforded again. */
   .card::after {
     content: "";
     position: absolute;
     inset: 0;
-    border-radius: 3px;
     background: linear-gradient(105deg, transparent 35%, rgba(232, 181, 137, 0.28) 50%, transparent 65%);
     background-size: 260% 100%;
     background-position: 120% 0;
@@ -230,31 +226,30 @@
   }
   /* A tip is about this one. */
   .card.suggested {
-    border-color: var(--mineral);
+    outline-color: var(--mineral);
     animation: suggest 1.4s ease-in-out infinite;
   }
   @keyframes suggest {
     50% {
-      border-color: rgba(232, 181, 137, 0.35);
+      outline-color: rgba(232, 181, 137, 0.35);
       background: rgba(232, 181, 137, 0.1);
     }
   }
   .card.placing {
-    border-color: var(--text);
-    background: var(--accent-soft);
-    transform: translateY(-2px);
+    outline-color: var(--text);
+    background: var(--control);
   }
   .key {
     --key: 16px;
     position: absolute;
-    top: 4px;
-    left: 4px;
+    top: 6px;
+    left: 6px;
     display: flex;
   }
   .count {
     position: absolute;
-    right: 3px;
-    bottom: 17px;
+    right: 6px;
+    bottom: 19px;
     min-width: 14px;
     height: 13px;
     padding: 0 3px;
@@ -262,7 +257,6 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 3px;
     background: var(--text);
     color: var(--bg);
     font-family: var(--font-num);
@@ -302,7 +296,7 @@
     position: absolute;
     left: 0;
     right: 0;
-    bottom: 5px;
+    bottom: 6px;
     text-align: center;
     white-space: nowrap;
     overflow: hidden;
@@ -318,7 +312,7 @@
   .cost {
     position: absolute;
     top: 6px;
-    right: 6px;
+    right: 7px;
     font-family: var(--font-num);
     font-size: 9px;
     font-weight: 500;
@@ -376,8 +370,10 @@
       left: 3px;
     }
     .count {
-      bottom: 14px;
-      right: 1px;
+      top: 2px;
+      left: 3px;
+      right: auto;
+      bottom: auto;
     }
     .footer {
       bottom: 3px;

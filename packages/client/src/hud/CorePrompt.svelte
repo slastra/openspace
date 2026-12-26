@@ -24,7 +24,7 @@
 <!-- A broken core is aboard: repair it into one of four types, drop it onto a
      core that is already there, or use it up to heal. -->
 <div class="core hud-panel" class:busy={hud.coreMode !== null}>
-  <div class="title">Broken core <span class="sub">Repair for <span class="cost" class:short={hud.core?.place === "credits"}>{cost}</span></span></div>
+  <div class="title"><span class="serif">Broken core</span> <span class="sub">Repair for <span class="cost" class:short={hud.core?.place === "credits"}>{cost}</span></span></div>
   <div class="row types">
     {#each CORE_TYPES as type, i (type)}
       <button
@@ -52,19 +52,18 @@
 </div>
 
 <style>
+  /* Stands on the bottom bar, a row of cells. */
   .core {
     --key: 16px;
     position: absolute;
     left: 50%;
-    bottom: calc(var(--gutter-bottom) + var(--build-bar-h) + 12px);
+    bottom: calc(var(--bottom-bar-h) - 1px);
     transform: translateX(-50%);
     display: flex;
-    align-items: center;
-    gap: 6px;
+    align-items: stretch;
     width: max-content;
-    max-width: calc(100vw - 2 * var(--gutter-x));
+    max-width: 100vw;
     box-sizing: border-box;
-    padding: 6px 6px 6px 12px;
     font-family: var(--font-ui);
     font-size: 11px;
     user-select: none;
@@ -74,10 +73,13 @@
   .title {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    margin-right: 6px;
-    color: var(--mineral);
+    justify-content: center;
+    gap: 5px;
+    padding: 0 16px;
     white-space: nowrap;
+  }
+  .title .serif {
+    font-size: 17px;
   }
   .sub,
   .perk {
@@ -92,18 +94,20 @@
   }
   .row {
     display: flex;
-    gap: 6px;
   }
   button {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 4px;
+    justify-content: center;
+    gap: 6px;
     margin: 0;
-    padding: 6px 9px;
-    background: var(--inset-bg);
-    border: 1px solid var(--line-strong);
-    border-radius: 4px;
+    padding: 10px 13px;
+    background: none;
+    border: solid var(--line);
+    border-width: 0 0 0 1px;
+    outline: 1px solid transparent;
+    outline-offset: -1px;
     color: var(--text);
     font: inherit;
     white-space: nowrap;
@@ -111,13 +115,13 @@
     cursor: pointer;
   }
   button:hover {
-    border-color: var(--text-faint);
+    background: var(--control);
   }
   button.on {
-    border-color: var(--type, var(--text));
-    background: var(--accent-soft);
+    outline-color: var(--type, var(--text));
+    background: var(--control);
   }
-  button.off {
+  button.off > * {
     opacity: 0.45;
   }
   .name {
@@ -128,25 +132,27 @@
   .dot {
     width: 7px;
     height: 7px;
-    border-radius: 50%;
     background: var(--type);
   }
-  /* Portrait: two rows, above the action buttons over the dock. */
+  /* Portrait: rows across the screen, on top of the action buttons. */
   @media (--narrow) {
     .core {
-      left: var(--gutter-x);
-      right: var(--gutter-x);
+      left: 0;
+      right: 0;
       width: auto;
       transform: none;
-      bottom: calc(var(--gutter-bottom) + var(--build-bar-h) + 8px + var(--action-rail-h));
+      bottom: calc(var(--bottom-bar-h) + var(--action-rail-h) - 2px);
       flex-direction: column;
-      align-items: stretch;
-      padding: 8px;
+      border-width: 1px 0;
     }
     .title {
       flex-direction: row;
+      align-items: center;
       justify-content: space-between;
-      margin: 0;
+      padding: 8px 12px;
+    }
+    .row {
+      border-top: 1px solid var(--line);
     }
     .types {
       display: grid;
@@ -154,10 +160,17 @@
     }
     button {
       flex: 1;
-      min-height: 36px;
-      padding: 5px 6px;
+      min-width: 0;
+      min-height: 44px;
+      padding: 7px 8px;
       white-space: normal;
       text-align: left;
+    }
+    .types button {
+      justify-content: flex-start;
+    }
+    button:first-child {
+      border-left: 0;
     }
     .name {
       gap: 4px;
@@ -172,29 +185,24 @@
       display: none;
     }
   }
-  /* Landscape phones: names only, between the thumbs. */
+  /* Landscape phones: names only, clear of the thumb buttons. */
   @media (--short) {
     .core {
-      max-width: calc(100vw - 2 * var(--gutter-x) - 2 * var(--thumb-lane));
-      gap: 4px;
-      padding: 4px;
+      max-width: calc(100vw - 2 * var(--thumb-w) - 2 * var(--safe-r));
     }
     .title,
-    .perk,
-    .dot {
+    .perk {
       display: none;
     }
     .busy {
       display: none;
     }
-    .row {
-      gap: 4px;
-    }
     button {
-      min-height: 36px;
-      justify-content: center;
-      border-color: var(--type, var(--line-strong));
-      padding: 4px 7px;
+      min-height: 40px;
+      padding: 4px 9px;
+    }
+    .types button:first-child {
+      border-left: 0;
     }
   }
 </style>

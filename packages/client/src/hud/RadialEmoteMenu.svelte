@@ -120,7 +120,7 @@
     position: fixed;
     inset: 0;
     z-index: 49;
-    background: rgba(20, 20, 21, 0.3);
+    background: rgba(0, 0, 0, 0.4);
     touch-action: none;
   }
   .radial.tap .wedge {
@@ -133,7 +133,6 @@
     top: -6px;
     width: 12px;
     height: 12px;
-    border-radius: 50%;
     background: rgba(205, 205, 205, 0.4);
     transition: background 80ms;
   }
@@ -145,15 +144,15 @@
     width: 52px;
     height: 52px;
     border-radius: 50%;
-    background: rgba(28, 28, 36, 0.92);
-    border: 1px solid var(--line-strong);
+    background: rgba(0, 0, 0, 0.9);
+    border: 1px solid var(--line);
     display: flex;
     align-items: center;
     justify-content: center;
     transition: transform 80ms ease, background 80ms, border-color 80ms;
   }
   .wedge.hot {
-    background: var(--line-strong);
+    background: var(--line);
     border-color: var(--text);
   }
   .glyph {

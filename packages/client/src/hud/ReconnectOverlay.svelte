@@ -52,22 +52,28 @@
   <div class="scrim">
     <div class="modal panel reconnect">
       <div class="spinner"></div>
-      <div class="title">Reconnecting</div>
-      <div class="subtitle">The server may be updating.</div>
+      <div class="head">
+        <div class="serif">Reconnecting</div>
+        <div class="subtitle">The server may be updating.</div>
+      </div>
     </div>
   </div>
 {:else if hud.connectionState === "update-available" && hud.serverBuildInfo}
   <div class="scrim">
     <div class="modal panel update">
-      <div class="kicker">openspace updated</div>
-      <div class="title">A new build is ready</div>
+      <div class="head">
+        <div class="hud-label">openspace updated</div>
+        <div class="serif">A new build is ready</div>
+      </div>
       {#if newNotes.length > 0}
-        <div class="notes-label">What's new</div>
+        <div class="whats-new">
+        <div class="hud-label">What's new</div>
         <ul class="notes">
           {#each newNotes.slice(0, 8) as note (note.sha)}
             <li><span class="note-sha">{note.sha}</span> {note.subject}</li>
           {/each}
         </ul>
+        </div>
       {/if}
       <div class="actions">
         <button type="button" class="btn btn-ghost" onclick={stay} disabled={!countdownActive}>
@@ -87,104 +93,74 @@
 
 <style>
   .scrim {
-    z-index: 12;
+    z-index: 100;
   }
   .panel {
-    padding: 28px 36px;
-    text-align: center;
-    min-width: 320px;
-    max-width: min(520px, calc(100vw - 32px));
+    width: min(480px, calc(100vw - 32px));
     box-sizing: border-box;
-  }
-  .reconnect {
-    min-width: 280px;
-  }
-  .spinner {
-    width: 28px;
-    height: 28px;
-    margin: 0 auto 14px;
-    border: 2px solid var(--line-strong);
-    border-top-color: var(--accent);
-    border-radius: 50%;
-    animation: spin 0.9s linear infinite;
-  }
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-  .title {
     font-family: var(--font-ui);
-    font-size: 16px;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-    font-weight: 600;
-    color: var(--text-strong);
+  }
+  .head {
+    padding: 22px 28px 20px;
+  }
+  .serif {
+    font-size: 28px;
   }
   .subtitle {
     margin-top: 8px;
-    font-family: var(--font-ui);
-    font-size: 13px;
+    font-size: 12px;
     color: var(--text-dim);
   }
-  .update {
-    text-align: left;
+  .reconnect {
+    display: flex;
+    width: max-content;
+    max-width: calc(100vw - 32px);
   }
-  .update .title {
-    font-size: 18px;
-    margin-bottom: 4px;
+  /* A cell being filled in, over and over. */
+  .spinner {
+    flex: none;
+    width: 5px;
+    background: linear-gradient(var(--accent-hi), var(--accent-hi)) no-repeat 0 0 / 100% 34% var(--control);
+    animation: run 1.2s ease-in-out infinite alternate;
   }
-  .kicker {
-    font-family: var(--font-ui);
-    font-size: 10px;
-    letter-spacing: 0.28em;
-    text-transform: uppercase;
-    color: var(--accent);
-    font-weight: 600;
-    margin-bottom: 6px;
+  @keyframes run {
+    to {
+      background-position: 0 100%;
+    }
   }
-  .notes-label {
-    margin-top: 18px;
-    font-family: var(--font-ui);
-    font-size: 10px;
-    letter-spacing: 0.24em;
-    text-transform: uppercase;
-    color: var(--text-dim);
-    font-weight: 600;
-    border-bottom: 1px solid var(--line);
-    padding-bottom: 6px;
+  .update > :global(* + *) {
+    border-top: 1px solid var(--line);
+  }
+  .update .serif {
+    margin-top: 10px;
+  }
+  .whats-new {
+    padding: 16px 28px 18px;
   }
   .notes {
+    margin: 10px 0 0;
+    padding: 0;
     list-style: none;
-    padding: 10px 0 0;
-    margin: 0;
-    font-family: var(--font-ui);
-    font-size: 13px;
-    line-height: 1.55;
+    font-size: 12px;
+    line-height: 1.5;
     color: var(--text);
   }
-  .notes li {
-    display: flex;
-    gap: 8px;
-    align-items: baseline;
-    padding: 1px 0;
+  .notes li + li {
+    margin-top: 6px;
   }
   .note-sha {
-    flex: 0 0 auto;
+    margin-right: 6px;
     font-family: var(--font-num);
     font-size: 10px;
     color: var(--text-faint);
   }
   .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px;
-    margin-top: 22px;
-    padding-top: 18px;
-    border-top: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: 1fr 1.6fr;
+    height: 48px;
   }
-  .btn {
-    font-size: 12px;
-    padding: 9px 18px;
+  .actions .btn {
+    padding: 0 12px;
+    border: 0;
   }
 </style>

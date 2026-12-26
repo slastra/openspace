@@ -108,6 +108,7 @@ import { CarrierState, homeTarget, isLateHome, runCarriers, undock } from "./car
 import { KindBehavior, lookupKind } from "./behaviors.js";
 import { FormationState, holdFormation, planFormations, detourVelocity, type SolidShip } from "./formation.js";
 import { TickGrids, gridNearestEnemy, rebuildTickGrids, reindexMovers } from "./spatial.js";
+import { type CoreBlast, burstPlacedCore, lightFuse, runCoreBlasts, shipWorth } from "./core-blast.js";
 import { coolGrudges, mayAttack, provoke } from "./grudges.js";
 import { separateShips, hitRock } from "./crashes.js";
 import { mineAsteroids, MAX_ASTEROID_RADIUS } from "./mining.js";
@@ -247,6 +248,8 @@ export interface SimContext {
   crashedUntil: Map<string, number>;
   /** What each pirate holds against whom, and until when (grudges.ts). */
   grudges: Map<string, Map<string, number>>;
+  /** Cores about to go up (core-blast.ts). */
+  coreBlasts: CoreBlast[];
   /** Per ship: the tick until which its hull heals slowly. */
   underFireUntil: Map<string, number>;
   grids: TickGrids;
@@ -308,6 +311,7 @@ export function simulateTick(
   runShieldAuras(state, ctx);
   runShieldGenerators(state, ctx);
   stepProjectiles(state, ctx);
+  runCoreBlasts(state, ctx, bodyRefs);
   runExplosions(state, ctx);
   claimWreckages(state, bodyRefs, phys, ctx);
   return cullAndRespawn(state, bodyRefs, phys, ctx);
@@ -492,16 +496,20 @@ function landingObstacles(state: ArenaState, jumper: Player, ctx: SimContext): C
 function shockwave(state: ArenaState, ship: Player, reach: number, bodyRefs: Map<string, BodyRef>) {
   for (const u of state.units.values()) {
     if (isSpared(state, u.ownerId, ship.id) || u.hp <= 0 || isInert(u)) continue;
-    const dx = u.x - ship.x;
-    const dy = u.y - ship.y;
-    const d = Math.hypot(dx, dy);
-    const ref = d < reach ? bodyRefs.get(u.id) : undefined;
-    if (!ref) continue;
-    const angle = d > 0 ? Math.atan2(dy, dx) : ship.rotation;
-    const speed = JUMP_SHOCK_SPEED * (1 - (0.6 * d) / reach);
-    setBodyVelocity(ref.body, Math.cos(angle) * speed, Math.sin(angle) * speed);
-    u.knockedUntil = state.serverTime + JUMP_SHOCK_MS;
+    const d = Math.hypot(u.x - ship.x, u.y - ship.y);
+    if (d < reach) throwBack(state, u, ship, d / reach, bodyRefs);
   }
+}
+
+/** Send a drone flying away from `from`, slower the farther out it was (0 to
+ *  1). It can't steer for a moment. */
+export function throwBack(state: ArenaState, u: Unit, from: { x: number; y: number }, far: number, bodyRefs: Map<string, BodyRef>) {
+  const ref = bodyRefs.get(u.id);
+  if (!ref) return;
+  const angle = far > 0 ? Math.atan2(u.y - from.y, u.x - from.x) : 0;
+  const speed = JUMP_SHOCK_SPEED * (1 - 0.6 * far);
+  setBodyVelocity(ref.body, Math.cos(angle) * speed, Math.sin(angle) * speed);
+  u.knockedUntil = state.serverTime + JUMP_SHOCK_MS;
 }
 
 function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimContext) {
@@ -1677,7 +1685,10 @@ function cullAndRespawn(
         });
       }
     }
-    if (s.kind === "subcore" && s.completesAt <= 0) blowSubCore(s, attackerId, state, ctx);
+    if (s.kind === "subcore" && s.completesAt <= 0) {
+      blowSubCore(s, attackerId, state, ctx);
+      burstPlacedCore(state, ctx, s);
+    }
     const ship = state.players.get(s.ownerId);
     if (ship && isUpgraded(s)) dropWreckage(state, ctx, ship, s.x, s.y, 0, SALVAGE_LOCK_MS, true);
     removeModule(state, s, bodyRefs, phys, ctx);
@@ -1740,6 +1751,7 @@ function cullAndRespawn(
           break;
         }
       }
+      lightFuse(state, ctx, player, shipWorth(state, id));
       const lost = [...state.modules.values()].filter((m) => m.ownerId === id);
       const loot = player.credits + salvageValue(lost);
       for (const m of lost) removeModule(state, m, bodyRefs, phys, ctx);

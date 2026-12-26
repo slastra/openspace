@@ -35,32 +35,24 @@
 <style>
   .invite {
     --key: 16px;
-    position: absolute;
-    top: calc(var(--gutter-top) + 38px);
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 10; /* over the respawn screen: the dead can answer too */
+    position: relative;
     display: flex;
-    align-items: center;
-    gap: 16px;
-    width: max-content;
-    max-width: calc(100vw - 2 * (var(--gutter-x) + 248px));
+    align-items: stretch;
+    max-width: 100%;
     box-sizing: border-box;
-    padding: 7px 7px 9px 16px;
-    overflow: hidden;
-    background: var(--panel-solid);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--panel-radius);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    padding-bottom: 2px;
+    background: var(--bg);
+    border: 1px solid var(--line);
     font-family: var(--font-ui);
     font-size: 12px;
     color: var(--text);
-    user-select: none;
-    -webkit-user-select: none;
+    pointer-events: auto;
     animation: drop 220ms ease-out;
   }
   .ask {
+    align-self: center;
     min-width: 0;
+    padding: 11px 18px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -70,32 +62,27 @@
   .answers {
     display: flex;
     flex: none;
-    gap: 6px;
   }
   button {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
+    gap: 8px;
     margin: 0;
-    padding: 6px 12px 6px 8px;
-    background: var(--inset-bg);
-    border: 1px solid var(--line-strong);
-    border-radius: 4px;
+    padding: 0 16px;
+    background: none;
+    border: solid var(--line);
+    border-width: 0 0 0 1px;
     color: var(--text);
     font: inherit;
     cursor: pointer;
     touch-action: none;
   }
   button:hover {
-    border-color: var(--text-faint);
+    background: var(--control);
   }
   .yes {
-    border-color: var(--ok);
-    color: #a5c88c;
-  }
-  .yes:hover {
-    border-color: #a5c88c;
+    color: var(--ok-hi);
   }
   .left {
     position: absolute;
@@ -115,30 +102,27 @@
   @keyframes drop {
     from {
       opacity: 0;
-      transform: translate(-50%, -8px);
     }
   }
-  @media (--touch) {
-    button {
-      min-height: 40px;
-      padding: 6px 14px;
-    }
-  }
-  /* Under the status strip, clear of the minimap. */
   @media (--compact) {
     .invite {
-      top: calc(var(--gutter-top) + var(--strip-h) + 8px);
-      left: var(--gutter-x);
-      transform: none;
-      max-width: calc(100vw - 2 * var(--gutter-x) - 120px);
       flex-direction: column;
-      align-items: stretch;
-      gap: 8px;
-      padding: 10px 10px 12px;
-      animation: none;
+    }
+    .ask {
+      align-self: flex-start;
+      max-width: 100%;
+      box-sizing: border-box;
+      padding: 10px 14px;
+    }
+    .answers {
+      border-top: 1px solid var(--line);
     }
     button {
       flex: 1;
+      min-height: 44px;
+    }
+    button:first-child {
+      border-left: 0;
     }
   }
 </style>

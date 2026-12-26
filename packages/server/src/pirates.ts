@@ -31,11 +31,11 @@ import {
   openCells,
   MAX_MODULE_LEVEL,
   moduleLevel,
-  moduleWorth,
   upgradeCost,
   openShare,
   shortestAngleDelta,
 } from "@openspace/shared";
+import { shipWorth } from "./core-blast.js";
 import type { Hull } from "./simulation.js";
 
 /**
@@ -280,18 +280,6 @@ interface Brain {
   /** Spreads the thinking of several pirates over different ticks. */
   phase: number;
   seq: number;
-}
-
-/** What a ship has put into the fight, in minerals. */
-export function shipWorth(state: ArenaState, ship: Player): number {
-  let worth = 0;
-  for (const m of state.modules.values()) {
-    if (m.ownerId === ship.id) worth += moduleWorth(m);
-  }
-  for (const u of state.units.values()) {
-    if (u.ownerId === ship.id && !u.wreckageId) worth += UNIT_KIND_META[u.kind]?.cost ?? 0;
-  }
-  return worth;
 }
 
 export function rankOf(budget: number): string {
@@ -556,7 +544,7 @@ export class Pirates {
 
   private spawnFor(pilots: Player[]) {
     // A couple around while everybody is small, and more once somebody isn't.
-    const grown = pilots.some((p) => shipWorth(this.host.state, p) > PACK_WORTH);
+    const grown = pilots.some((p) => shipWorth(this.host.state, p.id) > PACK_WORTH);
     const room = Math.min(MAX_PIRATES, pilots.length + (grown ? 3 : 1));
     const roaming = this.brains.size - (this.bossId ? 1 : 0);
     if (roaming >= room || this.host.freeSlots() <= RESERVED_SLOTS) return;
@@ -565,7 +553,7 @@ export class Pirates {
     if (!mark) return;
     const at = this.arrival(mark);
     if (!at) return;
-    const worth = shipWorth(this.host.state, mark);
+    const worth = shipWorth(this.host.state, mark.id);
     const style = STYLES[Math.floor(this.random() * STYLES.length)]!;
     const seasoned = Math.min(1, worth / VETERAN_WORTH);
     const easy = this.between(BUDGET_SHARE);

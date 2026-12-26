@@ -96,6 +96,12 @@ near an asteroid, and spend what they bring in on modules and drones.
 - **Drones live inside.** They launch when there's something to shoot,
   mine or fix, and come home to heal. Every piece of hull makes room for
   more of them (3 supply), and every bay gets them out faster.
+- **Cores blow up.** A ship's core goes off a second after the ship does, and
+  hurts every enemy inside the ring. The more the ship was worth the wider it
+  reaches, and the bigger you are next to it the more you lose: up to half of
+  everything's HP right beside it, or as little as an eighth if you are the small
+  one. Finish off a ship from a distance, or jump. A placed core bursts too,
+  smaller and with no warning. Allies are safe.
 - **Jump out of trouble, or into it.** The longer you charge, the farther
   you go. A short jump shows where you'll land; a long one only shows the
   way. Drones aboard come along, any still out are left behind, and

@@ -25,7 +25,7 @@ async function main() {
 
   const renderer = await createRenderer(host);
   buildGrid(renderer.world);
-  for (const layer of [renderer.trails, renderer.units, renderer.entities, ...renderer.fx.layers]) {
+  for (const layer of renderer.layers) {
     renderer.world.setChildIndex(layer, renderer.world.children.length - 1);
   }
 

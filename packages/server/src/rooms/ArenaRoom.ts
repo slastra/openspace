@@ -177,6 +177,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     carriers: new Map(),
     crashedUntil: new Map(),
     grudges: new Map(),
+    coreBlasts: [],
     underFireUntil: new Map(),
     pendingEvents: [],
   };

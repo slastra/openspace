@@ -37,8 +37,8 @@
 <!--
   The three things a pilot does besides steering and building: jump, recycle
   and emote (plus cancel while placing or recycling). One set of actions,
-  two shapes: thumb buttons in the bottom-right on a touch screen, and small
-  buttons that show their keys in the bottom-left with a keyboard.
+  two shapes: thumb buttons at the right edge on a touch screen, and cells that
+  show their keys at the left end of the bottom bar with a keyboard.
 -->
 {#snippet icon(name: "cancel" | "jump" | "recycle" | "emote")}
   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -92,15 +92,16 @@
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
+    z-index: 1;
   }
   .act {
     margin: 0;
     padding: 0;
+    box-sizing: border-box;
     display: flex;
     align-items: center;
-    background: var(--panel-bg);
-    border: 1px solid var(--panel-border);
-    box-shadow: var(--panel-shadow);
+    background: none;
+    border: 0 solid var(--line);
     color: var(--text);
     font-family: var(--font-ui);
     font-stretch: inherit;
@@ -108,9 +109,13 @@
     cursor: pointer;
   }
   .act:active {
-    border-color: var(--accent);
     color: var(--accent-hi);
-    background: var(--panel-solid);
+    background: var(--line);
+  }
+  @media (hover: hover) {
+    .act:hover:not(:active) {
+      background: var(--control);
+    }
   }
   /* Cooling down: the button fills back up from the left. */
   .act.jump {
@@ -134,55 +139,65 @@
     opacity: 0.5;
   }
   .act.cancel {
-    border-color: rgba(216, 100, 126, 0.55);
     color: var(--danger);
   }
 
-  /* Keyboard and mouse: a quiet column of keyed buttons, bottom-left. Jump
-   * is last so it sits nearest the corner. */
+  /* Keyboard and mouse: three cells at the end of the bar. Cancel comes on
+   * top of them, so the others stay where they were. */
   .keys {
-    left: var(--gutter-x);
-    bottom: var(--gutter-bottom);
+    left: 0;
+    bottom: 0;
+    width: var(--rail-w);
     flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
+    border-right: 1px solid var(--line);
   }
   .keys .act {
-    --key: 19px;
+    --key: 18px;
     height: 32px;
-    gap: 8px;
-    padding: 0 12px 0 6px;
-    border-radius: var(--panel-radius);
+    gap: 9px;
+    padding: 0 10px;
     font-size: 11px;
+    border-top-width: 1px;
   }
-  /* Not enough room beside the dock: stack above it instead. */
+  .keys .act.cancel {
+    background: var(--bg);
+    margin-right: -1px;
+    border-right-width: 1px;
+  }
+  /* The icons and keys share a column, so the words line up. */
+  .keys :global(:is(.keycap, .mouse)) {
+    flex: none;
+    min-width: 24px;
+  }
+  /* Not enough room beside the cards: on top of the bar instead. */
   @media (--crowded), (--short) {
     .keys {
-      bottom: calc(var(--gutter-bottom) + var(--build-bar-h) + 8px);
+      bottom: calc(var(--bottom-bar-h) - 1px);
+      background: var(--panel-bg);
+      border-bottom: 1px solid var(--line);
     }
   }
 
-  /* Touch: round thumb buttons, bottom-right, Jump the biggest and nearest
-   * the corner. On a big screen they stack above the minimap. */
+  /* Touch: square cells for the thumb at the right edge, Jump the biggest and
+   * nearest the corner. On a big screen they stack above the map. */
   .thumb {
-    right: var(--gutter-x);
-    bottom: calc(var(--minimap-bottom) + var(--minimap-size) + 12px);
+    right: 0;
+    bottom: calc(var(--minimap-bottom) + var(--minimap-size) - 1px);
+    width: var(--thumb-w);
     flex-direction: column;
-    align-items: center;
-    gap: 8px;
+    background: var(--panel-bg);
+    border: solid var(--line);
+    border-width: 0 0 1px 1px;
   }
   .thumb .act {
-    width: 44px;
-    height: 44px;
+    height: 48px;
     flex: none;
     flex-direction: column;
     justify-content: center;
-    gap: 1px;
-    border-color: var(--line-strong);
-    border-radius: 50%;
+    gap: 3px;
+    border-top-width: 1px;
   }
   .thumb .act.jump {
-    width: 68px;
     height: 68px;
     color: var(--accent-hi);
   }
@@ -206,21 +221,43 @@
     stroke-linejoin: round;
   }
   .thumb .jump svg {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
   }
-  /* Portrait: a row just above the dock. */
+  /* Portrait: a row on top of the bar. */
   @media (--narrow) {
     .thumb {
-      bottom: calc(var(--gutter-bottom) + var(--build-bar-h) + 8px);
+      bottom: calc(var(--bottom-bar-h) - 1px);
+      width: auto;
       flex-direction: row;
-      align-items: flex-end;
+      border-width: 1px 0 1px 1px;
+    }
+    .thumb .act,
+    .thumb .act.jump {
+      width: 56px;
+      height: 54px;
+      border-width: 0 1px 0 0;
+    }
+    .thumb .act.jump {
+      width: 84px;
+      border-right-width: 0;
     }
   }
-  /* Landscape: a column in the corner, beside the dock. */
+  /* Landscape: a column in the corner, at the end of the cards. */
   @media (--short) {
     .thumb {
-      bottom: var(--gutter-bottom);
+      right: 0;
+      bottom: 0;
+      width: calc(var(--thumb-w) + var(--safe-r));
+      border-bottom-width: 0;
+    }
+    .thumb .act {
+      height: 42px;
+      padding-right: var(--safe-r);
+    }
+    .thumb .act.jump {
+      height: calc(59px + var(--safe-b));
+      padding-bottom: var(--safe-b);
     }
   }
 </style>

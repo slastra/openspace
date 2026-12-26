@@ -33,9 +33,9 @@
 </script>
 
 <!-- Always shown on a wide screen. On a compact one it opens from the rank
-     button in the status strip; tapping the list closes it again. -->
+     button in the top bar; tapping the list closes it again. -->
 <div
-  class="player-list hud-panel"
+  class="player-list"
   class:open={hud.pilotsOpen}
   role="presentation"
   onpointerdown={() => (hud.pilotsOpen = false)}
@@ -87,18 +87,22 @@
 <style>
   .player-list {
     position: absolute;
-    top: var(--gutter-top);
-    left: var(--gutter-x);
-    padding: 10px 10px 8px;
+    top: var(--top-bar-h);
+    left: var(--safe-l);
+    width: var(--side-w);
+    box-sizing: border-box;
+    background: var(--panel-bg);
+    border: solid var(--line);
+    border-width: 0 1px 1px 0;
     pointer-events: none;
     user-select: none;
-    width: 232px;
-    box-sizing: border-box;
   }
   .heading {
     display: flex;
     justify-content: space-between;
-    padding: 0 4px 6px;
+    align-items: center;
+    height: 26px;
+    padding: 0 12px 0 16px;
   }
   .n {
     font-family: var(--font-num);
@@ -106,7 +110,7 @@
   }
   .cols {
     display: flex;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.06em;
   }
   .cols span {
     width: 46px;
@@ -123,26 +127,28 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    height: 22px;
-    padding: 0 6px 0 4px;
-    border-radius: 3px;
-    border-left: 2px solid transparent;
+    height: 25px;
+    box-sizing: border-box;
+    padding: 0 12px 0 10px;
+    border-top: 1px solid var(--line-soft);
+    /* The bar of color at its left edge, without taking room. */
+    background: linear-gradient(90deg, var(--edge, transparent) 2px, var(--fill, transparent) 2px);
   }
   .row.self {
-    background: var(--accent-soft);
-    border-left-color: currentColor;
+    --edge: currentColor;
+    --fill: var(--control);
   }
   /* Your alliance, as one block. */
   .row.mate {
-    border-left-color: var(--ok);
-    background: rgba(127, 165, 99, 0.09);
-    border-radius: 0;
+    --edge: var(--ok);
+    --fill: rgba(127, 165, 99, 0.1);
   }
   .row.mate.self {
-    background: rgba(127, 165, 99, 0.17);
+    --fill: rgba(127, 165, 99, 0.2);
   }
-  .row.last-mate {
-    margin-bottom: 6px;
+  .row.last-mate:not(:last-child) {
+    border-bottom: 1px solid var(--line);
+    height: 26px;
   }
   .health {
     display: block;
@@ -150,10 +156,10 @@
     max-width: 78px;
     height: 2px;
     margin-top: 1px;
-    background: linear-gradient(90deg, var(--ok) var(--at), var(--line-strong) var(--at));
+    background: linear-gradient(90deg, var(--ok) var(--at), var(--line) var(--at));
   }
   .health.low {
-    background: linear-gradient(90deg, var(--danger) var(--at), var(--line-strong) var(--at));
+    background: linear-gradient(90deg, var(--danger) var(--at), var(--line) var(--at));
   }
   button {
     display: flex;
@@ -166,19 +172,18 @@
     padding: 0;
     background: none;
     border: 1px solid transparent;
-    border-radius: 3px;
     color: var(--text-dim);
     cursor: pointer;
     pointer-events: auto;
     touch-action: none;
   }
   button:hover {
-    border-color: var(--line-strong);
+    border-color: var(--line);
     color: var(--text-strong);
   }
   .ask:hover {
     border-color: var(--ok);
-    color: #a5c88c;
+    color: var(--ok-hi);
   }
   svg {
     width: 13px;
@@ -194,7 +199,6 @@
     width: 14px;
     margin: 0 4px;
     border: 1px solid var(--text-faint);
-    border-radius: 3px;
     font-family: var(--font-num);
     font-size: 9px;
     line-height: 12px;
@@ -223,8 +227,6 @@
   .swatch {
     width: 8px;
     height: 8px;
-    border-radius: 1px;
-    transform: rotate(45deg);
     flex-shrink: 0;
   }
   .name {
@@ -252,29 +254,39 @@
   @media (--compact) {
     .player-list {
       display: none;
-      top: calc(var(--gutter-top) + var(--strip-h) + 8px);
-      background: var(--panel-solid);
+      top: calc(var(--top-bar-h) - 1px);
+      width: min(272px, 100vw);
+      background: var(--bg);
+      border-width: 1px 1px 1px 0;
       pointer-events: auto;
       touch-action: none;
-      z-index: 8;
+      z-index: 13;
     }
     .player-list.open {
       display: block;
     }
     .row {
-      height: 26px;
+      height: 28px;
     }
     .row:has(button) {
-      height: 38px;
+      height: 40px;
     }
     button {
       width: 40px;
-      height: 36px;
+      height: 38px;
       margin: 0 -4px;
     }
     svg {
       width: 17px;
       height: 17px;
+    }
+  }
+  /* Landscape: a long list scrolls instead of running off the screen. */
+  @media (--short) {
+    .player-list {
+      max-height: calc(100vh - var(--top-bar-h));
+      overflow-y: auto;
+      touch-action: pan-y;
     }
   }
 </style>

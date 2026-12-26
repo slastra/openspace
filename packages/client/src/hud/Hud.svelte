@@ -11,7 +11,6 @@
   import ReconnectOverlay from "./ReconnectOverlay.svelte";
   import CorePrompt from "./CorePrompt.svelte";
   import OnboardingHint from "./OnboardingHint.svelte";
-  import SoundToggle from "./SoundToggle.svelte";
   import ActionRail from "./ActionRail.svelte";
   import AllyInvite from "./AllyInvite.svelte";
   import AllyPointers from "./AllyPointers.svelte";
@@ -36,7 +35,6 @@
 <div class="minimap-slot" aria-hidden="true"></div>
 <PlayerList />
 <StatsPanel />
-<SoundToggle />
 <ActionRail {onPress} {onRelease} />
 {#if isTouch}
   <SteerRing />
@@ -46,15 +44,50 @@
 <DerelictPointer />
 <WreckPointer />
 <RockPointer />
-<Status />
 {#if hud.core}
   <CorePrompt {onPress} {onRelease} />
 {:else}
   <OnboardingHint />
 {/if}
-<EventFeed />
+<!-- What hangs from the middle of the top bar, each under the one before. -->
+<div class="drop">
+  <Status />
+  <AllyInvite {onPress} {onRelease} />
+  <EventFeed />
+</div>
 <DebugPanel />
 <RespawnOverlay {onRespawn} />
-<AllyInvite {onPress} {onRelease} />
 <RadialEmoteMenu {onEmote} />
 <ReconnectOverlay />
+
+<style>
+  .drop {
+    position: absolute;
+    top: calc(var(--top-bar-h) - 1px);
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    /* Between the pilot list and as much on the other side. */
+    width: max-content;
+    max-width: calc(100vw - 2 * var(--side-w) - 32px);
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    z-index: 12; /* over the respawn screen: the dead can answer too */
+  }
+  /* Neighbors share their line. */
+  .drop > :global(* + *) {
+    margin-top: -1px;
+  }
+  @media (--compact) {
+    /* From the left edge, clear of the map. */
+    .drop {
+      left: var(--safe-l);
+      transform: none;
+      align-items: flex-start;
+      max-width: calc(100vw - var(--safe-l) - var(--safe-r) - var(--minimap-size) - 8px);
+    }
+  }
+</style>

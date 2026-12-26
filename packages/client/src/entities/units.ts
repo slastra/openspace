@@ -75,8 +75,13 @@ export class Unit {
     this.view.container.y = snap.y;
     this.view.setHp(snap.maxHp > 0 ? snap.hp / snap.maxHp : 1);
     this.view.setShield(snap.maxShield > 0 ? snap.shield / snap.maxShield : 0);
-    // Units have their own layer, under ships and modules.
+    // Units have their own layer, over ships and modules.
     renderer.units.addChild(this.view.container);
+    if (this.view.aura) {
+      this.view.aura.position.set(snap.x, snap.y);
+      this.view.aura.visible = !snap.docked;
+      renderer.trails.addChild(this.view.aura);
+    }
 
     this.interp = new RemoteInterpolator();
     this.interp.push({
@@ -128,6 +133,15 @@ export class Unit {
   }
 
   render(renderTime: number, latestSnapshotT: number, dt: number, fx: Fx) {
+    this.move(renderTime, latestSnapshotT, dt, fx);
+    const { aura, container } = this.view;
+    if (!aura) return;
+    aura.visible = container.visible;
+    aura.position.copyFrom(container.position);
+    aura.scale.copyFrom(container.scale);
+  }
+
+  private move(renderTime: number, latestSnapshotT: number, dt: number, fx: Fx) {
     if (this.docked) {
       if (!this.view.container.visible) return;
       this.dockAge += dt;
@@ -186,7 +200,6 @@ export class Unit {
       const ny = y + n.x * sin + n.y * cos;
       const length = (7 + 23 * this.burn * n.reach) * flicker;
       fx.flame(nx, ny, back, length, n.width * (0.75 + 0.35 * this.burn), this.tint, 0.55 + 0.4 * this.burn);
-      fx.light(nx, ny, 5 + 5 * this.burn, this.tint, 0.35 + 0.25 * this.burn);
       if (this.burn > 0.35 && fx.quiet && Math.random() < dt * 9 * this.burn) {
         const drift = back + (Math.random() - 0.5) * 0.5;
         const v = 30 + 40 * Math.random();
@@ -209,6 +222,7 @@ export class Unit {
   destroy(renderer: Renderer) {
     renderer.units.removeChild(this.view.container);
     this.view.container.destroy(WHOLE);
+    this.view.aura?.destroy(WHOLE);
   }
 }
 

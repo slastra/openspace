@@ -32,6 +32,8 @@ export interface ShipView {
   /** How full a jump charge is (0 to 1), or null while not charging: a ring
    *  that draws in on the ship, for everyone to see. */
   setCharge: (frac: number | null) => void;
+  /** Name and bars, for the layer over the drones. */
+  marks: Container[];
   /** World-space engine trails. Add to the layer under the ships. */
   trail: Graphics;
   /** Per frame, after positioning `container`: feeds the engine flames and
@@ -308,6 +310,7 @@ export function createShipView(fx: Fx): ShipView {
     setCharge(frac) {
       charge = frac;
     },
+    marks: [hpBar.container, shieldBar.container, tag],
     trail,
     updateMotion,
     get burn() {

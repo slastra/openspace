@@ -41,10 +41,9 @@
 <style>
   .debug {
     position: absolute;
-    top: 14px;
+    top: calc(var(--top-bar-h) + 60px);
     left: 50%;
     transform: translateX(-50%);
-    margin-top: 36px;
     padding: 8px 12px;
     font-family: var(--font-num);
     font-size: 11px;

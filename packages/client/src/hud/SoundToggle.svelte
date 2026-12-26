@@ -60,7 +60,7 @@
 <div class="sound" bind:this={root}>
   <button
     type="button"
-    class="opener hud-panel"
+    class="opener"
     class:off={silent("fx") && silent("music")}
     aria-label="Sound"
     aria-expanded={open}
@@ -103,27 +103,29 @@
 
 <style>
   .sound {
-    position: absolute;
-    top: calc(var(--gutter-top) + 228px);
-    right: var(--gutter-x);
-    z-index: 7;
+    position: relative;
+    height: 100%;
   }
   button {
     display: flex;
     align-items: center;
     justify-content: center;
+    margin: 0;
     padding: 0;
+    background: none;
+    border: 0;
     color: var(--text);
     cursor: pointer;
     touch-action: none;
   }
   .opener {
-    width: 34px;
-    height: 34px;
-    margin-left: auto;
+    width: 100%;
+    height: 100%;
   }
   .opener:hover,
+  .opener[aria-expanded="true"],
   .switch:hover {
+    background: var(--control);
     color: var(--accent-hi);
   }
   .off {
@@ -142,40 +144,37 @@
     fill: currentColor;
     stroke: none;
   }
+  /* Hangs from the bar; the strip is between them. */
   .mixer {
     position: absolute;
-    top: calc(100% + 6px);
+    top: calc(100% + 3px);
     right: 0;
-    width: 214px;
+    width: 248px;
     box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 14px 16px 14px 10px;
-    background: var(--panel-solid);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--panel-radius);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    background: var(--bg);
+    border: solid var(--line);
+    border-width: 0 0 1px 1px;
     font-family: var(--font-ui);
     font-size: 11px;
     color: var(--text);
   }
   .channel {
     display: flex;
-    align-items: center;
-    gap: 8px;
+    align-items: stretch;
+  }
+  .channel + .channel {
+    border-top: 1px solid var(--line);
   }
   .switch {
     flex: none;
-    width: 32px;
-    height: 36px;
-    background: none;
-    border: 0;
+    width: 48px;
+    border-right: 1px solid var(--line);
   }
   label {
     --key: 15px;
     flex: 1;
     min-width: 0;
+    padding: 11px 14px 7px;
   }
   .name {
     display: flex;
@@ -192,7 +191,7 @@
     appearance: none;
     display: block;
     width: 100%;
-    height: 20px;
+    height: 22px;
     margin: 0;
     background: none;
     cursor: pointer;
@@ -200,60 +199,34 @@
   }
   input::-webkit-slider-runnable-track {
     height: 4px;
-    border-radius: 2px;
-    background: linear-gradient(90deg, var(--accent) var(--at), var(--line-strong) var(--at));
+    background: linear-gradient(90deg, var(--accent) var(--at), var(--line) var(--at));
   }
   input::-moz-range-track {
     height: 4px;
-    border-radius: 2px;
-    background: linear-gradient(90deg, var(--accent) var(--at), var(--line-strong) var(--at));
+    background: linear-gradient(90deg, var(--accent) var(--at), var(--line) var(--at));
   }
   input::-webkit-slider-thumb {
     appearance: none;
-    width: 12px;
-    height: 12px;
-    margin-top: -4px;
-    border-radius: 3px;
+    width: 8px;
+    height: 14px;
+    margin-top: -5px;
+    border-radius: 0;
     background: var(--accent-hi);
   }
   input::-moz-range-thumb {
-    width: 12px;
-    height: 12px;
+    width: 8px;
+    height: 14px;
     border: 0;
-    border-radius: 3px;
+    border-radius: 0;
     background: var(--accent-hi);
   }
   input:focus-visible {
     outline: 1px solid var(--text-dim);
     outline-offset: 2px;
-    border-radius: 3px;
-  }
-  /* Portrait: under the minimap. Landscape: beside it. */
-  @media (--narrow) {
-    .sound {
-      top: calc(var(--gutter-top) + var(--strip-h) + 8px + var(--minimap-size) + 8px);
-    }
-  }
-  @media (--short) {
-    .sound {
-      top: var(--gutter-top);
-      right: calc(var(--gutter-x) + var(--minimap-size) + 8px);
-    }
   }
   @media (--touch) {
-    .opener {
-      width: 44px;
-      height: 44px;
-    }
-    .switch {
-      width: 40px;
-      height: 44px;
-    }
-    .mixer {
-      width: 240px;
-    }
     input {
-      height: 30px;
+      height: 32px;
     }
   }
 </style>

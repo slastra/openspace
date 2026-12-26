@@ -87,9 +87,9 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
   body.addChild(pips);
   const film = bakedSprite(`film|${color}`, () =>
     new Graphics()
-      .roundRect(-HALF, -HALF, SIZE, SIZE, 4)
+      .rect(-HALF, -HALF, SIZE, SIZE)
       .fill({ color: shieldTint(tint), alpha: 0.14 })
-      .roundRect(-HALF + 1, -HALF + 1, SIZE - 2, SIZE - 2, 4)
+      .rect(-HALF + 1, -HALF + 1, SIZE - 2, SIZE - 2)
       .stroke({ color: shieldTint(tint), width: 1.25, alpha: 0.55 }),
   );
   film.visible = false;
@@ -337,7 +337,7 @@ export function createPlacementGhost(): {
   const draw = (valid: boolean) => {
     const color = valid ? VAGUE.fg : INK.danger;
     g.clear()
-      .roundRect(-HALF + 1, -HALF + 1, SIZE - 2, SIZE - 2, 3)
+      .rect(-HALF + 1, -HALF + 1, SIZE - 2, SIZE - 2)
       .fill({ color, alpha: 0.2 })
       .stroke({ color, width: 1.5, alpha: 0.9 });
   };
@@ -357,7 +357,7 @@ export function createPlacementGhost(): {
       lastHull = hull;
       open.clear();
       for (const c of openCells(modules)) {
-        open.roundRect(c.gx * SIZE - HALF + 3, c.gy * SIZE - HALF + 3, SIZE - 6, SIZE - 6, 3);
+        open.rect(c.gx * SIZE - HALF + 3, c.gy * SIZE - HALF + 3, SIZE - 6, SIZE - 6);
       }
       open.stroke({ color: VAGUE.fg, width: 1, alpha: 0.35 });
     },
@@ -372,7 +372,7 @@ export function createPlacementGhost(): {
       for (const c of cores) reach.circle(c.gx * SIZE, c.gy * SIZE, (c.reach + 0.5) * SIZE);
       reach.stroke({ color: VAGUE.fg, width: 1, alpha: 0.22 });
       plan.clear();
-      const cellBox = (c: HullCell) => plan.roundRect(c.gx * SIZE - HALF + 1, c.gy * SIZE - HALF + 1, SIZE - 2, SIZE - 2, 3);
+      const cellBox = (c: HullCell) => plan.rect(c.gx * SIZE - HALF + 1, c.gy * SIZE - HALF + 1, SIZE - 2, SIZE - 2);
       for (const c of run) cellBox(c);
       if (run.length > 0) plan.fill({ color: VAGUE.fg, alpha: 0.22 }).stroke({ color: VAGUE.fg, width: 1.5, alpha: 0.8 });
       for (const c of hanging) cellBox(c);
@@ -402,9 +402,9 @@ export function createPlacementGhost(): {
       plate.clear();
       if (note) {
         plate
-          .roundRect(-label.width / 2 - 7, label.y - 4, label.width + 14, label.height + 8, 4)
-          .fill({ color: VAGUE.surface, alpha: 0.94 })
-          .stroke({ color: ok ? VAGUE.line : INK.danger, width: 1, alpha: ok ? 1 : 0.5 });
+          .rect(-label.width / 2 - 7, label.y - 4, label.width + 14, label.height + 8)
+          .fill({ color: VAGUE.bg, alpha: 0.94 })
+          .stroke({ color: ok ? VAGUE.rule : INK.danger, width: 1 });
       }
       draw(ok);
     },
@@ -412,6 +412,13 @@ export function createPlacementGhost(): {
       shake = 1;
     },
     tick(dt) {
+      if (lastNote) {
+        // Kept on the screen when the cell is near its side.
+        const { x } = cursor.getGlobalPosition();
+        const scale = Math.hypot(upright.worldTransform.a, upright.worldTransform.b) || 1;
+        const half = (label.width / 2 + 11) * scale;
+        label.x = plate.x = (Math.max(half, Math.min(window.innerWidth - half, x)) - x) / scale;
+      }
       if (shake <= 0) {
         body.x = 0;
         return;

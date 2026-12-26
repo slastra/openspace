@@ -78,8 +78,7 @@ export function createShowcase(renderer: Renderer): { tick: (dt: number) => void
         const py = y + dx * sin + dy * cos;
         d.view.container.position.set(px, py);
         d.view.setRotation(heading);
-        fx.streak(px - cos * 21, py - sin * 21, heading, 30, 6, tint, 0.65);
-        fx.light(px - cos * 8, py - sin * 8, 6, tint, 0.7);
+        fx.flame(px - cos * 7, py - sin * 7, heading + Math.PI, 26 + 3 * Math.sin(time * 31 + d.phase), 9, tint, 0.85);
       }
       // Above the form where the screen is tall, beside it where it is wide.
       const { width, height } = app.screen;

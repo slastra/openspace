@@ -1,6 +1,6 @@
 import { Container, Graphics } from "pixi.js";
 import { lighten, mix, parseHexColor } from "../render/colors.js";
-import { VAGUE } from "../render/palette.js";
+import { INK, VAGUE } from "../render/palette.js";
 import type { Fx } from "../render/fx.js";
 import type { Effect } from "./manager.js";
 
@@ -38,24 +38,71 @@ export function createExplosion(fx: Fx, x: number, y: number, radius: number, co
   };
 }
 
-/** A ship's core going: a flash that washes over the area, two shockwaves and
- *  a lot of debris. */
-export function createCoreBlast(fx: Fx, x: number, y: number, color: string): Effect {
+/** A core about to go: a ring around all it will hurt, another closing in on it
+ *  that lands as it does, and the reactor flaring up. `threat` is whether it
+ *  can hurt whoever is watching. */
+export function createCoreFuse(
+  fx: Fx,
+  at: { x: number; y: number },
+  radius: number,
+  color: string,
+  seconds: number,
+  threat: boolean,
+  onBlast: () => void,
+): Effect {
+  const container = new Container();
+  container.position.set(at.x, at.y);
+  const tint = threat ? INK.danger : parseHexColor(color);
+  const glow = parseHexColor(color);
+  const ring = new Graphics();
+  container.addChild(ring);
+  // By the clock, not by frames: the server won't wait for a slow screen.
+  const litAt = performance.now();
+  return {
+    container,
+    update() {
+      const t = (performance.now() - litAt) / 1000 / seconds;
+      if (t >= 1) {
+        onBlast();
+        return false;
+      }
+      // Beats faster and faster.
+      const beat = 0.5 + 0.5 * Math.cos((2 * t + 3.5 * t * t) * Math.PI * 2);
+      const strength = threat ? 1 : 0.5;
+      ring
+        .clear()
+        .circle(0, 0, radius)
+        .fill({ color: tint, alpha: (0.05 + 0.07 * beat + 0.05 * t) * strength })
+        .stroke({ color: tint, width: 1.5, alpha: (0.55 + 0.4 * beat) * strength })
+        .circle(0, 0, radius * (1 - t * t))
+        .stroke({ color: tint, width: 1 + 1.5 * t, alpha: 0.7 * strength });
+      fx.light(at.x, at.y, 30 + 70 * t * t + 16 * beat, glow, 0.5 + 0.4 * t);
+      fx.light(at.x, at.y, 12 + 22 * t, 0xffffff, 0.4 + 0.5 * t * beat);
+      return true;
+    },
+  };
+}
+
+/** A core going up: a flash that washes over the area, a lot of debris, and two
+ *  shockwaves, the first out to `radius`, which is how far it hurts. */
+export function createCoreBlast(fx: Fx, x: number, y: number, color: string, radius: number): Effect {
   const container = new Container();
   container.position.set(x, y);
   container.blendMode = "add";
   const tint = parseHexColor(color);
   const rings = new Graphics();
   container.addChild(rings);
-  fx.blast(x, y, 90, tint);
-  fx.emit({ x, y, life: 0.7, size: 260, endSize: 120, color: tint, alpha: 0.6 });
-  fx.sparks(x, y, 34, lighten(tint, 0.3), 620);
-  fx.smoke(x, y, 10, 42, 70);
-  fx.chips(x, y, 16, mix(tint, VAGUE.visual, 0.3), 330, 6);
+  // 1 at the size of a middling ship.
+  const big = radius / 250;
+  fx.blast(x, y, 90 * big, tint);
+  fx.emit({ x, y, life: 0.7, size: radius * 1.15, endSize: radius * 0.5, color: tint, alpha: 0.6 });
+  fx.sparks(x, y, Math.round(34 * big), lighten(tint, 0.3), 620 * big);
+  fx.smoke(x, y, Math.round(10 * big), 42, 70 * big);
+  fx.chips(x, y, Math.round(16 * big), mix(tint, VAGUE.visual, 0.3), 330 * big, 6);
   // What is left of the reactor goes off piece by piece.
   const after = [0.16, 0.3, 0.47].map((at) => {
     const a = Math.random() * Math.PI * 2;
-    const d = 26 + 40 * Math.random();
+    const d = (26 + 40 * Math.random()) * big;
     return { at, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d };
   });
   let elapsed = 0;
@@ -65,15 +112,15 @@ export function createCoreBlast(fx: Fx, x: number, y: number, color: string): Ef
       elapsed += dt;
       while (after[0] && elapsed >= after[0].at) {
         const next = after.shift()!;
-        fx.blast(next.x, next.y, 34, tint);
+        fx.blast(next.x, next.y, 34 * big, tint);
       }
       const t = elapsed / 0.9;
       if (t >= 1) return false;
       rings.clear();
-      for (const [delay, reach, width] of [[0, 210, 7], [0.14, 130, 4]] as const) {
+      for (const [delay, reach, width] of [[0, radius, 7], [0.14, radius * 0.62, 4]] as const) {
         const u = (t - delay) / (1 - delay);
         if (u <= 0) continue;
-        rings.circle(0, 0, reach * (1 - (1 - u) ** 3)).stroke({ color: lighten(tint, 0.5), width: width * (1 - u), alpha: 0.85 * (1 - u) });
+        rings.circle(0, 0, reach * (1 - (1 - u) ** 5)).stroke({ color: lighten(tint, 0.5), width: width * (1 - u), alpha: 0.85 * (1 - u) });
       }
       return true;
     },

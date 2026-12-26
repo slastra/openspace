@@ -1,6 +1,7 @@
 <script lang="ts">
   import { MODULE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
   import BuildCard from "./BuildCard.svelte";
+  import { isTouch } from "./device.js";
   import { hud } from "./hudState.svelte.js";
 
   let { onPress, onRelease }: { onPress: (code: string) => void; onRelease: (code: string) => void } =
@@ -42,7 +43,9 @@
   }
 </script>
 
-<div class="build-hud hud-panel" data-tab={tab}>
+<!-- The bar along the bottom. With a keyboard the action buttons sit at its left
+     end (ActionRail), and the map at its right one. -->
+<div class="build-hud" class:keyed={!isTouch} data-tab={tab}>
   <div class="tabs" role="tablist" aria-label="Build or drones">
     <button type="button" role="tab" aria-selected={tab === "build"} class:suggested={tipTab === "build" && tab !== "build"} onpointerdown={pick("build")}>
       Build
@@ -66,7 +69,6 @@
       {/each}
     </div>
   </div>
-  <div class="divider"></div>
   <div class="group g-units">
     <span class="hud-label group-label units">Drones</span>
     <div class="cards">
@@ -82,74 +84,101 @@
       {/each}
     </div>
   </div>
+  <div class="rest hatch" aria-hidden="true"></div>
 </div>
 
 <style>
   .build-hud {
-    /* Card size scales down on short or narrow windows so the bar never
-     * crowds the ship's formation or the minimap. */
-    --card-w: clamp(50px, 4vw, 68px);
-    --card-h: clamp(66px, 8.4vh, 76px);
+    --card-h: 76px;
     position: absolute;
-    left: 50%;
-    bottom: var(--gutter-bottom);
-    transform: translateX(-50%);
+    /* Stops at the map, which shows through from the canvas. */
+    inset: auto var(--minimap-size) 0 0;
+    height: var(--bottom-bar-h);
+    padding: 0 0 var(--safe-b);
+    box-sizing: border-box;
     display: flex;
     align-items: stretch;
-    gap: 10px;
-    padding: 6px 10px 8px;
+    background: var(--panel-bg);
+    border-top: 1px solid var(--line);
     user-select: none;
     -webkit-user-select: none;
     touch-action: none;
   }
+  .keyed {
+    padding-left: var(--rail-w);
+  }
   .group {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    min-width: 0;
+  }
+  /* Every card is as wide as the next, in either group. */
+  .g-build {
+    flex: 8 1 0;
+    max-width: calc(8 * 92px);
+  }
+  .g-units {
+    flex: 6 1 0;
+    max-width: calc(6 * 92px);
   }
   .group-label {
-    font-size: 9px;
-    padding-left: 2px;
+    height: 20px;
+    box-sizing: border-box;
+    padding: 0 10px;
+    line-height: 19px;
+    border: solid var(--line);
+    border-width: 0 1px 1px 0;
   }
   .cards {
-    display: flex;
-    gap: 4px;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    height: var(--card-h);
   }
-  .divider {
-    width: 1px;
-    margin: 18px 0 4px;
-    background: var(--line);
+  /* What the cards leave over beside the map. */
+  .rest {
+    flex: 1 1 0;
   }
   .tabs {
     display: none;
   }
+  /* The map and the buttons have moved up: the cards get the whole width. */
+  @media (--crowded) {
+    .build-hud {
+      right: 0;
+      padding-left: var(--safe-l);
+      padding-right: var(--safe-r);
+    }
+    .rest {
+      display: none;
+    }
+    .g-build,
+    .g-units {
+      max-width: none;
+    }
+    .g-units .group-label,
+    .g-units .cards > :global(:last-child) {
+      border-right: 0;
+    }
+  }
   @media (--narrow) {
     /* One row of cards under a Build / Units switch, across the width. */
     .build-hud {
-      --card-w: min(58px, calc((100vw - 2 * var(--gutter-x) - 12px - 5 * 4px) / 6));
-      --card-h: 64px;
-      left: var(--gutter-x);
-      right: var(--gutter-x);
-      transform: none;
+      --card-h: 66px;
       flex-direction: column;
-      gap: 5px;
-      padding: 5px;
     }
     .tabs {
-      display: flex;
-      gap: 4px;
-      padding: 2px;
-      background: var(--bg);
-      border-radius: 5px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      height: 41px;
+      box-sizing: border-box;
+      border-bottom: 1px solid var(--line);
     }
     .tabs button {
-      flex: 1;
-      height: 44px;
       margin: 0;
       padding: 0;
       background: none;
       border: 0;
-      border-radius: 4px;
       color: var(--text-dim);
       font-family: var(--font-ui);
       font-stretch: inherit;
@@ -160,6 +189,9 @@
       touch-action: none;
       cursor: pointer;
     }
+    .tabs button + button {
+      border-left: 1px solid var(--line);
+    }
     .tabs button[aria-selected="true"] {
       background: var(--text);
       color: var(--bg);
@@ -169,33 +201,30 @@
       letter-spacing: 0;
       margin-left: 4px;
     }
+    .group {
+      flex: none;
+    }
     .build-hud[data-tab="build"] .g-units,
     .build-hud[data-tab="units"] .g-build,
-    .divider,
     .group-label {
       display: none;
     }
-    .g-build {
-      --card-w: calc((100vw - 2 * var(--gutter-x) - 12px - 7 * 4px) / 8);
-    }
-    .cards {
-      justify-content: center;
+    .g-build .cards > :global(:last-child) {
+      border-right: 0;
     }
   }
   @media (--short) {
-    /* Both groups in one unlabeled row, between the thumbs. */
+    /* Both groups in one unlabeled row, up to the thumb buttons. */
     .build-hud {
-      /* Leave the Jump button's width free on both sides of the centered row. */
-      --card-w: clamp(38px, calc((100vw - 2 * var(--gutter-x) - 2 * var(--thumb-lane) - 56px) / 14), 52px);
-      --card-h: 56px;
-      gap: 10px;
-      padding: 5px;
+      --card-h: 58px;
+      right: 0;
+      padding-right: calc(var(--thumb-w) + var(--safe-r));
+    }
+    .keyed {
+      padding-right: var(--safe-r);
     }
     .group-label {
       display: none;
-    }
-    .divider {
-      margin: 2px 0;
     }
   }
   /* A tip is about a card in the other group. */

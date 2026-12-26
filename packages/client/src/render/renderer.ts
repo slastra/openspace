@@ -11,18 +11,21 @@ export interface Renderer {
   world: Container;
   /** Screen-space container behind the world for parallax backdrop layers. */
   background: Container;
-  /** Engine trails, under every unit and entity. */
+  /** The world's layers, bottom to top. Drones fly over ships, with their
+   *  flames right under them: a flame never shows without its drone. */
+  layers: readonly Container[];
+  /** Ships' engine trails, and what lies flat in space: under everything. */
   trails: Container;
   /** Every unit, in its own render group: Pixi rebuilds a group's draw
    *  instructions whenever anything in it is added, removed, or redrawn, and
    *  the effects, trails, and minimap redraw every frame. Kept apart, the
    *  swarm only re-batches when a unit spawns or dies. */
   units: Container;
-  /** Container for player ships and other entities, drawn over units. */
+  /** Container for player ships, rocks and wrecks, drawn under units. */
   entities: Container;
-  /** What is drawn over whole ships though it belongs to one part: gun
-   *  barrels, and over those the bars and pips. */
+  /** Gun barrels: over whole ships, though each belongs to one part. */
   barrels: RenderLayer;
+  /** Names, bars and pips, over ships and drones alike. */
   marks: RenderLayer;
   /** Glows, sparks and smoke, over the ships. */
   fx: Fx;
@@ -55,11 +58,11 @@ export async function createRenderer(host: HTMLElement): Promise<Renderer> {
   // Over every part of a ship, its core included.
   const barrels = new RenderLayer();
   barrels.zIndex = 12;
+  entities.addChild(barrels);
   const marks = new RenderLayer();
-  marks.zIndex = 13;
-  entities.addChild(barrels, marks);
-  world.addChild(trails, units, entities);
-  const fx = new Fx(world);
+  const fx = new Fx();
+  const layers = [trails, entities, fx.flames, units, marks, ...fx.layers];
+  world.addChild(...layers);
 
   app.stage.addChild(background);
   app.stage.addChild(world);
@@ -72,5 +75,5 @@ export async function createRenderer(host: HTMLElement): Promise<Renderer> {
   });
   camera.apply();
 
-  return { app, world, background, trails, units, entities, barrels, marks, fx, vignette, camera };
+  return { app, world, background, layers, trails, units, entities, barrels, marks, fx, vignette, camera };
 }

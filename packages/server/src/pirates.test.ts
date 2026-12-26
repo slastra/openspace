@@ -15,7 +15,8 @@ import {
   LIMP_WEIGHT,
   moduleWorth,
 } from "@openspace/shared";
-import { PIRATE_STYLES, Pirates, SUB_CORE_BUDGET, bossDesign, designPirate, rankOf, shipWorth } from "./pirates.js";
+import { PIRATE_STYLES, Pirates, SUB_CORE_BUDGET, bossDesign, designPirate, rankOf } from "./pirates.js";
+import { shipWorth } from "./core-blast.js";
 import { provoke } from "./grudges.js";
 import { hullOf } from "./simulation.js";
 import { nearestPart } from "./wreckage.js";
@@ -85,7 +86,7 @@ describe("Pirates", () => {
     expect(pirates.size).toBe(1);
     const foe = [...w.state.players.values()].find((p) => p.id !== "a")!;
     expect(Math.hypot(foe.x - me.x, foe.y - me.y)).toBeGreaterThan(1500);
-    expect(shipWorth(w.state, foe)).toBeGreaterThan(5);
+    expect(shipWorth(w.state, foe.id)).toBeGreaterThan(5);
     run(40);
     expect(heard).toEqual([]);
     expect(me.hp).toBe(me.maxHp);

@@ -1,74 +1,90 @@
 /*
- * HUD design tokens. Every overlay and panel pulls colors, type and the
- * panel surface from here so the HUD reads as one system.
+ * HUD design tokens. Every overlay and panel pulls colors, type and lines
+ * from here so the HUD reads as one system.
  *
- * The palette is vague.nvim's: charcoal surfaces, one light gray for text,
- * and a few muted accents. The HUD is monochrome on purpose. Color is kept
- * for what it has to say: minerals, hull, warnings and team.
- * Surfaces are flat with hairline borders: no gradients, bevels or glows.
- * Keys (.keycap) are drawn in the same line as the icons.
+ * The look is a ruled grid, like dev.lastra.us: black cells divided by 1px
+ * lines, square corners, no shadows and no gaps. The bars are pinned to the
+ * screen's edges and everything else hangs off them. Neighbors share one
+ * line: a cell draws its right and bottom rule, or overlaps by a pixel.
+ *
+ * The palette is vague.nvim's on black: one light gray for text and a few
+ * muted accents. Color is kept for what it has to say: minerals, hull,
+ * warnings and team. Keys (.keycap) are drawn in the same line as the icons.
  *
  * No backdrop-filter on always-visible panels: blurring over a WebGL canvas
  * forces the compositor to re-blur every frame.
  */
 @import "@fontsource-variable/martian-mono/wdth.css";
 
+/* Titles. The latin upright is all the game needs. */
+@font-face {
+  font-family: "Playfair Display Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 900;
+  src: url("@fontsource-variable/playfair-display/files/playfair-display-latin-wght-normal.woff2") format("woff2-variations");
+}
+
 :root {
-  /* One typeface, a monospace with a width axis: condensed for labels and
-   * prose (set once on :root, inherited), regular width for big numerals. */
+  /* Numbers, labels and prose: a monospace with a width axis, condensed (set
+   * once on :root, inherited). Titles are a serif, and only titles. */
   --font-ui: "Martian Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-num: "Martian Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-title: "Playfair Display Variable", Georgia, ui-serif, serif;
   font-stretch: 80%;
 
-  /* vague.nvim */
-  --bg: #141415;
-  --surface: #1c1c24;
-  --line: #252530;
-  --line-strong: #333738;
+  --bg: #000000;
+  --surface: #121212;
+  --control: #1e1e1e;
+  /* The grid's rules. Opaque, so two on the same pixel still look like one. */
+  --line: #383838;
+  /* Lighter dividers inside a cell, and the empty part of a meter. */
+  --line-soft: #1e1e1e;
   --text: #cdcdcd;
-  --text-strong: #cdcdcd;
-  --text-dim: #878787;
-  --text-faint: #606079;
+  --text-strong: #e4e4e6;
+  --text-dim: #8c8c90;
+  --text-faint: #6f6f88;
 
   /* Primary actions are the text color itself: light on dark, no hue. */
   --accent: #cdcdcd;
   --accent-hi: #e4e4e6;
-  --accent-soft: rgba(205, 205, 205, 0.08);
+  --accent-soft: rgba(205, 205, 205, 0.1);
   --mineral: #e8b589;
   --ok: #7fa563;
+  --ok-hi: #a5c88c;
   --danger: #d8647e;
   --danger-soft: rgba(216, 100, 126, 0.14);
   --warn: #f3be7c;
-  --build: #878787;
 
-  --panel-bg: rgba(28, 28, 36, 0.9);
-  --panel-solid: #1c1c24;
-  --panel-border: var(--line);
-  --panel-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
-  --panel-radius: 6px;
-  --inset-bg: rgba(20, 20, 21, 0.7);
+  /* Over the arena: black enough to read on, with a hint of what's behind. */
+  --panel-bg: rgba(0, 0, 0, 0.86);
 
-  --label-size: 10px;
-  --label-spacing: 0.16em;
+  --label-size: 9px;
+  --label-spacing: 0.18em;
 
-  /* Layout: screen-edge gutters (respecting notches) and the build bar's
-   * height, which the hint and the minimap stack against. */
-  --gutter-x: max(18px, env(safe-area-inset-left), env(safe-area-inset-right));
-  --gutter-top: max(14px, env(safe-area-inset-top));
-  --gutter-bottom: max(14px, env(safe-area-inset-bottom));
-  --build-bar-h: 112px;
-  /* Bottom edge of the minimap. It sits in the corner beside the dock, or
-   * above the dock when the window is too narrow for both. */
-  --minimap-bottom: var(--gutter-bottom);
-  /* Side of the square minimap. Anything placed next to it reads this. */
+  /* Notches and home bars: padding inside the bars, so their lines still run
+   * to the edge of the glass. */
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+
+  /* The two bars, lines included. What hangs from one starts here. */
+  --top-bar-h: calc(52px + var(--safe-t));
+  --bottom-bar-h: calc(97px + var(--safe-b));
+  /* Bottom edge of the map: in the corner beside the cards, or above them
+   * when the window is too narrow for both. */
+  --minimap-bottom: 0px;
   --minimap-size: 168px;
-  /* Landscape phones: width kept clear at each side of the bottom edge for
-   * the thumbs, so centered panels stay between them. */
-  --thumb-lane: 84px;
+  /* The pilot list, and the name over it. */
+  --side-w: 232px;
+  /* The action buttons: beside the cards with a keyboard, or for thumbs. */
+  --rail-w: 124px;
+  --thumb-w: 68px;
 }
 @media (--crowded) {
   :root {
-    --minimap-bottom: calc(var(--gutter-bottom) + var(--build-bar-h) + 8px);
+    --minimap-bottom: calc(var(--bottom-bar-h) - 1px);
   }
 }
 
@@ -77,59 +93,53 @@
  * and their sizes live in breakpoints.ts, and the build expands them.
  *   narrow   portrait phones          short    landscape phones
  *   compact  either of those          slim     phone width, either way up
- *   crowded  too narrow for the minimap beside the dock
+ *   crowded  too narrow for the minimap beside the cards
  *   touch    no hover, coarse pointer
- *
- * On a compact screen the status panel becomes a slim strip (--strip-h tall)
- * along the top; the feed, banners and pilot list hang under it.
  */
 @media (--narrow) {
   :root {
-    --gutter-x: max(8px, env(safe-area-inset-left), env(safe-area-inset-right));
-    --gutter-top: max(8px, env(safe-area-inset-top));
-    --gutter-bottom: max(8px, env(safe-area-inset-bottom));
-    --build-bar-h: 128px;
-    --strip-h: 86px;
-    --minimap-size: 92px;
-    /* Height the action buttons take above the dock (keyed column). */
-    --action-rail-h: 110px;
+    --top-bar-h: calc(86px + var(--safe-t));
+    --bottom-bar-h: calc(108px + var(--safe-b));
+    --minimap-size: 96px;
+    /* Height the action buttons take above the cards (keyed column). */
+    --action-rail-h: 96px;
   }
 }
 @media (--narrow) and (--touch) {
   :root {
     /* Thumb buttons sit in a row there instead. */
-    --action-rail-h: 76px;
+    --action-rail-h: 55px;
   }
 }
 @media (--short) {
   :root {
-    --gutter-x: max(8px, env(safe-area-inset-left), env(safe-area-inset-right));
-    --gutter-top: max(8px, env(safe-area-inset-top));
-    --gutter-bottom: max(8px, env(safe-area-inset-bottom));
-    --build-bar-h: 68px;
-    --strip-h: 46px;
-    --minimap-size: 84px;
+    --top-bar-h: calc(44px + var(--safe-t));
+    --bottom-bar-h: calc(59px + var(--safe-b));
+    --minimap-size: 88px;
   }
 }
 
-/* Where the Pixi minimap draws (see render/minimap.ts). */
+/* The canvas draws the map here (see render/minimap.ts); its rules are ours. */
 .minimap-slot {
   position: absolute;
-  right: var(--gutter-x);
+  right: 0;
   bottom: var(--minimap-bottom);
   width: var(--minimap-size);
   height: var(--minimap-size);
+  box-sizing: border-box;
+  border: solid var(--line);
+  border-width: 1px 0 0 1px;
   pointer-events: none;
 }
-@media (--narrow) {
+@media (--crowded) {
   .minimap-slot {
-    top: calc(var(--gutter-top) + var(--strip-h) + 8px);
-    bottom: auto;
+    border-bottom-width: 1px;
   }
 }
-@media (--short) {
+@media (--compact) {
   .minimap-slot {
-    top: var(--gutter-top);
+    top: calc(var(--top-bar-h) - 1px);
+    right: var(--safe-r);
     bottom: auto;
   }
 }
@@ -143,11 +153,38 @@
   color: var(--text-faint);
 }
 
+/* A title: big moments and names of things. */
+.serif {
+  font-family: var(--font-title);
+  font-stretch: normal;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+  color: var(--text-strong);
+}
+
+/* A block of the grid over the arena. */
 .hud-panel {
   background: var(--panel-bg);
-  border: 1px solid var(--panel-border);
-  border-radius: var(--panel-radius);
-  box-shadow: var(--panel-shadow);
+  border: 1px solid var(--line);
+}
+
+/* Nothing goes in this cell. One gradient over the whole of it: small tiles
+ * would break the lines where they meet. */
+/* Scrollbars: a thin square slab. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+.hatch {
+  background-image: repeating-linear-gradient(
+    45deg,
+    color-mix(in srgb, var(--line) 80%, transparent) 0,
+    color-mix(in srgb, var(--line) 80%, transparent) 0.8px,
+    transparent 1.4px,
+    transparent 10px
+  );
 }
 
 /* A key, drawn like the line icons it sits among (Lucide, a 2 unit line on
@@ -164,7 +201,6 @@
   padding: 0 calc(var(--size) * 0.2);
   box-sizing: border-box;
   border: var(--line-w) solid currentColor;
-  border-radius: calc(var(--size) * 0.25);
   color: var(--accent-hi);
   font-family: var(--font-num);
   font-size: calc(var(--size) * 0.5);
@@ -219,7 +255,6 @@
   gap: 10px;
   padding: 10px 20px;
   border: 1px solid transparent;
-  border-radius: 4px;
   font-family: var(--font-ui);
   font-weight: 600;
   font-size: 12px;
@@ -248,7 +283,7 @@
 .btn-ghost {
   background: transparent;
   color: var(--text);
-  border-color: var(--line-strong);
+  border-color: var(--line);
 }
 .btn-ghost:hover:not(:disabled) {
   background: var(--accent-soft);
@@ -266,15 +301,13 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(20, 20, 21, 0.72);
+  background: rgba(0, 0, 0, 0.66);
   z-index: 10;
   animation: scrim-in 220ms ease-out;
 }
 .modal {
-  background: var(--panel-solid);
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  box-shadow: 0 24px 72px rgba(0, 0, 0, 0.5);
+  background: var(--bg);
+  border: 1px solid var(--line);
   color: var(--text);
   animation: modal-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -286,6 +319,6 @@
 @keyframes modal-in {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.98);
+    transform: translateY(8px);
   }
 }

@@ -116,7 +116,7 @@ class Batch {
 
 /**
  * All the light in the world: glows on reactors, engines and shots, and the
- * sparks, embers and smoke that effects throw off. Two draw calls however
+ * sparks, embers and smoke that effects throw off. Three draw calls however
  * much is going on.
  *
  * `light` and `streak` last one frame, for things that are drawn anew each
@@ -125,14 +125,18 @@ class Batch {
 export class Fx {
   private readonly lights = new Batch("lights", "add");
   private readonly smokes = new Batch("smoke", "normal");
+  private readonly burners = new Batch("flames", "add");
   private motes: (Mote & { age: number; smoke: boolean })[] = [];
 
   /** Smoke and light, in the order they go over the ships. */
   readonly layers: readonly Container[];
 
-  constructor(parent: Container) {
+  /** What drones burn. It goes right under them. */
+  readonly flames: Container;
+
+  constructor() {
     this.layers = [this.smokes.container, this.lights.container];
-    parent.addChild(...this.layers);
+    this.flames = this.burners.container;
   }
 
   light(x: number, y: number, radius: number, color: number, alpha: number) {
@@ -144,14 +148,16 @@ export class Fx {
     if (alpha > 0.01) this.lights.quad(lightShapes().streak, x, y, length, width, angle, color, alpha);
   }
 
-  /** An engine burning at (x, y), its flame reaching out along `angle`. */
+  /** A drone's engine burning at (x, y), its flame reaching out along `angle`. */
   flame(x: number, y: number, angle: number, length: number, width: number, color: number, alpha: number) {
     const { flame } = lightShapes();
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
-    this.lights.quad(flame, x + (cos * length) / 2, y + (sin * length) / 2, length, width, angle, color, alpha);
+    this.burners.quad(flame, x + (cos * length) / 2, y + (sin * length) / 2, length, width, angle, color, alpha);
     const hot = length * 0.55;
-    this.lights.quad(flame, x + (cos * hot) / 2, y + (sin * hot) / 2, hot, width * 0.6, angle, lighten(color, 0.7), alpha);
+    this.burners.quad(flame, x + (cos * hot) / 2, y + (sin * hot) / 2, hot, width * 0.6, angle, lighten(color, 0.7), alpha);
+    const glow = width * 1.1;
+    this.burners.quad(lightShapes().glow, x, y, glow * 2, glow * 2, 0, color, alpha * 0.62);
   }
 
   /** A chip of crystal, for one frame. */
@@ -303,6 +309,7 @@ export class Fx {
       }
     }
     this.motes.length = kept;
+    this.burners.flush();
     this.lights.flush();
     this.smokes.flush();
   }
