@@ -133,6 +133,7 @@ import {
   TickGrids,
   gridNearestEnemy,
   rebuildTickGrids,
+  reindexMovers,
 } from "./spatial.js";
 import { coolGrudges, mayAttack, provoke } from "./grudges.js";
 import type { Player, Module, Unit, UnitKindMeta } from "@openspace/shared";
@@ -322,7 +323,7 @@ export function simulateTick(
   // Re-index at the post-step positions so every pass below (abilities,
   // auras, projectiles, explosions, and the room's AOI views) queries
   // where things are now, not where they were before the physics step.
-  rebuildTickGrids(ctx.grids, state);
+  reindexMovers(ctx.grids, state);
   mineAsteroids(state, ctx, phys, bodyRefs);
   runUnitAbilities(state, ctx);
   runModuleAbilities(state, ctx);

@@ -4,7 +4,6 @@ import {
   Combatant,
   Module,
   WORLD_WIDTH,
-  isInert,
   teamOf,
 } from "@openspace/shared";
 import type { Unit } from "@openspace/shared";
@@ -31,30 +30,28 @@ const COLS = Math.ceil(WORLD_WIDTH / CELL_SIZE) + 2;
  * (nearest-enemy vs. neighbors-for-separation vs. mining-reach).
  */
 export class SpatialGrid<T extends { x: number; y: number }> {
-  private cells = new Map<number, Cell<T>>();
-
-  /** `teamOf`, when given, lets the grid answer team-filtered queries a cell
-   *  at a time (see `forEachOtherTeamInRadius`). */
-  constructor(private readonly teamOf?: (item: T) => string) {}
+  private readonly cells: (Cell<T> | undefined)[] = new Array(COLS * COLS).fill(undefined);
+  /** The cells with anything in them. */
+  private used: Cell<T>[] = [];
 
   clear() {
-    // Drop the buckets; reusing the inner arrays is tempting but a fresh
-    // Map outpaces walking + truncating every bucket from last tick.
-    this.cells.clear();
+    // The buckets stay: making new ones was most of the cost of a rebuild.
+    for (const cell of this.used) cell.items.length = 0;
+    this.used.length = 0;
   }
 
-  insert(item: T) {
+  /** Given each item's `team`, the grid can answer team-filtered queries a
+   *  cell at a time (see `forEachOtherTeamInRadius`). */
+  insert(item: T, team: string | null = null) {
     const cx = (item.x * INV_CELL) | 0;
     const cy = (item.y * INV_CELL) | 0;
     const key = cy * COLS + cx;
-    const team = this.teamOf ? this.teamOf(item) : null;
-    const cell = this.cells.get(key);
-    if (!cell) {
-      this.cells.set(key, { items: [item], team });
-      return;
-    }
+    const cell = (this.cells[key] ??= { items: [], team });
+    if (cell.items.length === 0) {
+      cell.team = team;
+      this.used.push(cell);
+    } else if (cell.team !== team) cell.team = null;
     cell.items.push(item);
-    if (cell.team !== team) cell.team = null;
   }
 
   /** Yield every item in cells overlapping a circle of `radius` around (x,y).
@@ -92,8 +89,8 @@ export class SpatialGrid<T extends { x: number; y: number }> {
     const maxCy = ((y + radius) * INV_CELL) | 0;
     for (let cy = minCy; cy <= maxCy; cy++) {
       for (let cx = minCx; cx <= maxCx; cx++) {
-        const cell = this.cells.get(cy * COLS + cx);
-        if (!cell) continue;
+        const cell = this.cells[cy * COLS + cx];
+        if (!cell || cell.items.length === 0) continue;
         if (team !== null && cell.team !== null && (cell.team === team) !== same) continue;
         const items = cell.items;
         for (let i = 0; i < items.length; i++) cb(items[i]!);
@@ -105,7 +102,7 @@ export class SpatialGrid<T extends { x: number; y: number }> {
 interface Cell<T> {
   items: T[];
   /** The team every item shares, or null once the cell is mixed (or the
-   *  grid has no team function). */
+   *  items have none). */
   team: string | null;
 }
 
@@ -127,34 +124,40 @@ export interface TickGrids {
 
 export function createTickGrids(): TickGrids {
   return {
-    combatants: new SpatialGrid<Combatant>(teamOf),
-    units: new SpatialGrid<Unit>(teamOf),
+    combatants: new SpatialGrid<Combatant>(),
+    units: new SpatialGrid<Unit>(),
     asteroids: new SpatialGrid<Asteroid>(),
     modules: new SpatialGrid<Module>(),
   };
 }
 
+/** Index everything there is, at the start of a tick. */
 export function rebuildTickGrids(grids: TickGrids, state: ArenaState) {
+  grids.asteroids.clear();
+  for (const a of state.asteroids.values()) {
+    if (a.hp > 0) grids.asteroids.insert(a);
+  }
+  reindexMovers(grids, state);
+}
+
+/** Index what moved during a tick again. Rocks stay put. */
+export function reindexMovers(grids: TickGrids, state: ArenaState) {
   grids.combatants.clear();
   grids.units.clear();
-  grids.asteroids.clear();
   grids.modules.clear();
   for (const p of state.players.values()) {
-    if (p.hp > 0) grids.combatants.insert(p);
+    if (p.hp > 0) grids.combatants.insert(p, p.id);
   }
   for (const u of state.units.values()) {
     if (u.hp <= 0) continue;
-    if (isInert(u)) continue;
-    grids.combatants.insert(u);
-    grids.units.insert(u);
+    if (u.docked || u.wreckageId !== "") continue; // inert
+    grids.combatants.insert(u, u.ownerId);
+    grids.units.insert(u, u.ownerId);
   }
   for (const s of state.modules.values()) {
     if (s.hp <= 0) continue;
-    grids.combatants.insert(s);
-    grids.modules.insert(s);
-  }
-  for (const a of state.asteroids.values()) {
-    if (a.hp > 0) grids.asteroids.insert(a);
+    grids.combatants.insert(s, s.ownerId);
+    grids.modules.insert(s, s.ownerId);
   }
 }
 

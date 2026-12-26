@@ -5,6 +5,7 @@ import {
   TICK_DT,
   TICK_MS,
   UNIT_KIND_META,
+  type UnitRole,
   Unit,
   UnitKindMeta,
   areAllies,
@@ -123,7 +124,7 @@ export function runCarriers(
     if (!carrier) ctx.carriers.set(ownerId, (carrier = { readyAt: new Map(), escortUntil: 0 }));
     const hull = hullOf(ownerId);
     const docks = dockPoints(ship, hull);
-    const contacts = scan(state, ship, hull, ctx);
+    const contacts = scan(state, ship, hull, fleet, ctx);
     if (contacts.focus || contacts.enemyDistance <= ESCORT_RANGE) {
       carrier.escortUntil = Math.max(carrier.escortUntil, state.serverTime + ESCORT_LINGER_MS);
     }
@@ -185,27 +186,38 @@ interface Contacts {
   damaged: Combatant | null;
 }
 
-function scan(state: ArenaState, ship: Player, hull: Hull, ctx: SimContext): Contacts {
+/** Looks only for what some drone in the fleet would act on. */
+function scan(state: ArenaState, ship: Player, hull: Hull, fleet: Unit[], ctx: SimContext): Contacts {
   const { x, y } = ship;
+  const inside = new Set<UnitRole>();
+  let fights = false;
+  for (const u of fleet) {
+    const role = UNIT_KIND_META[u.kind]?.role;
+    if (!role) continue;
+    if (u.docked) inside.add(role);
+    if (role === "escort" || (role === "attack" && u.docked)) fights = true;
+  }
   const ordered = ship.focusTargetId ? lookupCombatant(state, ship.focusTargetId) : null;
   const focus =
     ordered && ordered.hp > 0 && !isInert(ordered) && !areAllies(teamOf(ordered), ship.id) && inControlRange(ship, ordered)
       ? ordered
       : null;
-  const enemy = gridNearestEnemy(state, ctx.grids.combatants, ship.id, x, y, CONTROL_RANGE);
+  const enemy = fights ? gridNearestEnemy(state, ctx.grids.combatants, ship.id, x, y, CONTROL_RANGE) : null;
   const miningRange = UNIT_KIND_META.miner?.miningRange ?? 0;
   const orderedRock = state.asteroids.get(ship.focusTargetId);
   const rock =
     orderedRock && orderedRock.hp > 0 && inControlRange(ship, orderedRock)
       ? orderedRock
-      : gridNearestAsteroid(ctx.grids.asteroids, x, y, miningRange + hull.radius);
+      : inside.has("mine") ? gridNearestAsteroid(ctx.grids.asteroids, x, y, miningRange + hull.radius) : null;
   const repairRange = UNIT_KIND_META.repair?.repairRange ?? 0;
   return {
     focus,
     enemy,
     enemyDistance: enemy ? Math.hypot(enemy.x - x, enemy.y - y) : Infinity,
     rockId: rock?.id ?? "",
-    damaged: gridNearestFriendlyDamaged(ctx.grids.combatants, ship.id, "", x, y, repairRange + hull.radius),
+    damaged: inside.has("repair")
+      ? gridNearestFriendlyDamaged(ctx.grids.combatants, ship.id, "", x, y, repairRange + hull.radius)
+      : null,
   };
 }
 
