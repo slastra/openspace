@@ -135,6 +135,10 @@ class HudState {
    *  Populated only when `connectionState === "update-available"`. */
   serverBuildInfo = $state<BuildInfo | null>(null);
 
+  /** The captured core aboard, or null: whether there is room to place it,
+   *  and anything to repair with it. */
+  core = $state<{ canPlace: boolean; canRepair: boolean } | null>(null);
+
   pushFeedEntry(entry: FeedEntryInput) {
     // Cast keeps the discriminated union intact — Omit on the union
     // distributes oddly and TypeScript loses the kind narrowing.

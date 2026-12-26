@@ -14,7 +14,6 @@ const BLURBS: Record<string, string> = {
   medbay: "Heals your ship's modules and nearby drones. Docked drones heal faster too. Works slowly while the hull is under fire. Two per ship.",
   engine: "Carries weight, so a heavy ship flies and turns like a light one.",
   cannon: "Heavy shells straight ahead. Turn your ship to aim it, and keep the cells in front of it clear.",
-  subcore: "A second center to build around, so your ship can outgrow its first circle. Whatever only it reaches breaks off if it dies. Four per ship.",
   rammer: "Cheap kamikaze. Launches at nearby enemies and explodes on contact.",
   miner: "Launches near asteroids and mines them for minerals. Ignores fights.",
   gunner: "Launches at enemies and circles them, firing shots that can be dodged.",

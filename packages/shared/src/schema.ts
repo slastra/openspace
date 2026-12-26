@@ -41,6 +41,9 @@ export const Player = schema(
     coastedSteps: t.uint8().default(0),
     /** Resource counter — accrued by mining asteroids with owned miner units. */
     credits: t.uint32().default(0),
+    /** A captured core is aboard: to be placed as a sub core, or used up to
+     *  repair the ship. One at a time. */
+    hasCore: t.boolean().default(false),
     /** Max supply this player can field. Increases with built supply modules. */
     supplyCap: t.uint16().default(0),
     /** Supply currently consumed by living owned units. Decrements on unit death. */
@@ -234,6 +237,8 @@ export const Wreckage = schema(
     ownerId: t.string().default(""),
     ownerName: t.string().default(""),
     credits: t.uint32().default(0),
+    /** There is a core in it for whoever has room for one. */
+    core: t.boolean().default(false),
     /** Visual + claim-hitbox half-extent. Scaled from credits at spawn so a
      *  fat wreck visibly screams "claim me" while a tiny one is a quick grab. */
     halfSize: t.uint8().default(0),

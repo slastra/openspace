@@ -14,6 +14,7 @@ export class Wreckage {
   readonly ownerId: string;
   readonly expiresAt: number;
   credits: number;
+  readonly core: boolean;
   /** Server time from which it can be picked up. */
   private readonly claimableAt: number;
 
@@ -22,8 +23,9 @@ export class Wreckage {
     this.ownerId = snap.ownerId;
     this.expiresAt = snap.expiresAt;
     this.credits = snap.credits;
+    this.core = snap.core;
     this.claimableAt = snap.claimableAt;
-    this.view = createWreckageView(snap.color, snap.ownerName, snap.halfSize);
+    this.view = createWreckageView(snap.color, snap.ownerName, snap.halfSize, snap.core);
     this.view.container.x = snap.x;
     this.view.container.y = snap.y;
     this.view.setCredits(snap.credits);

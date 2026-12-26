@@ -39,6 +39,7 @@ export interface PlayerSnapshot {
   lastProcessedInputSeq: number;
   coastedSteps: number;
   credits: number;
+  hasCore: boolean;
   supplyCap: number;
   supplyUsed: number;
   chargeSeq: number;
@@ -70,6 +71,7 @@ export interface WreckageSnapshot {
   ownerId: string;
   ownerName: string;
   credits: number;
+  core: boolean;
   halfSize: number;
   claimableAt: number;
   expiresAt: number;
@@ -204,6 +206,8 @@ export interface NetClient {
   /** Reclaim an owned module. Server validates ownership and refunds
    *  credits scaled by the module's current HP fraction. */
   recycleModule(id: string): void;
+  /** Use up the captured core aboard to repair the ship. */
+  useCore(): void;
   /** Ask the server to respawn the local player. No-op server-side if alive. */
   respawn(): void;
   /** Set the player's click-designated focus target. Pass an empty string
@@ -358,6 +362,9 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
       const msg: RecycleModuleMessage = { id };
       room.send("recycle-module", msg);
     },
+    useCore() {
+      room.send("use-core");
+    },
     respawn() {
       room.send("respawn");
     },
@@ -394,6 +401,7 @@ function toPlayerSnapshot(p: Player, serverTime: number): PlayerSnapshot {
     lastProcessedInputSeq: p.lastProcessedInputSeq,
     coastedSteps: p.coastedSteps,
     credits: p.credits,
+    hasCore: p.hasCore,
     supplyCap: p.supplyCap,
     supplyUsed: p.supplyUsed,
     chargeSeq: p.chargeSeq,
@@ -421,6 +429,7 @@ function toWreckageSnapshot(w: Wreckage, id: string): WreckageSnapshot {
     ownerId: w.ownerId,
     ownerName: w.ownerName,
     credits: w.credits,
+    core: w.core,
     halfSize: w.halfSize,
     claimableAt: w.claimableAt,
     expiresAt: w.expiresAt,

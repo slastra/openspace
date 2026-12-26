@@ -9,6 +9,7 @@
   import EventFeed from "./EventFeed.svelte";
   import RadialEmoteMenu from "./RadialEmoteMenu.svelte";
   import ReconnectOverlay from "./ReconnectOverlay.svelte";
+  import CorePrompt from "./CorePrompt.svelte";
   import OnboardingHint from "./OnboardingHint.svelte";
   import SoundToggle from "./SoundToggle.svelte";
   import ActionRail from "./ActionRail.svelte";
@@ -16,6 +17,7 @@
   import WreckPointer from "./WreckPointer.svelte";
   import SteerRing from "./SteerRing.svelte";
   import { isTouch } from "./device.js";
+  import { hud } from "./hudState.svelte.js";
 
   let { onRespawn, onEmote, onPress, onRelease }: {
     onRespawn: () => void;
@@ -40,7 +42,11 @@
 <LodePointer />
 <WreckPointer />
 <Status />
-<OnboardingHint />
+{#if hud.core}
+  <CorePrompt {onPress} {onRelease} />
+{:else}
+  <OnboardingHint />
+{/if}
 <EventFeed />
 <DebugPanel />
 <RespawnOverlay {onRespawn} />

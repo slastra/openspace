@@ -29,6 +29,7 @@
     ["Click", "Attack a ship, or mine a rock"],
     ["Hold Space", "Charge a jump, release to go. Long ones go in blind"],
     ["Right-drag", "Emote wheel"],
+    ["I / C", "Place a captured core, or repair with it"],
     ["X", "Recycle module"],
     ["Esc", "Cancel placement"],
     ["Wheel", "Zoom"],
@@ -49,6 +50,7 @@
     ["Pinch", "Zoom in and out"],
     ["Cards", "Tap a module, then tap a cell on your ship, or drag across several. Hold a drone card to keep spawning."],
     ["Jump", "Hold to charge and call your drones in, release to jump the way you're steering"],
+    ["Core", "Kill a pilot or the Dreadnought and grab the core. Place it to grow, or repair with it"],
     ["Rank", "Tap your rank to see the other pilots"],
   ];
   const BUILD_KEYS: ReadonlyArray<readonly [string, string]> = [
@@ -59,7 +61,6 @@
     ["T", "Medbay"],
     ["Y", "Engine"],
     ["U", "Cannon"],
-    ["I", "Sub core"],
   ];
 </script>
 

@@ -152,6 +152,8 @@ const RETHINK_TICKS = 12;
 const EDGE_MARGIN = 700;
 /** How much room it leaves pilots there. */
 const CLAIMANT_SPACING = 30;
+/** How far ahead it minds the edge of the ring. */
+const SEAT_LOOK = 80;
 /** How fast it goes round once it is there. */
 const CLAIMANT_THROTTLE = 0.3;
 /** A pirate this near the mother lode may go for it. */
@@ -552,6 +554,7 @@ export class Pirates {
     if (!id || !ship) return null;
     ship.hp = ship.maxHp = BOSS_HP;
     ship.credits = BOSS_CREDITS;
+    ship.hasCore = true; // the prize for sinking it
     this.brains.get(id)!.post = { ...at };
     this.bossId = id;
     this.report(ship, this.pilots(), true);
@@ -868,6 +871,11 @@ export class Pirates {
       for (const p of this.pilots()) if (p.hp > 0) consider(p, reach + this.host.hullOf(p.id).radius + spacing, 2);
     }
 
+    // Once in the lode's ring it goes round a pilot on the inside, or waits:
+    // outside the ring it holds nothing.
+    const lode = brain.id === this.claimantId && !prey ? this.host.lode() : null;
+    const seat = lode && Math.hypot(ship.x - lode.x, ship.y - lode.y) < LODE_RING + SEAT_LOOK ? lode : null;
+
     let best = want;
     let bestScore = -Infinity;
     for (let i = 0; i < HEADINGS; i++) {
@@ -888,6 +896,10 @@ export class Pirates {
       const y = ship.y + sin * EDGE_MARGIN;
       const edge = Math.min(x, y, WORLD_WIDTH - x, WORLD_HEIGHT - y);
       if (edge < EDGE_MARGIN) score -= 3 * (1 - edge / EDGE_MARGIN);
+      if (seat) {
+        const out = Math.hypot(ship.x + cos * SEAT_LOOK - seat.x, ship.y + sin * SEAT_LOOK - seat.y);
+        score -= 4 * clamp((out - (LODE_RING - SEAT_LOOK)) / SEAT_LOOK, 0, 1);
+      }
       if (score > bestScore) {
         bestScore = score;
         best = angle;

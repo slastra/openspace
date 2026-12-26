@@ -33,6 +33,8 @@ export interface ModuleKindMeta {
   abilityDamage?: number;
   /** Cooldown between shots in seconds (weapon modules only). */
   abilityCooldownSeconds?: number;
+  /** Placed from a captured core instead of being bought. */
+  captured?: boolean;
   /** Its shot at a drone also hurts the drones within this distance. */
   burstRadius?: number;
   /** Set on guns fixed to the hull: they fire a shell at this speed instead
@@ -140,7 +142,9 @@ export const MEDBAY: ModuleKindMeta = {
 
 /** Sub core: modules can be built around it as they can around the core, so it
  *  is how a ship outgrows its first circle. Whatever only it reaches comes
- *  off when it goes. */
+ *  off when it goes. A pilot can't buy one: placing it takes a captured core
+ *  (`Player.hasCore`). Its cost is what it is worth in salvage and scrap, and
+ *  what pirates budget for it. */
 export const SUB_CORE: ModuleKindMeta = {
   cost: 30,
   hp: 180,
@@ -149,6 +153,7 @@ export const SUB_CORE: ModuleKindMeta = {
   buildSeconds: 10,
   killBounty: 30,
   maxPerPlayer: MAX_SUB_CORES,
+  captured: true,
 };
 
 export const MODULE_KIND_META: Record<string, ModuleKindMeta> = {
@@ -163,6 +168,12 @@ export const MODULE_KIND_META: Record<string, ModuleKindMeta> = {
 };
 
 export type ModuleKindName = keyof typeof MODULE_KIND_META;
+
+/** Minerals a pilot pays to place one. */
+export function modulePrice(kind: string): number {
+  const meta = MODULE_KIND_META[kind];
+  return !meta || meta.captured ? 0 : meta.cost;
+}
 
 /** What to call a kind in a sentence. */
 export function moduleName(kind: string): string {

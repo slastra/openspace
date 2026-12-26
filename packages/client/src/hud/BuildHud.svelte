@@ -19,7 +19,6 @@
     { kind: "medbay", label: "Medbay", hotkey: "T" },
     { kind: "engine", label: "Engine", hotkey: "Y" },
     { kind: "cannon", label: "Cannon", hotkey: "U" },
-    { kind: "subcore", label: "Sub core", hotkey: "I" },
   ];
   const UNIT_CARDS = [
     { kind: "rammer", label: "Rammer", hotkey: "A" },
@@ -174,7 +173,7 @@
       display: none;
     }
     .g-build {
-      --card-w: calc((100vw - 2 * var(--gutter-x) - 12px - 7 * 4px) / 8);
+      --card-w: calc((100vw - 2 * var(--gutter-x) - 12px - 6 * 4px) / 7);
     }
     .cards {
       justify-content: center;
@@ -184,7 +183,7 @@
     /* Both groups in one unlabeled row, between the thumbs. */
     .build-hud {
       /* Leave the Jump button's width free on both sides of the centered row. */
-      --card-w: clamp(38px, calc((100vw - 2 * var(--gutter-x) - 2 * var(--thumb-lane) - 56px) / 14), 52px);
+      --card-w: clamp(38px, calc((100vw - 2 * var(--gutter-x) - 2 * var(--thumb-lane) - 52px) / 13), 52px);
       --card-h: 56px;
       gap: 10px;
       padding: 5px;

@@ -124,6 +124,7 @@ export class Minimap {
       const px = mx(w.view.container.x);
       const py = my(w.view.container.y);
       d.poly([px, py - 3, px + 3, py, px, py + 3, px - 3, py]).fill({ color: WRECK_COLOR, alpha: 0.9 });
+      if (w.core) d.circle(px, py, 5).stroke({ color: WRECK_COLOR, width: 1 });
     }
 
     for (const r of remotes) {

@@ -53,7 +53,7 @@ export interface DesignateTargetMessage {
  * Discriminated union on `kind`. Add new event kinds here as features
  * land (killstreaks, etc.).
  */
-export type GameEvent = KillEvent | EmoteEvent | ModuleKillEvent | HuntedEvent | BossEvent | LodeEvent;
+export type GameEvent = KillEvent | EmoteEvent | ModuleKillEvent | CoreUsedEvent | HuntedEvent | BossEvent | LodeEvent;
 
 export interface KillEvent {
   kind: "kill";
@@ -88,6 +88,12 @@ export interface ModuleKillEvent {
   reward: number;
   x: number;
   y: number;
+}
+
+/** Somebody used up a captured core to repair their ship. */
+export interface CoreUsedEvent {
+  kind: "core-used";
+  playerId: string;
 }
 
 /** Routed PRIVATELY to a pilot who has just provoked a pirate, and again if

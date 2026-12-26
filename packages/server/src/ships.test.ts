@@ -1,3 +1,4 @@
+import { useCore } from "./simulation.js";
 import { describe, expect, it } from "vitest";
 import { MODULE_CELL, type Player, cellToWorld } from "@openspace/shared";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
@@ -184,5 +185,71 @@ describe("a ship with a sub core", () => {
     expect(inner[1]!.hp).toBeLessThan(inner[1]!.maxHp);
     expect(ship.hp).toBe(ship.maxHp);
     expect(w.state.wreckages.size).toBe(1);
+  });
+});
+
+describe("captured cores", () => {
+  async function killed(id: string, by?: string) {
+    const w = await createTestWorld();
+    const ship = w.addPlayer(id, 6000, 6000);
+    const me = w.addPlayer("a", 9000, 6000);
+    if (by) w.ctx.lastAttackerByVictim.set(id, by);
+    const sink = () => {
+      ship.hp = 0;
+      w.tick();
+    };
+    /** Fly over what is left of it. */
+    const claim = () => {
+      w.bodyRefs.get("a")!.body.setTranslation({ x: 6000, y: 6000 }, true);
+      me.x = 6000;
+      w.tick();
+    };
+    const wreck = () => [...w.state.wreckages.values()][0];
+    return { w, ship, me, sink, claim, wreck };
+  }
+
+  it("come from pilots someone killed, not from crashes or ordinary pirates", async () => {
+    for (const [id, by, core] of [["b", "a", true], ["b", undefined, false], ["pirate:1", "a", false]] as const) {
+      const { sink, wreck } = await killed(id, by);
+      sink();
+      expect(wreck()?.core ?? false).toBe(core);
+    }
+  });
+
+  it("go to whoever claims the wreck, one at a time", async () => {
+    const { me, ship, sink, claim, wreck } = await killed("b", "a");
+    ship.credits = 40;
+    me.hasCore = true;
+    sink();
+    claim();
+    expect(me.credits).toBe(40);
+    expect(wreck()?.core).toBe(true); // no room for a second
+    me.hasCore = false;
+    claim();
+    expect(me.hasCore).toBe(true);
+    expect(wreck()).toBeUndefined();
+  });
+
+  it("are dropped again by a ship that had one aboard", async () => {
+    const { ship, sink, wreck } = await killed("pirate:1");
+    ship.hasCore = true;
+    sink();
+    expect(wreck()?.core).toBe(true);
+    expect(ship.hasCore).toBe(false);
+  });
+
+  it("repair the whole ship, and are kept when nothing is hurt", async () => {
+    const w = await createTestWorld();
+    const ship = w.addPlayer("a", 6000, 6000);
+    const armor = w.addModule("a", "armor", 1, 0);
+    w.tick();
+    expect(useCore(w.state, w.ctx, "a")).toBe(false);
+    ship.hasCore = true;
+    expect(useCore(w.state, w.ctx, "a")).toBe(false);
+    expect(ship.hasCore).toBe(true);
+    ship.hp = 20;
+    armor.hp = 5;
+    expect(useCore(w.state, w.ctx, "a")).toBe(true);
+    expect([ship.hp, armor.hp, ship.hasCore]).toEqual([ship.maxHp, armor.maxHp, false]);
   });
 });

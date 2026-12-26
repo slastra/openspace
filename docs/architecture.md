@@ -178,6 +178,11 @@ with the hull.
   core, and a sub core is live only within reach of another live one.
   `looseModules` finds what comes off when a module dies, by reach and by
   connection together. A finished sub core also blasts its neighbors.
+- **Captured cores**: a pilot killed by someone drops one in their wreck
+  (`Wreckage.core`), and the Dreadnought carries one. Claiming it sets
+  `Player.hasCore`; a claimer who has one leaves the core behind. `build-module`
+  spends it on a sub core, `use-core` on full HP for the core and every finished
+  module. It is lost with the ship, so whoever kills the holder gets one.
 - **Space jump** (`shared/src/jump.ts`): Space held sends `charge` on each
   input, letting go sends `jump`. 200u to 3200u by charge (0.1 to 2.5 s), at half
   speed meanwhile; 5 to 12 s cooldown by weight. Only the landing spot has to

@@ -91,7 +91,7 @@
       {:else if entry.kind === "boss"}
         <span>A</span>
         <span class="name" style="color: {entry.color}">{entry.name}</span>
-        <span>has arrived. It's marked on your map</span>
+        <span>has arrived with a core aboard. It's marked on your map</span>
       {:else if entry.kind === "notice"}
         <span>{entry.text}</span>
       {/if}

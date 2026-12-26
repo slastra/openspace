@@ -17,7 +17,7 @@ rendering, Colyseus state sync, Svelte 5 HUD.
 | **Left-click** | Focus a target: attack drones go after the picked enemy, miners the picked asteroid, within 900u of your ship. Click empty space to clear. |
 | **Space** (hold) | Charge a space jump toward the cursor and call your drones in. Release to jump |
 | **A / S / D / F / G / H** | Buy a rammer / miner / gunner / laser / repair / shielder drone |
-| **Q / W / E / R / T / Y / U / I** | Toggle hull / armor / turret / bay / medbay / engine / cannon / sub core placement (click a cell next to your ship, or drag across several) |
+| **Q / W / E / R / T / Y / U** | Toggle hull / armor / turret / bay / medbay / engine / cannon placement (click a cell next to your ship, or drag across several) |
 | **X** | Recycle mode: click a module for a partial refund (full refund while it's still being built) |
 | **Esc** or **Right-click tap** | Cancel placement / recycle mode |
 | **Right-click hold + drag** | Open radial emote menu, drag to a wedge to send |
@@ -29,7 +29,10 @@ near an asteroid, and spend what they bring in on modules and drones.
 - **Your ship is what you build.** Modules go on a grid, up to 3
   cells from the core. Drag to lay several at once. Each takes a few seconds
   to build, and weight slows your flight and turning.
-- **Sub cores let it grow.** Each opens a new circle to build in, and they
+- **Cores are won, not bought.** Kill another pilot or the Dreadnought and
+  pick one out of the wreck. You carry one at a time: place it on your ship
+  (I), or use it up to repair everything at once (C).
+- **A placed core lets your ship grow.** Each opens a new circle to build in, and they
   can be chained, up to four. Lose one and everything only it reached breaks
   off, so overlap them or guard them.
 - **Armor blocks shots.** A shot stops at the first module in its way.

@@ -1,4 +1,5 @@
 import { Container, Graphics, Text } from "pixi.js";
+import { lighten, parseHexColor } from "./colors.js";
 import { CANVAS_FONT, INK, VAGUE } from "./palette.js";
 
 export interface WreckageView {
@@ -18,12 +19,14 @@ const GROW_SECONDS = 0.7;
  * Wreckage square — dead pilot's loot drop. Always rendered in mineral
  * gold (matches the credits palette) regardless of the dead player's color
  * so it visually screams "minerals here". The pilot's name above identifies
- * whose wreck it is; the orphan units orbiting carry their original color.
+ * whose wreck it is; a core in it and the orphan units orbiting carry their original color.
  */
 export function createWreckageView(
-  _color: string,
+  color: string,
   ownerName: string,
   halfSize: number,
+  /** It holds a captured core, drawn in the dead pilot's color. */
+  core = false,
 ): WreckageView {
   const container = new Container();
 
@@ -41,6 +44,23 @@ export function createWreckageView(
   square
     .roundRect(-half * 0.6, -half * 0.6, half * 1.2, half * 1.2, 2)
     .stroke({ color: MINERAL_BRIGHT, width: 0.75, alpha: 0.6 });
+
+  if (core) {
+    const tint = parseHexColor(color);
+    const h = half * 0.8;
+    const c = h * 0.6;
+    square
+      .poly([-c, -h, c, -h, h, -c, h, c, c, h, -c, h, -h, c, -h, -c])
+      .fill({ color: VAGUE.surface })
+      .stroke({ color: lighten(tint, 0.35), width: 1.75 })
+      .circle(0, 0, h * 0.62)
+      .fill({ color: VAGUE.bg })
+      .stroke({ color: tint, width: 1, alpha: 0.7 })
+      .circle(0, 0, h * 0.38)
+      .fill({ color: tint })
+      .circle(0, 0, h * 0.18)
+      .fill({ color: lighten(tint, 0.7) });
+  }
 
   const nameLabel = new Text({
     text: ownerName,
@@ -94,7 +114,7 @@ export function createWreckageView(
   return {
     container,
     setCredits(n) {
-      const str = String(n);
+      const str = core ? (n > 0 ? `Core + ${n}` : "Core") : String(n);
       if (creditsLabel.text !== str) creditsLabel.text = str;
     },
     tick(dt, locked) {

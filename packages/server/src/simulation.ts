@@ -8,6 +8,7 @@ import {
   COLLISION_DAMAGE_MIN,
   COLLISION_DAMAGE_PER_SPEED,
   BURST_SHARE,
+  CORE_WRECK_HALF_SIZE,
   CREDITS_PER_ASTEROID_HP,
   MAX_PROJECTILES_PER_ROOM,
   PLAYER_CONTACT_RADIUS,
@@ -78,6 +79,7 @@ import {
   GameEvent,
   isInvulnerable,
   isModule,
+  isPirate,
   isUnit,
   lookupCombatant,
   playerDesiredVelocity,
@@ -1776,7 +1778,12 @@ function claimWreckages(
     }
     if (!claimer) continue;
 
+    // Someone with a core aboard already can't take another: it stays, and
+    // everything else goes with them.
+    const leaveCore = w.core && claimer.hasCore;
+    if (w.core && !leaveCore) claimer.hasCore = true;
     claimer.credits += w.credits;
+    w.credits = 0;
     const claimerBit = ctx.ownerBitOf?.(claimerId);
     const takenSlots = ownerSlotIndexes(state, claimerId);
     for (const u of state.units.values()) {
@@ -1795,7 +1802,7 @@ function claimWreckages(
         if (ref) setColliderOwnerBit(phys, ref.colliderHandle, claimerBit);
       }
     }
-    removed.push(wid);
+    if (!leaveCore) removed.push(wid);
   }
 
   for (const wid of removed) state.wreckages.delete(wid);
@@ -1884,6 +1891,7 @@ function dropWreckage(
   y: number,
   credits: number,
   lockMs: number,
+  core = false,
 ): Wreckage {
   const w = new Wreckage();
   w.id = ctx.allocWreckageId();
@@ -1893,7 +1901,8 @@ function dropWreckage(
   w.ownerId = from.id;
   w.ownerName = from.name;
   w.credits = credits;
-  w.halfSize = wreckageHalfSize(credits);
+  w.core = core;
+  w.halfSize = Math.max(core ? CORE_WRECK_HALF_SIZE : 0, wreckageHalfSize(credits));
   w.claimableAt = state.serverTime + lockMs;
   w.expiresAt = state.serverTime + WRECKAGE_LIFETIME_MS;
   state.wreckages.set(w.id, w);
@@ -1925,6 +1934,19 @@ function breakOff(
     removeModule(state, m, bodyRefs, phys, ctx);
   }
   dropWreckage(state, ctx, ship, x, y, salvageValue(loose), SALVAGE_LOCK_MS);
+}
+
+/** Use up the core `id` has aboard: the ship is whole again. False, and the
+ *  core is kept, when there is none or nothing to repair. */
+export function useCore(state: ArenaState, ctx: SimContext, id: string): boolean {
+  const ship = state.players.get(id);
+  if (!ship || ship.hp <= 0 || !ship.hasCore) return false;
+  const hurt = hullOf(ctx, id).modules.filter((m) => m.hp > 0 && m.completesAt <= 0 && m.hp < m.maxHp);
+  if (hurt.length === 0 && ship.hp >= ship.maxHp) return false;
+  ship.hasCore = false;
+  ship.hp = ship.maxHp;
+  for (const m of hurt) m.hp = m.maxHp;
+  return true;
 }
 
 /** A finished sub core goes up as it dies, and hurts what is built against it. */
@@ -2056,8 +2078,12 @@ function cullAndRespawn(
       const lost = [...state.modules.values()].filter((m) => m.ownerId === id);
       const loot = player.credits + salvageValue(lost);
       for (const m of lost) removeModule(state, m, bodyRefs, phys, ctx);
-      if (loot > 0 || hasFleet) {
-        const wid = dropWreckage(state, ctx, player, player.x, player.y, loot, 0).id;
+      // A pilot's own core is the prize for killing them; crashing into a rock
+      // gives nothing away. One they had captured is always lost with the ship.
+      const core = player.hasCore || (!!attacker && !isPirate(id));
+      player.hasCore = false;
+      if (loot > 0 || hasFleet || core) {
+        const wid = dropWreckage(state, ctx, player, player.x, player.y, loot, 0, core).id;
         player.credits = 0;
         for (const u of state.units.values()) {
           if (u.ownerId === id && !u.wreckageId) {

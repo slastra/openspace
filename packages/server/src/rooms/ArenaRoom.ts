@@ -32,6 +32,7 @@ import {
   RecycleModuleMessage,
   isInert,
   lookupCombatant,
+  modulePrice,
   moduleRecycleRefund,
   MODULE_BUILD_START_HP_FRAC,
   teamOf,
@@ -75,6 +76,7 @@ import {
   ownerSlotIndexes,
   positionModule,
   removeModule,
+  useCore,
   simulateTick,
   takeLowestFreeSlot,
 } from "../simulation.js";
@@ -254,7 +256,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const player = this.state.players.get(client.sessionId);
       if (!player || player.hp <= 0) return;
       const meta = MODULE_KIND_META[kind]!;
-      if (player.credits < meta.cost) return;
+      if (meta.captured ? !player.hasCore : player.credits < meta.cost) return;
       const modules = this.modulesOf(client.sessionId);
       if (cellProblem(modules, gx, gy) !== null) return;
       if (
@@ -265,7 +267,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       }
       const at = cellToWorld(player, gx, gy);
       if (this.isCellBlocked(client.sessionId, at.x, at.y)) return;
-      player.credits -= meta.cost;
+      player.credits -= modulePrice(kind);
+      if (meta.captured) player.hasCore = false;
       // Supply is added when construction finishes (advanceConstruction).
       this.spawnModule(player, kind, gx, gy);
     });
@@ -288,8 +291,14 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const refund = unfinished
         ? meta.cost
         : moduleRecycleRefund(meta.cost, module.maxHp > 0 ? module.hp / module.maxHp : 0);
-      player.credits += refund;
+      if (unfinished && meta.captured && !player.hasCore) player.hasCore = true;
+      else player.credits += refund;
       removeModule(this.state, module, this.bodyRefs, this.physics, this.simCtx);
+    });
+
+    this.onMessage("use-core", (client) => {
+      if (!useCore(this.state, this.simCtx, client.sessionId)) return;
+      this.broadcast("event", { kind: "core-used" as const, playerId: client.sessionId });
     });
 
     this.onMessage("respawn", (client) => {
@@ -396,6 +405,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     if (DEV_SANDBOX) {
       player.credits = DEV_SANDBOX_CREDITS;
       player.supplyCap = DEV_SANDBOX_SUPPLY_CAP;
+      player.hasCore = true;
     }
     this.colorCursor++;
     // Per-client view: every entity map in ArenaState is view-filtered, so

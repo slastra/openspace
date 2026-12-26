@@ -302,6 +302,7 @@ describe("the Dreadnought", () => {
     const boss = w.state.players.get(id)!;
     run(12);
     expect(heard).toContain("a:boss");
+    expect(boss.hasCore).toBe(true);
     expect(heard).not.toContain("a:hunted");
     expect(Math.hypot(boss.x - 9000, boss.y - 6000)).toBeLessThan(900);
     w.bodyRefs.get("a")!.body.setTranslation({ x: 9000, y: 6000 }, true);
