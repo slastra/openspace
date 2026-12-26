@@ -11,6 +11,7 @@ import type { Hulls } from "../entities/modules.js";
 import type { Unit } from "../entities/units.js";
 import type { Fx } from "./fx.js";
 import { INK } from "./palette.js";
+import { WorkSpot } from "./work-spot.js";
 
 const COLOR = INK.mineral;
 const LIFE = 0.5;
@@ -42,6 +43,9 @@ interface Particle {
 export class MiningParticleLayer {
   private particles: Particle[] = [];
 
+  /** Where the drilling is this frame, for its sound. */
+  readonly work = new WorkSpot();
+
   constructor(private readonly fx: Fx) {}
 
   render(
@@ -52,7 +56,8 @@ export class MiningParticleLayer {
     hulls: Hulls,
     dt: number,
   ) {
-    const { fx } = this;
+    const { fx, work } = this;
+    work.clear();
     const spawnP = dt * SPAWN_CHANCE_PER_SECOND;
 
     for (const a of asteroids.values()) {
@@ -61,6 +66,7 @@ export class MiningParticleLayer {
       // Spawn one stream per active miner on this asteroid (not just the
       // first one) so a stack of miners reads as proportionally busier.
       collectMinersNear(a, ax, ay, units, local, remotes, hulls, (mx, my) => {
+        work.add(ax, ay);
         if (Math.random() >= spawnP) return;
         const angle = Math.atan2(my - ay, mx - ax) + (Math.random() - 0.5) * 0.8;
         this.particles.push({

@@ -100,6 +100,10 @@ export interface GameDeps {
 
 /** How far off a blast still shakes the view. */
 const RUMBLE_REACH = 900;
+/** An enemy this near turns the music, */
+const FIGHT_REACH = 1000;
+/** and it turns back this long after the last one is gone. */
+const CALM_AFTER_MS = 6000;
 /** A ship this near to a wreck that goes (from its hull) is who took it. */
 const CLAIM_REACH = 90;
 
@@ -346,6 +350,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
     { passive: false },
   );
   input.onPinch((factor) => renderer.camera.zoomBy(factor));
+  input.onKeyTap("KeyN", () => {
+    hud.musicOff = sfx.toggleMusic();
+  });
   input.onKeyTap("KeyM", () => {
     hud.muted = sfx.toggleMute();
   });
@@ -422,11 +429,12 @@ export function startGame({ renderer, input, net }: GameDeps) {
         : spot;
       minimap.jump = preview.ready && landing ? { ...landing, blind } : null;
       ship.ship.setCharge(preview.ready ? preview.charge : null);
-      if (preview.ready) sfx.play("charge", { volume: 0.4 + 0.6 * preview.charge });
+      sfx.charge(preview.ready ? preview.charge : null);
     } else {
       jumpMarker.hide();
       minimap.jump = null;
       ship.ship.setCharge(null);
+      sfx.charge(null);
     }
     const cooling = prediction.jumpCooldown > 0;
     if (jumpWasCooling && !cooling) sfx.play("jumpReady");
@@ -476,6 +484,19 @@ export function startGame({ renderer, input, net }: GameDeps) {
     fx.smoke(x, y, 7, Math.min(40, radius * 0.7), radius * 0.6);
     fx.sparks(x, y, 10, VAGUE.fg, 60 + radius * 2);
     fx.chips(x, y, Math.min(16, 6 + Math.round(radius / 6)), INK.mineral, 60 + radius * 1.6, 5);
+    sfx.play("rockBreak", { x, y, volume: Math.min(1.3, 0.7 + radius / 160) });
+  }
+
+  let lastThreat = -Infinity;
+  /** Someone who means it is close, or was just now: the music goes by this. */
+  function underThreat(): boolean {
+    if (!local || local.hp <= 0) return false;
+    const { x, y } = local.pose;
+    for (const r of remotes.values()) {
+      if (r.hp <= 0 || r.peaceful || isDerelict(r.id)) continue;
+      if (Math.hypot(r.renderedX - x, r.renderedY - y) < FIGHT_REACH) return true;
+    }
+    return false;
   }
 
   /** Living drones the player owns, in and out of the ship, as of last frame. */
@@ -534,6 +555,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         const boom = () => sfx.play("explode", { x: at.x, y: at.y, volume: 1.5 });
         const swapped = m.kind === "hull" && hulls.of(shipId).some((o) => o.gx === m.gx && o.gy === m.gy);
         if (recycled.delete(m.id) || swapped) {
+          if (!swapped && shipId === net.sessionId) sfx.play("recycle", at);
           effects.add(createBulletPop(at.x, at.y, "#e8b589"));
         } else if (ship.hp <= 0) {
           // The blast travels outward from the core.
@@ -731,7 +753,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const m = pressedOn;
       if (m && upgradeTarget(placing, cellAt(sx, sy)) === m && upgradeOffer(m, local?.credits ?? 0).ok) {
         net.upgradeModule(m.id);
-        sfx.play("build");
+        sfx.play("place");
         return;
       }
       placementGhost.reject();
@@ -782,6 +804,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         hud.jumpCooldown = 0;
         jumpWasCooling = false;
         // Placing holds the ship still; don't carry that into the next one.
+        sfx.charge(null);
         cancelModes();
         // The kill event follows this patch and fills in killedBy.
         hud.killedBy = null;
@@ -792,7 +815,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       }
       if (snap.hasCore && !local.hasCore && !justRespawned) {
         hud.pushFeedEntry({ kind: "notice", text: "You picked up a broken core. Repair it, upgrade with it, or use it to heal" });
-        sfx.play("claim");
+        sfx.play("core");
       }
       if (justRespawned) {
         cancelModes(); // a build key pressed while dead
@@ -878,7 +901,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         return;
       }
       if (snap.docked !== u.docked && snap.ownerId === net.sessionId) {
-        sfx.play("click", { x: u.view.container.x, y: u.view.container.y, volume: 0.6 });
+        sfx.play(snap.docked ? "dock" : "launch", { x: u.view.container.x, y: u.view.container.y });
         if (snap.docked && u.cargo > snap.cargo) {
           const landed = u.cargo * (1 + coreBonus(hulls.of(net.sessionId), "harvest"));
           effects.add(createCreditPopup(u.view.container.x, u.view.container.y, Math.round(landed), 0.6));
@@ -971,7 +994,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       if (added.busy) unfinished.add(added);
       if (!added.finished) added.view.land();
       if (snap.ownerId === net.sessionId) {
-        sfx.play("build");
+        sfx.play("place");
         localModuleCounts[snap.kind] = (localModuleCounts[snap.kind] ?? 0) + 1;
       }
     },
@@ -1012,6 +1035,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         // Taken by its shield: a flare over the part, and no sparks.
         const glare = shieldTint(parseHexColor(s.color));
         fx.emit({ x: s.worldX, y: s.worldY, life: 0.28, size: 30, endSize: 20, color: glare, alpha: 0.65 });
+        sfx.play("shield", { x: s.worldX, y: s.worldY });
       }
       if (snap.hp < s.hp) hitFeedback(s.worldX, s.worldY, s.color);
       s.applyServerUpdate(snap);
@@ -1250,6 +1274,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
     tickWreckages(wreckages, dt, serverNow, fx);
     healTethers.render(units, modules, local, remotes, net.sessionId, now / 1000);
     miningParticles.render(asteroids, units, local, remotes.values(), hulls, dt);
+    sfx.loop("mine", miningParticles.work.strength, miningParticles.work.x, miningParticles.work.y);
+    sfx.loop("repair", healTethers.work.strength, healTethers.work.x, healTethers.work.y);
+    sfx.loop("engine", local && local.hp > 0 ? local.ship.burn : 0);
+    if (underThreat()) lastThreat = now;
+    sfx.setMood(now - lastThreat < CALM_AFTER_MS ? "fight" : "calm");
     const wreck = derelictSign.current;
     if (wreck && !toldToShoot && local && local.hp > 0 && Math.hypot(wreck.x - local.pose.x, wreck.y - local.pose.y) < DERELICT_REACH + NEAR_DERELICT) {
       toldToShoot = true;

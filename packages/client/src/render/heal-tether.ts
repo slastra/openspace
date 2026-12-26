@@ -6,6 +6,7 @@ import { resolveRenderedPosition } from "../entities/lookup.js";
 import { lighten } from "./colors.js";
 import type { Fx } from "./fx.js";
 import { INK, VAGUE } from "./palette.js";
+import { WorkSpot } from "./work-spot.js";
 
 /** Light runs along a tether this fast, in packets this far apart. */
 const FLOW_SPEED = 150;
@@ -22,6 +23,9 @@ const FLOW = lighten(INK.heal, 0.4);
  * Hidden when the source unit has no target or the target isn't on screen.
  */
 export class HealTetherLayer {
+  /** Where the repairs are this frame, for their sound. */
+  readonly work = new WorkSpot();
+
   constructor(private readonly fx: Fx) {}
 
   /**
@@ -36,7 +40,8 @@ export class HealTetherLayer {
     localSessionId: string,
     time: number,
   ): void {
-    const { fx } = this;
+    const { fx, work } = this;
+    work.clear();
     // Pulse 0.7..1.0 alpha — lively without being distracting.
     const pulse = 0.85 + 0.15 * Math.sin(time * 6);
 
@@ -68,6 +73,7 @@ export class HealTetherLayer {
       const distFade = Math.max(0.4, 1 - 0.55 * (dist / range));
       const alpha = pulse * distFade;
 
+      work.add(tgt.x, tgt.y);
       const angle = Math.atan2(dy, dx);
       fx.streak((sx + tgt.x) / 2, (sy + tgt.y) / 2, angle, dist * 1.08, 9, INK.heal, 0.6 * alpha);
       fx.streak((sx + tgt.x) / 2, (sy + tgt.y) / 2, angle, dist * 1.08, 3, VAGUE.fg, 0.5 * alpha);

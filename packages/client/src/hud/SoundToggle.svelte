@@ -7,8 +7,15 @@
     sfx.unlock();
     hud.muted = sfx.toggleMute();
   }
+
+  function toggleMusic(ev: PointerEvent) {
+    ev.preventDefault();
+    sfx.unlock();
+    hud.musicOff = sfx.toggleMusic();
+  }
 </script>
 
+<div class="sounds">
 <button
   type="button"
   class="sound hud-panel"
@@ -26,12 +33,32 @@
     {/if}
   </svg>
 </button>
+<button
+  type="button"
+  class="sound hud-panel"
+  class:muted={hud.muted || hud.musicOff}
+  aria-label={hud.musicOff ? "Play music (N)" : "Stop music (N)"}
+  title={hud.musicOff ? "Music on (N)" : "Music off (N)"}
+  onpointerdown={toggleMusic}
+>
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path class="stroke" d="M9 18V6l11-2v12" />
+    <circle cx="6.5" cy="18" r="2.5" /><circle cx="17.5" cy="16" r="2.5" />
+    {#if hud.musicOff}<path class="stroke" d="M4 4l16 17" />{/if}
+  </svg>
+</button>
+</div>
 
 <style>
-  .sound {
+  .sounds {
     position: absolute;
     top: calc(var(--gutter-top) + 228px);
     right: var(--gutter-x);
+    display: flex;
+    gap: 6px;
+  }
+  .sound {
+    position: static;
     width: 34px;
     height: 34px;
     display: flex;
@@ -61,16 +88,21 @@
   }
   /* Portrait: under the minimap. Landscape: beside it. */
   @media (--narrow) {
-    .sound {
+    .sounds {
       top: calc(var(--gutter-top) + var(--strip-h) + 8px + var(--minimap-size) + 8px);
+    }
+    .sound {
       width: 44px;
       height: 44px;
     }
   }
   @media (--short) {
-    .sound {
+    .sounds {
       top: var(--gutter-top);
       right: calc(var(--gutter-x) + var(--minimap-size) + 8px);
+      flex-direction: column;
+    }
+    .sound {
       width: 44px;
       height: 44px;
     }

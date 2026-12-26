@@ -37,6 +37,8 @@ export interface ShipView {
   /** Per frame, after positioning `container`: feeds the engine flames and
    *  trails from how far the ship moved. */
   updateMotion: (dtSeconds: number) => void;
+  /** How hard the engines push, 0 to about 1. */
+  readonly burn: number;
 }
 
 const SIZE = MODULE_CELL;
@@ -148,6 +150,7 @@ export function createShipView(fx: Fx): ShipView {
 
   const pts: { x: number; y: number; cos: number; sin: number; age: number }[] = [];
   let speedSmoothed = 0;
+  let burning = 0;
   let lastX = Number.NaN;
   let lastY = Number.NaN;
   let clock = 0;
@@ -210,6 +213,7 @@ export function createShipView(fx: Fx): ShipView {
 
     // Full burn at the hull's own top speed.
     const burn = Math.min(1.7, speedSmoothed / (PLAYER_SPEED * hullDragFactor(hullWeight(hull))));
+    burning = burn;
     const limping = !hull.some((m) => engineThrust(m) > 0);
     const push = engines.map((e) => (e.kind === "core" ? (limping ? 0.35 : 0) : flameSize(engineThrust(e))));
     flames.children.forEach((flame, i) => {
@@ -306,6 +310,9 @@ export function createShipView(fx: Fx): ShipView {
     },
     trail,
     updateMotion,
+    get burn() {
+      return burning;
+    },
   };
 }
 

@@ -64,6 +64,7 @@ async function main() {
   });
 
   hud.muted = sfx.muted;
+  hud.musicOff = sfx.musicOff;
   // Browsers can suspend audio (tab switch, iOS lock); any later gesture
   // resumes it.
   window.addEventListener("pointerdown", () => sfx.unlock());

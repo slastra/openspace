@@ -74,6 +74,8 @@ class HudState {
   pilotsOpen = $state(false);
   /** Sound muted (mirrors sfx.muted; toggled with M or the HUD button). */
   muted = $state(false);
+  /** Music switched off (mirrors sfx.musicOff; N or the HUD button). */
+  musicOff = $state(false);
   /** First-session onboarding step text; empty once the pilot has a fleet. */
   hint = $state("");
 

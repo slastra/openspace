@@ -1,11 +1,15 @@
+import { RECIPES } from "./synth.js";
+
 /**
- * Synthesized sound effects (Web Audio, no asset files). Every sound is a
- * short recipe of oscillators and filtered noise. World sounds are
- * attenuated and panned relative to the camera, and each name is
- * rate-limited so a 200-drone fight doesn't turn into white noise.
+ * All the game's sound: short clips (`sounds/<name>.mp3`), loops for things
+ * that go on (`<name>.mp3`, see LOOPS), and music that follows the action.
+ *
+ * World sounds are panned, fade with distance from the camera and lose their
+ * highs on the way. Each name is rate-limited and varies a little in pitch,
+ * so a 200-drone fight is neither noise nor a machine repeating itself.
  *
  * The AudioContext can only start after a user gesture, so `unlock()` is
- * called from the join button; before that every `play` is a no-op.
+ * called from the join button; before that every call is a no-op.
  */
 
 export type SfxName =
@@ -13,12 +17,18 @@ export type SfxName =
   | "gun"
   | "cannon"
   | "hit"
+  | "shield"
   | "explode"
   | "bigExplode"
+  | "rockBreak"
   | "crash"
   | "mineral"
   | "spawn"
+  | "launch"
+  | "dock"
+  | "place"
   | "build"
+  | "recycle"
   | "deny"
   | "hurt"
   | "alarm"
@@ -28,8 +38,11 @@ export type SfxName =
   | "jump"
   | "jumpReady"
   | "derelict"
-  | "claim"
-  | "click";
+  | "core"
+  | "claim";
+
+export type LoopName = "engine" | "mine" | "repair";
+export type Mood = "calm" | "fight";
 
 interface PlayOpts {
   /** World position; omit for UI sounds (centered, no falloff). */
@@ -42,82 +55,144 @@ interface PlayOpts {
 /** Beyond this distance from the camera, world sounds are silent. */
 const HEARING_RANGE = 1300;
 const MUTE_KEY = "openspace.muted";
+const MUSIC_KEY = "openspace.music-off";
+const VOLUME = 0.8;
+/** Sounds at once; past it, new ones are dropped. */
+const MAX_VOICES = 40;
 
-// Per-sound throttle (min ms between plays) and base gain.
-const RULES: Record<SfxName, { gap: number; gain: number }> = {
-  laser: { gap: 45, gain: 0.24 },
-  gun: { gap: 40, gain: 0.19 },
-  cannon: { gap: 80, gain: 0.35 },
-  hit: { gap: 35, gain: 0.24 },
-  explode: { gap: 60, gain: 0.35 },
-  bigExplode: { gap: 200, gain: 0.5 },
-  crash: { gap: 90, gain: 0.42 },
-  mineral: { gap: 110, gain: 0.12 },
-  spawn: { gap: 70, gain: 0.12 },
-  build: { gap: 100, gain: 0.35 },
-  deny: { gap: 150, gain: 0.22 },
-  hurt: { gap: 120, gain: 0.4 },
-  alarm: { gap: 1500, gain: 0.25 },
-  emote: { gap: 100, gain: 0.2 },
-  respawn: { gap: 500, gain: 0.25 },
-  charge: { gap: 110, gain: 0.16 },
-  jump: { gap: 120, gain: 0.38 },
-  jumpReady: { gap: 300, gain: 0.2 },
-  derelict: { gap: 1000, gain: 0.3 },
-  claim: { gap: 400, gain: 0.26 },
-  click: { gap: 40, gain: 0.12 },
+/** Min ms between plays, gain, and how far the pitch strays each time. */
+const RULES: Record<SfxName, { gap: number; gain: number; stray?: number }> = {
+  laser: { gap: 45, gain: 0.24, stray: 0.07 },
+  gun: { gap: 40, gain: 0.17, stray: 0.09 },
+  cannon: { gap: 80, gain: 0.42, stray: 0.05 },
+  hit: { gap: 35, gain: 0.2, stray: 0.12 },
+  shield: { gap: 70, gain: 0.24, stray: 0.08 },
+  explode: { gap: 60, gain: 0.38, stray: 0.1 },
+  bigExplode: { gap: 200, gain: 0.75, stray: 0.04 },
+  rockBreak: { gap: 200, gain: 0.35, stray: 0.08 },
+  crash: { gap: 90, gain: 0.5, stray: 0.07 },
+  mineral: { gap: 110, gain: 0.16, stray: 0.04 },
+  spawn: { gap: 70, gain: 0.16, stray: 0.05 },
+  launch: { gap: 60, gain: 0.14, stray: 0.09 },
+  dock: { gap: 60, gain: 0.14, stray: 0.09 },
+  place: { gap: 60, gain: 0.32, stray: 0.05 },
+  build: { gap: 100, gain: 0.26 },
+  recycle: { gap: 80, gain: 0.3, stray: 0.05 },
+  deny: { gap: 150, gain: 0.24 },
+  hurt: { gap: 120, gain: 0.4, stray: 0.06 },
+  alarm: { gap: 1500, gain: 0.28 },
+  emote: { gap: 100, gain: 0.22, stray: 0.1 },
+  respawn: { gap: 500, gain: 0.32 },
+  charge: { gap: 110, gain: 0.26 },
+  jump: { gap: 120, gain: 0.5, stray: 0.03 },
+  jumpReady: { gap: 300, gain: 0.22 },
+  derelict: { gap: 1000, gain: 0.4 },
+  core: { gap: 400, gain: 0.34 },
+  claim: { gap: 400, gain: 0.3 },
 };
+const LOOPS: Record<LoopName, number> = { engine: 0.1, mine: 0.1, repair: 0.07 };
+const MUSIC: Record<Mood, number> = { calm: 0.24, fight: 0.26 };
+/** Seconds the music takes to change over, by where it is going. */
+const MOOD_FADE: Record<Mood, number> = { calm: 3, fight: 0.7 };
+
+/** Loops are cut so that this much runs past each end, which hides the
+ *  silence MP3 adds there. */
+const LOOP_MARGIN = 0.05;
+
+const CLIPS = import.meta.glob<string>("./sounds/*.mp3", { eager: true, query: "?url", import: "default" });
+const urlOf = (name: string): string | undefined => CLIPS[`./sounds/${name}.mp3`];
+
+interface Loop {
+  gain: GainNode;
+  pan: StereoPannerNode;
+  source: AudioBufferSourceNode;
+  level: number;
+}
+
+function stored(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === "1";
+  } catch {
+    return false; // Storage blocked: default to sound on.
+  }
+}
+
+function store(key: string, on: boolean) {
+  try {
+    localStorage.setItem(key, on ? "1" : "0");
+  } catch {
+    // Ignore: it just won't persist.
+  }
+}
 
 class Sfx {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
-  private lastAt = new Map<SfxName, number>();
+  private readonly clips = new Map<string, AudioBuffer>();
+  private readonly lastAt = new Map<SfxName, number>();
+  private readonly loops = new Map<LoopName | Mood, Loop>();
+  private charging: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private voices = 0;
+  private mood: Mood = "calm";
   private listenerX = 0;
   private listenerY = 0;
   private halfWidth = 800;
-  muted = false;
-
-  constructor() {
-    try {
-      this.muted = localStorage.getItem(MUTE_KEY) === "1";
-    } catch {
-      // Storage blocked: default to sound on.
-    }
-  }
+  muted = stored(MUTE_KEY);
+  musicOff = stored(MUSIC_KEY);
 
   /** Create/resume the context. Must run inside a user gesture. */
   unlock() {
     if (!this.ctx) {
-      const Ctor = window.AudioContext;
-      if (!Ctor) return;
-      this.ctx = new Ctor();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.8;
+      const ctx = new AudioContext();
+      this.ctx = ctx;
+      this.master = ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : VOLUME;
       // Gentle limiter so a pile-up of explosions can't clip.
-      const comp = this.ctx.createDynamicsCompressor();
+      const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -14;
       comp.ratio.value = 6;
-      this.master.connect(comp).connect(this.ctx.destination);
-      const len = this.ctx.sampleRate;
-      this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      this.master.connect(comp).connect(ctx.destination);
+      const len = ctx.sampleRate;
+      this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
       const data = this.noise.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      void this.load(ctx);
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
   }
 
+  /** The effects first, all at once; the music, which is bigger, after them. */
+  private async load(ctx: AudioContext) {
+    const fetchClip = async (name: string) => {
+      const url = urlOf(name);
+      if (!url) return;
+      try {
+        const answer = await fetch(url);
+        if (answer.ok) this.clips.set(name, await ctx.decodeAudioData(await answer.arrayBuffer()));
+      } catch {
+        // Offline or not decodable: that one stays synthesized, or silent.
+      }
+    };
+    await Promise.all([...Object.keys(RULES), ...Object.keys(LOOPS)].map(fetchClip));
+    await fetchClip("calm");
+    this.playMusic();
+    await fetchClip("fight");
+    this.playMusic();
+  }
+
   toggleMute(): boolean {
     this.muted = !this.muted;
-    if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.8, this.ctx.currentTime, 0.02);
-    }
-    try {
-      localStorage.setItem(MUTE_KEY, this.muted ? "1" : "0");
-    } catch {
-      // Ignore: mute just won't persist.
-    }
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : VOLUME, this.ctx.currentTime, 0.02);
+    store(MUTE_KEY, this.muted);
     return this.muted;
+  }
+
+  toggleMusic(): boolean {
+    this.musicOff = !this.musicOff;
+    store(MUSIC_KEY, this.musicOff);
+    this.playMusic();
+    return this.musicOff;
   }
 
   /** Camera position + screen half-width, for falloff and stereo pan. */
@@ -127,166 +202,141 @@ class Sfx {
     this.halfWidth = Math.max(200, screenWidth / 2);
   }
 
+  /** How loud, how far to the side and how near (0 to 1) something at (x, y) is. */
+  private hear(x: number | undefined, y: number | undefined): { gain: number; pan: number; near: number } {
+    if (x === undefined || y === undefined) return { gain: 1, pan: 0, near: 1 };
+    const dx = x - this.listenerX;
+    const near = Math.max(0, 1 - Math.hypot(dx, y - this.listenerY) / HEARING_RANGE);
+    return { gain: near ** 1.6, pan: Math.max(-0.8, Math.min(0.8, dx / this.halfWidth)), near };
+  }
+
   play(name: SfxName, opts: PlayOpts = {}) {
-    const ctx = this.ctx;
-    if (!ctx || !this.master || this.muted || ctx.state !== "running") return;
+    const { ctx } = this;
+    if (!ctx || !this.master || this.muted || ctx.state !== "running" || this.voices >= MAX_VOICES) return;
     const rule = RULES[name];
     const nowMs = performance.now();
     if (nowMs - (this.lastAt.get(name) ?? -1e9) < rule.gap) return;
-
-    let gain = rule.gain * (opts.volume ?? 1);
-    let pan = 0;
-    if (opts.x !== undefined && opts.y !== undefined) {
-      const dx = opts.x - this.listenerX;
-      const dy = opts.y - this.listenerY;
-      const d = Math.hypot(dx, dy);
-      if (d >= HEARING_RANGE) return;
-      gain *= (1 - d / HEARING_RANGE) ** 1.6;
-      pan = Math.max(-0.8, Math.min(0.8, dx / this.halfWidth));
-    }
+    const heard = this.hear(opts.x, opts.y);
+    const gain = rule.gain * (opts.volume ?? 1) * heard.gain;
     if (gain < 0.004) return;
+    const clip = this.clips.get(name);
+    const recipe = RECIPES[name];
+    if (!clip && !recipe) return;
     this.lastAt.set(name, nowMs);
 
     const out = ctx.createGain();
     out.gain.value = gain;
-    const panner = ctx.createStereoPanner();
-    panner.pan.value = pan;
-    out.connect(panner).connect(this.master);
-    RECIPES[name](ctx, out, this.noise!, ctx.currentTime);
-    // Disconnect after the longest recipe has finished.
-    window.setTimeout(() => panner.disconnect(), 1600);
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = heard.pan;
+    if (heard.near < 0.75) {
+      // Far off, only the lows get through.
+      const muffle = ctx.createBiquadFilter();
+      muffle.type = "lowpass";
+      muffle.frequency.value = 700 + 15000 * heard.near ** 2;
+      out.connect(muffle).connect(pan);
+    } else {
+      out.connect(pan);
+    }
+    pan.connect(this.master);
+    this.voices++;
+    const done = () => {
+      this.voices--;
+      pan.disconnect();
+    };
+    if (clip) {
+      const source = ctx.createBufferSource();
+      source.buffer = clip;
+      source.playbackRate.value = 1 + (Math.random() * 2 - 1) * (rule.stray ?? 0);
+      source.connect(out);
+      source.onended = done;
+      source.start();
+    } else if (recipe) {
+      recipe(ctx, out, this.noise!, ctx.currentTime);
+      // After the longest recipe has finished.
+      window.setTimeout(done, 1600);
+    }
+  }
+
+  /**
+   * The jump charging, called every frame: `charge` from 0 to 1, or null when
+   * it isn't. The clip runs as long as a full charge takes, and is cut off
+   * when the pilot lets go.
+   */
+  charge(charge: number | null) {
+    const { ctx } = this;
+    const clip = this.clips.get("charge");
+    if (!clip) {
+      if (charge !== null) this.play("charge", { volume: 0.4 + 0.6 * charge });
+      return;
+    }
+    if (charge === null) {
+      if (!this.charging || !ctx) return;
+      const { source, gain } = this.charging;
+      gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+      source.stop(ctx.currentTime + 0.3);
+      this.charging = null;
+    } else if (!this.charging && ctx && this.master) {
+      const source = ctx.createBufferSource();
+      source.buffer = clip;
+      const gain = ctx.createGain();
+      gain.gain.value = RULES.charge.gain;
+      source.connect(gain).connect(this.master);
+      source.start();
+      this.charging = { source, gain };
+    }
+  }
+
+  /** Something that goes on, called every frame: how strong it is (0 stops
+   *  it) and where. */
+  loop(name: LoopName, strength: number, x?: number, y?: number) {
+    const heard = this.hear(x, y);
+    const level = Math.min(1, strength) * LOOPS[name] * heard.gain;
+    const loop = this.setLoop(name, level < 0.002 ? 0 : level, 0.12);
+    if (!loop || !this.ctx) return;
+    loop.pan.pan.setTargetAtTime(heard.pan, this.ctx.currentTime, 0.1);
+    // An engine revs as it pushes.
+    if (name === "engine") loop.source.playbackRate.setTargetAtTime(0.85 + 0.35 * Math.min(1, strength), this.ctx.currentTime, 0.15);
+  }
+
+  setMood(mood: Mood) {
+    if (mood === this.mood) return;
+    this.mood = mood;
+    this.playMusic();
+  }
+
+  private playMusic() {
+    for (const mood of Object.keys(MUSIC) as Mood[]) {
+      const on = !this.musicOff && (mood === this.mood || (mood === "calm" && !this.clips.has("fight")));
+      this.setLoop(mood, on ? MUSIC[mood] : 0, MOOD_FADE[this.mood] / 3);
+    }
+  }
+
+  /** Bring a loop to `level`, starting it if it is needed and isn't running. */
+  private setLoop(name: LoopName | Mood, level: number, ease: number): Loop | undefined {
+    const { ctx } = this;
+    let loop = this.loops.get(name);
+    const clip = this.clips.get(name);
+    if (!ctx || !this.master || (!loop && (level === 0 || !clip))) return undefined;
+    if (!loop) {
+      const source = ctx.createBufferSource();
+      source.buffer = clip!;
+      source.loop = true;
+      source.loopStart = LOOP_MARGIN;
+      source.loopEnd = clip!.duration - LOOP_MARGIN;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      const pan = ctx.createStereoPanner();
+      source.connect(gain).connect(pan).connect(this.master);
+      source.start(0, LOOP_MARGIN);
+      loop = { gain, pan, source, level: 0 };
+      this.loops.set(name, loop);
+    }
+    if (Math.abs(level - loop.level) > 0.001 || (level === 0 && loop.level !== 0)) {
+      loop.level = level;
+      loop.gain.gain.setTargetAtTime(level, ctx.currentTime, ease);
+    }
+    return loop;
   }
 }
-
-type Recipe = (ctx: AudioContext, out: AudioNode, noise: AudioBuffer, t: number) => void;
-
-/** Oscillator with an exponential pitch sweep and a fast-attack decay. */
-function tone(
-  ctx: AudioContext,
-  out: AudioNode,
-  t: number,
-  type: OscillatorType,
-  from: number,
-  to: number,
-  dur: number,
-  level = 1,
-) {
-  const osc = ctx.createOscillator();
-  osc.type = type;
-  osc.frequency.setValueAtTime(from, t);
-  osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
-  const env = ctx.createGain();
-  env.gain.setValueAtTime(0.0001, t);
-  env.gain.exponentialRampToValueAtTime(level, t + 0.005);
-  env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  osc.connect(env).connect(out);
-  osc.start(t);
-  osc.stop(t + dur + 0.02);
-}
-
-/** Filtered noise burst with a sweeping cutoff. */
-function burst(
-  ctx: AudioContext,
-  out: AudioNode,
-  noise: AudioBuffer,
-  t: number,
-  type: BiquadFilterType,
-  fromHz: number,
-  toHz: number,
-  dur: number,
-  level = 1,
-) {
-  const src = ctx.createBufferSource();
-  src.buffer = noise;
-  const filter = ctx.createBiquadFilter();
-  filter.type = type;
-  filter.frequency.setValueAtTime(fromHz, t);
-  filter.frequency.exponentialRampToValueAtTime(Math.max(20, toHz), t + dur);
-  const env = ctx.createGain();
-  env.gain.setValueAtTime(0.0001, t);
-  env.gain.exponentialRampToValueAtTime(level, t + 0.004);
-  env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  src.connect(filter).connect(env).connect(out);
-  src.start(t, Math.random() * 0.5);
-  src.stop(t + dur + 0.02);
-}
-
-const RECIPES: Record<SfxName, Recipe> = {
-  laser: (c, o, _n, t) => tone(c, o, t, "sawtooth", 1500, 260, 0.09, 0.6),
-  gun: (c, o, n, t) => {
-    tone(c, o, t, "square", 520, 160, 0.05, 0.5);
-    burst(c, o, n, t, "highpass", 3000, 1500, 0.03, 0.4);
-  },
-  cannon: (c, o, n, t) => {
-    tone(c, o, t, "sine", 190, 45, 0.22, 1);
-    burst(c, o, n, t, "lowpass", 1800, 200, 0.16, 0.7);
-  },
-  hit: (c, o, n, t) => burst(c, o, n, t, "bandpass", 2400, 900, 0.05),
-  explode: (c, o, n, t) => {
-    burst(c, o, n, t, "lowpass", 2200, 180, 0.35);
-    tone(c, o, t, "sine", 140, 40, 0.3, 0.8);
-  },
-  bigExplode: (c, o, n, t) => {
-    burst(c, o, n, t, "lowpass", 3000, 90, 1.1);
-    tone(c, o, t, "sine", 110, 28, 0.9, 1);
-    burst(c, o, n, t + 0.08, "bandpass", 900, 200, 0.6, 0.5);
-  },
-  // Two hulls: a thud, then metal giving way.
-  crash: (c, o, n, t) => {
-    tone(c, o, t, "sine", 130, 34, 0.3, 1);
-    burst(c, o, n, t, "lowpass", 1600, 140, 0.22, 0.9);
-    burst(c, o, n, t + 0.04, "bandpass", 1500, 520, 0.38, 0.5);
-    tone(c, o, t + 0.03, "sawtooth", 310, 96, 0.26, 0.22);
-  },
-  mineral: (c, o, _n, t) => {
-    tone(c, o, t, "sine", 1320, 1320, 0.1, 0.6);
-    tone(c, o, t + 0.05, "sine", 1980, 1980, 0.14, 0.45);
-  },
-  spawn: (c, o, _n, t) => tone(c, o, t, "triangle", 330, 760, 0.08, 0.7),
-  build: (c, o, n, t) => {
-    tone(c, o, t, "sine", 200, 55, 0.22, 1);
-    burst(c, o, n, t, "lowpass", 1400, 300, 0.08, 0.6);
-    tone(c, o, t + 0.06, "triangle", 660, 660, 0.12, 0.25);
-  },
-  deny: (c, o, _n, t) => {
-    tone(c, o, t, "square", 150, 140, 0.07, 0.6);
-    tone(c, o, t + 0.09, "square", 120, 110, 0.09, 0.6);
-  },
-  hurt: (c, o, n, t) => {
-    burst(c, o, n, t, "lowpass", 900, 120, 0.22);
-    tone(c, o, t, "sine", 90, 45, 0.2, 0.9);
-  },
-  alarm: (c, o, _n, t) => {
-    for (let i = 0; i < 2; i++) {
-      tone(c, o, t + i * 0.3, "square", 880, 880, 0.13, 0.5);
-      tone(c, o, t + i * 0.3 + 0.15, "square", 587, 587, 0.13, 0.5);
-    }
-  },
-  emote: (c, o, _n, t) => tone(c, o, t, "sine", 600, 1100, 0.09, 0.7),
-  respawn: (c, o, _n, t) => {
-    [523, 659, 784, 1047].forEach((f, i) => tone(c, o, t + i * 0.06, "triangle", f, f, 0.16, 0.6));
-  },
-  charge: (c, o, _n, t) => tone(c, o, t, "sawtooth", 90, 150, 0.13, 0.7),
-  jump: (c, o, n, t) => {
-    burst(c, o, n, t, "bandpass", 400, 5000, 0.12, 0.8);
-    tone(c, o, t, "sawtooth", 900, 60, 0.28, 0.5);
-    tone(c, o, t + 0.08, "sine", 120, 32, 0.45, 1);
-    burst(c, o, n, t + 0.08, "lowpass", 2400, 120, 0.4, 0.6);
-  },
-  jumpReady: (c, o, _n, t) => {
-    tone(c, o, t, "triangle", 440, 440, 0.09, 0.6);
-    tone(c, o, t + 0.07, "triangle", 880, 880, 0.14, 0.5);
-  },
-  // The derelict turning up: a slow rise, so it isn't taken for an alarm.
-  derelict: (c, o, _n, t) => {
-    [392, 523, 784].forEach((f, i) => tone(c, o, t + i * 0.13, "triangle", f, f, 0.42, 0.6));
-    tone(c, o, t + 0.26, "sine", 1568, 1568, 0.5, 0.2);
-  },
-  claim: (c, o, _n, t) => {
-    tone(c, o, t, "triangle", 523, 523, 0.12, 0.6);
-    tone(c, o, t + 0.09, "triangle", 784, 784, 0.22, 0.6);
-  },
-  click: (c, o, _n, t) => tone(c, o, t, "square", 1800, 1200, 0.025, 0.4),
-};
 
 export const sfx = new Sfx();
