@@ -101,6 +101,7 @@ import {
   setSolid,
   stepWorld,
 } from "./physics.js";
+import { canMend, isPaidRepair, reserveForEngine } from "./repairs.js";
 import { CarrierState, homeTarget, isLateHome, runCarriers, undock } from "./carrier.js";
 import { KindBehavior, Velocity, lookupKind } from "./behaviors.js";
 import { FormationState, holdFormation, planFormations, detourVelocity, type SolidShip } from "./formation.js";
@@ -281,6 +282,7 @@ export function simulateTick(
   ctx.tickIndex = (ctx.tickIndex + 1) | 0;
   ctx.pendingEvents.length = 0;
   rebuildHulls(state, ctx.hulls);
+  for (const p of state.players.values()) reserveForEngine(p, ctx.hulls.get(p.id));
   coolGrudges(state, ctx);
   applyPlayerInputs(state, inputQueues, bodyRefs, ctx);
   advanceConstruction(state);
@@ -540,6 +542,7 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
 
     // Orphans hold formation around their wreck. Everyone else may engage.
     let desired: Velocity | null = null;
+    let slot = formation.get(unitId);
     if (unit.returning && owner) {
       // Home to the nearest bay, around any rocks on the way.
       const home = homeTarget(unit, owner, hullOf(ctx, owner.id));
@@ -551,14 +554,14 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
     } else {
       const target = currentTarget(unit, behavior, meta, state, ctx);
       unit.targetId = target ? target.id : "";
-      const engaged = behavior.engage(unit, target, meta, state);
+      const engaged = behavior.engage(unit, target, meta);
       // Separation only while engaging: chasers converge on one point, while
       // formation slots are already spaced apart (and same-owner units
       // don't collide physically).
       if (engaged) desired = applySeparation(unit, engaged, ctx, meta);
+      else if (slot && behavior.station) slot = behavior.station(unit, target, slot, meta, state);
     }
     if (!desired) {
-      const slot = formation.get(unitId);
       if (slot) {
         // Rounding an obstacle goes slower, so the unit can follow the
         // rim's curve instead of skidding into it.
@@ -1366,9 +1369,8 @@ function stepProjectiles(state: ArenaState, ctx: SimContext) {
  * `shieldGrant + shieldRegenPerSec + shieldRange` set) raises every friendly
  * combatant in range up to its `shieldGrant` cap, then refills shield by
  * `shieldRegenPerSec` for the ticks since its last pass (it runs one tick in
- * AURA_PERIOD_TICKS). The maxShield bump is sticky — once a
- * shielder visits, the ally retains the higher cap; only the active refill
- * stops when they're out of range. Multiple shielders raise the cap to the
+ * AURA_PERIOD_TICKS). The maxShield bump is sticky until its owner
+ * respawns; only the refill stops when they're out of range. Multiple shielders raise the cap to the
  * highest grant present (not additive) but stack their regen rates.
  */
 /** Each shielder projects its aura one tick in this many (staggered by
@@ -1395,8 +1397,9 @@ function runShieldAuras(state: ArenaState, ctx: SimContext) {
       const dy = c.y - shielder.y;
       if (dx * dx + dy * dy > radSq) return;
       if (c.maxShield < grant) c.maxShield = grant;
-      if (c.shield < c.maxShield) {
-        c.shield = Math.min(c.maxShield, c.shield + regen * TICK_DT * AURA_PERIOD_TICKS);
+      // Up to its own strength: only a generator fills a generator's shield.
+      if (c.shield < grant) {
+        c.shield = Math.min(grant, c.shield + regen * TICK_DT * AURA_PERIOD_TICKS);
       }
     });
   }
@@ -1433,12 +1436,12 @@ function healingShare(c: Combatant, ctx: SimContext): number {
 function mend(state: ArenaState, ctx: SimContext, c: Combatant, amount: number) {
   const hp = Math.min(c.maxHp - c.hp, amount * healingShare(c, ctx));
   if (hp <= 0) return;
-  if (isModule(c) && c.completesAt <= 0 && !isPirate(c.ownerId)) {
-    const owner = state.players.get(c.ownerId);
-    if (!owner || owner.credits < 1) return;
+  if (isPaidRepair(c)) {
+    const owner = state.players.get(teamOf(c));
+    if (!owner || !canMend(state, c)) return;
     let owed = (ctx.repairDebt.get(owner.id) ?? 0) + repairCost(c, hp);
     if (owed >= 1) {
-      const due = Math.min(owner.credits, Math.floor(owed));
+      const due = Math.min(owner.credits - owner.repairReserve, Math.floor(owed));
       owner.credits -= due;
       owed -= due;
     }
@@ -1806,7 +1809,8 @@ function cullAndRespawn(
     player.rotation = 0;
     setBodyRotation(ref.body, 0);
     player.hp = PLAYER_MAX_HP;
-    player.shield = player.maxShield;
+    player.shield = 0;
+    player.maxShield = 0;
     player.deathCount++;
     // Reset spawn invuln on each respawn so the player has time to fly
     // build before taking hits.

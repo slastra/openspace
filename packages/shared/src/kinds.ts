@@ -215,9 +215,8 @@ export const REPAIR: UnitKindMeta = {
  * first (see `applyDamage`), so shielded allies effectively soak the first
  * `shieldGrant` HP of incoming fire — direct counter to ranged kinds.
  *
- * Once raised, `maxShield` stays — your units harden permanently the first
- * time a shielder visits them. The shield value only refills while they're
- * still in aura range.
+ * Once raised, `maxShield` stays until its owner respawns. The shield itself
+ * only refills while they're still in aura range.
  */
 export const SHIELDER: UnitKindMeta = {
   role: "escort",
@@ -258,5 +257,5 @@ export const UNIT_KIND_META: Record<string, UnitKindMeta> = {
 export type UnitKindName = keyof typeof UNIT_KIND_META;
 
 export function isKnownKind(kind: string): kind is UnitKindName {
-  return Object.prototype.hasOwnProperty.call(UNIT_KIND_META, kind);
+  return typeof kind === "string" && Object.prototype.hasOwnProperty.call(UNIT_KIND_META, kind);
 }

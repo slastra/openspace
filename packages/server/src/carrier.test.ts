@@ -127,6 +127,26 @@ describe("carrier drones", () => {
     for (const u of drones) expect(Math.hypot(u.x - ship.x, u.y - ship.y)).toBeLessThan(200);
   });
 
+  it("shielders stay with their ship, whatever it is ordered onto", async () => {
+    const { w, ship, drones } = await carrier("shielder", 2);
+    const foe = w.addPlayer("b", ship.x, ship.y + 500);
+    foe.hp = foe.maxHp = 1e6;
+    ship.focusTargetId = foe.id;
+    seconds(w, 6);
+    for (const u of drones) expect(Math.hypot(u.x - ship.x, u.y - ship.y)).toBeLessThan(200);
+  });
+
+  it("lasers get around a rock on the way to what they are ordered onto", async () => {
+    const { w, ship, drones } = await carrier("laser", 1);
+    w.addAsteroid(ship.x + 300, ship.y, 100, 5000);
+    const foe = w.addPlayer("b", ship.x + 850, ship.y);
+    foe.hp = foe.maxHp = 1000;
+    ship.focusTargetId = foe.id;
+    seconds(w, 10);
+    expect(foe.hp).toBeLessThan(960);
+    expect(drones[0]!.hp).toBe(drones[0]!.maxHp);
+  });
+
   it("escorts hold formation near an enemy and leave when it does", async () => {
     const { w } = await carrier("shielder", 6);
     for (const gx of [-1, 1]) w.addModule("a", "bay", gx, 0);
@@ -199,7 +219,8 @@ describe("carrier drones", () => {
   });
 
   it("repair drones let go of a patient that has docked", async () => {
-    const { w, drones } = await carrier("repair", 1);
+    const { w, ship, drones } = await carrier("repair", 1);
+    ship.credits = 100;
     const m = w.addModule("a", "armor", 2, 0);
     m.hp = 20;
     seconds(w, 1);

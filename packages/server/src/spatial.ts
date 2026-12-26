@@ -195,13 +195,14 @@ export function gridNearestFriendlyDamaged(
   x: number,
   y: number,
   radius: number,
+  accept: (c: Combatant) => boolean,
 ): Combatant | null {
   let best: Combatant | null = null;
   let bestD2 = radius * radius;
   grid.forEachSameTeamInRadius(team, x, y, radius, (c) => {
     if (c.hp <= 0) return;
     if (c.hp >= c.maxHp) return;
-    if (c.id === selfId) return;
+    if (c.id === selfId || !accept(c)) return;
     if (teamOf(c) !== team) return;
     const dx = c.x - x;
     const dy = c.y - y;

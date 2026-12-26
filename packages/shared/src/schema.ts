@@ -87,6 +87,8 @@ export const Player = schema(
      *  commanded velocity this is zero for a ship held up by a rock. */
     movedVx: t.number().noSync().default(0),
     movedVy: t.number().noSync().default(0),
+    /** Server-only: minerals repairs leave alone (server/src/repairs.ts). */
+    repairReserve: t.number().noSync().default(0),
   },
   "Player",
 );

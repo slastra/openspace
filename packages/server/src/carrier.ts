@@ -25,6 +25,7 @@ import {
   setBodyVelocity,
 } from "./physics.js";
 import type { Hull, SimContext } from "./simulation.js";
+import { canMend } from "./repairs.js";
 import { gridNearestAsteroid, gridNearestEnemy, gridNearestFriendlyDamaged } from "./spatial.js";
 
 /**
@@ -222,7 +223,7 @@ function scan(state: ArenaState, ship: Player, hull: Hull, fleet: Unit[], ctx: S
     enemyDistance: enemy ? Math.hypot(enemy.x - x, enemy.y - y) : Infinity,
     rockId: rock?.id ?? "",
     damaged: inside.has("repair")
-      ? gridNearestFriendlyDamaged(ctx.grids.combatants, ship.id, "", x, y, repairRange + hull.radius)
+      ? gridNearestFriendlyDamaged(ctx.grids.combatants, ship.id, "", x, y, repairRange + hull.radius, (c) => canMend(state, c))
       : null,
   };
 }

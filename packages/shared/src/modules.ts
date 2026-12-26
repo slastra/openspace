@@ -203,7 +203,7 @@ export function moduleName(kind: string): string {
 }
 
 export function isKnownModuleKind(kind: string): kind is ModuleKindName {
-  return Object.prototype.hasOwnProperty.call(MODULE_KIND_META, kind);
+  return typeof kind === "string" && Object.prototype.hasOwnProperty.call(MODULE_KIND_META, kind);
 }
 
 export const MAX_MODULE_LEVEL = 3;

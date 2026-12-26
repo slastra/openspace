@@ -209,7 +209,9 @@ with the hull.
 - **Shield generators**: `runShieldGenerators` fills parts within `SHIELD_REACH`
   unless the ship is under fire (`underFireUntil`, as for healing).
 - **Repairs** go through `mend` in `simulation.ts`, which charges a pilot
-  `repairCost` for modules. Fractions wait in `SimContext.repairDebt`.
+  `repairCost` for modules. Fractions wait in `SimContext.repairDebt`. What
+  can be paid for is in `repairs.ts`: a ship without an engine keeps back the
+  price of one, and repair drones skip what can't be paid for.
 - **Space jump** (`shared/src/jump.ts`): Space held sends `charge` on each
   input, letting go sends `jump`. 200u to 3200u by charge (0.1 to 2.5 s), at half
   speed meanwhile; 5 to 12 s cooldown by weight. Only the landing spot has to

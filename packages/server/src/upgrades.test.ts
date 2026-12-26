@@ -77,8 +77,8 @@ describe("upgrading modules", () => {
 describe("paying for repairs", () => {
   async function hurt(level: number, credits: number) {
     const w = await createTestWorld();
-    const me = w.addPlayer("a", 3000, 3000);
-    w.addModule("a", "medbay", -1, 0);
+    const me = w.addPilot("a", 3000, 3000);
+    w.addModule("a", "medbay", 0, 1);
     const gun = w.addModule("a", "turret", 1, 0);
     setModuleLevel(gun, level);
     gun.hp = gun.maxHp / 2;

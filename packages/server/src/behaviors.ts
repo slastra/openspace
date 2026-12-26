@@ -19,8 +19,9 @@ import {
   gridNearestFriendlyDamaged,
 } from "./spatial.js";
 import { inControlRange } from "./carrier.js";
-import { holdFormation } from "./formation.js";
+import type { FormationTarget } from "./formation.js";
 import { mayAttack } from "./grudges.js";
+import { canMend } from "./repairs.js";
 
 export interface Velocity {
   vx: number;
@@ -41,7 +42,15 @@ export interface KindBehavior {
     grids: TickGrids,
   ): Combatant | null;
   /** Velocity while engaging `target`, or null to hold formation. */
-  engage(unit: Unit, target: Combatant | null, meta: UnitKindMeta, state: ArenaState): Velocity | null;
+  engage(unit: Unit, target: Combatant | null, meta: UnitKindMeta): Velocity | null;
+  /** Where to hold instead of its formation slot, for a kind that moves up. */
+  station?(
+    unit: Unit,
+    target: Combatant | null,
+    slot: FormationTarget,
+    meta: UnitKindMeta,
+    state: ArenaState,
+  ): FormationTarget;
 }
 
 /**
@@ -154,21 +163,31 @@ const LASER_ADVANCE = 0.85;
 
 /**
  * Laser — defensive turret. Holds formation and zaps any enemy that strays
- * into ability range. Only an order on something its ship is too far from
- * takes it out, as far along the way as it needs to go to hit it.
+ * into ability range. Only an order on something out of reach takes it out:
+ * its slot then moves up toward the target until it can hit it.
  */
 const LASER_DEFENSIVE: KindBehavior = {
   acquireTarget: defaultAcquireTarget,
-  engage(unit, target, meta, state) {
-    const owner = state.players.get(unit.ownerId);
-    if (!target || !owner || owner.focusTargetId !== target.id) return null;
+  engage() {
+    return null;
+  },
+  station(unit, target, slot, meta, state) {
+    if (!target || state.players.get(unit.ownerId)?.focusTargetId !== target.id) return slot;
     const reach = (meta.abilityRange ?? 0) * LASER_ADVANCE;
-    const dx = owner.x - target.x;
-    const dy = owner.y - target.y;
+    const dx = slot.x - target.x;
+    const dy = slot.y - target.y;
     const far = Math.hypot(dx, dy);
-    if (far <= reach) return null;
-    const station = { x: target.x + (dx / far) * reach, y: target.y + (dy / far) * reach, vx: 0, vy: 0 };
-    return holdFormation(unit, station, meta.attackSpeed);
+    if (far <= reach) return slot;
+    const share = reach / far;
+    return { x: target.x + dx * share, y: target.y + dy * share, vx: slot.vx * share, vy: slot.vy * share };
+  },
+};
+
+/** Shielder — stays with its ship whatever the orders, to cover it. */
+const SHIELDER: KindBehavior = {
+  acquireTarget: defaultAcquireTarget,
+  engage() {
+    return null;
   },
 };
 
@@ -230,6 +249,7 @@ const REPAIR_BEHAVIOR: KindBehavior = {
         held.hp > 0 &&
         !isInert(held) &&
         held.hp < held.maxHp &&
+        canMend(state, held) &&
         teamOf(held) === teamOf(unit) &&
         (Math.hypot(held.x - unit.x, held.y - unit.y) <= range * 1.2 || shipReaches(unit, held, state, range))
       ) {
@@ -243,6 +263,7 @@ const REPAIR_BEHAVIOR: KindBehavior = {
       unit.x,
       unit.y,
       range,
+      (c) => canMend(state, c),
     );
   },
   engage(unit, target, meta) {
@@ -321,7 +342,7 @@ export const kindBehaviors: Record<string, KindBehavior> = {
   laser: LASER_DEFENSIVE,
   repair: REPAIR_BEHAVIOR,
   gunner: KITE_RANGED,
-  shielder: LASER_DEFENSIVE,
+  shielder: SHIELDER,
 };
 
 /** Resolve behavior + meta together. Returns null if the kind is unknown. */
