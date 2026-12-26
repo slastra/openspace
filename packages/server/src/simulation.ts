@@ -551,7 +551,7 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
     } else {
       const target = currentTarget(unit, behavior, meta, state, ctx);
       unit.targetId = target ? target.id : "";
-      const engaged = behavior.engage(unit, target, meta);
+      const engaged = behavior.engage(unit, target, meta, state);
       // Separation only while engaging: chasers converge on one point, while
       // formation slots are already spaced apart (and same-owner units
       // don't collide physically).

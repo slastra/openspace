@@ -19,6 +19,7 @@ import {
   gridNearestFriendlyDamaged,
 } from "./spatial.js";
 import { inControlRange } from "./carrier.js";
+import { holdFormation } from "./formation.js";
 import { mayAttack } from "./grudges.js";
 
 export interface Velocity {
@@ -40,7 +41,7 @@ export interface KindBehavior {
     grids: TickGrids,
   ): Combatant | null;
   /** Velocity while engaging `target`, or null to hold formation. */
-  engage(unit: Unit, target: Combatant | null, meta: UnitKindMeta): Velocity | null;
+  engage(unit: Unit, target: Combatant | null, meta: UnitKindMeta, state: ArenaState): Velocity | null;
 }
 
 /**
@@ -148,15 +149,26 @@ function chaseAtSpeed(
   return { vx: dx * inv * speed, vy: dy * inv * speed };
 }
 
+/** How far into its range a laser goes to reach what it was ordered onto. */
+const LASER_ADVANCE = 0.85;
+
 /**
- * Laser — pure defensive turret. Never leaves formation; just zaps any
- * enemy that strays into ability range. Acquisition still uses
- * `defaultAcquireTarget` so `runUnitAbilities` knows what to fire at.
+ * Laser — defensive turret. Holds formation and zaps any enemy that strays
+ * into ability range. Only an order on something its ship is too far from
+ * takes it out, as far along the way as it needs to go to hit it.
  */
 const LASER_DEFENSIVE: KindBehavior = {
   acquireTarget: defaultAcquireTarget,
-  engage() {
-    return null;
+  engage(unit, target, meta, state) {
+    const owner = state.players.get(unit.ownerId);
+    if (!target || !owner || owner.focusTargetId !== target.id) return null;
+    const reach = (meta.abilityRange ?? 0) * LASER_ADVANCE;
+    const dx = owner.x - target.x;
+    const dy = owner.y - target.y;
+    const far = Math.hypot(dx, dy);
+    if (far <= reach) return null;
+    const station = { x: target.x + (dx / far) * reach, y: target.y + (dy / far) * reach, vx: 0, vy: 0 };
+    return holdFormation(unit, station, meta.attackSpeed);
   },
 };
 

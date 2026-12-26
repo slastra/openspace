@@ -113,6 +113,20 @@ describe("carrier drones", () => {
     expect(deployed(w)).toBe(2);
   });
 
+  it("lasers move up to hit what they are ordered onto, and only that", async () => {
+    const { w, ship, drones } = await carrier("laser", 2);
+    const foe = w.addPlayer("b", ship.x, ship.y + 700);
+    foe.hp = foe.maxHp = 1000;
+    seconds(w, 5);
+    expect(foe.hp).toBe(1000);
+    ship.focusTargetId = foe.id;
+    seconds(w, 6);
+    expect(foe.hp).toBeLessThan(940);
+    ship.focusTargetId = "";
+    seconds(w, 4);
+    for (const u of drones) expect(Math.hypot(u.x - ship.x, u.y - ship.y)).toBeLessThan(200);
+  });
+
   it("escorts hold formation near an enemy and leave when it does", async () => {
     const { w } = await carrier("shielder", 6);
     for (const gx of [-1, 1]) w.addModule("a", "bay", gx, 0);
