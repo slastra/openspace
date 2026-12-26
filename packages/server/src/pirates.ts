@@ -168,10 +168,17 @@ const LOOK_AHEAD = 320;
 const HEADINGS = 24;
 /** Fastest they change course (radians/s). */
 const TURN_RATE = 4;
+/** How much better another way round has to look before one gives up the way
+ *  it is going. */
+const CHANGE_OF_MIND = 0.6;
+/** Courses this close (radians) count as the same way round. */
+const NEARBY_COURSE = 0.6;
 /** Ticks of being turned aside before one circles the other way. */
-const BLOCKED_TICKS = 20;
+const BLOCKED_TICKS = 50;
 /** It gives each way round at least this long. */
-const SPIN_SECONDS = 5;
+const SPIN_SECONDS = 8;
+/** A run starts this many ranges out, and breaks off at the range itself. */
+const RUN_FROM = 2.4;
 
 /** Pirates below this budget (Scrappers) never jump. */
 const JUMPER_BUDGET = 40;
@@ -232,8 +239,10 @@ interface Brain {
   preyId: string;
   /** Which way round it circles. */
   spin: 1 | -1;
-  /** Course it is flying (radians). */
+  /** Course it is flying (radians), */
   heading: number;
+  /** and the one it has settled on and is turning to. */
+  course: number;
   blockedTicks: number;
   spinUntil: number;
   /** Ticks until the jump it is charging goes off; 0 when it isn't. */
@@ -329,7 +338,8 @@ export function designPirate(style: Style, budget: number): Design {
   const design: Design = { modules: [], drones: [] };
   let left = budget * style.hullShare;
   let supply = STARTING_SUPPLY_CAP;
-  const kinds: ModuleKindName[] = [];
+  // The first engine is free, as a pilot's is.
+  const kinds: ModuleKindName[] = ["engine"];
   let subCores = 0;
   const count = (kind: string) => kinds.filter((k) => k === kind).length;
   for (let skipped = 0, i = 0; skipped < style.modules.length; i++) {
@@ -588,7 +598,8 @@ export class Pirates {
       budget,
       preyId: "",
       spin: this.random() < 0.5 ? 1 : -1,
-      heading: this.random() * Math.PI * 2,
+      heading: 0,
+      course: 0,
       blockedTicks: 0,
       spinUntil: 0,
       jumpTicks: 0,
@@ -722,6 +733,11 @@ export class Pirates {
     // It stays with the one it is after while they are in reach.
     const inReach = (p: Player) => p.hp > 0 && Math.hypot(p.x - ship.x, p.y - ship.y) < LOSE_RANGE;
     const next = held && foes.includes(held) && inReach(held) ? held : foes.find(inReach);
+    if (next && next.id !== brain.preyId) {
+      // All go round the same way, or they would keep meeting head on.
+      const mate = this.packOn(next.id)[0];
+      if (mate) brain.spin = mate.spin;
+    }
     brain.preyId = next?.id ?? "";
     if (next) return;
     const lode = brain.id === this.claimantId ? this.host.lode() : null;
@@ -754,6 +770,11 @@ export class Pirates {
       const angle = this.random() * Math.PI * 2;
       brain.goal = { x: post.x + Math.cos(angle) * 500, y: post.y + Math.sin(angle) * 500 };
     }
+  }
+
+  /** Everyone after this pilot. */
+  private packOn(preyId: string): Brain[] {
+    return [...this.brains.values()].filter((b) => b.preyId === preyId);
   }
 
   private intercept(ship: Player, prey: Player): Point {
@@ -795,11 +816,11 @@ export class Pirates {
       else if (brain.desperate) pull = now < brain.runUpUntil ? -1 : 1;
       else if (now < brain.fleeUntil) pull = -1;
       else if (tactic === "orbit") {
-        pull = Math.max(-1, Math.min(1, (d - range) / 120));
+        pull = clamp((d - range) / 120, -1, 1);
         circle = brain.spin * (1 - Math.abs(pull) * 0.6);
       } else if (tactic === "runs") {
         if (brain.closing && d < range) brain.closing = false;
-        else if (!brain.closing && d > range * 1.7) brain.closing = true;
+        else if (!brain.closing && d > range * RUN_FROM) brain.closing = true;
         pull = brain.closing ? 1 : -0.8;
         circle = brain.closing ? 0 : brain.spin * 0.6;
       } else if (d < range) pull = 0.3;
@@ -812,8 +833,12 @@ export class Pirates {
     if (prey && !brain.desperate && brain.style.tactic === "orbit" && turnBetween(want, heading) > 0.9) {
       if (++brain.blockedTicks > BLOCKED_TICKS && now >= brain.spinUntil) {
         brain.spinUntil = now + SPIN_SECONDS * 1000;
-        brain.spin = brain.spin === 1 ? -1 : 1;
-        brain.blockedTicks = 0;
+        const spin = brain.spin === 1 ? -1 : 1;
+        for (const other of this.packOn(brain.preyId)) {
+          other.spin = spin;
+          other.spinUntil = brain.spinUntil;
+          other.blockedTicks = 0;
+        }
       }
     } else if (brain.blockedTicks > 0) brain.blockedTicks--;
 
@@ -848,7 +873,8 @@ export class Pirates {
    * headings and takes the best: near the wanted one, near the current one,
    * and clear of rocks, other pirates and the edge of the world. Favoring the
    * current heading, and turning at a limited rate, is what keeps it from
-   * dithering between two ways round a rock.
+   * dithering between two ways round a rock; so does sticking to a course
+   * until another is clearly better.
    */
   private steer(brain: Brain, ship: Player, want: number, prey: Point | undefined): number {
     const reach = this.host.hullOf(brain.id).radius;
@@ -879,10 +905,7 @@ export class Pirates {
     const lode = brain.id === this.claimantId && !prey ? this.host.lode() : null;
     const seat = lode && Math.hypot(ship.x - lode.x, ship.y - lode.y) < LODE_RING + SEAT_LOOK ? lode : null;
 
-    let best = want;
-    let bestScore = -Infinity;
-    for (let i = 0; i < HEADINGS; i++) {
-      const angle = want + (i / HEADINGS) * Math.PI * 2;
+    const rate = (angle: number): number => {
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       let score = Math.cos(angle - want) + 0.35 * Math.cos(angle - brain.heading);
@@ -903,11 +926,22 @@ export class Pirates {
         const out = Math.hypot(ship.x + cos * SEAT_LOOK - seat.x, ship.y + sin * SEAT_LOOK - seat.y);
         score -= 4 * clamp((out - (LODE_RING - SEAT_LOOK)) / SEAT_LOOK, 0, 1);
       }
+      return score;
+    };
+    // It stays on its course, following small changes, unless another is
+    // clearly better.
+    let best = brain.course;
+    let bestScore = -Infinity;
+    for (let i = 0; i < HEADINGS; i++) {
+      const angle = want + (i / HEADINGS) * Math.PI * 2;
+      const near = turnBetween(angle, brain.course) < NEARBY_COURSE;
+      const score = rate(angle) + (near ? CHANGE_OF_MIND : 0);
       if (score > bestScore) {
         bestScore = score;
         best = angle;
       }
     }
+    brain.course = best;
     const turn = shortestAngleDelta(brain.heading, best);
     brain.heading += clamp(turn, -TURN_RATE * TICK_DT, TURN_RATE * TICK_DT);
     return brain.heading;

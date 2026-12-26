@@ -6,7 +6,8 @@ import {
   hullDragFactor,
   hullRadius,
   hullWeight,
-  sternCells,
+  engineThrust,
+  type MassPart,
 } from "@openspace/shared";
 import { lighten, parseHexColor, shieldTint } from "./colors.js";
 import { CANVAS_FONT, VAGUE } from "./palette.js";
@@ -25,7 +26,7 @@ export interface ShipView {
   setShield: (frac: number) => void;
   /** The modules around the core: they decide where the engines are and what
    *  counts as full speed. Cheap to call every frame. */
-  setHull: (modules: readonly (HullCell & { kind: string })[]) => void;
+  setHull: (modules: readonly (HullCell & MassPart)[]) => void;
   /** How full a jump charge is (0 to 1), or null while not charging: a ring
    *  that draws in on the ship, for everyone to see. */
   setCharge: (frac: number | null) => void;
@@ -126,8 +127,8 @@ export function createShipView(): ShipView {
     shieldBar.setTint(shieldTint(tint));
   };
 
-  let engines: HullCell[] = [];
-  let cruiseSpeed = PLAYER_SPEED;
+  let engines: (HullCell & MassPart)[] = [];
+  let hull: readonly MassPart[] = [];
   let seenModules: readonly HullCell[] | null = null;
   let seenCount = -1;
   const setHull: ShipView["setHull"] = (modules) => {
@@ -138,13 +139,10 @@ export function createShipView(): ShipView {
     reach = hullRadius(modules);
     tag.y = -reach - 8;
     // The glow would only wash over the modules, and a hull needs no help.
-    glow.visible = modules.length === 0;
-    cruiseSpeed = PLAYER_SPEED * hullDragFactor(hullWeight(modules));
-    // Engine modules burn wherever they are; the rearmost cells always do.
-    engines = sternCells(modules);
-    for (const m of modules) {
-      if (m.kind === "engine" && !engines.some((e) => e.gx === m.gx && e.gy === m.gy)) engines.push(m);
-    }
+    glow.visible = modules.length <= 1;
+    hull = modules;
+    // The core's own thrusters come first, and burn when no engine does.
+    engines = [{ gx: 0, gy: 0, kind: "core" }, ...modules.filter((m) => m.kind === "engine")];
     for (const old of flames.removeChildren()) old.destroy();
     for (const e of engines) {
       const flame = new Graphics({ blendMode: "add", visible: false });
@@ -194,10 +192,15 @@ export function createShipView(): ShipView {
     }
 
     // Full burn at the hull's own top speed.
-    const burn = Math.min(1.7, speedSmoothed / cruiseSpeed);
+    const burn = Math.min(1.7, speedSmoothed / (PLAYER_SPEED * hullDragFactor(hullWeight(hull))));
+    const limping = !hull.some((m) => engineThrust(m) > 0);
+    const push = engines.map((e) => (e.kind === "core" ? (limping ? 0.35 : 0) : engineThrust(e)));
     flames.children.forEach((flame, i) => {
-      flame.visible = burn >= 0.05;
-      flame.scale.set(4 + burn * 13 * (1 + 0.12 * Math.sin(clock * 40 + i * 2.1)), 0.8 + 0.2 * burn);
+      const p = push[i]!;
+      // A hurt engine cuts in and out.
+      const coughing = p > 0 && p < 0.8 && Math.sin(clock * 23 + i * 1.7) + Math.sin(clock * 9.1 + i) > 2 * p - 0.4;
+      flame.visible = p > 0 && burn >= 0.05 && !coughing;
+      flame.scale.set((4 + burn * 13 * (1 + 0.12 * Math.sin(clock * 40 + i * 2.1))) * p, (0.8 + 0.2 * burn) * p);
     });
 
     for (const p of pts) p.age += dt;
@@ -209,7 +212,8 @@ export function createShipView(): ShipView {
     }
 
     trail.clear();
-    for (const e of engines) {
+    for (const [n, e] of engines.entries()) {
+      if (!push[n]) continue;
       const ex = e.gx * SIZE - HALF;
       const ey = e.gy * SIZE;
       for (let i = 1; i < pts.length; i++) {

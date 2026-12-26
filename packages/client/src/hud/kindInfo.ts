@@ -1,4 +1,4 @@
-import { MODULE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
+import { ENGINE_CARRIES, MODULE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
 
 /** One-line role blurb plus a few stat chips for a build card tooltip. */
 export interface KindInfo {
@@ -12,7 +12,7 @@ const BLURBS: Record<string, string> = {
   turret: "Fires a laser at the nearest enemy it can see. Your own ship blocks it, so mount it on the outside.",
   bay: "Launches drones, twice as fast as your core. Every bay adds to that, so more bays put your swarm out sooner.",
   medbay: "Heals your ship's modules and nearby drones. Docked drones heal faster too. Works slowly while the hull is under fire. Two per ship.",
-  engine: "Carries weight, so a heavy ship flies and turns like a light one.",
+  engine: "Moves your ship. A bigger ship needs more of them, and a hurt one pushes less. With none left you limp, and can't jump.",
   cannon: "Heavy shells straight ahead. Turn your ship to aim it, and keep the cells in front of it clear.",
   rammer: "Cheap kamikaze. Launches at nearby enemies and explodes on contact.",
   miner: "Launches near asteroids and mines them for minerals. Ignores fights.",
@@ -45,7 +45,8 @@ export function kindInfo(kind: string): KindInfo {
   }
   const s = MODULE_KIND_META[kind];
   if (!s) return { blurb, stats: [] };
-  const stats: KindInfo["stats"] = [["HP", fmt(s.hp)], s.weight < 0 ? ["Lifts", fmt(-s.weight)] : ["Weight", fmt(s.weight)]];
+  const stats: KindInfo["stats"] = [["HP", fmt(s.hp)], ["Weight", fmt(s.weight)]];
+  if (kind === "engine") stats.push(["Carries", fmt(ENGINE_CARRIES)]);
   if (s.supplyContribution) stats.push(["Supply", `+${s.supplyContribution}`]);
   if (s.launchIntervalMs) stats.push(["Launches/s", fmt(1000 / s.launchIntervalMs)]);
   if (s.abilityDamage && s.abilityCooldownSeconds) {

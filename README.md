@@ -43,7 +43,11 @@ near an asteroid, and spend what they bring in on modules and drones.
   off, so overlap them or guard them.
 - **Armor blocks shots.** A shot stops at the first module in its way.
   Lose the core and the ship is gone.
-- **Engines carry weight**, so a heavy ship can still move and turn.
+- **Engines move your ship.** You start with one, and it carries 12 weight
+  before you slow down. Ships fly by weight per engine, so twice the ship needs
+  twice the engines. A hurt engine pushes less. With none left you limp at a
+  quarter speed and can't jump. The placement note shows what a module does to
+  your speed.
 - **Cannons are aimed by flying.** They only fire at what the bow points
   at, but outrange everything a ship can carry.
 - **Pirates are neutral** until you attack one, by clicking it or flying into

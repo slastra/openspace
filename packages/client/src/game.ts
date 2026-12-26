@@ -30,6 +30,9 @@ import {
   UNIT_KIND_META,
   hullRadius,
   hullWeight,
+  hullDragFactor,
+  LIMP_WEIGHT,
+  type MassPart,
   jumpCooldownTicks,
   isGun,
   LODE_RING,
@@ -234,6 +237,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
   input.onKeyTap("Space", () => {
     if (!local || local.hp <= 0) return;
     cancelModes();
+    if (hud.speed.limping) return refuse("No engine to jump with. Build one.");
     local.prediction.pressJump();
   });
   input.onKeyUp("Space", () => local?.prediction.releaseJump());
@@ -380,6 +384,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
   const showCharge = (ship: LocalPlayer, target: { x: number; y: number }) => {
     const { prediction } = ship;
     const hull = hulls.of(ship.id);
+    const weight = hullWeight(hull);
+    const limping = weight >= LIMP_WEIGHT;
+    if (limping) prediction.cancelJump();
+    const percent = Math.round(hullDragFactor(weight) * 100);
+    if (percent !== hud.speed.percent || limping !== hud.speed.limping) hud.speed = { percent, limping };
     if (prediction.jumping) {
       const preview = prediction.jumpPreview(target);
       const heading = Math.atan2(target.y - ship.pose.y, target.x - ship.pose.x);
@@ -402,7 +411,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     const cooling = prediction.jumpCooldown > 0;
     if (jumpWasCooling && !cooling) sfx.play("jumpReady");
     jumpWasCooling = cooling;
-    hud.jumpCooldown = Math.min(1, prediction.jumpCooldown / jumpCooldownTicks(hullWeight(hull)));
+    hud.jumpCooldown = Math.min(1, prediction.jumpCooldown / jumpCooldownTicks(weight));
   };
 
   /** Draw an instant shot. It ends on the first cell of the target's ship in
@@ -1237,10 +1246,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
       placementGhost.showPlan(planned, liveCores([...own, ...next]), dependents(own, cell));
       placementGhost.showFields(gunFields(own, next));
       const blind = isGun(MODULE_KIND_META[kind]) && openShare({ ...cell, kind }, [...own, ...next]) < BLIND_BELOW;
-      const total = run.length > 1 ? `${run.length} for ${run.length * costOf(kind)}` : "";
+      const count = run.length > 1 ? `${run.length} for ${run.length * costOf(kind)}` : "";
+      const total = [count, block ? "" : speedNote(own, next)].filter(Boolean).join(" · ");
       placementGhost.setNote(
         block === null || run.length > 1,
-        total || (block ? PLACE_BLOCK_TEXT[block] : blind ? "Your ship blocks its shots" : ""),
+        block && run.length <= 1 ? PLACE_BLOCK_TEXT[block] : blind ? "Your ship blocks its shots" : total,
       );
     }
     if (recycling && local) {
@@ -1309,7 +1319,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     if (core?.place !== hud.core?.place || core?.upgrade !== hud.core?.upgrade || core?.heal !== hud.core?.heal) hud.core = core;
     hud.wreckPointer = local && local.hp > 0 ? pointToWreck(local.pose, serverNow) : null;
     hud.lodePointer = local && local.hp > 0 ? pointToLode(local.pose, serverNow) : null;
-    hud.hint = onboarding.step(local, hulls.of(net.sessionId).length, fleet, Object.keys(launched).length > 0, placing !== null || recycling || upgrading);
+    hud.hint = onboarding.step(local, hulls.of(net.sessionId).filter((m) => m.kind !== "engine").length, fleet, Object.keys(launched).length > 0, placing !== null || recycling || upgrading);
     if (local && local.hp > 0) run.track(shipValue(hulls.of(net.sessionId), owned));
     pushLeaderboard(net);
     hud.isDead = local !== null && local.hp <= 0;
@@ -1419,6 +1429,14 @@ function dependents(hull: readonly Module[], cell: HullCell): Module[] {
 
 function costOf(kind: string): number {
   return MODULE_KIND_META[kind]?.cost ?? 0;
+}
+
+/** How building these changes the ship's top speed, once they are done. */
+function speedNote(own: readonly Module[], next: readonly HullPart[]): string {
+  const percent = (hull: readonly MassPart[]) => Math.round(hullDragFactor(hullWeight(hull)) * 100);
+  const now = percent(own);
+  const then = percent([...own, ...next]);
+  return now === then ? "" : `Speed ${now}% → ${then}%`;
 }
 
 /** What recycling `m` would give back. A core just placed comes back as one. */

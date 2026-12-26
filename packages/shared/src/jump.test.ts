@@ -1,3 +1,4 @@
+import { LIMP_WEIGHT } from "./constants.js";
 import { describe, expect, it } from "vitest";
 import {
   JUMP_COOLDOWN_BASE_S,
@@ -79,4 +80,14 @@ describe("jump", () => {
     step(ready, { charge: true });
     expect(state.chargeSeq).toBe(ready);
   });
+});
+
+it("a ship with no engine can't charge, and loses the charge it had", () => {
+  const state = { chargeSeq: 0, jumpReadySeq: 0 };
+  const input = (seq: number, flags: { charge: boolean; jump: boolean }) => ({ seq, targetX: 9000, targetY: 5000, weight: 0, ...flags });
+  stepJump(state, POSE, input(1, { charge: true, jump: false }), LIMP_WEIGHT, [], () => []);
+  expect(state.chargeSeq).toBe(0);
+  stepJump(state, POSE, input(2, { charge: true, jump: false }), 0, [], () => []);
+  expect(stepJump(state, POSE, input(60, { charge: false, jump: true }), LIMP_WEIGHT, [], () => [])).toBeNull();
+  expect(state).toEqual({ chargeSeq: 0, jumpReadySeq: 0 });
 });

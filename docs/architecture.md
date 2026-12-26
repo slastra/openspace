@@ -188,6 +188,12 @@ with the hull.
   is built, so `coreBonus` needs no other check. Rift works through
   `hullWeight`, which prediction shares. Losing a level 2 or 3 core drops a
   broken one.
+- **Engines** (`hullWeight` in `shared/src/hull.ts`): the ship's weight over its
+  engines' thrust, past `ENGINE_CARRIES`, is the one number behind speed, turn
+  rate and jump cooldown. It rides on every input as `weight`, so prediction
+  and server agree while engines are hurt or lost. No thrust gives
+  `LIMP_WEIGHT`, which also stops a jump. Pilots get a free engine when they
+  join and respawn (`addStarterEngine`), pirates in `designPirate`.
 - **Space jump** (`shared/src/jump.ts`): Space held sends `charge` on each
   input, letting go sends `jump`. 200u to 3200u by charge (0.1 to 2.5 s), at half
   speed meanwhile; 5 to 12 s cooldown by weight. Only the landing spot has to

@@ -1,3 +1,4 @@
+import { hullWeight } from "@openspace/shared";
 import { describe, expect, it } from "vitest";
 import { JUMP_RANGE_MIN } from "@openspace/shared";
 import { createTestWorld } from "../../server/src/testWorld.js";
@@ -18,15 +19,16 @@ describe("predicted space jump", () => {
     ["a giant rock", [[4000, 3000, 252]]],
   ] as [string, [number, number, number][]][])("lands where the client predicted, in %s", async (_name, rocks) => {
     const w = await createTestWorld();
-    const ship = w.addPlayer("a", 3000, 3000);
+    const ship = w.addPilot("a", 3000, 3000);
     ship.invulnerableUntil = 1e12;
-    const hull = HULL.map(([kind, gx, gy]) => w.addModule("a", kind, gx, gy));
+    for (const [kind, gx, gy] of HULL) w.addModule("a", kind, gx, gy);
+    const hull = [...w.state.modules.values()];
     const obstacles = rocks.map(([x, y, radius]) => {
       w.addAsteroid(x, y, radius, 60_000);
       return { x, y, radius };
     });
     const client = new LocalPrediction(3000, 3000, { hull: () => hull, obstacles: () => obstacles });
-    const weight = w.ctx.hulls.get("a")?.weight ?? hull.reduce((s, m) => s + (m.kind === "armor" ? 4 : m.kind === "hull" ? 1 : 3), 0);
+    const weight = hullWeight([...w.state.modules.values()]);
     // The server hears each input 5 ticks after the client made it.
     const wire: Parameters<typeof w.inputQueues.set>[1] = [];
     let worst = 0;
@@ -55,7 +57,7 @@ describe("predicted space jump", () => {
 
   it("survives its input being skipped, on both sides", async () => {
     const w = await createTestWorld();
-    const ship = w.addPlayer("a", 3000, 3000);
+    const ship = w.addPilot("a", 3000, 3000);
     const client = new LocalPrediction(3000, 3000);
     const send = (n: number) => {
       for (let i = 0; i < n; i++) w.inputQueues.get("a")!.push(...client.step(1 / 30 + 1e-9, { x: FAR, y: 3000 }, 0));

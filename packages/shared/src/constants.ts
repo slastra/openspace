@@ -74,11 +74,23 @@ export const JUMP_SHOCK_SPEED = 700;
 /** and can't steer for this long. */
 export const JUMP_SHOCK_MS = 400;
 
-/** Hull weight at which the ship flies at half speed. Drag is hyperbolic,
- *  1 / (1 + weight / this). */
+/** Module weight one engine carries before the ship slows down. */
+export const ENGINE_CARRIES = 12;
+/** What each unit past that, per engine, counts for in `hullWeight`. */
+export const OVERLOAD_WEIGHT = 2.5;
+/** `hullWeight` at its worst while an engine still runs: 30% speed. */
+export const MAX_ENGINE_WEIGHT = 233;
+/** `hullWeight` with no engine running: the core's own thrusters push the
+ *  ship along at 25% speed, and it can't jump. */
+export const LIMP_WEIGHT = 300;
+/** Share of its thrust an engine keeps on its last hit point. */
+export const ENGINE_HURT_THRUST = 0.5;
+
+/** Hull weight (see hullWeight) at which the ship flies at half speed. Drag is
+ *  hyperbolic, 1 / (1 + weight / this). */
 export const HULL_HALF_SPEED_WEIGHT = 100;
 /** Lowest speed factor hull weight can reach. */
-export const HULL_DRAG_FLOOR = 0.35;
+export const HULL_DRAG_FLOOR = 0.25;
 /** Turn rate (radians/s) of a bare core; weight slows it like it slows flight. */
 export const HULL_TURN_RATE = 14;
 /** Hull weight at which the ship turns at half that rate. */

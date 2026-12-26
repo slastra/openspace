@@ -1,5 +1,17 @@
 import { type CorePart, coreBonus } from "./cores.js";
-import { CORE_REACH, MODULE_CELL, MODULE_RADIUS, PLAYER_CONTACT_RADIUS, SUB_CORE_REACH } from "./constants.js";
+import {
+  CORE_REACH,
+  ENGINE_CARRIES,
+  ENGINE_HURT_THRUST,
+  LIMP_WEIGHT,
+  MAX_ENGINE_WEIGHT,
+  MODULE_CELL,
+  MODULE_RADIUS,
+  OVERLOAD_WEIGHT,
+  PLAYER_CONTACT_RADIUS,
+  SUB_CORE_REACH,
+} from "./constants.js";
+import { clamp, clamp01, lerp } from "./math.js";
 import { MODULE_KIND_META } from "./modules.js";
 
 /**
@@ -145,20 +157,6 @@ function joinedToCore<T extends HullCell>(modules: readonly T[]): T[] {
   return joined;
 }
 
-/** Where the engines go: the rearmost cell of each row, for the rows that
- *  reach within a cell of the stern. A bare core is its own stern. */
-export function sternCells(modules: Iterable<HullCell>): HullCell[] {
-  const rows = new Map([[0, 0]]);
-  let stern = 0;
-  for (const m of modules) {
-    rows.set(m.gy, Math.min(m.gx, rows.get(m.gy) ?? m.gx));
-    stern = Math.min(stern, m.gx);
-  }
-  const out: HullCell[] = [];
-  for (const [gy, gx] of rows) if (gx <= stern + 1) out.push({ gx, gy });
-  return out;
-}
-
 /** Distance from the core's center to the hull's farthest edge. */
 export function hullRadius(modules: Iterable<HullCell>): number {
   let r = PLAYER_CONTACT_RADIUS;
@@ -166,13 +164,39 @@ export function hullRadius(modules: Iterable<HullCell>): number {
   return r;
 }
 
-/** Total module weight; it slows the ship's flight and turning (movement.ts).
- *  A Rift core takes a share of it off. */
-export function hullWeight(modules: readonly ({ kind: string } & CorePart)[]): number {
-  let w = 0;
-  for (const m of modules) w += MODULE_KIND_META[m.kind]?.weight ?? 0;
-  // Engines carry weight, but can't lift a hull past weightless.
-  return Math.max(0, w) * (1 - coreBonus(modules, "rift"));
+/** A module as far as moving the ship goes. One without HP is whole. */
+export interface MassPart extends CorePart {
+  kind: string;
+  hp?: number;
+  maxHp?: number;
+  /** 0 or missing once it is built. */
+  completesAt?: number;
+}
+
+/** What this module pushes: 1 for a sound engine, less for a hurt one, and
+ *  nothing for one still being built or anything else. */
+export function engineThrust(m: MassPart): number {
+  if (m.kind !== "engine" || (m.completesAt ?? 0) > 0) return 0;
+  const health = m.maxHp ? clamp01((m.hp ?? m.maxHp) / m.maxHp) : 1;
+  return health > 0 ? lerp(ENGINE_HURT_THRUST, 1, health) : 0;
+}
+
+/**
+ * How heavy the ship is to its engines, which is what slows its flight, its
+ * turning (movement.ts) and its jump drive: the weight each engine carries
+ * past ENGINE_CARRIES. So a ship twice the size needs twice the engines. A
+ * Rift core takes a share of the weight off.
+ */
+export function hullWeight(modules: readonly MassPart[]): number {
+  let mass = 0;
+  let thrust = 0;
+  for (const m of modules) {
+    mass += MODULE_KIND_META[m.kind]?.weight ?? 0;
+    thrust += engineThrust(m);
+  }
+  if (thrust === 0) return LIMP_WEIGHT;
+  const each = (mass * (1 - coreBonus(modules, "rift"))) / thrust;
+  return clamp((each - ENGINE_CARRIES) * OVERLOAD_WEIGHT, 0, MAX_ENGINE_WEIGHT);
 }
 
 /** Whether any part of the hull comes within `reach` of a point. */

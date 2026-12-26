@@ -1,6 +1,6 @@
 import { upgradeCore, useCore } from "./simulation.js";
 import { describe, expect, it } from "vitest";
-import { CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld } from "@openspace/shared";
+import { ENGINE_CARRIES, OVERLOAD_WEIGHT, CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld } from "@openspace/shared";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
 const ARM = [1, 2, 3];
@@ -8,8 +8,8 @@ const ARM = [1, 2, 3];
 describe("ships in contact", () => {
   it("don't stay inside each other when they turn", async () => {
     const w = await createTestWorld();
-    const a = w.addPlayer("a", 6000, 6000);
-    const b = w.addPlayer("b", 6000, 6070);
+    const a = w.addPilot("a", 6000, 6000);
+    const b = w.addPilot("b", 6000, 6070);
     for (const p of [a, b]) {
       p.invulnerableUntil = 1e12;
       for (const i of ARM) w.addModule(p.id, "armor", i, 0);
@@ -43,8 +43,8 @@ function health(w: TestWorld, p: Player): number {
 
 async function facing(offset: number, ids: [string, string] = ["a", "b"]) {
   const w = await createTestWorld();
-  const a = w.addPlayer(ids[0], 5700, 6000);
-  const b = w.addPlayer(ids[1], 6300, 6000 + offset);
+  const a = w.addPilot(ids[0], 5700, 6000);
+  const b = w.addPilot(ids[1], 6300, 6000 + offset);
   b.rotation = Math.PI;
   for (const p of [a, b]) for (const [gx, gy] of BLOCK) w.addModule(p.id, "armor", gx, gy);
   const fly = (ticks: number, each?: () => void) => {
@@ -100,8 +100,8 @@ describe("ships crashing", () => {
 
   it("the lighter ship comes off worse", async () => {
     const w = await createTestWorld();
-    const big = w.addPlayer("a", 5700, 6000);
-    const small = w.addPlayer("b", 6100, 6000);
+    const big = w.addPilot("a", 5700, 6000);
+    const small = w.addPilot("b", 6100, 6000);
     for (const [gx, gy] of BLOCK) w.addModule("a", "armor", gx, gy);
     const before = [health(w, big), health(w, small)];
     for (let t = 0; t < 40; t++) {
@@ -122,8 +122,8 @@ describe("ships crashing", () => {
 
   it("an armored bow gives more than it takes", async () => {
     const w = await createTestWorld();
-    const ram = w.addPlayer("a", 5700, 6000);
-    const soft = w.addPlayer("b", 6300, 6000);
+    const ram = w.addPilot("a", 5700, 6000);
+    const soft = w.addPilot("b", 6300, 6000);
     soft.rotation = Math.PI;
     w.addModule("a", "armor", 1, 0);
     w.addModule("b", "hull", 1, 0);
@@ -143,7 +143,7 @@ describe("ships crashing", () => {
 describe("ships and rocks", () => {
   async function flyAt(rockY: number, ticks: number) {
     const w = await createTestWorld();
-    const a = w.addPlayer("a", 6000, 6000);
+    const a = w.addPilot("a", 6000, 6000);
     for (const [gx, gy] of BLOCK) w.addModule("a", "armor", gx, gy);
     w.addAsteroid(6400, rockY, 60, 1e6);
     const before = health(w, a);
@@ -349,10 +349,13 @@ describe("core types", () => {
   it("Rift makes the whole ship lighter", async () => {
     const { w, core } = await withCore("rift", 3);
     for (const y of [1, -1]) w.addModule("a", "armor", 0, y);
-    const hull = [...w.state.modules.values()];
-    expect(hullWeight(hull)).toBeCloseTo(hullWeight(hull.map((m) => ({ kind: m.kind }))) * 0.65);
+    for (const x of [-2, -3]) w.addModule("a", "armor", x, 0);
+    w.addModule("a", "engine", -1, 0);
+    const built = [...w.state.modules.values()];
+    const mass = built.reduce((sum, m) => sum + MODULE_KIND_META[m.kind]!.weight, 0);
+    expect(hullWeight(built)).toBeCloseTo((mass * 0.65 - ENGINE_CARRIES) * OVERLOAD_WEIGHT);
     core.level = 0;
-    expect(hullWeight(hull)).toBe(hull.reduce((sum, m) => sum + MODULE_KIND_META[m.kind]!.weight, 0));
+    expect(hullWeight(built)).toBeCloseTo((mass - ENGINE_CARRIES) * OVERLOAD_WEIGHT);
   });
 
   it("Harvest gets more out of the same rock", async () => {

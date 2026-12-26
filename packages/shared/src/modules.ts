@@ -103,12 +103,12 @@ export const CANNON: ModuleKindMeta = {
   fireArc: 0.3,
 };
 
-/** Engine: carries weight, so a big hull keeps its speed and its turning.
- *  Never makes a ship faster than a bare core. */
+/** Engine: a ship limps along without one, and a bigger one needs more to
+ *  keep its speed and its turning (hullWeight). Every ship starts with one. */
 export const ENGINE: ModuleKindMeta = {
   cost: 10,
-  hp: 70,
-  weight: -14,
+  hp: 110,
+  weight: 3,
   supplyContribution: 0,
   buildSeconds: 8,
   killBounty: 10,

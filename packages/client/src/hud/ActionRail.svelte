@@ -70,7 +70,7 @@
   <button
     type="button"
     class="act jump"
-    class:cooling={hud.jumpCooldown > 0}
+    class:cooling={hud.jumpCooldown > 0 || hud.speed.limping}
     style:--cooldown={hud.jumpCooldown}
     onpointerdown={jump.down}
     onpointerup={jump.up}

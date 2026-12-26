@@ -1,3 +1,4 @@
+import { hullWeight } from "@openspace/shared";
 import { describe, expect, it } from "vitest";
 import {
   firstCellHit,
@@ -26,7 +27,7 @@ const STEP = PLAYER_SPEED * TICK_DT;
 describe("physics", () => {
   it("moves the server ship exactly as fast as stepPlayer predicts", async () => {
     const w = await createTestWorld();
-    const p = w.addPlayer("a", 3000, 3000);
+    const p = w.addPilot("a", 3000, 3000);
     for (let i = 0; i < 60; i++) {
       w.pushInput("a", 9000, 3000);
       w.tick();
@@ -36,8 +37,8 @@ describe("physics", () => {
 
   it("lets a ship's own drones through its hull but blocks an enemy's", async () => {
     const w = await createTestWorld();
-    w.addPlayer("a", 3000, 3000);
-    w.addPlayer("b", 9000, 9000);
+    w.addPilot("a", 3000, 3000);
+    w.addPilot("b", 9000, 9000);
     for (let gx = 1; gx <= 4; gx++) w.addModule("a", "armor", gx, 0);
     const own = w.addUnit("a", "laser", 3090, 2960);
     const enemy = w.addUnit("b", "laser", 3090, 2940);
@@ -65,7 +66,7 @@ describe("hull flight", () => {
    *  the largest correction to position and heading. */
   async function fly(target: (i: number) => [number, number], ticks: number, rocks: [number, number, number][] = []) {
     const w = await createTestWorld();
-    const ship = w.addPlayer("a", 3000, 3000);
+    const ship = w.addPilot("a", 3000, 3000);
     ship.invulnerableUntil = 1e12; // this is about motion, not impact damage
     const cells = LOPSIDED.map(([kind, gx, gy]) => w.addModule("a", kind, gx, gy));
     const obstacles = rocks.map(([x, y, radius]) => {
@@ -108,7 +109,7 @@ describe("hull flight", () => {
 
   it("takes impact damage once from a rock it rests against", async () => {
     const w = await createTestWorld();
-    w.addPlayer("a", 3000, 3000);
+    w.addPilot("a", 3000, 3000);
     const m = w.addModule("a", "armor", 1, 0);
     w.addAsteroid(3200, 3000, 100, 60_000);
     for (let i = 0; i < 90; i++) {
@@ -123,7 +124,7 @@ describe("hull flight", () => {
     const { ship, cells } = await fly(() => [9000, 4000], 40);
     for (const m of cells) expect(worldToCell(ship, m.x, m.y)).toEqual({ gx: m.gx, gy: m.gy });
     const w = await createTestWorld();
-    const bare = w.addPlayer("a", 3000, 3000);
+    const bare = w.addPilot("a", 3000, 3000);
     for (let i = 0; i < 40; i++) {
       w.pushInput("a", 9000, 4000);
       w.tick();
@@ -133,11 +134,11 @@ describe("hull flight", () => {
 
   it("losing a module leaves the ship flying", async () => {
     const w = await createTestWorld();
-    const ship = w.addPlayer("a", 3000, 3000);
+    const ship = w.addPilot("a", 3000, 3000);
     const m = w.addModule("a", "turret", 1, 0);
     m.hp = 0;
     w.tick();
-    expect(w.state.modules.size).toBe(0);
+    expect(w.state.modules.size).toBe(1);
     expect(w.bodyRefs.has(m.id)).toBe(false);
     for (let i = 0; i < 10; i++) {
       w.pushInput("a", 9000, 3000);
@@ -148,7 +149,7 @@ describe("hull flight", () => {
 
   it("the world edge takes only the module that touches it", async () => {
     const w = await createTestWorld();
-    const ship = w.addPlayer("a", WORLD_WIDTH - 60, 3000);
+    const ship = w.addPilot("a", WORLD_WIDTH - 60, 3000);
     const near = w.addModule("a", "hull", -1, 0);
     const tip = w.addModule("a", "hull", 1, 0);
     // Stop with the arm over the edge but the core well short of it.
@@ -165,7 +166,7 @@ describe("hull flight", () => {
 describe("player input consumption", () => {
   it("moves one step per input and acks one input per tick", async () => {
     const w = await createTestWorld();
-    const p = w.addPlayer("a", 3000, 3000);
+    const p = w.addPilot("a", 3000, 3000);
     w.pushInput("a", 9000, 3000);
     w.pushInput("a", 9000, 3000);
     w.tick();
@@ -177,7 +178,7 @@ describe("player input consumption", () => {
 
   it("coasts through a starved tick and repays the step later", async () => {
     const w = await createTestWorld();
-    const p = w.addPlayer("a", 3000, 3000);
+    const p = w.addPilot("a", 3000, 3000);
     w.pushInput("a", 9000, 3000);
     w.tick(); // input 1
     w.tick(); // starved: coast on input 1, owe a step
@@ -194,7 +195,7 @@ describe("player input consumption", () => {
 
   it("drops a stale backlog instead of replaying it", async () => {
     const w = await createTestWorld();
-    const p = w.addPlayer("a", 3000, 3000);
+    const p = w.addPilot("a", 3000, 3000);
     for (let i = 0; i < 10; i++) w.pushInput("a", 9000, 3000);
     w.tick();
     // 10 queued, backlog cap 3: seq 1..7 are acked unsimulated, 8 applies.
@@ -206,30 +207,31 @@ describe("player input consumption", () => {
 describe("hull weight rides on the input", () => {
   it("floors a claimed weight at the ship's recent hull weight", async () => {
     const w = await createTestWorld();
-    const p = w.addPlayer("a", 3000, 3000);
+    const p = w.addPilot("a", 3000, 3000);
     for (let gx = 1; gx <= 4; gx++) w.addModule("a", "armor", gx, 0);
     w.pushInput("a", 9000, 3000, { weight: 0 }); // lying: "bare core"
     w.tick();
-    const weight = 4 * MODULE_KIND_META.armor!.weight;
+    const weight = hullWeight([...w.state.modules.values()]);
+    expect(weight).toBeGreaterThan(0);
     expect(p.x - 3000).toBeCloseTo(STEP * hullDragFactor(weight), 3);
   });
 
   it("matches the client's prediction while modules are being shot off", async () => {
     const w = await createTestWorld();
-    const p = w.addPlayer("a", 3000, 3000);
+    const p = w.addPilot("a", 3000, 3000);
     const mods = [1, 2, 3, 4].map((gx) => w.addModule("a", "armor", gx, 0));
     let predicted = { x: p.x, y: p.y, rotation: 0 };
     // The client stamps the weight from its latest snapshot, a few ticks old.
     const weights: number[] = [];
     for (let i = 0; i < 80; i++) {
-      weights.push(w.state.modules.size * MODULE_KIND_META.armor!.weight);
+      weights.push(hullWeight([...w.state.modules.values()]));
       const stale = weights[Math.max(0, weights.length - 4)]!;
       const input = w.pushInput("a", 9000, 3000, { weight: stale });
       predicted = stepPlayer(predicted, input, TICK_DT);
       if (i % 20 === 19) mods.pop()!.hp = 0;
       w.tick();
     }
-    expect(w.state.modules.size).toBe(0);
+    expect(w.state.modules.size).toBe(1);
     // Rapier stores positions as float32, hence 1 decimal (0.05u).
     expect(p.x).toBeCloseTo(predicted.x, 1);
   });

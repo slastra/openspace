@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   LODE_RADIUS,
   LODE_RING,
@@ -11,6 +11,8 @@ import {
   openShare,
   shortestAngleDelta,
   hullWeight,
+  hullDragFactor,
+  LIMP_WEIGHT,
 } from "@openspace/shared";
 import { PIRATE_STYLES, Pirates, SUB_CORE_BUDGET, bossDesign, designPirate, rankOf, shipWorth } from "./pirates.js";
 import { provoke } from "./grudges.js";
@@ -57,7 +59,8 @@ describe("designPirate", () => {
         const cost =
           modules.reduce((s, m) => s + (m.kind === "subcore" ? SUB_CORE_BUDGET : MODULE_KIND_META[m.kind]!.cost), 0) +
           drones.reduce((s, k) => s + UNIT_KIND_META[k]!.cost, 0);
-        expect(cost).toBeLessThanOrEqual(budget);
+        // The first engine is on the house.
+        expect(cost - MODULE_KIND_META.engine!.cost).toBeLessThanOrEqual(budget);
         expect(drones.reduce((s, k) => s + UNIT_KIND_META[k]!.supplyCost, 0)).toBeLessThanOrEqual(supply);
         expect(modules.length + drones.length).toBeGreaterThan(0);
       }
@@ -344,11 +347,93 @@ describe("a cannon chased from behind", () => {
   });
 });
 
-describe("engine", () => {
-  it("carries weight but never below nothing", () => {
-    const armor = { kind: "armor" };
-    const engine = { kind: "engine" };
-    expect(hullWeight([armor, armor, armor, armor, engine])).toBe(2);
-    expect(hullWeight([armor, engine])).toBe(0);
+describe("a pirate's course", () => {
+  /** Sharp turns taken back within a couple of seconds, over half a minute. */
+  async function dithers(style: number, pack: number) {
+    const w = await createTestWorld();
+    const pilot = w.addPlayer("a", 6000, 6000);
+    for (const [x, y, r] of [[6330, 6100, 50], [5700, 5800, 32], [6050, 6420, 50], [6300, 5600, 32]] as const) w.addAsteroid(x, y, r, 1e6);
+    const { pirates } = hire(w);
+    const ids = Array.from({ length: pack }, (_, i) => {
+      const at = { x: 6000 + 900 * Math.cos(i * 2.1 + 0.3), y: 6000 + 900 * Math.sin(i * 2.1 + 0.3) };
+      return pirates.spawn(180, PIRATE_STYLES[style]!, at)!;
+    });
+    const seen = ids.map(() => ({ turned: 0, extreme: 0, way: 0, at: -999, last: 0 }));
+    let count = 0;
+    for (let t = 0; t < 900; t++) {
+      if (t % 30 === 0) for (const id of ids) provoke(w.state, w.ctx, id, "a");
+      for (const p of [pilot, ...w.state.players.values(), ...w.state.modules.values()]) p.hp = p.maxHp;
+      pirates.update();
+      ids.forEach((id, i) => {
+        const input = w.inputQueues.get(id)!.at(-1)!;
+        const ship = w.state.players.get(id)!;
+        const s = seen[i]!;
+        const heading = Math.atan2(input.targetY - ship.y, input.targetX - ship.x);
+        s.turned += shortestAngleDelta(s.last, heading);
+        s.last = heading;
+        const off = s.turned - s.extreme;
+        if (off * s.way >= 0) {
+          if (Math.abs(off) > 0.7 || s.way !== 0) {
+            s.way = Math.sign(off) || s.way;
+            s.extreme = s.turned;
+          }
+        } else if (Math.abs(off) > 0.7) {
+          if (t - s.at < 75) count++;
+          s.at = t;
+          s.way *= -1;
+          s.extreme = s.turned;
+        }
+      });
+      w.tick();
+    }
+    return count / pack;
+  }
+
+  it("holds instead of swinging back and forth", async () => {
+    let seed = 1;
+    const random = vi.spyOn(Math, "random").mockImplementation(() => (seed = (seed * 16807) % 2147483647) / 2147483647);
+    const counts: number[] = [];
+    try {
+      for (const [style, pack] of [[0, 3], [1, 3], [2, 3], [3, 1], [3, 3]] as const) counts.push(await dithers(style, pack));
+    } finally {
+      random.mockRestore();
+    }
+    const average = counts.reduce((sum, n) => sum + n) / counts.length;
+    expect(average, counts.map((n) => n.toFixed(1)).join(" ")).toBeLessThan(3.5);
+  });
+});
+
+describe("engines", () => {
+  const some = (kind: string, n: number, extra = {}) => Array.from({ length: n }, () => ({ kind, ...extra }));
+
+  it("carry a small ship at full speed, and a big one needs more of them", () => {
+    expect(hullWeight([...some("engine", 1), ...some("hull", 6)])).toBe(0);
+    const big = some("armor", 12);
+    const by = [1, 2, 3, 4].map((n) => hullWeight([...big, ...some("engine", n)]));
+    expect(by).toEqual([...by].sort((a, b) => b - a));
+    // Twice the ship on twice the engines flies the same.
+    expect(hullWeight([...big, ...big, ...some("engine", 4)])).toBe(by[1]);
+  });
+
+  it("leave the ship limping when they are all gone, but never slower with one than without", () => {
+    expect(hullWeight([])).toBe(LIMP_WEIGHT);
+    expect(hullWeight(some("engine", 1, { completesAt: 5 }))).toBe(LIMP_WEIGHT);
+    expect(hullDragFactor(LIMP_WEIGHT)).toBeCloseTo(0.25);
+    expect(hullDragFactor(hullWeight([...some("armor", 200), ...some("engine", 1)]))).toBeGreaterThan(0.29);
+  });
+
+  it("push less when hurt", () => {
+    const flying = (hp: number) => hullWeight([...some("armor", 8), ...some("engine", 1, { hp, maxHp: 70 })]);
+    expect(flying(70)).toBeLessThan(flying(35));
+    expect(flying(35)).toBeLessThan(flying(1));
+  });
+
+  it("are aboard every pirate", () => {
+    for (const style of PIRATE_STYLES) {
+      for (const budget of [16, 40, 90, 180, 420]) {
+        const { modules } = designPirate(style, budget);
+        expect(hullDragFactor(hullWeight(modules))).toBeGreaterThan(0.7);
+      }
+    }
   });
 });

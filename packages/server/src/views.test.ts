@@ -7,8 +7,8 @@ import { recomputeViews } from "./views.js";
 /** Ann watching Bob's ship, 300u away and carrying one module. */
 async function watching() {
   const w = await createTestWorld();
-  w.addPlayer("ann", 12000, 12000);
-  const bob = w.addPlayer("bob", 12300, 12000);
+  w.addPilot("ann", 12000, 12000);
+  const bob = w.addPilot("bob", 12300, 12000);
   const module = w.addModule("bob", "armor", 1, 0);
   const seen = new Map([["ann", new Set<string>()]]);
   const clients = [{ sessionId: "ann", view: new StateView() }];

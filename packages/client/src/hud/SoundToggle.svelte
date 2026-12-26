@@ -30,7 +30,7 @@
 <style>
   .sound {
     position: absolute;
-    top: calc(var(--gutter-top) + 216px);
+    top: calc(var(--gutter-top) + 228px);
     right: var(--gutter-x);
     width: 34px;
     height: 34px;

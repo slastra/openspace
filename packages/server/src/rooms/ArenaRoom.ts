@@ -193,13 +193,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     addShip: (id, name, color, at) =>
       this.freeOwnerBits.length > 0 ? this.addShip(id, name, color, at) : null,
     removeShip: (id) => this.removeShip(id),
-    addModule: (ship, kind, gx, gy) => {
-      const m = this.spawnModule(ship, kind, gx, gy);
-      if (!m) return;
-      m.hp = m.maxHp;
-      // Due already: the next tick finishes it and adds its supply.
-      m.completesAt = this.state.serverTime;
-    },
+    addModule: (ship, kind, gx, gy) => this.addBuiltModule(ship, kind, gx, gy),
     addDrone: (ship, kind) => {
       ship.supplyUsed += UNIT_KIND_META[kind]?.supplyCost ?? 0;
       this.spawnUnit(ship.id, kind, ship.x, ship.y);
@@ -308,7 +302,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         ? meta.cost
         : moduleRecycleRefund(meta.cost, module.maxHp > 0 ? module.hp / module.maxHp : 0);
       player.credits += refund;
-      player.invested -= refund;
+      player.invested = Math.max(0, player.invested - refund);
       if (unfinished && meta.captured) player.hasCore = true;
       removeModule(this.state, module, this.bodyRefs, this.physics, this.simCtx);
     });
@@ -419,6 +413,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     const name = sanitizeName(options?.name, this.colorCursor);
     const color = PLAYER_COLORS[this.colorCursor % PLAYER_COLORS.length] ?? "#ffffff";
     const player = this.addShip(client.sessionId, name, color, openSpawnPoint(this.state));
+    this.addStarterEngine(player);
     if (DEV_SANDBOX) {
       player.credits = DEV_SANDBOX_CREDITS;
       player.supplyCap = DEV_SANDBOX_SUPPLY_CAP;
@@ -584,6 +579,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       this.physics,
       this.simCtx,
     );
+    for (const id of result.respawnedIds) {
+      const ship = this.state.players.get(id);
+      if (ship) this.addStarterEngine(ship);
+    }
     for (let i = 0; i < result.culledAsteroidIds.length; i++) {
       this.pendingAsteroidRespawnAt.push(now + ASTEROID_RESPAWN_DELAY_MS);
     }
@@ -730,6 +729,19 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       if (hullReaches(p, hullOf(this.simCtx, p.id).modules, x, y, MODULE_RADIUS)) return true;
     }
     return false;
+  }
+
+  /** The engine every pilot starts with, behind the core. */
+  private addStarterEngine(ship: Player) {
+    this.addBuiltModule(ship, "engine", -1, 0);
+  }
+
+  private addBuiltModule(ship: Player, kind: string, gx: number, gy: number) {
+    const m = this.spawnModule(ship, kind, gx, gy);
+    if (!m) return;
+    m.hp = m.maxHp;
+    // Due already: the next tick finishes it and adds its supply.
+    m.completesAt = this.state.serverTime;
   }
 
   private spawnModule(ship: Player, kind: string, gx: number, gy: number): Module | null {

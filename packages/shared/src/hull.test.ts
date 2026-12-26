@@ -9,7 +9,6 @@ import {
   hullReaches,
   openCells,
   resolveHull,
-  sternCells,
   worldToCell,
 } from "./hull.js";
 
@@ -122,16 +121,6 @@ describe("resolveHull", () => {
     expect(out.x).toBeCloseTo(100 - 30 - MODULE_RADIUS - 2 * MODULE_CELL, 0);
     expect(out.y).toBeCloseTo(0, 6);
     expect(resolveHull({ x: 0, y: 0, rotation: Math.PI }, modules, [rock])).toEqual({ x: 0, y: 0 });
-  });
-});
-
-describe("sternCells", () => {
-  it("is the core while the ship is bare", () => {
-    expect(sternCells([])).toEqual([spot(0, 0)]);
-  });
-  it("follows the back edge and skips rows well forward of it", () => {
-    const hull = [cell(-1, 0), spot(-2, 0), spot(-1, 1), spot(0, 1), spot(0, -1), spot(1, 0)];
-    expect(sternCells(hull)).toEqual([spot(-2, 0), spot(-1, 1)]);
   });
 });
 

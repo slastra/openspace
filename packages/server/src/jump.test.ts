@@ -23,7 +23,7 @@ function jump(w: TestWorld, id: string, ticks: number, y = 3000) {
 describe("space jump", () => {
   it("moves the ship and its modules at once, without it counting as speed", async () => {
     const w = await createTestWorld();
-    const ship = w.addPlayer("a", 3000, 3000);
+    const ship = w.addPilot("a", 3000, 3000);
     const m = w.addModule("a", "armor", 1, 0);
     jump(w, "a", JUMP_FULL_CHARGE_TICKS);
     expect(ship.jumpCount).toBe(1);
@@ -38,7 +38,7 @@ describe("space jump", () => {
 
   it("holds a client that skips sequence numbers to the clock", async () => {
     const w = await createTestWorld();
-    const ship = w.addPlayer("a", 3000, 3000);
+    const ship = w.addPilot("a", 3000, 3000);
     const queue = w.inputQueues.get("a")!;
     const send = (seq: number, flags: { charge?: boolean; jump?: boolean }) => {
       queue.push({ seq, targetX: FAR, targetY: 3000, charge: false, jump: false, weight: 0, ...flags });
@@ -60,8 +60,8 @@ describe("space jump", () => {
 
   it("throws enemy drones back unharmed, and leaves its own alone", async () => {
     const w = await createTestWorld();
-    const ship = w.addPlayer("a", 3000, 3000);
-    w.addPlayer("b", 3200, 5000).invulnerableUntil = 1e12;
+    const ship = w.addPilot("a", 3000, 3000);
+    w.addPilot("b", 3200, 5000).invulnerableUntil = 1e12;
     w.holdEscorts("b");
     for (let i = 0; i < JUMP_MIN_CHARGE_TICKS; i++) {
       w.pushInput("a", FAR, 3000, { charge: true });
@@ -84,8 +84,8 @@ describe("space jump", () => {
 
   it("doesn't land on another ship", async () => {
     const w = await createTestWorld();
-    const ship = w.addPlayer("a", 3000, 3000);
-    const other = w.addPlayer("b", 3000 + JUMP_RANGE_MAX + 200, 3000);
+    const ship = w.addPilot("a", 3000, 3000);
+    const other = w.addPilot("b", 3000 + JUMP_RANGE_MAX + 200, 3000);
     for (let gx = 1; gx <= 3; gx++) w.addModule("b", "armor", -gx, 0);
     jump(w, "a", JUMP_FULL_CHARGE_TICKS + 8);
     expect(ship.jumpCount).toBe(1);
@@ -95,7 +95,7 @@ describe("space jump", () => {
 
   it("starts fresh after a death", async () => {
     const w = await createTestWorld();
-    const ship = w.addPlayer("a", 3000, 3000);
+    const ship = w.addPilot("a", 3000, 3000);
     jump(w, "a", 10);
     expect(ship.jumpReadySeq).toBeGreaterThan(0);
     ship.hp = 0;

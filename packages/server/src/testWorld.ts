@@ -37,7 +37,10 @@ export interface TestWorld {
   inputQueues: Map<string, PlayerInput[]>;
   ctx: SimContext;
   ownerBits: Map<string, number>;
+  /** A ship with no modules: it limps (hullWeight) until it gets an engine. */
   addPlayer(id: string, x: number, y: number): Player;
+  /** A ship as pilots start out: a core with one engine behind it. */
+  addPilot(id: string, x: number, y: number): Player;
   addUnit(ownerId: string, kind: string, x: number, y: number): Unit;
   /** A finished module on `ownerId`'s ship. */
   addModule(ownerId: string, kind: string, gx: number, gy: number): Module;
@@ -122,6 +125,11 @@ export async function createTestWorld(): Promise<TestWorld> {
           ownerBit: bit,
         }),
       );
+      return p;
+    },
+    addPilot(id, x, y) {
+      const p = world.addPlayer(id, x, y);
+      world.addModule(id, "engine", -1, 0);
       return p;
     },
     addUnit(ownerId, kind, x, y) {

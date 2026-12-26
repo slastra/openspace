@@ -116,6 +116,16 @@
         <div class="fill supply {supplyState}" style:width="{supplyPct}%"></div>
       </div>
     </div>
+
+    <div class="meter">
+      <div class="meter-head">
+        <span class="hud-label">Speed</span>
+        <span class="num" class:limping={hud.speed.limping}>{hud.speed.percent}<span class="dim">%</span></span>
+      </div>
+      <div class="track thin">
+        <div class="fill supply" class:high={hud.speed.percent < 60} class:full={hud.speed.limping} style:width="{hud.speed.percent}%"></div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -243,6 +253,9 @@
   .dim {
     color: var(--text-faint);
     font-weight: 500;
+  }
+  .limping {
+    color: var(--danger);
   }
   .shield-num {
     color: var(--shield);
@@ -385,11 +398,9 @@
     .meter-head {
       gap: 8px;
     }
-    /* Out of room on a small phone: the bar already shows the proportion. */
-    @media (--slim) {
-      .dim {
-        display: none;
-      }
+    /* No room for three: the bar already shows the proportion. */
+    .dim {
+      display: none;
     }
   }
 </style>

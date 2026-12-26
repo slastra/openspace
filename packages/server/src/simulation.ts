@@ -34,6 +34,7 @@ import {
   hullRadius,
   hullReaches,
   hullWeight,
+  LIMP_WEIGHT,
   looseModules,
   MAX_HULL_RADIUS,
   SUB_CORE_BLAST_DAMAGE,
@@ -132,7 +133,7 @@ export interface Hull {
   radius: number;
 }
 
-const BARE_HULL: Hull = { modules: [], weight: 0, radius: PLAYER_CONTACT_RADIUS };
+const BARE_HULL: Hull = { modules: [], weight: LIMP_WEIGHT, radius: PLAYER_CONTACT_RADIUS };
 
 /** What the rest of its ship casts on each gun, kept until the hull changes. */
 const shadowCache = new WeakMap<Module, { hull: string; shadows: Shadow[] }>();
@@ -185,6 +186,8 @@ export function positionModule(m: Module, ship: Player) {
  * bounties, etc.); pulled out and zeroed each tick.
  */
 export interface TickResult {
+  /** Pilots who came back to life this tick, as bare cores. */
+  respawnedIds: string[];
   culledAsteroidIds: string[];
   events: TickEvent[];
 }
@@ -2063,6 +2066,7 @@ function cullAndRespawn(
 
   // Mined-out asteroids → removed. Credit reward already streamed during
   // mining (see mineAsteroids); destruction itself awards nothing extra.
+  const respawnedIds: string[] = [];
   const culledAsteroidIds: string[] = [];
   for (const [id, asteroid] of state.asteroids) {
     if (asteroid.hp > 0) continue;
@@ -2166,6 +2170,7 @@ function cullAndRespawn(
     player.invulnerableUntil = state.serverTime + SPAWN_INVULN_MS;
     player.credits = STARTING_CREDITS;
     player.invested = 0;
+    respawnedIds.push(id);
   }
 
   // Stale-focus sweep: a designated target may have died, been
@@ -2181,6 +2186,6 @@ function cullAndRespawn(
     player.focusTargetId = "";
   }
 
-  return { culledAsteroidIds, events: ctx.pendingEvents };
+  return { respawnedIds, culledAsteroidIds, events: ctx.pendingEvents };
 }
 

@@ -8,6 +8,7 @@ import {
   JUMP_MIN_CHARGE_TICKS,
   JUMP_RANGE_MAX,
   JUMP_RANGE_MIN,
+  LIMP_WEIGHT,
   PLAYER_INPUT_DEADZONE,
   TICK_RATE_HZ,
   WORLD_HEIGHT,
@@ -114,6 +115,10 @@ export function stepJump(
   obstacles: () => Iterable<CircleObstacle>,
   maxTicks = Infinity,
 ): { x: number; y: number } | null {
+  if (weight >= LIMP_WEIGHT) {
+    state.chargeSeq = 0; // no engine to jump with
+    return null;
+  }
   if (input.charge) {
     if (state.chargeSeq === 0 && input.seq >= state.jumpReadySeq) state.chargeSeq = input.seq;
     return null;
