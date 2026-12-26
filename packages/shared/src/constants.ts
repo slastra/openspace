@@ -215,6 +215,9 @@ export const ASTEROID_TIERS: AsteroidTier[] = [
   { radius: 50, hp: 160, weight: 15 }, // large
   { radius: 252, hp: 2400, weight: 5 }, // giant — rare, very juicy
 ];
+/** Share of a turret's damage that drones near the one it hit take. */
+export const BURST_SHARE = 0.6;
+
 // --- The mother lode (server/src/lode.ts). ---
 /** Radius of its rock, before it is drained. */
 export const LODE_RADIUS = 110;

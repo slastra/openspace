@@ -46,13 +46,13 @@ const MUTE_KEY = "openspace.muted";
 
 // Per-sound throttle (min ms between plays) and base gain.
 const RULES: Record<SfxName, { gap: number; gain: number }> = {
-  laser: { gap: 45, gain: 0.16 },
-  gun: { gap: 40, gain: 0.12 },
+  laser: { gap: 45, gain: 0.24 },
+  gun: { gap: 40, gain: 0.19 },
   cannon: { gap: 80, gain: 0.35 },
-  hit: { gap: 35, gain: 0.12 },
+  hit: { gap: 35, gain: 0.24 },
   explode: { gap: 60, gain: 0.35 },
-  bigExplode: { gap: 200, gain: 0.7 },
-  crash: { gap: 90, gain: 0.6 },
+  bigExplode: { gap: 200, gain: 0.5 },
+  crash: { gap: 90, gain: 0.42 },
   mineral: { gap: 110, gain: 0.12 },
   spawn: { gap: 70, gain: 0.12 },
   build: { gap: 100, gain: 0.35 },
@@ -62,11 +62,11 @@ const RULES: Record<SfxName, { gap: number; gain: number }> = {
   emote: { gap: 100, gain: 0.2 },
   respawn: { gap: 500, gain: 0.25 },
   charge: { gap: 110, gain: 0.16 },
-  jump: { gap: 120, gain: 0.5 },
-  jumpReady: { gap: 300, gain: 0.14 },
+  jump: { gap: 120, gain: 0.38 },
+  jumpReady: { gap: 300, gain: 0.2 },
   lode: { gap: 1000, gain: 0.3 },
   claim: { gap: 400, gain: 0.26 },
-  contest: { gap: 600, gain: 0.24 },
+  contest: { gap: 600, gain: 0.34 },
   click: { gap: 40, gain: 0.12 },
 };
 

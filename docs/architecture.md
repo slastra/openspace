@@ -10,7 +10,7 @@ packages/shared/      cross-process source of truth
   constants.ts        world dims, tick rate, gameplay tunables
   kinds.ts            UNIT_KIND_META — rammer / miner / gunner / laser / repair / shielder
   modules.ts          MODULE_KIND_META: hull / armor / turret / bay / medbay / engine / cannon / subcore, recycle and salvage math
-  hull.ts             hull grid: cell transforms, placement, break-off, line of fire, push-out
+  hull.ts             hull grid: cell transforms, placement, break-off, line of fire, push-out, does-it-fit
   combat.ts           Combatant union; type guards; targeting helpers
   formation.ts        sunflower-disc formation slot layout
   movement.ts         stepPlayer (flight and turning, used by server and client prediction)
@@ -25,6 +25,7 @@ packages/server/
                       explosions → wreckage claim → cull/break-off,
                       with a transient event channel (kills, module bounties)
   pirates.ts          ships without a pilot: designs, arrivals, hunting, the Dreadnought
+  lode.ts             the mother lode: when and where it appears, who holds it, what it pays
   carrier.ts          drone launch, recall, docking and docked healing
   behaviors.ts        per-kind targeting + engage-velocity registry
   formation.ts        per-anchor formation frame, slot assignment, steering
@@ -158,7 +159,8 @@ with the hull.
   the 900u control range. A pulsing crosshair marks the target. The server
   clears it on death or when it no longer resolves.
 - **Modules**: hull (Q) is cheap and light and adds 3 supply, armor (W) is tough and heavy,
-  turrets (E) are 19 DPS hitscan, bays (R) launch drones, medbays (T) heal
+  turrets (E) are 19 DPS hitscan at 440u and a shot at a drone also hurts
+  those within `burstRadius` for `BURST_SHARE` of it, bays (R) launch drones, medbays (T) heal
   modules and drones within 200u. Recycling (X) refunds up to 75% of cost,
   scaled by remaining HP, and is refused if it would cut off other modules.
 - **Construction**: a new module does nothing until its `buildSeconds` are
@@ -190,8 +192,15 @@ with the hull.
     doesn't get to see them: the view stays on the ship, and once the
     landing is off screen or past `JUMP_SIGHT` (900u) the marker and the minimap
     only show the heading.
+  - `jumpLanding` tries many spots, so it only asks `hullFitter` whether the hull
+    fits. Solving the push-out at each spot stalled the server for up to 0.4 s.
   - Clients tell a jump from flight by `jumpCount` and restart interpolation.
   - Enemy drones near the landing are thrown back and can't steer for 0.4 s.
+- **Mother lode** (`server/src/lode.ts`): a `rich` asteroid nobody can mine. It is
+  announced 25 s before it opens, then pays `LODE_RATE` a second from a pool of
+  `LODE_POOL` to whoever is alone within `LODE_RING`. Pirates count as one side,
+  and one of them flies there to sit in it (`pickClaimant` in `pirates.ts`). It
+  is usually outside everyone's view, so clients follow it by `lode` events.
 - **Spawn safety**: ships spawn at the most open of several random points
   near the center, with 20 s of damage immunity for the whole hull (shown
   as a pulsing alpha).

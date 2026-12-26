@@ -7,6 +7,7 @@ import {
   COLLISION_DAMAGE_MAX,
   COLLISION_DAMAGE_MIN,
   COLLISION_DAMAGE_PER_SPEED,
+  BURST_SHARE,
   CREDITS_PER_ASTEROID_HP,
   MAX_PROJECTILES_PER_ROOM,
   PLAYER_CONTACT_RADIUS,
@@ -1328,10 +1329,21 @@ function runModuleAbilities(state: ArenaState, ctx: SimContext) {
     const dx = target.x - s.x;
     const dy = target.y - s.y;
     if (dx * dx + dy * dy > range * range) continue;
-    damage(lineOfFire(s, target, state, ctx), dmg, s.ownerId, ctx, state);
+    const hit = lineOfFire(s, target, state, ctx);
+    damage(hit, dmg, s.ownerId, ctx, state);
+    if (isUnit(hit) && meta.burstRadius) burst(hit, meta.burstRadius, dmg * BURST_SHARE, s.ownerId, state, ctx);
     ctx.moduleCooldownById.set(s.id, cd);
     s.fireCount = (s.fireCount + 1) & 0xffff;
   }
+}
+
+/** A turret's shot goes off among drones: those close to the one it hit are
+ *  hurt too. It is what a few guns have against a big swarm. */
+function burst(at: Unit, radius: number, amount: number, attackerId: string, state: ArenaState, ctx: SimContext) {
+  ctx.grids.combatants.forEachOtherTeamInRadius(attackerId, at.x, at.y, radius, (c) => {
+    if (c === at || !isUnit(c) || c.hp <= 0 || isInert(c) || !mayAttack(state, attackerId, c.ownerId)) return;
+    if (Math.hypot(c.x - at.x, c.y - at.y) <= radius) damage(c, amount, attackerId, ctx, state);
+  });
 }
 
 /** What a gun fixed to the hull should shoot at: the nearest enemy inside its

@@ -367,9 +367,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
     range: number,
     color: string,
     volume: number,
-  ) {
+  ): { x: number; y: number } | null {
     const target = resolveRenderedPosition(targetId, local, net.sessionId, remotes, units, modules);
-    if (!target) return;
+    if (!target) return null;
     const shipId = modules.get(targetId)?.ownerId ?? units.get(targetId)?.ownerId ?? targetId;
     const ship = shipId === net.sessionId ? local : remotes.get(shipId);
     const end = (ship && ship.hp > 0 && firstCellHit(ship.pose, hulls.of(shipId), from, target)) || target;
@@ -378,6 +378,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     const intensity = range > 0 ? Math.max(0.3, 1 - 0.7 * (dist / range)) : 1;
     effects.add(createBeam(from.x, from.y, end.x, end.y, color, intensity));
     sfx.play("laser", { x: from.x, y: from.y, volume });
+    return end;
   }
 
   /** Whether something removed at (x, y) just went out of view: the server
@@ -861,8 +862,12 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // as the laser unit (see onUnitUpdate); spawn the beam at the
       // module's current position to the target's rendered spot.
       if (snap.fireCount !== s.lastFireCount && snap.targetId) {
-        const range = MODULE_KIND_META[s.kind]?.abilityRange ?? 0;
-        fireBeam({ x: s.worldX, y: s.worldY }, snap.targetId, range, s.color, 1.3);
+        const meta = MODULE_KIND_META[s.kind];
+        const end = fireBeam({ x: s.worldX, y: s.worldY }, snap.targetId, meta?.abilityRange ?? 0, s.color, 1.3);
+        // Among drones the shot bursts: show how far it reaches.
+        if (end && meta?.burstRadius && units.has(snap.targetId)) {
+          effects.add(createBulletPop(end.x, end.y, s.color, meta.burstRadius));
+        }
       }
       if (snap.hp < s.hp) hitFeedback(s.worldX, s.worldY, s.color);
       s.applyServerUpdate(snap);

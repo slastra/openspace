@@ -137,9 +137,9 @@ export const LASER: UnitKindMeta = {
   formationSpeed: 500,
   // Acquisition radius matches firing range — laser only locks on what it
   // can actually shoot from its formation orbit (it never breaks station).
-  aggroRadius: 560,
+  aggroRadius: 460,
   releaseRadius: 600,
-  abilityRange: 560,
+  abilityRange: 460,
   abilityCooldownSeconds: 1.6,
   abilityDamage: 14,
   // Turret-like aim delay: barrel swings toward target at ~286°/sec and only

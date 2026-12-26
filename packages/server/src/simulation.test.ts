@@ -3,6 +3,7 @@ import {
   firstCellHit,
   PLAYER_SPEED,
   Projectile,
+  BURST_SHARE,
   MODULE_BUILD_START_HP_FRAC,
   MODULE_KIND_META,
   PLAYER_CONTACT_RADIUS,
@@ -614,6 +615,35 @@ describe("hull combat", () => {
     expect(turret.fireCount).toBeGreaterThan(0);
     expect(other.hp).toBeLessThan(other.maxHp);
     expect(foe.hp).toBe(foe.maxHp);
+  });
+
+  it("a turret's shot bursts among drones, and leaves its own and far ones alone", async () => {
+    const w = await createTestWorld();
+    w.addPlayer("a", 3000, 3000);
+    w.addPlayer("b", 6000, 3000);
+    const turret = w.addModule("a", "turret", 1, 0);
+    const at = (id: string, x: number, y: number) => {
+      const u = w.addUnit(id, "miner", x, y);
+      return { u, x, y };
+    };
+    const hit = at("b", 3200, 3000);
+    const near = at("b", 3260, 3000);
+    const far = at("b", 3370, 3000);
+    const own = at("a", 3230, 3050);
+    for (let i = 0; i < 60 && turret.fireCount === 0; i++) {
+      for (const { u, x, y } of [hit, near, far, own]) {
+        w.bodyRefs.get(u.id)!.body.setTranslation({ x, y }, true);
+        u.x = x;
+        u.y = y;
+      }
+      w.tick();
+    }
+    expect(turret.fireCount).toBe(1);
+    const dmg = MODULE_KIND_META["turret"]!.abilityDamage!;
+    expect(hit.u.maxHp - hit.u.hp).toBeCloseTo(dmg);
+    expect(near.u.maxHp - near.u.hp).toBeCloseTo(dmg * BURST_SHARE);
+    expect(far.u.hp).toBe(far.u.maxHp);
+    expect(own.u.hp).toBe(own.u.maxHp);
   });
 
   it("a cannon needs the cells in front of it clear", async () => {

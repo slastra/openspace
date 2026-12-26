@@ -33,6 +33,8 @@ export interface ModuleKindMeta {
   abilityDamage?: number;
   /** Cooldown between shots in seconds (weapon modules only). */
   abilityCooldownSeconds?: number;
+  /** Its shot at a drone also hurts the drones within this distance. */
+  burstRadius?: number;
   /** Set on guns fixed to the hull: they fire a shell at this speed instead
    *  of an instant beam, and only at targets ahead of the bow. */
   shellSpeed?: number;
@@ -72,21 +74,22 @@ export const ARMOR: ModuleKindMeta = {
  *  ship isn't in the way of (19 DPS). */
 export const TURRET: ModuleKindMeta = {
   cost: 20,
-  hp: 80,
+  hp: 120,
   weight: 3,
   supplyContribution: 0,
   buildSeconds: 12,
   killBounty: 20,
-  abilityRange: 400,
+  abilityRange: 440,
   abilityDamage: 14,
   abilityCooldownSeconds: 0.75,
+  burstRadius: 90,
 };
 
 /** Cannon: heavy shells straight ahead, from beyond a turret's reach. The pilot aims it by turning the
  *  ship, and armor or anything else in the way takes the hit (28 DPS). */
 export const CANNON: ModuleKindMeta = {
   cost: 20,
-  hp: 110,
+  hp: 150,
   weight: 5,
   supplyContribution: 0,
   buildSeconds: 12,
