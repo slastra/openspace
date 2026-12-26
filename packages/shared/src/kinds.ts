@@ -53,6 +53,8 @@ export interface UnitKindMeta {
   shieldRegenPerSec?: number;
   /** Asteroid HP drained per second while in mining range. Only set on mining kinds. */
   miningDps?: number;
+  /** Minerals it holds before it has to fly home and unload. */
+  cargo?: number;
   /** Search radius for asteroids. Only set on mining kinds. */
   miningRange?: number;
   /** Extra distance beyond (unit + asteroid) radii at which mining still ticks. */
@@ -110,7 +112,8 @@ export const MINER: UnitKindMeta = {
   formationSpeed: 500,
   aggroRadius: 600,
   releaseRadius: 900,
-  miningDps: 20,
+  miningDps: 30,
+  cargo: 10,
   miningRange: 600,
   miningReach: 6,
   // Industrial fuel tank — small pop, mostly cosmetic.

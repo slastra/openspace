@@ -41,6 +41,9 @@ near an asteroid, and spend what they bring in on modules and drones.
 - **A placed core lets your ship grow.** Each opens a new circle to build in, and they
   can be chained, up to four. Lose one and everything only it reached breaks
   off, so overlap them or guard them.
+- **Miners haul.** Each fills up with 10 minerals, flies back to a bay or your
+  core, and you are paid when it docks. Shoot one down and it drops its load for
+  whoever gets there first. More bays send them out again sooner.
 - **Upgrade instead of growing.** With turret, cannon, bay, medbay, engine or
   shield generator in hand, click one you already have. Level 2 costs twice its price and does 1.5
   times as much, level 3 costs five times its price more and does 2.25 times as

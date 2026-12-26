@@ -194,6 +194,10 @@ with the hull.
   and server agree while engines are hurt or lost. No thrust gives
   `LIMP_WEIGHT`, which also stops a jump. Pilots get a free engine when they
   join and respawn (`addStarterEngine`), pirates in `designPirate`.
+- **Mining**: `mineWithUnits` fills `Unit.hold` up to the kind's `cargo`, a full
+  miner returns (`shouldReturn` in `carrier.ts`), and docking pays (`unload`).
+  `Unit.cargo` is the whole-number part, all that clients need. Ships touching a
+  rock still mine a little straight into their account.
 - **Upgrades** (`shared/src/modules.ts`): `upgrade-module` pays `upgradeCost`
   and sets `Module.upgradesAt`; `advanceConstruction` raises the level then.
   `modulePower` scales damage, healing, launches and thrust, `moduleMaxHp` the HP.

@@ -1,6 +1,6 @@
 import { upgradeCore, useCore } from "./simulation.js";
 import { describe, expect, it } from "vitest";
-import { ENGINE_CARRIES, OVERLOAD_WEIGHT, CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld } from "@openspace/shared";
+import { ENGINE_CARRIES, OVERLOAD_WEIGHT, CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld, CREDITS_PER_ASTEROID_HP } from "@openspace/shared";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
 const ARM = [1, 2, 3];
@@ -363,9 +363,9 @@ describe("core types", () => {
       const { w } = await withCore("harvest", level);
       const rock = w.addAsteroid(6000, 6200, 40, 1e4);
       const miner = w.addUnit("a", "miner", 6000, 6200 - 40 - UNIT_KIND_META.miner!.contactRadius);
-      for (let i = 0; i < 90; i++) w.tick();
+      for (let i = 0; i < 300; i++) w.tick();
       expect(miner.hp).toBeGreaterThan(0);
-      return (w.state.players.get("a")!.credits + (w.ctx.creditAccrual.get("a") ?? 0)) / (1e4 - rock.hp);
+      return (w.state.players.get("a")!.credits + (w.ctx.creditAccrual.get("a") ?? 0)) / (1e4 - rock.hp - miner.hold / CREDITS_PER_ASTEROID_HP);
     };
     const [plain, third] = await Promise.all([mined(0), mined(3)]);
     expect(third! / plain!).toBeCloseTo(1.5, 1);

@@ -208,6 +208,46 @@ describe("carrier drones", () => {
     expect(deployed(w)).toBe(0);
   });
 
+  it("miners carry a load home, and are paid when they dock", async () => {
+    const { w, ship, drones } = await carrier("miner", 1);
+    w.addAsteroid(3300, 3000, 60, 5000);
+    const load = UNIT_KIND_META.miner!.cargo!;
+    const paid = () => w.ctx.creditAccrual.get(ship.id) ?? 0;
+    let most = 0;
+    for (let i = 0; i < 20 * TICK_RATE_HZ; i++) {
+      const before = paid();
+      w.tick();
+      const m = drones[0]!;
+      most = Math.max(most, m.hold);
+      if (paid() > before) expect([m.docked, m.hold, m.cargo]).toEqual([true, 0, 0]);
+    }
+    expect(most).toBeCloseTo(load, 3);
+    expect(paid()).toBeGreaterThanOrEqual(2 * load);
+    expect(paid() / load).toBeCloseTo(Math.round(paid() / load), 3);
+  });
+
+  it("a miner shot down drops what it carried", async () => {
+    const { w, drones } = await carrier("miner", 1);
+    w.addAsteroid(3300, 3000, 60, 5000);
+    for (let i = 0; i < 300 && drones[0]!.cargo < 5; i++) w.tick();
+    drones[0]!.hp = 0;
+    w.tick();
+    const wreck = [...w.state.wreckages.values()][0]!;
+    expect(wreck.credits).toBe(5);
+    const b = w.addPlayer("b", wreck.x, wreck.y);
+    w.tick();
+    expect(b.credits).toBe(5);
+  });
+
+  it("a full miner gets clear of its rock whichever side it is on", async () => {
+    const { w, ship, drones } = await carrier("miner", 2);
+    for (const x of [-1, -2]) w.addModule("a", "bay", x, 0);
+    w.addAsteroid(3000 + 260, 3000 + 260, 45, 5000);
+    for (let i = 0; i < 25 * TICK_RATE_HZ; i++) w.tick();
+    expect(w.ctx.creditAccrual.get(ship.id) ?? 0).toBeGreaterThan(40);
+    expect(drones.every((d) => d.returnSeconds < 5)).toBe(true);
+  });
+
   it("spill out as orphans when their ship dies, docked ones included", async () => {
     const { w, ship } = await carrier("gunner", 6);
     ship.hp = 0;

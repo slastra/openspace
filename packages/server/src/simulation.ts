@@ -118,7 +118,7 @@ import {
   setColliderOwnerBit,
   stepWorld,
 } from "./physics.js";
-import { CarrierState, homeTarget, runCarriers, undock } from "./carrier.js";
+import { CarrierState, homeTarget, load, runCarriers, undock } from "./carrier.js";
 import { KindBehavior, Velocity, lookupKind } from "./behaviors.js";
 import {
   FormationState,
@@ -1752,7 +1752,7 @@ function mineAsteroids(
   bodyRefs: Map<string, BodyRef>,
 ) {
   minedThisTick.clear();
-  mineWithUnits(state, ctx);
+  mineWithUnits(state);
   mineWithShips(state, ctx);
   // A mined rock shrinks: keep its collider at the size clients draw it.
   for (const asteroid of minedThisTick) {
@@ -1764,8 +1764,7 @@ function mineAsteroids(
   }
 }
 
-function mineWithUnits(state: ArenaState, ctx: SimContext) {
-  const { creditAccrual } = ctx;
+function mineWithUnits(state: ArenaState) {
   for (const unit of state.units.values()) {
     if (unit.hp <= 0) continue;
     if (isInert(unit)) continue;
@@ -1782,15 +1781,14 @@ function mineWithUnits(state: ArenaState, ctx: SimContext) {
     const dx = asteroid.x - unit.x;
     const dy = asteroid.y - unit.y;
     if (dx * dx + dy * dy > reach * reach) continue;
-    const damage = Math.min(asteroid.hp, dps * TICK_DT);
+    // Only as much as still fits aboard. A full one goes home (carrier.ts).
+    const room = ((meta!.cargo ?? 0) - unit.hold) / CREDITS_PER_ASTEROID_HP;
+    const damage = Math.min(asteroid.hp, dps * TICK_DT, room);
+    if (damage <= 0) continue;
     asteroid.hp = Math.max(0, asteroid.hp - damage);
     asteroid.lastHitBy = unit.ownerId;
     minedThisTick.add(asteroid);
-    if (unit.ownerId) {
-      const prev = creditAccrual.get(unit.ownerId) ?? 0;
-      const bonus = coreBonus(hullOf(ctx, unit.ownerId).modules, "harvest");
-      creditAccrual.set(unit.ownerId, prev + damage * CREDITS_PER_ASTEROID_HP * (1 + bonus));
-    }
+    load(unit, unit.hold + damage * CREDITS_PER_ASTEROID_HP);
   }
 }
 
@@ -2093,6 +2091,8 @@ function cullAndRespawn(
       owner.supplyUsed = Math.max(0, owner.supplyUsed - cost);
       owner.ownedUnitCount = Math.max(0, owner.ownedUnitCount - 1);
     }
+    // A miner drops what it had aboard, for whoever gets there first.
+    if (owner && unit.cargo > 0) dropWreckage(state, ctx, owner, unit.x, unit.y, unit.cargo, 0);
     const ref = bodyRefs.get(id);
     if (ref) removeBody(phys, ref);
     bodyRefs.delete(id);

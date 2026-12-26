@@ -11,6 +11,7 @@ import {
   isInert,
   lookupCombatant,
   MODULE_KIND_META,
+  coreBonus,
   modulePower,
   teamOf,
 } from "@openspace/shared";
@@ -150,9 +151,27 @@ export function runCarriers(
       unit.targetId = "";
       unit.returnSeconds += TICK_DT;
       const dock = nearestDock(unit, docks);
-      if (Math.hypot(dock.x - unit.x, dock.y - unit.y) <= dockReach(unit)) dockUnit(unit, bodyRefs);
+      if (Math.hypot(dock.x - unit.x, dock.y - unit.y) <= dockReach(unit)) {
+        dockUnit(unit, bodyRefs);
+        unload(unit, hull, ctx);
+      }
     }
   }
+}
+
+/** Set what a miner carries. Clients only hear of whole minerals. */
+export function load(unit: Unit, minerals: number) {
+  unit.hold = minerals;
+  const whole = Math.floor(minerals + 1e-6);
+  if (unit.cargo !== whole) unit.cargo = whole;
+}
+
+/** A miner has docked: what it carries is its ship's now. */
+function unload(unit: Unit, hull: Hull, ctx: SimContext) {
+  if (unit.hold <= 0) return;
+  const bonus = coreBonus(hull.modules, "harvest");
+  ctx.creditAccrual.set(unit.ownerId, (ctx.creditAccrual.get(unit.ownerId) ?? 0) + unit.hold * (1 + bonus));
+  load(unit, 0);
 }
 
 /** What a ship can see that would make drones launch. */
@@ -214,6 +233,7 @@ function launchTarget(meta: UnitKindMeta, contacts: Contacts, escorting: boolean
 function shouldReturn(unit: Unit, meta: UnitKindMeta, ship: Player, escorting: boolean): boolean {
   if (unit.grounded || unit.hp < unit.maxHp * RETREAT_HP_FRAC || !inControlRange(ship, unit)) return true;
   if (meta.role === "escort") return !escorting;
+  if (meta.cargo && unit.hold > meta.cargo - 0.01) return true;
   unit.idleSeconds = unit.targetId ? 0 : unit.idleSeconds + TICK_DT;
   return unit.idleSeconds >= IDLE_SECONDS;
 }

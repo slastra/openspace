@@ -11,6 +11,8 @@ export interface UnitView {
   setRotation: (radians: number) => void;
   setHp: (frac: number) => void;
   setShield: (frac: number) => void;
+  /** How full a miner is: the nugget it carries grows with it. */
+  setCargo: (frac: number) => void;
 }
 
 const warnedUnknownKinds = new Set<string>();
@@ -124,6 +126,15 @@ export function createUnitSpriteView(kind: string, color: string, pixi: PixiRend
     BODY_TEXTURE_RESOLUTION,
   );
   container.addChild(body);
+  let nugget: Graphics | null = null;
+  if (UNIT_KIND_META[kind]?.cargo) {
+    nugget = new Graphics()
+      .poly([0, -7, 6, -2, 4, 6, -4, 6, -6, -2])
+      .fill({ color: INK.mineral })
+      .stroke({ color: INK.mineralBright, width: 1.25 });
+    nugget.visible = false;
+    container.addChild(nugget);
+  }
   const meters = attachMeters(container, UNIT_SIZE * (kind === "rammer" ? 0.75 : 0.85), tint);
   return {
     container,
@@ -132,6 +143,11 @@ export function createUnitSpriteView(kind: string, color: string, pixi: PixiRend
     },
     setHp: meters.hp,
     setShield: meters.shield,
+    setCargo(frac) {
+      if (!nugget) return;
+      nugget.visible = frac > 0;
+      nugget.scale.set(0.35 + 0.65 * Math.min(1, frac));
+    },
   };
 }
 

@@ -290,6 +290,9 @@ export function detourVelocity(
     const px = sx + dx * t - cx;
     const py = sy + dy * t - cy;
     if (px * px + py * py >= r * r) return;
+    // One it is leaving isn't in the way, even while still up against it: a
+    // full miner starts for home from the face of its rock.
+    if (t === 0 && Math.hypot(target.x - cx, target.y - cy) >= r) return;
     if (!block || t < block.t) block = { cx, cy, r, t };
   };
   const midX = sx + dx / 2;

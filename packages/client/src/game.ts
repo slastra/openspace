@@ -8,6 +8,7 @@ import {
   PLAYER_CONTACT_RADIUS,
   cellProblem,
   hullUnder,
+  coreBonus,
   moduleLevel,
   modulePower,
   SHIELD_REACH,
@@ -542,7 +543,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
   function pointToWreck(from: { x: number; y: number }, serverNow: number): WreckPointer | null {
     let wreck: Wreckage | null = null;
     for (const w of wreckages.values()) {
-      if (w.ownerId === net.sessionId && w.expiresAt > serverNow && w.credits > (wreck?.credits ?? -1)) wreck = w;
+      if (w.ownerId === net.sessionId && w.expiresAt > serverNow && w.credits > (wreck?.credits ?? MINER_LOAD)) wreck = w;
     }
     if (!wreck) return null;
     const way = wayTo(from, wreck.view.container);
@@ -863,6 +864,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
       }
       if (snap.docked !== u.docked && snap.ownerId === net.sessionId) {
         sfx.play("click", { x: u.view.container.x, y: u.view.container.y, volume: 0.6 });
+        if (snap.docked && u.cargo > snap.cargo) {
+          const landed = u.cargo * (1 + coreBonus(hulls.of(net.sessionId), "harvest"));
+          effects.add(createCreditPopup(u.view.container.x, u.view.container.y, Math.round(landed), 0.6));
+        }
       }
       // fireCount increase = the server just fired this unit's ability.
       // For hitscan kinds (laser) we render a beam; projectile kinds (gunner)
@@ -1441,6 +1446,9 @@ function createRun() {
     },
   };
 }
+
+/** A wreck worth no more than this is one lost miner's cargo. */
+const MINER_LOAD = UNIT_KIND_META.miner?.cargo ?? 0;
 
 const ONBOARDED_KEY = "openspace.onboarded";
 

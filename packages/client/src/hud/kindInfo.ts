@@ -1,4 +1,4 @@
-import { ENGINE_CARRIES, MODULE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
+import { CREDITS_PER_ASTEROID_HP, ENGINE_CARRIES, MODULE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
 
 /** One-line role blurb plus a few stat chips for a build card tooltip. */
 export interface KindInfo {
@@ -16,7 +16,7 @@ const BLURBS: Record<string, string> = {
   engine: "Moves your ship. A bigger ship needs more of them, and a hurt one pushes less. With none left you limp, and can't jump.",
   cannon: "Heavy shells straight ahead. Turn your ship to aim it, and keep the cells in front of it clear.",
   rammer: "Cheap kamikaze. Launches at nearby enemies and explodes on contact.",
-  miner: "Launches near asteroids and mines them for minerals. Ignores fights.",
+  miner: "Mines nearby asteroids and flies back to a bay or your core to unload. Shot down, it drops what it carries. More bays turn miners around faster.",
   gunner: "Launches at enemies and circles them, firing shots that can be dodged.",
   laser: "Escort. Holds position around your ship in a fight and fires a long-range beam.",
   repair: "Launches when a module or drone is damaged and heals it with a beam. Mending modules costs minerals.",
@@ -39,7 +39,8 @@ export function kindInfo(kind: string): KindInfo {
     }
     if (u.abilityRange) stats.push(["Range", fmt(u.abilityRange)]);
     if (u.explodeDamage) stats.push(["Blast", fmt(u.explodeDamage)]);
-    if (u.miningDps) stats.push(["Mining/s", fmt(u.miningDps)]);
+    if (u.miningDps) stats.push(["Minerals/s", fmt(u.miningDps * CREDITS_PER_ASTEROID_HP)]);
+    if (u.cargo) stats.push(["Carries", fmt(u.cargo)]);
     if (u.repairHps) stats.push(["Heal/s", fmt(u.repairHps)]);
     if (u.shieldGrant) stats.push(["Shield", fmt(u.shieldGrant)]);
     return { blurb, stats };

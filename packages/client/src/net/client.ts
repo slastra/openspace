@@ -160,6 +160,8 @@ export interface UnitSnapshot {
   /** Per-fire counter — see ModuleSnapshot.fireCount. */
   fireCount: number;
   targetId: string;
+  /** Minerals a miner has aboard. */
+  cargo: number;
   docked: boolean;
   /** Its ship is dead: it belongs to a wreck until someone claims it. */
   orphaned: boolean;
@@ -542,6 +544,7 @@ function toUnitSnapshot(
     maxShield: u.maxShield,
     fireCount: u.fireCount,
     targetId: u.targetId,
+    cargo: u.cargo,
     docked: u.docked,
     orphaned: u.wreckageId !== "",
     serverTime,

@@ -128,6 +128,9 @@ export const Unit = schema(
     wreckageId: t.string().default(""),
     /** Server-only. Thrown by a landing ship: no steering until this server time. */
     knockedUntil: t.number().noSync().default(0),
+    /** Whole minerals aboard a miner, for show. `hold` is the exact amount. */
+    cargo: t.uint8().default(0),
+    hold: t.number().noSync().default(0),
     /** Inside its ship: hidden, untouchable and healing. `x`, `y` are stale. */
     docked: t.boolean().default(false),
     /** Server-only. On its way back to a bay (see server/src/carrier.ts). */
