@@ -14,7 +14,8 @@ const EDGE = 10;
 /**
  * Arrows around your ship toward every other ship that is near but off
  * screen, in that ship's color. They grow and brighten as it comes closer,
- * and stay faint for a pirate that is at peace with you.
+ * and stay faint for a pirate that is at peace with you. Allies have a
+ * pointer of their own (hud/AllyPointers.svelte).
  */
 export class Threats {
   private readonly container = new Container({ label: "threats" });
@@ -29,7 +30,7 @@ export class Threats {
     let used = 0;
     if (show) {
       for (const r of remotes) {
-        if (r.hp <= 0 || isDerelict(r.id)) continue;
+        if (r.hp <= 0 || r.ally || isDerelict(r.id)) continue;
         const dx = (r.renderedX - camera.x) * camera.zoom;
         const dy = (r.renderedY - camera.y) * camera.zoom;
         if (Math.abs(dx) < w / 2 + EDGE && Math.abs(dy) < h / 2 + EDGE) continue;

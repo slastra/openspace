@@ -5,7 +5,7 @@ import {
   MODULE_RADIUS,
   cellToWorld,
   type HullPose,
-  areAllies,
+  isSpared,
   isDerelict,
   CRASH_AGAIN_TICKS,
   CRASH_ARMOR_DEALS,
@@ -166,7 +166,7 @@ function crashShips(
     }
   }
   touching.sort((p, q) => q.depth - p.depth);
-  if (!areAllies(a.player.id, b.player.id)) {
+  if (!isSpared(state, a.player.id, b.player.id)) {
     const front = (parts: Combatant[]) => [...new Set(parts)].slice(0, CRASH_CELLS);
     const partsHitA = front(touching.map((t) => t.partA));
     const partsHitB = front(touching.map((t) => t.partB));

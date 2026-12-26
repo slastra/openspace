@@ -29,7 +29,10 @@ import {
   MAX_HULL_RADIUS,
   SUB_CORE_BLAST_DAMAGE,
   SUB_CORE_BLAST_REACH,
+  AOI_RADIUS_U,
+  alliesOf,
   areAllies,
+  isSpared,
   isDerelict,
   UNDER_FIRE_HEALING,
   UNDER_FIRE_TICKS,
@@ -488,7 +491,7 @@ function landingObstacles(state: ArenaState, jumper: Player, ctx: SimContext): C
 /** Throw enemy drones near a landing ship outward, the nearest hardest. */
 function shockwave(state: ArenaState, ship: Player, reach: number, bodyRefs: Map<string, BodyRef>) {
   for (const u of state.units.values()) {
-    if (areAllies(u.ownerId, ship.id) || u.hp <= 0 || isInert(u)) continue;
+    if (isSpared(state, u.ownerId, ship.id) || u.hp <= 0 || isInert(u)) continue;
     const dx = u.x - ship.x;
     const dy = u.y - ship.y;
     const d = Math.hypot(dx, dy);
@@ -1077,7 +1080,7 @@ function runModuleAbilities(state: ArenaState, ctx: SimContext) {
     if (salvaging) {
       target = gridNearestEnemy(state, ctx.grids.combatants, s.ownerId, s.x, s.y, range, (c) => !isDerelict(teamOf(c)) && inView(c));
     }
-    if (!target && ordered && !areAllies(teamOf(ordered), s.ownerId)) {
+    if (!target && ordered && !isSpared(state, teamOf(ordered), s.ownerId)) {
       const near = ordered.hp > 0 && !isInert(ordered) && Math.hypot(ordered.x - s.x, ordered.y - s.y) <= range;
       if (near && inView(ordered)) target = ordered;
       else {
@@ -1339,19 +1342,30 @@ function runShieldAuras(state: ArenaState, ctx: SimContext) {
     const grant = meta?.shieldGrant ?? 0;
     const regen = meta?.shieldRegenPerSec ?? 0;
     if (range <= 0 || grant <= 0 || regen <= 0) continue;
-    const radSq = range * range;
-    const team = teamOf(shielder);
-    ctx.grids.combatants.forEachSameTeamInRadius(team, shielder.x, shielder.y, range, (c) => {
-      if (c.hp <= 0) return;
-      if (teamOf(c) !== team) return;
-      const dx = c.x - shielder.x;
-      const dy = c.y - shielder.y;
-      if (dx * dx + dy * dy > radSq) return;
+    forEachFriendInRadius(state, ctx, teamOf(shielder), shielder.x, shielder.y, range, (c) => {
       if (c.maxShield < grant) c.maxShield = grant;
       // Up to its own strength: only a generator fills a generator's shield.
       if (c.shield < grant) {
         c.shield = Math.min(grant, c.shield + regen * TICK_DT * AURA_PERIOD_TICKS);
       }
+    });
+  }
+}
+
+/** Everything living of `team` and its allies within `radius`. */
+function forEachFriendInRadius(
+  state: ArenaState,
+  ctx: SimContext,
+  team: string,
+  x: number,
+  y: number,
+  radius: number,
+  cb: (c: Combatant) => void,
+) {
+  // One scan each: the grid passes over whole cells of any other team.
+  for (const side of [team, ...alliesOf(state, team)]) {
+    ctx.grids.combatants.forEachSameTeamInRadius(side, x, y, radius, (c) => {
+      if (c.hp > 0 && teamOf(c) === side && (c.x - x) ** 2 + (c.y - y) ** 2 <= radius * radius) cb(c);
     });
   }
 }
@@ -1417,16 +1431,8 @@ function runMedbays(state: ArenaState, ctx: SimContext) {
     const range = meta?.healRange ?? 0;
     if (hps <= 0 || range <= 0) continue;
     const heal = hps * modulePower(s) * TICK_DT;
-    const team = s.ownerId;
-    const radSq = range * range;
-    ctx.grids.combatants.forEachSameTeamInRadius(team, s.x, s.y, range, (c) => {
-      if (c.hp <= 0) return;
-      if (c.hp >= c.maxHp) return;
-      if (teamOf(c) !== team) return;
-      const dx = c.x - s.x;
-      const dy = c.y - s.y;
-      if (dx * dx + dy * dy > radSq) return;
-      mend(state, ctx, c, heal);
+    forEachFriendInRadius(state, ctx, s.ownerId, s.x, s.y, range, (c) => {
+      if (c.hp < c.maxHp) mend(state, ctx, c, heal);
     });
   }
 }
@@ -1456,7 +1462,7 @@ function runRepairs(state: ArenaState, ctx: SimContext) {
     if (hps <= 0 || range <= 0) continue;
     const target = lookupCombatant(state, unit.targetId);
     if (!target) continue;
-    if (target.hp <= 0 || teamOf(target) !== teamOf(unit)) continue;
+    if (target.hp <= 0 || !areAllies(state, teamOf(target), teamOf(unit))) continue;
     const site = helping && isSite(target) ? target : null;
     if (target.hp >= target.maxHp && !site) continue;
     const dx = target.x - unit.x;
@@ -1584,6 +1590,17 @@ function blowSubCore(core: Module, attackerId: string | undefined, state: ArenaS
   }
 }
 
+/** What each pilot gets of a bounty: `attacker` splits it with the allies who
+ *  are near enough to see it happen, and keeps what doesn't divide. */
+function shareBounty(state: ArenaState, attacker: Player, at: { x: number; y: number }, reward: number): [Player, number][] {
+  const near = alliesOf(state, attacker.id)
+    .map((id) => state.players.get(id)!)
+    .filter((p) => p.hp > 0 && Math.hypot(p.x - at.x, p.y - at.y) <= AOI_RADIUS_U);
+  const each = Math.floor(reward / (near.length + 1));
+  const shares: [Player, number][] = [[attacker, reward - each * near.length], ...near.map((p): [Player, number] => [p, each])];
+  return shares.filter(([, share]) => share > 0);
+}
+
 /**
  * Remove dead units + asteroids (and their bodies). Asteroid kills award
  * `resourceValue` credits to the lastHitBy player. Respawn dead players:
@@ -1643,17 +1660,17 @@ function cullAndRespawn(
     if (attacker && meta && attacker.id !== s.ownerId) {
       const progress = moduleBuildProgress(meta, s.completesAt, state.serverTime);
       const reward = Math.floor(moduleKillBounty(meta, progress) * modulePower(s));
-      if (reward > 0) {
-        attacker.credits += reward;
-        const owner = state.players.get(s.ownerId);
+      const owner = state.players.get(s.ownerId);
+      for (const [pilot, share] of shareBounty(state, attacker, s, reward)) {
+        pilot.credits += share;
         ctx.pendingEvents.push({
-          targetSessionId: attacker.id,
+          targetSessionId: pilot.id,
           event: {
             kind: "module-kill",
             moduleKind: s.kind,
             victimName: owner?.name ?? "",
             victimColor: owner?.color ?? s.color,
-            reward,
+            reward: share,
             x: s.x,
             y: s.y,
           },

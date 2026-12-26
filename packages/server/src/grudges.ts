@@ -1,10 +1,11 @@
-import { type ArenaState, areAllies, isDerelict, isPirate, lookupCombatant, teamOf } from "@openspace/shared";
+import { type ArenaState, areAllies, isSpared, isDerelict, isPirate, lookupCombatant, teamOf } from "@openspace/shared";
 import type { SimContext } from "./simulation.js";
 
 /**
- * Who may shoot at whom. Pilots are always fair game to each other. Pirates
+ * Who may shoot at whom. Pilots are fair game to each other unless they are
+ * allied, or were until a moment ago; no order overrides that. Pirates
  * mind their own business until a pilot hurts one; that one then holds a
- * grudge against that pilot for a while. Guns and drones that pick their own
+ * grudge against that pilot for a while, and the pilot's allies may join in. Guns and drones that pick their own
  * targets leave a peaceful pirate alone, so a fight with one only starts when
  * a pilot orders it (or runs it over). The derelict is nobody's enemy, so it
  * too is only shot at on orders.
@@ -13,15 +14,14 @@ import type { SimContext } from "./simulation.js";
 /** How long a pirate stays angry after the last time it was hurt. */
 const GRUDGE_MS = 25_000;
 
-/** Whether `pirateId` is angry at `pilotId`. */
-function hasGrudge(state: ArenaState, pirateId: string, pilotId: string): boolean {
-  return state.players.get(pirateId)?.foes.split(" ").includes(pilotId) ?? false;
-}
-
-function atPeace(state: ArenaState, a: string, b: string): boolean {
-  if (isDerelict(a) || isDerelict(b)) return true;
-  if (isPirate(a) === isPirate(b)) return false;
-  return isPirate(a) ? !hasGrudge(state, a, b) : !hasGrudge(state, b, a);
+/** Whether `from` has no quarrel with `to`. */
+function atPeace(state: ArenaState, from: string, to: string): boolean {
+  if (isDerelict(from) || isDerelict(to)) return true;
+  if (isPirate(from) === isPirate(to)) return false;
+  const foes = state.players.get(isPirate(from) ? from : to)?.foes;
+  if (!foes) return true;
+  // A pirate only goes for who hurt it. Pilots stand up for their allies.
+  return !foes.split(" ").some((id) => (isPirate(from) ? id === to : areAllies(state, id, from)));
 }
 
 /** The team a ship has been ordered to attack, if any. */
@@ -33,7 +33,7 @@ function orderedTeam(state: ArenaState, team: string): string {
 
 /** Whether anything of team `from` should attack or hurt anything of `to`. */
 export function mayAttack(state: ArenaState, from: string, to: string): boolean {
-  if (areAllies(from, to)) return false;
+  if (isSpared(state, from, to)) return false;
   return !atPeace(state, from, to) || orderedTeam(state, from) === to;
 }
 

@@ -7,6 +7,8 @@ import {
   UpgradeCoreMessage,
   DesignateTargetMessage,
   EmoteKind,
+  AllyAnswerMessage,
+  AllyInviteMessage,
   EmoteMessage,
   GameEvent,
   LeaderboardEntry,
@@ -62,6 +64,7 @@ export interface PlayerSnapshot {
    *  Empty string ⇒ no focus. Drives the local crosshair render. */
   focusTargetId: string;
   foes: string;
+  alliance: string;
   /** Server's tick time when this state was sampled — use for jitter-free interpolation. */
   serverTime: number;
 }
@@ -142,6 +145,7 @@ export interface LeaderboardSnapshot {
   deathCount: number;
   kills: number;
   isDead: boolean;
+  alliance: string;
 }
 
 export interface UnitSnapshot {
@@ -232,6 +236,10 @@ export interface NetClient {
    *  broadcasts an EmoteEvent that all clients render as a toast and
    *  (when the sender is in their AOI) a world-space bubble. */
   emote(kind: EmoteKind): void;
+  /** Ask another pilot to ally, answer one who asked, or leave. */
+  inviteAlly(id: string): void;
+  answerAlly(id: string, accept: boolean): void;
+  leaveAlliance(): void;
   setHandlers(handlers: NetClientHandlers): void;
   leave(): Promise<void>;
 }
@@ -357,6 +365,7 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
           deathCount: entry.deathCount,
           kills: entry.kills,
           isDead: entry.isDead,
+          alliance: entry.alliance,
         });
       }
       return out;
@@ -398,6 +407,17 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
       const msg: EmoteMessage = { emote: kind };
       room.send("emote", msg);
     },
+    inviteAlly(id) {
+      const msg: AllyInviteMessage = { id };
+      room.send("ally-invite", msg);
+    },
+    answerAlly(id, accept) {
+      const msg: AllyAnswerMessage = { id, accept };
+      room.send("ally-answer", msg);
+    },
+    leaveAlliance() {
+      room.send("ally-leave");
+    },
     setHandlers(next) {
       handlers = next;
     },
@@ -438,6 +458,7 @@ function toPlayerSnapshot(p: Player, serverTime: number): PlayerSnapshot {
     invulnerableUntil: p.invulnerableUntil,
     focusTargetId: p.focusTargetId,
     foes: p.foes,
+    alliance: p.alliance,
     serverTime,
   };
 }

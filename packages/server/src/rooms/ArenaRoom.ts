@@ -43,6 +43,9 @@ import {
   moduleRecycleRefund,
   MODULE_BUILD_START_HP_FRAC,
   teamOf,
+  isSpared,
+  AllyAnswerMessage,
+  AllyInviteMessage,
   PLAYER_COLORS,
   PLAYER_CONTACT_RADIUS,
   PLAYER_MAX_HP,
@@ -95,6 +98,7 @@ import {
 } from "../simulation.js";
 import { dropWreckage, nearestPart } from "../wreckage.js";
 import { createTickGrids } from "../spatial.js";
+import { Alliances } from "../alliances.js";
 import { Derelict } from "../derelict.js";
 import { Pirates } from "../pirates.js";
 import { recomputeViews } from "../views.js";
@@ -208,6 +212,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     freeSlots: () => this.freeOwnerBits.length,
     derelict: () => this.derelict.ship,
     nearestPart: (shipId, to) => nearestPart(this.state, this.simCtx, shipId, to),
+    tell: (playerId, event) => this.clients.find((c) => c.sessionId === playerId)?.send("event", event),
+  });
+
+  private alliances = new Alliances({
+    state: this.state,
+    lastAttackerByVictim: this.simCtx.lastAttackerByVictim,
     tell: (playerId, event) => this.clients.find((c) => c.sessionId === playerId)?.send("event", event),
   });
 
@@ -347,10 +357,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       // Asteroids aren't in the Combatant union — separate map lookup.
       const combatant = lookupCombatant(this.state, payload.targetId);
       if (combatant) {
-        // Reject self-team (no friendly-fire focus) and neutral (orphan
-        // wreckage units). Repair drones still pick damaged friendlies
+        // Reject our own and our allies (no friendly-fire focus) and neutral
+        // (orphan wreckage units). Repair drones still pick damaged friendlies
         // automatically; this slot is for offense.
-        if (teamOf(combatant) === client.sessionId) return;
+        if (isSpared(this.state, client.sessionId, teamOf(combatant))) return;
         if (isInert(combatant)) return;
         player.focusTargetId = payload.targetId;
         return;
@@ -362,6 +372,18 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       }
       // Unknown id — silently ignore (stale click during a fast respawn).
     });
+
+    this.onMessage<AllyInviteMessage>("ally-invite", (client, payload) => {
+      if (!payload || typeof payload.id !== "string") return;
+      this.alliances.invite(client.sessionId, payload.id);
+    });
+
+    this.onMessage<AllyAnswerMessage>("ally-answer", (client, payload) => {
+      if (!payload || typeof payload.id !== "string" || typeof payload.accept !== "boolean") return;
+      this.alliances.answer(client.sessionId, payload.id, payload.accept);
+    });
+
+    this.onMessage("ally-leave", (client) => this.alliances.leave(client.sessionId));
 
     this.onMessage<EmoteMessage>("emote", (client, payload) => {
       if (!payload || !isKnownEmote(payload.emote)) return;
@@ -514,6 +536,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
 
   /** Take a ship out of the arena, with its modules, drones and records. */
   private removeShip(id: string) {
+    this.alliances.remove(id);
     this.removeModulesOf(id);
     const playerRef = this.bodyRefs.get(id);
     if (playerRef) {
@@ -607,6 +630,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     const now = this.simEpochMs + (tick + 1) * TICK_MS;
     this.state.serverTime = now;
     this.derelict.update();
+    this.alliances.update();
     if (PIRATES) this.pirates.update();
     const result = simulateTick(
       this.state,
@@ -702,6 +726,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       if (entry.unitCount !== count) entry.unitCount = count;
       const kills = this.simCtx.killsByPlayer.get(sessionId) ?? 0;
       if (entry.kills !== kills) entry.kills = kills;
+      if (entry.alliance !== player.alliance) entry.alliance = player.alliance;
     }
   }
 

@@ -13,6 +13,8 @@
   import OnboardingHint from "./OnboardingHint.svelte";
   import SoundToggle from "./SoundToggle.svelte";
   import ActionRail from "./ActionRail.svelte";
+  import AllyInvite from "./AllyInvite.svelte";
+  import AllyPointers from "./AllyPointers.svelte";
   import DerelictPointer from "./DerelictPointer.svelte";
   import RockPointer from "./RockPointer.svelte";
   import WreckPointer from "./WreckPointer.svelte";
@@ -40,6 +42,7 @@
   <SteerRing />
 {/if}
 <BuildHud {onPress} {onRelease} />
+<AllyPointers />
 <DerelictPointer />
 <WreckPointer />
 <RockPointer />
@@ -52,5 +55,6 @@
 <EventFeed />
 <DebugPanel />
 <RespawnOverlay {onRespawn} />
+<AllyInvite {onPress} {onRelease} />
 <RadialEmoteMenu {onEmote} />
 <ReconnectOverlay />

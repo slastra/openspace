@@ -7,6 +7,7 @@ import {
   Unit,
   UnitKindMeta,
   areAllies,
+  isSpared,
   isDerelict,
   isInert,
   lookupCombatant,
@@ -19,7 +20,7 @@ import {
 } from "./spatial.js";
 import { inControlRange } from "./carrier.js";
 import { mayAttack } from "./grudges.js";
-import { isPatient, isSite, nearestWork } from "./repairs.js";
+import { isPatient, isSite, nearestWork, workRank } from "./repairs.js";
 
 /**
  * What one unit kind goes after. That is all a behavior says: how a drone moves
@@ -46,7 +47,7 @@ function focusTargetFor(unit: Unit, state: ArenaState): Combatant | null {
   if (!owner || !owner.focusTargetId) return null;
   const t = lookupCombatant(state, owner.focusTargetId);
   if (!t || t.hp <= 0 || isInert(t)) return null;
-  if (areAllies(teamOf(t), teamOf(unit)) || !inControlRange(owner, t)) return null;
+  if (isSpared(state, teamOf(t), teamOf(unit)) || !inControlRange(owner, t)) return null;
   return t;
 }
 
@@ -121,7 +122,7 @@ const FIGHTER: KindBehavior = { acquireTarget: defaultAcquireTarget };
 /**
  * Repair: locks onto the nearest damaged friendly within `repairRange` and
  * tethers a heal beam onto it from beside it (fronts.ts). With nothing hurt it
- * helps at building sites.
+ * helps at building sites, and then at what its allies need.
  *
  * The HP is restored per tick by `runRepairs` in simulation.ts.
  */
@@ -133,12 +134,14 @@ const REPAIR_BEHAVIOR: KindBehavior = {
       held &&
       held.hp > 0 &&
       !isInert(held) &&
-      teamOf(held) === teamOf(unit) &&
+      areAllies(state, teamOf(held), teamOf(unit)) &&
+      (isPatient(state, held) || isSite(held)) &&
       (Math.hypot(held.x - unit.x, held.y - unit.y) <= range * 1.2 || shipReaches(unit, held, state, range));
-    if (reachable && isPatient(state, held)) return held;
+    const rank = reachable ? workRank(state, teamOf(unit), held) : Infinity;
+    if (rank === 0) return held;
     const work = nearestWork(state, grids.combatants, teamOf(unit), unit.id, unit.x, unit.y, range);
-    // Stay at a site until it is done, unless something is hurt.
-    return reachable && isSite(held) && (!work || isSite(work)) ? held : work;
+    // See it through, unless something more pressing comes up.
+    return reachable && (!work || rank <= workRank(state, teamOf(unit), work)) ? held : work;
   },
 };
 

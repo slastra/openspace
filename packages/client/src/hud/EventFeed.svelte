@@ -44,13 +44,14 @@
   }
 </script>
 
-<div class="feed" class:below={hud.modeHint}>
+<div class="feed" class:below={hud.modeHint} class:asked={hud.invites.length > 0}>
   {#each hud.events as entry (entry.pushedAt)}
     <div
       class="toast"
       class:involves-local={entry.kind === "kill" && entry.involvesLocal}
       class:bounty={entry.kind === "bounty"}
       class:notice={entry.kind === "notice"}
+      class:good={entry.kind === "notice" && entry.good}
       style="opacity: {alphaFor(entry.pushedAt)}"
     >
       {#if entry.kind === "kill"}
@@ -117,6 +118,10 @@
   .below {
     margin-top: 34px;
   }
+  /* And under an invitation. */
+  .asked {
+    margin-top: 88px;
+  }
   .toast {
     padding: 5px 14px;
     background: var(--panel-bg);
@@ -154,6 +159,10 @@
     border-color: rgba(243, 190, 124, 0.4);
     color: var(--warn);
   }
+  .toast.good {
+    border-color: rgba(127, 165, 99, 0.45);
+    color: #a5c88c;
+  }
   .sep {
     margin: 0 7px;
     color: var(--text-dim);
@@ -176,6 +185,9 @@
     }
     .below {
       margin-top: 46px;
+    }
+    .asked {
+      margin-top: 96px;
     }
     .toast {
       font-size: 10px;

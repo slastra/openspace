@@ -50,10 +50,29 @@ export function isPilot(id: string): boolean {
   return !isPirate(id) && !isDerelict(id);
 }
 
-/** Whether two teams leave each other be. Every ship is a team of its own,
- *  but pirates are all on the same side. */
-export function areAllies(a: string, b: string): boolean {
-  return a === b || (isPirate(a) && isPirate(b));
+/** Whether two teams are on the same side. Every ship is a team of its own,
+ *  but pirates all stick together, and pilots can ally. */
+export function areAllies(state: ArenaState, a: string, b: string): boolean {
+  if (a === b || (isPirate(a) && isPirate(b))) return true;
+  const alliance = state.players.get(a)?.alliance;
+  return !!alliance && state.players.get(b)?.alliance === alliance;
+}
+
+/** Whether two teams can't hurt each other: allies, and for a while those who
+ *  have just parted. */
+export function isSpared(state: ArenaState, a: string, b: string): boolean {
+  if (areAllies(state, a, b)) return true;
+  const truces = state.players.get(a)?.truces;
+  return !!truces && truces.split(" ").includes(b);
+}
+
+/** The other pilots in `id`'s alliance. */
+export function alliesOf(state: ArenaState, id: string): string[] {
+  const alliance = state.players.get(id)?.alliance;
+  if (!alliance) return [];
+  const out: string[] = [];
+  for (const p of state.players.values()) if (p.alliance === alliance && p.id !== id) out.push(p.id);
+  return out;
 }
 
 export function contactRadiusOf(c: Combatant): number {

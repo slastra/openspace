@@ -78,6 +78,11 @@ export const Player = schema(
     /** A pirate's: the ids of the pilots who provoked it, space-separated.
      *  It leaves everybody else alone (server/grudges.ts). */
     foes: t.string().default(""),
+    /** Whom this pilot flies with: everyone with the same one ("" for nobody). */
+    alliance: t.string().default(""),
+    /** Server-only: the ids of former allies a truce still holds with,
+     *  space-separated. */
+    truces: t.string().noSync().default(""),
     /** Server-only: minerals put into this ship since it last spawned. */
     invested: t.number().noSync().default(0),
     /** Live owned-unit count (excludes wreckage orphans). Maintained by
@@ -282,6 +287,7 @@ export const LeaderboardEntry = schema(
     /** Enemy ships destroyed this session. */
     kills: t.uint16().default(0),
     isDead: t.boolean().default(false),
+    alliance: t.string().default(""),
   },
   "LeaderboardEntry",
 );

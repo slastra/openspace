@@ -157,6 +157,8 @@ export function spawnInvulnAlpha(invulnerableUntil: number, serverNow: number): 
 }
 
 /** Name color of a pirate at peace with you: quieter than a pilot's. */
+/** Name tag of a pilot you fly with. */
+const ALLY = "#a5c88c";
 const NEUTRAL = "#9a9ab0";
 
 /**
@@ -177,7 +179,10 @@ export class RemotePlayer {
   crashCount: number;
   /** A pirate with no quarrel with you. */
   peaceful = false;
+  /** Flies with you. */
+  ally = false;
   invulnerableUntil: number;
+  alliance = "";
   /** The newest snapshot, and how far it moved per tick up to it. */
   private newest: PlayerSnapshot;
   private stepX = 0;
@@ -268,11 +273,20 @@ export class RemotePlayer {
   /** Pirates are peaceful until somebody provokes them, and their name says
    *  whether you have. */
   private setStance(snap: PlayerSnapshot) {
+    this.alliance = snap.alliance;
     const foe = snap.foes.split(" ").includes(this.viewerId);
     if (isDerelict(this.id)) return; // it has a sign of its own
     this.peaceful = isPirate(this.id) && !foe;
     if (this.peaceful) this.ship.setName(`${snap.name} (neutral)`, NEUTRAL);
-    else this.ship.setName(snap.name, foe ? INK.danger : VAGUE.fg);
+    else this.ship.setName(snap.name, foe ? INK.danger : this.ally ? ALLY : VAGUE.fg);
+  }
+
+  /** Whose side the viewer is on can change with no word from this ship. */
+  sideWith(alliance: string) {
+    const ally = alliance !== "" && this.alliance === alliance;
+    if (ally === this.ally) return;
+    this.ally = ally;
+    this.setStance(this.newest);
   }
 
   /** `renderTime` is the interpolation time (server now minus the delay);

@@ -67,7 +67,7 @@ export interface DesignateTargetMessage {
  * Discriminated union on `kind`. Add new event kinds here as features
  * land (killstreaks, etc.).
  */
-export type GameEvent = KillEvent | EmoteEvent | ModuleKillEvent | CoreUsedEvent | HuntedEvent | BossEvent | DerelictEvent;
+export type GameEvent = KillEvent | EmoteEvent | ModuleKillEvent | CoreUsedEvent | HuntedEvent | BossEvent | DerelictEvent | AllyInvitedEvent | AllyNewsEvent | AllyWhereEvent;
 
 export interface KillEvent {
   kind: "kill";
@@ -146,6 +146,44 @@ export interface DerelictEvent {
   left: number;
   /** Server time at which it breaks up by itself. */
   endsAt: number;
+}
+
+/** Routed PRIVATELY to a pilot somebody wants to fly with. */
+export interface AllyInvitedEvent {
+  kind: "ally-invited";
+  id: string;
+  name: string;
+  color: string;
+  /** Server time it lapses. */
+  until: number;
+}
+
+/** Routed PRIVATELY: something changed about your alliance, or came of an
+ *  invitation. `id`, `name` and `color` are of the pilot it is about. */
+export interface AllyNewsEvent {
+  kind: "ally-news";
+  /** "over": they left, and you were the last one. */
+  news: "joined" | "left" | "over" | "declined" | "expired" | "full";
+  id: string;
+  name: string;
+  color: string;
+}
+
+/** Routed PRIVATELY, a few times a second: where your allies are. */
+export interface AllyWhereEvent {
+  kind: "ally-where";
+  allies: { id: string; x: number; y: number; hp: number; maxHp: number }[];
+}
+
+/** Ask another pilot to ally. */
+export interface AllyInviteMessage {
+  id: string;
+}
+
+/** Answer the pilot who asked. */
+export interface AllyAnswerMessage {
+  id: string;
+  accept: boolean;
 }
 
 /** Outbound emote message from client to server. Server validates the

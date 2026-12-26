@@ -1,4 +1,4 @@
-import { type ArenaState, type Combatant, type Module, type Player, MODULE_BUILD_START_HP_FRAC, MODULE_KIND_META, isModule, isPirate } from "@openspace/shared";
+import { type ArenaState, type Combatant, type Module, type Player, MODULE_BUILD_START_HP_FRAC, MODULE_KIND_META, alliesOf, isInert, isModule, isPirate, teamOf } from "@openspace/shared";
 import type { Hull } from "./simulation.js";
 import { type SpatialGrid, gridNearestFriendly } from "./spatial.js";
 
@@ -35,8 +35,13 @@ export function isPatient(state: ArenaState, c: Combatant): boolean {
   return c.hp < c.maxHp && !isSite(c) && canMend(state, c);
 }
 
-/** What a repair drone of `team` should see to: the nearest thing that is
- *  hurt, or with nothing hurt the nearest building site. */
+/** What a repair drone of `team` sees to first: its own ship before an ally's,
+ *  and on each, what is hurt before what is being built. */
+export function workRank(state: ArenaState, team: string, c: Combatant): number {
+  return (teamOf(c) === team ? 0 : 2) + (isPatient(state, c) ? 0 : 1);
+}
+
+/** The nearest of the most pressing work for a repair drone of `team`. */
 export function nearestWork(
   state: ArenaState,
   grid: SpatialGrid<Combatant>,
@@ -46,10 +51,13 @@ export function nearestWork(
   y: number,
   radius: number,
 ): Combatant | null {
-  return (
-    gridNearestFriendly(grid, team, selfId, x, y, radius, (c) => isPatient(state, c)) ??
-    gridNearestFriendly(grid, team, selfId, x, y, radius, isSite)
-  );
+  for (const side of [team, ...alliesOf(state, team)]) {
+    const work =
+      gridNearestFriendly(grid, side, selfId, x, y, radius, (c) => !isInert(c) && isPatient(state, c)) ??
+      gridNearestFriendly(grid, side, selfId, x, y, radius, isSite);
+    if (work) return work;
+  }
+  return null;
 }
 
 /** Each repair drone at a site adds this share of the normal pace. */

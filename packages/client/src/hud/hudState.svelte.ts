@@ -16,6 +16,26 @@ export interface LeaderboardEntry {
   score: number;
   isLocal: boolean;
   isDead: boolean;
+  /** Same for everyone in an alliance, "" for nobody. */
+  alliance: string;
+}
+
+/** Somebody asks to ally. */
+export interface AllyInvite {
+  id: string;
+  name: string;
+  color: string;
+  /** performance.now() at which it lapses. */
+  until: number;
+}
+
+/** The way to an ally who is off screen. */
+export interface AllyPointer {
+  id: string;
+  name: string;
+  color: string;
+  angle: number;
+  distance: number;
 }
 
 /** One life, from spawn to death. */
@@ -88,6 +108,16 @@ class HudState {
 
   /** Per-kind owned counts. Indexed by kind name (rammer/miner/...). */
   unitCounts = $state<Record<string, number>>({});
+
+  /** Invitations to answer, oldest first. */
+  invites = $state<AllyInvite[]>([]);
+  /** Pilots asked who haven't answered, and when that lapses. */
+  asked = $state<Record<string, number>>({});
+  allyPointers = $state<AllyPointer[]>([]);
+  /** Core health of each ally, 0 to 1. */
+  allyHealth = $state<Record<string, number>>({});
+  /** What the pilot list can do about alliances. Set by the game. */
+  ally: { invite: (id: string) => void; leave: () => void } = { invite: () => {}, leave: () => {} };
 
   /** Points at the pilot's own wreck while it is off screen. */
   wreckPointer = $state<WreckPointer | null>(null);
@@ -254,6 +284,8 @@ export interface BossFeedEntry {
 export interface NoticeFeedEntry {
   kind: "notice";
   text: string;
+  /** Good news rather than a warning. */
+  good?: boolean;
   pushedAt: number;
 }
 

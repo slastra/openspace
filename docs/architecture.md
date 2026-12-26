@@ -29,6 +29,7 @@ packages/server/
   crashes.ts          ships pushing each other apart, and crash damage
   mining.ts           rocks and salvage: what miners and hulls dig out
   wreckage.ts         what the dead leave, who claims it, parts breaking off
+  alliances.ts        invitations, who flies with whom, truces
   derelict.ts         when and where the derelict appears, and the salvage that comes off it
   carrier.ts          drone launch, recall, docking and docked healing
   behaviors.ts        per-kind targeting registry: what each kind goes after
@@ -274,6 +275,20 @@ not synced state) for one-shot signals:
   a top-center toast AND a world-space bubble that pops above the
   sender's ship and floats up over ~2s.
 - **Module bounties** go privately to the player who destroyed the module.
+
+## Alliances
+
+Every ship stays a team of its own (`teamOf`), and an alliance is a shared id in
+`Player.alliance`, copied to the leaderboard so everybody can see it.
+`Alliances` (`server/src/alliances.ts`) handles the messages and writes it.
+
+- `areAllies` says who helps whom, `isSpared` who can't hurt whom: allies, and
+  former ones while a truce holds (`Player.truces`, server-only). `mayAttack`
+  asks `isSpared` first, so no order gets around it.
+- The grid skips whole cells of other teams, so anything that helps allies scans
+  once per ship (`forEachFriendInRadius`, `nearestWork`).
+- Allies are mostly out of view: the room sends an `ally-where` event with
+  their position and core health three times a second.
 
 ## Pirates
 

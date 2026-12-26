@@ -140,6 +140,14 @@ export const MAX_UNITS_PER_PLAYER = 255;
 /** Hard cap on concurrent players per ArenaRoom. Wired into Room.maxClients
  *  so Colyseus matchmaker rejects extra joins. */
 export const MAX_PLAYERS_PER_ROOM = 15;
+/** Most ships in one alliance. */
+export const MAX_ALLIANCE = 3;
+/** How long an invitation stands, and how soon after a no the same pilots may
+ *  ask again. */
+export const INVITE_MS = 20_000;
+export const INVITE_AGAIN_MS = 30_000;
+/** Former allies can't hurt each other for this long. */
+export const TRUCE_MS = 10_000;
 /** Total live projectiles allowed per room. Prevents gunner-spam DoS where
  *  an alt swarm flooding the snapshot stream starves everyone else. */
 export const MAX_PROJECTILES_PER_ROOM = 600;

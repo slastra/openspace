@@ -58,6 +58,13 @@
           ["[N]", "Music"],
         ],
       },
+      {
+        title: "Allies",
+        keys: [
+          ["[J]", "Join who asks"],
+          ["[K]", "Decline"],
+        ],
+      },
     ],
     [
       {

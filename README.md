@@ -19,6 +19,7 @@ rendering, Colyseus state sync, Svelte 5 HUD.
 | **A / S / D / F / G / H** | Buy a rammer / miner / gunner / laser / repair / shielder drone |
 | **Q / W / E / R / T / Y / U / O** | Toggle hull / armor / turret / bay / medbay / engine / cannon / shield generator placement (click a cell next to your ship, or drag across several; anything but hull also goes straight onto a hull piece and replaces it) |
 | **X** | Recycle mode: click a module for a partial refund (full refund while it's still being built) |
+| **J / K** | Join the pilot who asks to team up, or decline |
 | **Esc** or **Right-click tap** | Cancel placement / recycle mode |
 | **Right-click hold + drag** | Open radial emote menu, drag to a wedge to send |
 | **F1** | Debug overlay (hitboxes, target lines, prediction divergence) |
@@ -68,6 +69,11 @@ near an asteroid, and spend what they bring in on modules and drones.
   your speed.
 - **Cannons are aimed by flying.** They only fire at what the bow points
   at, but outrange everything a ship can carry.
+- **Fly together.** Ask another pilot with the button beside their name in the
+  pilot list; up to three ships make an alliance. Allies can't hurt each other,
+  repair drones, medbays and shielder drones look after them too (each pilot pays
+  for repairs to their own parts), and they split bounties when they are near.
+  The map shows where they are. Leaving starts a 10 second truce.
 - **Pirates are neutral** until you attack one, by clicking it or flying into
   it. Then it fights back, aims for your guns first, and rams you once it has
   nothing left to shoot. They come sized to your ship, and the bigger ones

@@ -43,7 +43,13 @@ import {
   type MassPart,
   jumpCooldownTicks,
   isGun,
+  type AllyNewsEvent,
+  type AllyWhereEvent,
   type DerelictEvent,
+  INVITE_MS,
+  MAX_ALLIANCE,
+  TRUCE_MS,
+  lerp,
   isDerelict,
   isPirate,
   openField,
@@ -93,7 +99,7 @@ import { MiningParticleLayer } from "./render/mining-particles.js";
 import { Minimap } from "./render/minimap.js";
 import { DERELICT_REACH, DerelictSign, derelictStatus } from "./render/derelict.js";
 import { Threats } from "./render/threats.js";
-import { hud, SCORE_PER_KILL, type CoreUses, type BlockReason, type LeaderboardEntry, type DebugMetrics, type DerelictPointer, type WreckPointer, type RunSummary } from "./hud/hudState.svelte.js";
+import { hud, SCORE_PER_KILL, type CoreUses, type BlockReason, type LeaderboardEntry, type AllyPointer, type DebugMetrics, type DerelictPointer, type WreckPointer, type RunSummary } from "./hud/hudState.svelte.js";
 
 export interface GameDeps {
   renderer: Renderer;
@@ -620,6 +626,81 @@ export function startGame({ renderer, input, net }: GameDeps) {
     return nearest && wayTo(from, nearest);
   }
 
+  /** Former allies, and until when neither side can hurt the other. */
+  const truces = new Map<string, number>();
+  /** Where the server last said each ally was. */
+  let allySpots: AllyWhereEvent["allies"] = [];
+  /** Where each is drawn: from out of view, eased between reports. */
+  const allyAt = new Map<string, { x: number; y: number }>();
+
+  function hearAllyNews({ news, id, name }: AllyNewsEvent) {
+    const say = (text: string, good = false) => hud.pushFeedEntry({ kind: "notice", text, good });
+    delete hud.asked[id];
+    if (news === "joined") {
+      truces.delete(id);
+      hud.invites = [];
+      say(`You and ${name} are allies`, true);
+      sfx.play("core");
+    } else if (news === "left" || news === "over") {
+      const seconds = TRUCE_MS / 1000;
+      if (id === net.sessionId) {
+        for (const a of allySpots) truces.set(a.id, performance.now() + TRUCE_MS);
+        say(`You left the alliance. ${seconds} second truce`);
+      } else {
+        truces.set(id, performance.now() + TRUCE_MS);
+        say(`${name} left the alliance. ${seconds} second truce`);
+      }
+    } else if (news === "declined") say(`${name} doesn't want to team up right now`);
+    else if (news === "expired") say(`${name} didn't answer`);
+    else say(`An alliance holds ${MAX_ALLIANCE} ships at most`);
+  }
+
+  hud.ally = {
+    invite(id) {
+      hud.asked[id] = performance.now() + INVITE_MS;
+      net.inviteAlly(id);
+    },
+    leave: () => net.leaveAlliance(),
+  };
+  const answer = (accept: boolean) => {
+    const [first, ...rest] = hud.invites;
+    if (!first) return;
+    hud.invites = rest;
+    net.answerAlly(first.id, accept);
+  };
+  input.onKeyTap("KeyJ", () => answer(true));
+  input.onKeyTap("KeyK", () => answer(false));
+
+  /** Per frame: who is on our side, and where they are. */
+  function trackAllies(now: number, dt: number) {
+    const pilots = new Map(hud.players.map((p) => [p.id, p]));
+    const alliance = pilots.get(net.sessionId)?.alliance ?? "";
+    for (const r of remotes.values()) r.sideWith(alliance);
+    if (hud.invites.some((i) => now >= i.until || !pilots.has(i.id))) hud.invites = hud.invites.filter((i) => now < i.until && pilots.has(i.id));
+    for (const [id, until] of Object.entries(hud.asked)) if (now >= until || !pilots.has(id)) delete hud.asked[id];
+
+    const pointers: AllyPointer[] = [];
+    const marks: { x: number; y: number; color: string }[] = [];
+    for (const spot of allySpots) {
+      const p = pilots.get(spot.id);
+      if (!p || !alliance || p.alliance !== alliance) continue;
+      const health = Math.round((100 * spot.hp) / spot.maxHp) / 100;
+      if (hud.allyHealth[p.id] !== health) hud.allyHealth[p.id] = health;
+      const r = remotes.get(p.id);
+      const last = allyAt.get(p.id);
+      const far = !last || Math.hypot(spot.x - last.x, spot.y - last.y) > ALLY_LEAP;
+      const ease = far ? 1 : 1 - Math.exp(-4 * dt);
+      const at = r ? { x: r.renderedX, y: r.renderedY } : { x: lerp(last?.x ?? 0, spot.x, ease), y: lerp(last?.y ?? 0, spot.y, ease) };
+      allyAt.set(p.id, at);
+      if (p.isDead) continue;
+      marks.push({ ...at, color: p.color });
+      const way = local && wayTo(local.pose, at);
+      if (way) pointers.push({ id: p.id, name: p.name, color: p.color, ...way });
+    }
+    minimap.allies = marks;
+    if (pointers.length > 0 || hud.allyPointers.length > 0) hud.allyPointers = pointers;
+  }
+
   /** Direction and distance to a point off the screen; null when it's on it. */
   function wayTo(from: { x: number; y: number }, { x, y }: { x: number; y: number }) {
     const { camera } = renderer;
@@ -721,6 +802,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
     // entity (unit > module > remote player) under the cursor, then
     // falls through to asteroids. Empty pick clears the focus.
     const picked = pickTarget(world.x, world.y, units, modules, remotes, asteroids, net.sessionId);
+    const owner = picked && (units.get(picked.id)?.ownerId ?? modules.get(picked.id)?.ownerId ?? picked.id);
+    if (owner && remotes.get(owner)?.ally) return refuse(`${remotes.get(owner)!.name} is your ally.`);
+    if (owner && (truces.get(owner) ?? 0) > performance.now()) return refuse("You have a truce for a few more seconds.");
     net.designateTarget(picked?.id ?? "");
   });
 
@@ -1189,6 +1273,14 @@ export function startGame({ renderer, input, net }: GameDeps) {
         }
       } else if (event.kind === "derelict") {
         hearDerelict(event);
+      } else if (event.kind === "ally-invited") {
+        const until = performance.now() + INVITE_MS;
+        hud.invites = [...hud.invites.filter((i) => i.id !== event.id), { id: event.id, name: event.name, color: event.color, until }];
+        sfx.play("claim");
+      } else if (event.kind === "ally-news") {
+        hearAllyNews(event);
+      } else if (event.kind === "ally-where") {
+        allySpots = event.allies;
       }
     },
   });
@@ -1300,6 +1392,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     }
     derelictSign.render(serverNow, isDerelict(modules.get(lastFocusId)?.ownerId ?? lastFocusId));
     minimap.derelict = wreck;
+    trackAllies(now, dt);
     threats.render(remotes.values(), renderer.camera, local !== null && local.hp > 0);
     minimap.render(
       asteroids.values(),
@@ -1708,6 +1801,7 @@ function pushLeaderboard(net: NetClient) {
     score: e.kills * SCORE_PER_KILL + e.unitCount,
     isLocal: e.id === net.sessionId,
     isDead: e.isDead,
+    alliance: e.alliance,
   }));
   entries.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   // Replacing the array re-renders the list, so only do it on a change.
@@ -1721,6 +1815,7 @@ function pushLeaderboard(net: NetClient) {
         p.fleet === e.fleet &&
         p.kills === e.kills &&
         p.isDead === e.isDead &&
+        p.alliance === e.alliance &&
         p.name === e.name &&
         p.color === e.color
       );
@@ -1800,6 +1895,8 @@ function cursorTarget(
  *  ArenaRoom); checking first lets the ghost show the reason. */
 type PlaceBlock = CellProblem | "credits" | "core" | "limit" | "blocked";
 
+/** An ally who moved further than this between reports jumped. */
+const ALLY_LEAP = 500;
 const NO_CORE_TEXT = "No core aboard. Kill a pilot with a real ship, or the Dreadnought, or break the derelict.";
 
 const PLACE_BLOCK_TEXT: Record<PlaceBlock, string> = {

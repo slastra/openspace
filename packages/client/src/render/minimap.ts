@@ -86,6 +86,9 @@ export class Minimap {
   /** The derelict, or null while there is none. */
   derelict: { x: number; y: number } | null = null;
 
+  /** The living ones, wherever they are. */
+  allies: readonly { x: number; y: number; color: string }[] = [];
+
   /** Note where the Dreadnought was just reported. */
   markBoss(x: number, y: number) {
     this.boss = { x, y, at: performance.now() };
@@ -145,8 +148,13 @@ export class Minimap {
     }
 
     for (const r of remotes) {
-      if (r.hp <= 0 || isDerelict(r.id)) continue; // that has a mark of its own
+      if (r.hp <= 0 || r.ally || isDerelict(r.id)) continue; // those have marks of their own
       d.circle(mx(r.renderedX), my(r.renderedY), 2.5).fill({ color: parseHexColor(r.color), alpha: r.peaceful ? 0.45 : 0.95 });
+    }
+
+    for (const a of this.allies) {
+      d.circle(mx(a.x), my(a.y), 2.75).fill({ color: parseHexColor(a.color) });
+      d.circle(mx(a.x), my(a.y), 5).stroke({ color: INK.ok, width: 1.25, alpha: 0.9 });
     }
 
     if (this.derelict) {
