@@ -3,6 +3,7 @@ import { lighten, parseHexColor } from "./colors.js";
 import type { Fx } from "./fx.js";
 import { metal } from "./module-art.js";
 import { CANVAS_FONT, INK, VAGUE } from "./palette.js";
+import { drawCluster, drawCrystal } from "./minerals.js";
 import { mulberry32 } from "./random.js";
 
 export interface WreckageView {
@@ -32,20 +33,11 @@ function drawLoot(g: Graphics, half: number, seed: number) {
       .fill({ color: VAGUE.visual })
       .stroke({ color: VAGUE.comment, width: 1 });
   }
-  for (let i = 0; i < 5; i++) {
-    const a = i === 0 ? 0 : (i / 4) * Math.PI * 2 + 0.6 * rng();
-    const d = i === 0 ? 0 : half * 0.52;
-    const x = Math.cos(a) * d;
-    const y = Math.sin(a) * d;
-    const s = half * (i === 0 ? 0.62 : 0.3 + 0.14 * rng());
-    const lean = i === 0 ? 0 : (rng() - 0.5) * 1.2;
-    const at = (px: number, py: number) =>
-      [x + (px * Math.cos(lean) - py * Math.sin(lean)) * s, y + (px * Math.sin(lean) + py * Math.cos(lean)) * s] as const;
-    g.poly([...at(0, -1), ...at(0.8, -0.25), ...at(0.5, 0.85), ...at(-0.5, 0.85), ...at(-0.8, -0.25)])
-      .fill({ color: MINERAL_GOLD })
-      .stroke({ color: VAGUE.bg, width: 1 });
-    g.poly([...at(0, -1), ...at(0.25, -0.2), ...at(0, 0.85), ...at(-0.5, 0.85), ...at(-0.8, -0.25)]).fill({ color: MINERAL_BRIGHT });
+  for (let i = 0; i < 4; i++) {
+    const a = 0.5 + (i / 4) * Math.PI * 2 + 0.5 * rng();
+    drawCrystal(g, Math.cos(a) * half * 0.78, Math.sin(a) * half * 0.7, half * (0.26 + 0.1 * rng()), rng() * Math.PI * 2);
   }
+  drawCluster(g, 0, 0, half * 0.85, rng);
 }
 
 /** A broken core: its plate cracked, a piece of it gone, still burning. */

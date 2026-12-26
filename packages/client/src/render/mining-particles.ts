@@ -14,10 +14,10 @@ import { INK } from "./palette.js";
 
 const COLOR = INK.mineral;
 const LIFE = 0.5;
-/** Per-link spawn rate (poisson). At 35/sec with 0.5s lifetime there's
- *  always ~17 particles in flight — random gaps stay below ~50ms even
- *  in the worst RNG runs, so the stream reads as continuous. */
-const SPAWN_CHANCE_PER_SECOND = 35;
+/** Per-link spawn rate (poisson). At 16/sec with 0.5s lifetime
+ *  about 8 are in flight: enough to read as a stream, few enough to see
+ *  each one. */
+const SPAWN_CHANCE_PER_SECOND = 16;
 /** Extra slack added to the visual reach check beyond the server's
  *  contact-radius + asteroid radius + miningReach formula. Covers the
  *  ~150ms interpolation lag at mining onset and the few-pixel Rapier
@@ -30,10 +30,12 @@ interface Particle {
   sx: number; sy: number;
   ex: number; ey: number;
   age: number;
+  size: number;
+  spin: number;
 }
 
 /**
- * Tiny mineral motes that drift from each asteroid toward whatever's
+ * Chips of mineral that drift from each asteroid toward whatever's
  * mining it (a miner unit, or a player ship parked on it). Spawned
  * stochastically each frame.
  */
@@ -67,6 +69,8 @@ export class MiningParticleLayer {
           ex: mx,
           ey: my,
           age: 0,
+          size: 2.6 + 2.4 * Math.random(),
+          spin: (Math.random() - 0.5) * 16,
         });
         // The drill biting.
         if (Math.random() < 0.35) {
@@ -89,8 +93,8 @@ export class MiningParticleLayer {
       const eased = t * t; // accelerate as ore is "pulled in"
       const x = p.sx + (p.ex - p.sx) * eased;
       const y = p.sy + (p.ey - p.sy) * eased;
-      fx.light(x, y, 4, COLOR, 0.5 * (1 - t * 0.6));
-      fx.light(x, y, 2, COLOR, 1 - t * 0.6);
+      fx.light(x, y, p.size * 1.8, COLOR, 0.4 * (1 - t * 0.6));
+      fx.chip(x, y, p.size * (1 - t * 0.4), p.spin * (p.age + 1), COLOR, 1);
     }
   }
 }

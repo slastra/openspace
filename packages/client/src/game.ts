@@ -472,7 +472,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
   function rockCrumbles(x: number, y: number, radius: number) {
     fx.smoke(x, y, 7, Math.min(40, radius * 0.7), radius * 0.6);
     fx.sparks(x, y, 10, VAGUE.fg, 60 + radius * 2);
-    fx.sparks(x, y, 8, INK.mineral, 50 + radius * 1.6);
+    fx.chips(x, y, Math.min(16, 6 + Math.round(radius / 6)), INK.mineral, 60 + radius * 1.6, 5);
   }
 
   /** Living drones the player owns, in and out of the ship, as of last frame. */
@@ -1037,6 +1037,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       if (!w) return;
       // Small pop on claim/expiry — clear visual feedback that it's gone.
       effects.add(createBulletPop(w.view.container.x, w.view.container.y, "#e8b589"));
+      if (!w.core) fx.chips(w.view.container.x, w.view.container.y, 12, INK.mineral, 170, 5);
       w.destroy(renderer);
       wreckages.delete(id);
     },

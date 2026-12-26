@@ -7,6 +7,20 @@ import { RemoteInterpolator } from "../interpolation.js";
 import { UnitSnapshot } from "../net/client.js";
 import { WHOLE } from "../render/destroy.js";
 
+/** Each kind's engines: where they are on the drone, and how wide they burn. */
+const NOZZLES: Record<string, { x: number; y: number; width: number; reach: number }[]> = {
+  rammer: [{ x: -5, y: 0, width: 12, reach: 1.35 }],
+  miner: [{ x: -8, y: -3.6, width: 8, reach: 0.8 }, { x: -8, y: 3.6, width: 8, reach: 0.8 }],
+  laser: [{ x: -7, y: 0, width: 8, reach: 1.15 }],
+  gunner: [{ x: -7.5, y: -4.2, width: 8.5, reach: 0.95 }, { x: -7.5, y: 4.2, width: 8.5, reach: 0.95 }],
+  repair: [{ x: -8, y: 0, width: 9, reach: 0.8 }],
+  shielder: [{ x: -7, y: 0, width: 9, reach: 0.8 }],
+};
+/** A drone going this fast (u/s) burns at full. */
+const FULL_BURN_SPEED = 300;
+/** How far (radians) a flame can swing from straight back. */
+const FLAME_SWING = 0.7;
+
 const LAUNCH_POP_SECONDS = 0.18;
 /** How long a drone takes to shrink into its bay. It is drawn a little
  *  behind the server, so this also lets it finish flying there. */
@@ -41,7 +55,11 @@ export class Unit {
   /** Seconds since it left its bay; it grows to full size as it emerges. */
   private launchAge = LAUNCH_POP_SECONDS;
   private dockAge = DOCK_SECONDS;
-  private speed = 0;
+  /** Smoothed velocity, and how hard the engine burns for it (0 to 1). */
+  private vx = 0;
+  private vy = 0;
+  private burn = 0;
+  private readonly phase = Math.random() * 10;
   private readonly tint: number;
   /** Last fireCount seen from server. An increase is a fire event. */
   lastFireCount: number;
@@ -121,10 +139,18 @@ export class Unit {
     const sample = this.interp.sample(renderTime, latestSnapshotT);
     if (!sample) return;
     const { container } = this.view;
-    const speed = dt > 0 ? Math.min(400, Math.hypot(sample.x - container.x, sample.y - container.y) / dt) : 0;
-    this.speed += (speed - this.speed) * Math.min(1, dt * 8);
+    if (dt > 0) {
+      const vx = (sample.x - container.x) / dt;
+      const vy = (sample.y - container.y) / dt;
+      const ease = Math.min(1, dt * 8);
+      // Not when it was somewhere else a frame ago.
+      if (Math.hypot(vx, vy) < 1500) {
+        this.vx += (vx - this.vx) * ease;
+        this.vy += (vy - this.vy) * ease;
+      }
+    }
     container.position.set(sample.x, sample.y);
-    this.glow(sample.x, sample.y, sample.rotation, fx);
+    this.drawThrust(sample.x, sample.y, sample.rotation, renderTime / 1000, dt, fx);
     if (this.docked) {
       this.view.container.scale.set(1 - 0.7 * (this.dockAge / DOCK_SECONDS));
     } else if (this.launchAge < LAUNCH_POP_SECONDS) {
@@ -141,16 +167,43 @@ export class Unit {
     this.view.setShield(this.maxShield > 0 ? this.shield / this.maxShield : 0);
   }
 
-  /** Its engine: a spark at rest, a tail at speed. */
-  private glow(x: number, y: number, rotation: number, fx: Fx) {
+  /** Its engines: a pilot light at rest, a flame under way that leans away from
+   *  where the drone is heading, and embers left behind it. */
+  private drawThrust(x: number, y: number, rotation: number, clock: number, dt: number, fx: Fx) {
     if (this.docked) return;
-    const back = rotation + Math.PI;
-    const length = 8 + this.speed * 0.13;
-    const ex = x + Math.cos(back) * 8;
-    const ey = y + Math.sin(back) * 8;
-    const far = length * 0.42;
-    fx.streak(ex + Math.cos(back) * far, ey + Math.sin(back) * far, rotation, length, 6, this.tint, 0.65);
-    fx.light(ex, ey, 6, this.tint, 0.7);
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
+    const ahead = this.vx * cos + this.vy * sin;
+    const across = this.vy * cos - this.vx * sin;
+    // Sideways and backward count for less: the main engine isn't what does it.
+    const wanted = Math.min(1, Math.hypot(Math.max(0, ahead), across * 0.7, Math.min(0, ahead) * 0.3) / FULL_BURN_SPEED);
+    this.burn += (wanted - this.burn) * Math.min(1, dt * 10);
+    const swing = Math.max(-FLAME_SWING, Math.min(FLAME_SWING, -across / FULL_BURN_SPEED));
+    const back = rotation + Math.PI - swing;
+    const flicker = 1 + 0.1 * Math.sin(clock * 47 + this.phase) + 0.07 * Math.sin(clock * 83 + this.phase * 3);
+    for (const n of NOZZLES[this.kind] ?? NOZZLES.repair!) {
+      const nx = x + n.x * cos - n.y * sin;
+      const ny = y + n.x * sin + n.y * cos;
+      const length = (7 + 23 * this.burn * n.reach) * flicker;
+      fx.flame(nx, ny, back, length, n.width * (0.75 + 0.35 * this.burn), this.tint, 0.55 + 0.4 * this.burn);
+      fx.light(nx, ny, 5 + 5 * this.burn, this.tint, 0.35 + 0.25 * this.burn);
+      if (this.burn > 0.35 && fx.quiet && Math.random() < dt * 9 * this.burn) {
+        const drift = back + (Math.random() - 0.5) * 0.5;
+        const v = 30 + 40 * Math.random();
+        fx.emit({
+          x: nx + Math.cos(back) * length * 0.6,
+          y: ny + Math.sin(back) * length * 0.6,
+          vx: Math.cos(drift) * v,
+          vy: Math.sin(drift) * v,
+          life: 0.3 + 0.25 * Math.random(),
+          size: 2.2,
+          endSize: 0.6,
+          color: this.tint,
+          alpha: 0.6,
+          drag: 2,
+        });
+      }
+    }
   }
 
   destroy(renderer: Renderer) {

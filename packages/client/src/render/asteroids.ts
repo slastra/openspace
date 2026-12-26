@@ -3,6 +3,7 @@ import { DERELICT_COLOR, asteroidRadius } from "@openspace/shared";
 import { lighten, mix, parseHexColor } from "./colors.js";
 import type { Fx } from "./fx.js";
 import { INK, VAGUE } from "./palette.js";
+import { drawCluster } from "./minerals.js";
 import { mulberry32 } from "./random.js";
 
 export interface AsteroidView {
@@ -138,23 +139,13 @@ function drawSeams(g: Graphics, rng: () => number, radius: number, craters: Crat
   for (let tries = 0; tries < 60 && seams.length < wanted; tries++) {
     const a = rng() * Math.PI * 2;
     const d = radius * (0.2 + 0.55 * rng());
-    const spot = { x: Math.cos(a) * d, y: Math.sin(a) * d, r: Math.max(3.5, Math.min(9, radius * 0.11)) };
+    const spot = { x: Math.cos(a) * d, y: Math.sin(a) * d, r: Math.max(5.5, Math.min(15, radius * 0.17)) };
     if ([...craters, ...seams].some((c) => Math.hypot(c.x - spot.x, c.y - spot.y) < c.r + spot.r * 1.3)) continue;
     seams.push(spot);
-    g.ellipse(spot.x, spot.y, spot.r * 1.25, spot.r).fill({ color: VAGUE.bg, alpha: 0.35 });
-    const shards = 3 + Math.floor(rng() * 2);
-    for (let i = 0; i < shards; i++) {
-      const dir = ((i + rng() * 0.6) / shards) * Math.PI * 2;
-      const len = spot.r * (0.7 + 0.5 * rng());
-      const w = spot.r * 0.34;
-      const c = Math.cos(dir);
-      const n = Math.sin(dir);
-      const tip = [spot.x + c * len, spot.y + n * len] as const;
-      const left = [spot.x + c * len * 0.4 - n * w, spot.y + n * len * 0.4 + c * w] as const;
-      const right = [spot.x + c * len * 0.4 + n * w, spot.y + n * len * 0.4 - c * w] as const;
-      g.poly([spot.x, spot.y, ...left, ...tip]).fill({ color: INK.mineralBright });
-      g.poly([spot.x, spot.y, ...right, ...tip]).fill({ color: INK.mineral });
-    }
+    // The hollow it grew in, and its warmth on the rock around it.
+    g.ellipse(spot.x, spot.y + spot.r * 0.35, spot.r * 1.35, spot.r * 0.85).fill({ color: INK.mineral, alpha: 0.12 });
+    g.ellipse(spot.x, spot.y + spot.r * 0.4, spot.r * 1.05, spot.r * 0.55).fill({ color: VAGUE.bg, alpha: 0.5 });
+    drawCluster(g, spot.x, spot.y, spot.r, rng, 3 + Math.floor(rng() * 3));
   }
   return seams;
 }
@@ -170,10 +161,7 @@ function drawSalvage(g: Graphics, rng: () => number, radius: number) {
     outline.push(Math.cos(a) * r, Math.sin(a) * r);
   }
   g.poly(outline).fill({ color: VAGUE.visual }).stroke({ color: SCRAP_EDGE, width: 1.75 });
-  const s = radius * 0.5;
-  g.poly([0, -s, s * 0.85, -s * 0.2, s * 0.55, s * 0.9, -s * 0.55, s * 0.9, -s * 0.85, -s * 0.2])
-    .fill({ color: INK.mineral })
-    .stroke({ color: INK.mineralBright, width: 1.25 });
+  drawCluster(g, 0, radius * 0.08, radius * 0.62, rng, 4);
 }
 
 function pickPalette(roll: number): RockPalette {
