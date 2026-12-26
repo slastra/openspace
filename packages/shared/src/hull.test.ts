@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { CORE_REACH, MAX_HULL_RADIUS, MAX_SUB_CORES, MODULE_CELL, MODULE_RADIUS } from "./constants.js";
 import {
   cellProblem,
+  hullUnder,
+  withBuilt,
   cellToWorld,
   looseModules,
   firstCellHit,
@@ -29,6 +31,21 @@ describe("cell transforms", () => {
     const p = cellToWorld({ x: 0, y: 0, rotation: Math.PI / 2 }, 1, 0);
     expect(p.x).toBeCloseTo(0, 6);
     expect(p.y).toBeCloseTo(MODULE_CELL, 6);
+  });
+});
+
+describe("replacing hull", () => {
+  const ship = [cell(1, 0), cell(2, 0), cell(0, 1, "armor")];
+  it("takes hull and nothing else, and not for more hull", () => {
+    expect(hullUnder(ship, "turret", 1, 0)).toBe(ship[0]);
+    expect(hullUnder(ship, "turret", 0, 1)).toBeUndefined();
+    expect(hullUnder(ship, "turret", 3, 0)).toBeUndefined();
+    expect(hullUnder(ship, "hull", 1, 0)).toBeUndefined();
+  });
+  it("leaves the rest of the ship attached", () => {
+    const after = withBuilt(ship, [cell(1, 0, "turret")]);
+    expect(after).toHaveLength(3);
+    expect(looseModules(after)).toEqual([]);
   });
 });
 

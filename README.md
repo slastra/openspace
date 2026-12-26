@@ -17,7 +17,7 @@ rendering, Colyseus state sync, Svelte 5 HUD.
 | **Left-click** | Focus a target: attack drones go after the picked enemy, miners the picked asteroid, within 900u of your ship. Click empty space to clear. |
 | **Space** (hold) | Charge a space jump toward the cursor and call your drones in. Release to jump |
 | **A / S / D / F / G / H** | Buy a rammer / miner / gunner / laser / repair / shielder drone |
-| **Q / W / E / R / T / Y / U** | Toggle hull / armor / turret / bay / medbay / engine / cannon placement (click a cell next to your ship, or drag across several) |
+| **Q / W / E / R / T / Y / U** | Toggle hull / armor / turret / bay / medbay / engine / cannon placement (click a cell next to your ship, or drag across several; anything but hull also goes straight onto a hull piece and replaces it) |
 | **X** | Recycle mode: click a module for a partial refund (full refund while it's still being built) |
 | **Esc** or **Right-click tap** | Cancel placement / recycle mode |
 | **Right-click hold + drag** | Open radial emote menu, drag to a wedge to send |

@@ -26,6 +26,7 @@ import {
   MODULE_RADIUS,
   asteroidRadius,
   cellProblem,
+  hullUnder,
   cellToWorld,
   looseModules,
   hullReaches,
@@ -256,10 +257,13 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const player = this.state.players.get(client.sessionId);
       if (!player || player.hp <= 0) return;
       const meta = MODULE_KIND_META[kind]!;
-      if (player.credits < meta.cost) return;
       if (meta.captured && !(player.hasCore && isCoreType(payload.core))) return;
-      const modules = this.modulesOf(client.sessionId);
+      const all = this.modulesOf(client.sessionId);
+      const replaced = hullUnder(all, kind, gx, gy);
+      const modules = replaced ? all.filter((m) => m !== replaced) : all;
       if (cellProblem(modules, gx, gy) !== null) return;
+      const cost = meta.cost - (replaced ? refundFor(replaced) : 0);
+      if (player.credits < cost) return;
       if (
         meta.maxPerPlayer !== undefined &&
         modules.filter((m) => m.kind === kind).length >= meta.maxPerPlayer
@@ -268,10 +272,14 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       }
       const at = cellToWorld(player, gx, gy);
       if (this.isCellBlocked(client.sessionId, at.x, at.y)) return;
-      player.credits -= meta.cost;
-      player.invested += meta.cost;
+      player.credits -= cost;
+      player.invested += cost;
+      // Swapped at once, so nothing that hangs on the old piece comes loose.
+      if (replaced) removeModule(this.state, replaced, this.bodyRefs, this.physics, this.simCtx);
       // Supply is added when construction finishes (advanceConstruction).
       const module = this.spawnModule(player, kind, gx, gy);
+      // It starts out as sound as what it replaces, not as a weak spot.
+      if (module && replaced) module.hp = Math.min(module.maxHp, Math.max(module.hp, replaced.hp));
       if (module && meta.captured && isCoreType(payload.core)) {
         player.hasCore = false;
         module.core = payload.core;
@@ -295,12 +303,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       // drop half a ship by accident.
       const rest = this.modulesOf(client.sessionId).filter((m) => m !== module);
       if (looseModules(rest).length > 0) return;
-      // Canceling an unfinished module refunds it in full; a finished
-      // one is recycled for scrap scaled by its HP.
       const unfinished = module.completesAt > 0;
-      const refund = unfinished
-        ? meta.cost
-        : moduleRecycleRefund(meta.cost, module.maxHp > 0 ? module.hp / module.maxHp : 0);
+      const refund = refundFor(module);
       player.credits += refund;
       player.invested = Math.max(0, player.invested - refund);
       if (unfinished && meta.captured) player.hasCore = true;
@@ -812,6 +816,13 @@ function isValidInput(p: unknown): p is PlayerInput {
     Number.isFinite(o.weight) &&
     (o.weight as number) >= 0
   );
+}
+
+/** What a module pays back. Canceling an unfinished one refunds it in full; a
+ *  finished one is scrap, scaled by its HP. */
+function refundFor(m: Module): number {
+  const cost = MODULE_KIND_META[m.kind]?.cost ?? 0;
+  return m.completesAt > 0 ? cost : moduleRecycleRefund(cost, m.maxHp > 0 ? m.hp / m.maxHp : 0);
 }
 
 /** Weighted random pick from `ASTEROID_TIERS` using each tier's `weight`. */

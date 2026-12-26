@@ -106,6 +106,19 @@ export function cellProblem(modules: readonly HullPart[], gx: number, gy: number
   return touching ? null : "detached";
 }
 
+/** The hull piece that a module of this kind would take the place of at
+ *  (gx, gy), if there is one. Anything else has to be recycled first. */
+export function hullUnder<T extends HullPart>(modules: readonly T[], kind: string, gx: number, gy: number): T | undefined {
+  if (kind === "hull") return undefined;
+  return modules.find((m) => m.kind === "hull" && m.gx === gx && m.gy === gy);
+}
+
+/** The ship once these are built on it, in place of what was in their cells. */
+export function withBuilt<T extends HullPart, U extends HullPart>(modules: readonly T[], added: readonly U[]): (T | U)[] {
+  const taken = new Set(added.map((m) => keyOf(m.gx, m.gy)));
+  return [...modules.filter((m) => !taken.has(keyOf(m.gx, m.gy))), ...added];
+}
+
 /** Every cell a new module could go on. */
 export function openCells(modules: readonly HullPart[]): HullCell[] {
   const cores = liveCores(modules);

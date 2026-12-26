@@ -7,6 +7,8 @@ import {
   MODULE_RADIUS,
   PLAYER_CONTACT_RADIUS,
   cellProblem,
+  hullUnder,
+  withBuilt,
   cellToWorld,
   type HullPart,
   inReach,
@@ -497,7 +499,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
       for (const m of gone) {
         const at = { x: m.worldX, y: m.worldY, rotation };
         const boom = () => sfx.play("explode", { x: at.x, y: at.y, volume: 1.5 });
-        if (recycled.delete(m.id)) {
+        const swapped = m.kind === "hull" && hulls.of(shipId).some((o) => o.gx === m.gx && o.gy === m.gy);
+        if (recycled.delete(m.id) || swapped) {
           effects.add(createBulletPop(at.x, at.y, "#e8b589"));
         } else if (ship.hp <= 0) {
           // The blast travels outward from the core.
@@ -665,13 +668,16 @@ export function startGame({ renderer, input, net }: GameDeps) {
 
   const blockAt = (kind: ModuleKindName, cell: HullCell, run: readonly HullCell[]): PlaceBlock | null => {
     if (!local) return "blocked";
-    const own: HullPart[] = [...hulls.of(net.sessionId), ...ordered, ...run.map((c) => ({ ...c, kind }))];
+    const own = withBuilt<HullPart, HullPart>(hulls.of(net.sessionId), [...ordered, ...run.map((c) => ({ ...c, kind }))]);
+    // A drag either replaces hull or adds to the ship, as it began.
+    if (run[0] && isHullAt(kind, run[0]) !== isHullAt(kind, cell)) return "occupied";
     // One core aboard at most, so one sub core at a time.
     if (kind === "subcore" && (!local.hasCore || run.length > 0 || ordered.some((o) => o.kind === kind))) return "core";
     let spent = run.length * costOf(kind);
     for (const o of ordered) spent += costOf(o.kind);
     return placeBlock(kind, cell, own, local.credits - spent, local, remotes.values(), hulls, asteroids.values());
   };
+  const isHullAt = (kind: string, c: HullCell) => hullUnder(hulls.of(net.sessionId), kind, c.gx, c.gy) !== undefined;
   const cellAt = (sx: number, sy: number): HullCell => {
     const world = renderer.camera.screenToWorld(sx, sy);
     return worldToCell(local?.pose ?? { x: 0, y: 0, rotation: 0 }, world.x, world.y);
@@ -682,7 +688,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
     const cell = cellAt(sx, sy);
     const onShip = (cell.gx === 0 && cell.gy === 0) || hulls.of(net.sessionId).some((m) => m.gx === cell.gx && m.gy === cell.gy);
     const aim = touch && !onShip && blockAt(kind, cell, []) !== null;
-    drag = createBuildDrag(cell, aim, (c, run) => blockAt(kind, c, run) === null);
+    // One that starts on some other part of the ship runs outward, over the hull.
+    const outward = onShip && !isHullAt(kind, cell);
+    drag = createBuildDrag(cell, aim, (c, run) => !(outward && isHullAt(kind, c)) && blockAt(kind, c, run) === null);
   });
   input.onRelease((sx, sy, canceled) => {
     const done = drag;
@@ -1164,7 +1172,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     showRemovedModules();
     for (let i = ordered.length - 1; i >= 0; i--) {
       const o = ordered[i]!;
-      const built = hulls.of(net.sessionId).some((m) => m.gx === o.gx && m.gy === o.gy);
+      const built = hulls.of(net.sessionId).some((m) => m.kind === o.kind && m.gx === o.gx && m.gy === o.gy);
       if (built || now > o.until || !local || local.hp <= 0) ordered.splice(i, 1);
     }
     if (!local || local.hp <= 0) drag = null;
@@ -1243,11 +1251,13 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const block = inRun ? null : blockAt(kind, cell, run);
       const next = inRun || block !== null ? planned : [...planned, { ...cell, kind }];
       placementGhost.showOpenCells(true);
-      placementGhost.showPlan(planned, liveCores([...own, ...next]), dependents(own, cell));
+      placementGhost.showPlan(planned, liveCores(withBuilt(own, next)), dependents(own, cell));
       placementGhost.showFields(gunFields(own, next));
-      const blind = isGun(MODULE_KIND_META[kind]) && openShare({ ...cell, kind }, [...own, ...next]) < BLIND_BELOW;
+      const blind = isGun(MODULE_KIND_META[kind]) && openShare({ ...cell, kind }, withBuilt(own, next)) < BLIND_BELOW;
       const count = run.length > 1 ? `${run.length} for ${run.length * costOf(kind)}` : "";
-      const total = [count, block ? "" : speedNote(own, next)].filter(Boolean).join(" · ");
+      const swaps = next.filter((c) => isHullAt(kind, c)).length;
+      const swapNote = swaps ? `Replaces hull, −${swaps * MODULE_KIND_META.hull!.supplyContribution} supply` : "";
+      const total = [count, swapNote, block ? "" : speedNote(own, next)].filter(Boolean).join(" · ");
       placementGhost.setNote(
         block === null || run.length > 1,
         block && run.length <= 1 ? PLACE_BLOCK_TEXT[block] : blind ? "Your ship blocks its shots" : total,
@@ -1435,7 +1445,7 @@ function costOf(kind: string): number {
 function speedNote(own: readonly Module[], next: readonly HullPart[]): string {
   const percent = (hull: readonly MassPart[]) => Math.round(hullDragFactor(hullWeight(hull)) * 100);
   const now = percent(own);
-  const then = percent([...own, ...next]);
+  const then = percent(withBuilt(own, next));
   return now === then ? "" : `Speed ${now}% → ${then}%`;
 }
 
@@ -1644,9 +1654,10 @@ function placeBlock(
 ): PlaceBlock | null {
   const meta = MODULE_KIND_META[kind];
   if (!meta) return "limit";
-  const problem = cellProblem(own, cell.gx, cell.gy);
+  const replaced = hullUnder(own, kind, cell.gx, cell.gy);
+  const problem = cellProblem(replaced ? own.filter((m) => m !== replaced) : own, cell.gx, cell.gy);
   if (problem) return problem;
-  if (credits < meta.cost) return "credits";
+  if (credits + (replaced instanceof Module ? recycleValue(replaced) : 0) < meta.cost) return "credits";
   if (meta.maxPerPlayer !== undefined && own.filter((m) => m.kind === kind).length >= meta.maxPerPlayer) {
     return "limit";
   }
@@ -1678,7 +1689,7 @@ const BLIND_BELOW = 0.08;
 
 /** What each gun on the ship can hit, with `added` in place. */
 function gunFields(modules: readonly HullPart[], added: readonly HullPart[]) {
-  const hull = [...modules, ...added];
+  const hull = withBuilt(modules, added);
   return hull
     .filter((m) => isGun(MODULE_KIND_META[m.kind]))
     .map((m) => ({ gx: m.gx, gy: m.gy, open: openField(m, hull), bright: added.includes(m) }));
