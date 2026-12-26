@@ -100,10 +100,6 @@ export interface GameDeps {
 
 /** How far off a blast still shakes the view. */
 const RUMBLE_REACH = 900;
-/** An enemy this near turns the music, */
-const FIGHT_REACH = 1000;
-/** and it turns back this long after the last one is gone. */
-const CALM_AFTER_MS = 6000;
 /** A ship this near to a wreck that goes (from its hull) is who took it. */
 const CLAIM_REACH = 90;
 
@@ -485,18 +481,6 @@ export function startGame({ renderer, input, net }: GameDeps) {
     fx.sparks(x, y, 10, VAGUE.fg, 60 + radius * 2);
     fx.chips(x, y, Math.min(16, 6 + Math.round(radius / 6)), INK.mineral, 60 + radius * 1.6, 5);
     sfx.play("rockBreak", { x, y, volume: Math.min(1.3, 0.7 + radius / 160) });
-  }
-
-  let lastThreat = -Infinity;
-  /** Someone who means it is close, or was just now: the music goes by this. */
-  function underThreat(): boolean {
-    if (!local || local.hp <= 0) return false;
-    const { x, y } = local.pose;
-    for (const r of remotes.values()) {
-      if (r.hp <= 0 || r.peaceful || isDerelict(r.id)) continue;
-      if (Math.hypot(r.renderedX - x, r.renderedY - y) < FIGHT_REACH) return true;
-    }
-    return false;
   }
 
   /** Living drones the player owns, in and out of the ship, as of last frame. */
@@ -1277,8 +1261,6 @@ export function startGame({ renderer, input, net }: GameDeps) {
     sfx.loop("mine", miningParticles.work.strength, miningParticles.work.x, miningParticles.work.y);
     sfx.loop("repair", healTethers.work.strength, healTethers.work.x, healTethers.work.y);
     sfx.loop("engine", local && local.hp > 0 ? local.ship.burn : 0);
-    if (underThreat()) lastThreat = now;
-    sfx.setMood(now - lastThreat < CALM_AFTER_MS ? "fight" : "calm");
     const wreck = derelictSign.current;
     if (wreck && !toldToShoot && local && local.hp > 0 && Math.hypot(wreck.x - local.pose.x, wreck.y - local.pose.y) < DERELICT_REACH + NEAR_DERELICT) {
       toldToShoot = true;

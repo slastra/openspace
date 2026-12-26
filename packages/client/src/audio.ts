@@ -2,7 +2,7 @@ import { RECIPES } from "./synth.js";
 
 /**
  * All the game's sound: short clips (`sounds/<name>.mp3`), loops for things
- * that go on (`<name>.mp3`, see LOOPS), and music that follows the action.
+ * that go on (`<name>.mp3`, see LOOPS), and quiet music.
  *
  * World sounds are panned, fade with distance from the camera and lose their
  * highs on the way. Each name is rate-limited and varies a little in pitch,
@@ -42,7 +42,6 @@ export type SfxName =
   | "claim";
 
 export type LoopName = "engine" | "mine" | "repair";
-export type Mood = "calm" | "fight";
 
 interface PlayOpts {
   /** World position; omit for UI sounds (centered, no falloff). */
@@ -91,9 +90,9 @@ const RULES: Record<SfxName, { gap: number; gain: number; stray?: number }> = {
   claim: { gap: 400, gain: 0.3 },
 };
 const LOOPS: Record<LoopName, number> = { engine: 0.1, mine: 0.1, repair: 0.07 };
-const MUSIC: Record<Mood, number> = { calm: 0.24, fight: 0.26 };
-/** Seconds the music takes to change over, by where it is going. */
-const MOOD_FADE: Record<Mood, number> = { calm: 3, fight: 0.7 };
+const MUSIC_GAIN = 0.24;
+/** Seconds, about, for the music to come and go. */
+const MUSIC_FADE = 1;
 
 /** Loops are cut so that this much runs past each end, which hides the
  *  silence MP3 adds there. */
@@ -131,10 +130,9 @@ class Sfx {
   private noise: AudioBuffer | null = null;
   private readonly clips = new Map<string, AudioBuffer>();
   private readonly lastAt = new Map<SfxName, number>();
-  private readonly loops = new Map<LoopName | Mood, Loop>();
+  private readonly loops = new Map<LoopName | "calm", Loop>();
   private charging: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
   private voices = 0;
-  private mood: Mood = "calm";
   private listenerX = 0;
   private listenerY = 0;
   private halfWidth = 800;
@@ -176,8 +174,6 @@ class Sfx {
     };
     await Promise.all([...Object.keys(RULES), ...Object.keys(LOOPS)].map(fetchClip));
     await fetchClip("calm");
-    this.playMusic();
-    await fetchClip("fight");
     this.playMusic();
   }
 
@@ -298,21 +294,12 @@ class Sfx {
     if (name === "engine") loop.source.playbackRate.setTargetAtTime(0.85 + 0.35 * Math.min(1, strength), this.ctx.currentTime, 0.15);
   }
 
-  setMood(mood: Mood) {
-    if (mood === this.mood) return;
-    this.mood = mood;
-    this.playMusic();
-  }
-
   private playMusic() {
-    for (const mood of Object.keys(MUSIC) as Mood[]) {
-      const on = !this.musicOff && (mood === this.mood || (mood === "calm" && !this.clips.has("fight")));
-      this.setLoop(mood, on ? MUSIC[mood] : 0, MOOD_FADE[this.mood] / 3);
-    }
+    this.setLoop("calm", this.musicOff ? 0 : MUSIC_GAIN, MUSIC_FADE);
   }
 
   /** Bring a loop to `level`, starting it if it is needed and isn't running. */
-  private setLoop(name: LoopName | Mood, level: number, ease: number): Loop | undefined {
+  private setLoop(name: LoopName | "calm", level: number, ease: number): Loop | undefined {
     const { ctx } = this;
     let loop = this.loops.get(name);
     const clip = this.clips.get(name);
