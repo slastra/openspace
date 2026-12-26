@@ -68,7 +68,8 @@
     transform: translateX(-50%);
     display: flex;
     flex-direction: column;
-    align-items: center;
+    /* One block, as wide as the longest line in it. */
+    align-items: stretch;
     /* Between the pilot list and as much on the other side. */
     width: max-content;
     max-width: calc(100vw - 2 * var(--side-w) - 32px);
@@ -86,8 +87,7 @@
     .drop {
       left: var(--safe-l);
       transform: none;
-      align-items: flex-start;
-      max-width: calc(100vw - var(--safe-l) - var(--safe-r) - var(--minimap-size) - 8px);
+      max-width: calc(100vw - var(--safe-l) - var(--safe-r) - var(--minimap-size) + 1px);
     }
   }
 </style>

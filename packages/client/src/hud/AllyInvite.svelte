@@ -50,6 +50,7 @@
     animation: drop 220ms ease-out;
   }
   .ask {
+    flex: 1;
     align-self: center;
     min-width: 0;
     padding: 11px 18px;
@@ -109,6 +110,7 @@
       flex-direction: column;
     }
     .ask {
+      flex: none;
       align-self: flex-start;
       max-width: 100%;
       box-sizing: border-box;

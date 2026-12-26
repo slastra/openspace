@@ -82,6 +82,12 @@
   --rail-w: 124px;
   --thumb-w: 68px;
 }
+/* Room for longer names. */
+@media (min-width: 1280px) {
+  :root {
+    --side-w: 272px;
+  }
+}
 @media (--crowded) {
   :root {
     --minimap-bottom: calc(var(--bottom-bar-h) - 1px);

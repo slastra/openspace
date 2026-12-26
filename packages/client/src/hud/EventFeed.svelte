@@ -104,12 +104,8 @@
   .feed {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    max-width: 100%;
   }
   .toast {
-    max-width: 100%;
-    box-sizing: border-box;
     padding: 6px 16px;
     background: var(--panel-bg);
     border: 1px solid var(--line);
@@ -153,9 +149,6 @@
     font-size: 15px;
   }
   @media (--compact) {
-    .feed {
-      align-items: flex-start;
-    }
     .toast {
       font-size: 10px;
       padding: 5px 12px;
