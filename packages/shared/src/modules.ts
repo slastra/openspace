@@ -74,6 +74,7 @@ export const ARMOR: ModuleKindMeta = {
   supplyContribution: 0,
   buildSeconds: 4,
   killBounty: 6,
+  upgradable: true,
 };
 
 /** Turret: fires a hitscan laser at the nearest enemy in range that its own
@@ -233,7 +234,9 @@ export function modulePower(m: LeveledPart): number {
 }
 
 export function moduleMaxHp(kind: string, level: number): number {
-  return Math.round((MODULE_KIND_META[kind]?.hp ?? 0) * LEVEL_HP[moduleLevel({ kind, level }) - 1]!);
+  // HP is all that armor does.
+  const times = kind === "armor" ? LEVEL_POWER : LEVEL_HP;
+  return Math.round((MODULE_KIND_META[kind]?.hp ?? 0) * times[moduleLevel({ kind, level }) - 1]!);
 }
 
 /** Minerals for the next level, or null if there isn't one. */

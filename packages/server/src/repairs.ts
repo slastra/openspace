@@ -1,5 +1,6 @@
-import { type ArenaState, type Combatant, type Player, MODULE_KIND_META, isModule, isPirate } from "@openspace/shared";
+import { type ArenaState, type Combatant, type Module, type Player, MODULE_BUILD_START_HP_FRAC, MODULE_KIND_META, isModule, isPirate } from "@openspace/shared";
 import type { Hull } from "./simulation.js";
+import { type SpatialGrid, gridNearestFriendly } from "./spatial.js";
 
 /**
  * What repairs may spend. Work on a pilot's finished modules costs minerals.
@@ -22,4 +23,50 @@ export function canMend(state: ArenaState, c: Combatant): boolean {
   if (!isModule(c) || !isPaidRepair(c)) return true;
   const owner = state.players.get(c.ownerId);
   return !!owner && owner.credits >= owner.repairReserve + 1;
+}
+
+/** Being built or upgraded: repair drones speed that up. */
+export function isSite(c: Combatant): c is Module {
+  return isModule(c) && (c.completesAt > 0 || c.upgradesAt > 0);
+}
+
+/** Hurt, and mendable. A site isn't: its HP comes with the work. */
+export function isPatient(state: ArenaState, c: Combatant): boolean {
+  return c.hp < c.maxHp && !isSite(c) && canMend(state, c);
+}
+
+/** What a repair drone of `team` should see to: the nearest thing that is
+ *  hurt, or with nothing hurt the nearest building site. */
+export function nearestWork(
+  state: ArenaState,
+  grid: SpatialGrid<Combatant>,
+  team: string,
+  selfId: string,
+  x: number,
+  y: number,
+  radius: number,
+): Combatant | null {
+  return (
+    gridNearestFriendly(grid, team, selfId, x, y, radius, (c) => isPatient(state, c)) ??
+    gridNearestFriendly(grid, team, selfId, x, y, radius, isSite)
+  );
+}
+
+/** Each repair drone at a site adds this share of the normal pace. */
+const BUILD_HELP = 0.5;
+
+/** Bring a site `drones` drones' worth of `seconds` nearer to done. */
+export function helpBuild(site: Module, drones: number, seconds: number) {
+  const saved = drones * seconds * BUILD_HELP;
+  // 0 stands for finished, which is for the simulation to say.
+  if (site.completesAt > 0) {
+    site.completesAt = Math.max(1, site.completesAt - saved * 1000);
+    site.hp = Math.min(site.maxHp, site.hp + buildHpPerSecond(site) * saved);
+  } else site.upgradesAt = Math.max(1, site.upgradesAt - saved * 1000);
+}
+
+/** How fast a module gains HP while it is built, at the normal pace. */
+export function buildHpPerSecond(m: Module): number {
+  const seconds = MODULE_KIND_META[m.kind]?.buildSeconds ?? 0;
+  return seconds > 0 ? (m.maxHp * (1 - MODULE_BUILD_START_HP_FRAC)) / seconds : 0;
 }

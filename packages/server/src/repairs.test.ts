@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MODULE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
-import { setModuleLevel } from "./simulation.js";
+import { dockUnit } from "./carrier.js";
+import { setModuleLevel, upgradeModule } from "./simulation.js";
 import { createTestWorld, type TestWorld } from "./testWorld.js";
 
 const seconds = (w: TestWorld, s: number) => {
@@ -35,6 +36,66 @@ describe("repairs", () => {
     seconds(w, 5);
     expect(me.credits).toBeLessThan(price);
     expect(turret.hp).toBeGreaterThan(5);
+  });
+});
+
+describe("building", () => {
+  /** Seconds to build and then upgrade a turret with `n` repair drones aboard. */
+  async function timed(n: number, underFire = false) {
+    const w = await createTestWorld();
+    const me = w.addPilot("a", 3000, 3000);
+    me.supplyCap = 20;
+    me.credits = 100;
+    if (underFire) w.ctx.underFireUntil.set("a", Infinity);
+    for (let i = 0; i < n; i++) dockUnit(w.addUnit("a", "repair", 3000, 3000), w.bodyRefs);
+    const gun = w.addModule("a", "turret", 1, 0);
+    const until = (done: () => boolean) => {
+      let ticks = 0;
+      while (!done() && ticks++ < 3000) w.tick();
+      return ticks / 30;
+    };
+    gun.hp = gun.maxHp * 0.1;
+    gun.completesAt = w.state.serverTime + 12_000;
+    const build = until(() => gun.completesAt === 0);
+    expect(gun.hp).toBeCloseTo(gun.maxHp, 3);
+    expect(upgradeModule(w.state, "a", gun.id)).toBe(true);
+    const upgrade = until(() => gun.level === 2);
+    expect(gun.hp).toBeCloseTo(gun.maxHp, 3);
+    seconds(w, 4);
+    for (const u of w.state.units.values()) expect(u.docked).toBe(true);
+    return { build, upgrade };
+  }
+
+  it("goes faster with every repair drone, upgrades too", async () => {
+    const [none, two, four] = [await timed(0), await timed(2), await timed(4)];
+    expect(none.build).toBeCloseTo(12, 0);
+    expect(none.upgrade).toBeCloseTo(24, 0);
+    // They take a moment to get out there.
+    expect(two.build).toBeGreaterThan(5.9);
+    expect(two.build).toBeLessThan(7.5);
+    expect(two.upgrade).toBeLessThan(13.5);
+    expect(four.build).toBeLessThan(5.8);
+    expect(four.upgrade).toBeLessThan(10);
+  });
+
+  it("gets less help under fire", async () => {
+    expect((await timed(4, true)).build).toBeGreaterThan(7);
+  });
+
+  it("waits while something is hurt", async () => {
+    const w = await createTestWorld();
+    const me = w.addPilot("a", 3000, 3000);
+    const site = w.addModule("a", "turret", 1, 0);
+    site.completesAt = w.state.serverTime + 60_000;
+    const drone = w.addUnit("a", "repair", 3080, 3000);
+    seconds(w, 1);
+    expect(drone.targetId).toBe(site.id);
+    me.hp = 100;
+    seconds(w, 0.5);
+    expect(drone.targetId).toBe("a");
+    seconds(w, 5);
+    expect(me.hp).toBe(me.maxHp);
+    expect(drone.targetId).toBe(site.id);
   });
 });
 

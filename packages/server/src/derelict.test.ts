@@ -13,6 +13,7 @@ import {
 import { DERELICT_RADIUS, Derelict } from "./derelict.js";
 import { hullOf, removeModule } from "./simulation.js";
 import { createTestWorld } from "./testWorld.js";
+import { dropWreckage } from "./wreckage.js";
 
 async function setUp() {
   const w = await createTestWorld();
@@ -30,6 +31,7 @@ async function setUp() {
     removeShip: (id) => void w.state.players.delete(id),
     addSalvage: (x, y, minerals) =>
       Object.assign(w.addAsteroid(x, y, SALVAGE_RADIUS, minerals / CREDITS_PER_ASTEROID_HP), { salvage: true }),
+    dropCore: (s) => void dropWreckage(w.state, w.ctx, s, s.x, s.y, 0, 0, true),
     announce: (e) => void heard.push(e),
   });
   const run = (seconds: number) => {
@@ -65,7 +67,7 @@ describe("the derelict", () => {
     run(305);
     expect(derelict.ship).toBeNull();
     expect(heard.at(-1)).toMatchObject({ phase: "over", stripped: false });
-    expect([w.state.modules.size, w.state.asteroids.size]).toEqual([0, 0]);
+    expect([w.state.modules.size, w.state.asteroids.size, w.state.wreckages.size]).toEqual([0, 0, 0]);
     expect(w.state.players.has(at.id)).toBe(false);
   });
 
@@ -103,6 +105,22 @@ describe("the derelict", () => {
     expect(w.ctx.killsByPlayer.size).toBe(0);
     run(160);
     expect(w.state.asteroids.size).toBe(0); // nobody came for it
+  });
+
+  it("leaves a broken core for whoever flies to it", async () => {
+    const { w, derelict, run } = await setUp();
+    const wreck = derelict.appear({ x: 6000, y: 6000 });
+    const me = w.addPilot("a", 6000, 6000 + DERELICT_RADIUS + 200);
+    wreck.hp = 0;
+    run(3);
+    expect([...w.state.wreckages.values()].map((d) => [d.core, d.credits])).toEqual([[true, 0]]);
+    expect(me.hasCore).toBe(false);
+    for (let i = 0; i < 30 * 12 && !me.hasCore; i++) {
+      w.pushInput("a", 6000, 6000);
+      run(1 / 30);
+    }
+    expect(me.hasCore).toBe(true);
+    expect(w.state.wreckages.size).toBe(0);
   });
 
   it("yields to miners only", async () => {

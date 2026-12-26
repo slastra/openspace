@@ -13,6 +13,8 @@ import { WHOLE } from "../render/destroy.js";
 export class Asteroid {
   readonly id: string;
   readonly view: AsteroidView;
+  /** A chunk of the derelict: ships fly over it. */
+  readonly salvage: boolean;
   /** Radius when fresh; what the view was built at. */
   readonly fullRadius: number;
   /** Current radius, shrinking with hp. */
@@ -24,6 +26,7 @@ export class Asteroid {
 
   constructor(snap: AsteroidSnapshot, renderer: Renderer) {
     this.id = snap.id;
+    this.salvage = snap.salvage;
     this.fullRadius = snap.radius;
     this.radius = asteroidRadius(snap.radius, snap.hp, snap.maxHp);
     this.view = createAsteroidView(snap.radius, asteroidSeed(snap.id), snap.salvage);

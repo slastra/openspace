@@ -188,7 +188,7 @@ export function gridNearestEnemy(
 }
 
 /** Grid-accelerated equivalent of `nearestFriendlyDamaged` (repair drone target). */
-export function gridNearestFriendlyDamaged(
+export function gridNearestFriendly(
   grid: SpatialGrid<Combatant>,
   team: string,
   selfId: string,
@@ -201,7 +201,6 @@ export function gridNearestFriendlyDamaged(
   let bestD2 = radius * radius;
   grid.forEachSameTeamInRadius(team, x, y, radius, (c) => {
     if (c.hp <= 0) return;
-    if (c.hp >= c.maxHp) return;
     if (c.id === selfId || !accept(c)) return;
     if (teamOf(c) !== team) return;
     const dx = c.x - x;

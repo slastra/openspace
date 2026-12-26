@@ -25,8 +25,8 @@ import {
   setBodyVelocity,
 } from "./physics.js";
 import type { Hull, SimContext } from "./simulation.js";
-import { canMend } from "./repairs.js";
-import { gridNearestAsteroid, gridNearestEnemy, gridNearestFriendlyDamaged } from "./spatial.js";
+import { nearestWork } from "./repairs.js";
+import { gridNearestAsteroid, gridNearestEnemy } from "./spatial.js";
 
 /**
  * Carrier drones. A ship's drones live inside it: hidden, safe and healing.
@@ -189,8 +189,8 @@ interface Contacts {
   enemy: Combatant | null;
   enemyDistance: number;
   rockId: string;
-  /** Something of ours that a repair drone could go and fix. */
-  damaged: Combatant | null;
+  /** Something of ours that a repair drone could go and fix, or help build. */
+  toRepair: Combatant | null;
 }
 
 /** Looks only for what some drone in the fleet would act on. */
@@ -222,8 +222,8 @@ function scan(state: ArenaState, ship: Player, hull: Hull, fleet: Unit[], ctx: S
     enemy,
     enemyDistance: enemy ? Math.hypot(enemy.x - x, enemy.y - y) : Infinity,
     rockId: rock?.id ?? "",
-    damaged: inside.has("repair")
-      ? gridNearestFriendlyDamaged(ctx.grids.combatants, ship.id, "", x, y, repairRange + hull.radius, (c) => canMend(state, c))
+    toRepair: inside.has("repair")
+      ? nearestWork(state, ctx.grids.combatants, ship.id, "", x, y, repairRange + hull.radius)
       : null,
   };
 }
@@ -243,7 +243,7 @@ function launchTarget(meta: UnitKindMeta, contacts: Contacts, escorting: boolean
     case "mine":
       return contacts.rockId || null;
     case "repair":
-      return contacts.damaged?.id ?? null;
+      return contacts.toRepair?.id ?? null;
     case "escort":
       return escorting ? "" : null;
   }

@@ -184,7 +184,8 @@ with the hull.
   connection together. A finished sub core also blasts its neighbors.
 - **Cores** (`shared/src/cores.ts`): a pilot killed by someone drops a broken
   core in their wreck (`Wreckage.core`) if they had `invested` at least
-  `CORE_DROP_WORTH`; the Dreadnought carries one. Claiming it sets
+  `CORE_DROP_WORTH`; the Dreadnought carries one, and a derelict leaves one
+  when its core is destroyed (not when it falls apart by itself). Claiming it sets
   `Player.hasCore`; a claimer who has one leaves the core behind. `build-module`
   spends it and minerals on a sub core of a type (`Module.core`), `upgrade-core`
   adds a level, `use-core` heals `CORE_HEAL`. `level` stays 0 until the sub core
@@ -203,7 +204,8 @@ with the hull.
   rock still mine a little straight into their account.
 - **Upgrades** (`shared/src/modules.ts`): `upgrade-module` pays `upgradeCost`
   and sets `Module.upgradesAt`; `advanceConstruction` raises the level then.
-  `modulePower` scales damage, healing, launches and thrust, `moduleMaxHp` the HP.
+  `modulePower` scales damage, healing, launches and thrust, `moduleMaxHp` the HP
+  (armor by the full power curve).
   `moduleWorth` counts upgrades in refunds, salvage, repairs and ship worth. Sub
   cores use the same `level` field but take broken cores, not minerals.
 - **Shield generators**: `runShieldGenerators` fills parts within `SHIELD_REACH`
@@ -212,6 +214,8 @@ with the hull.
   `repairCost` for modules. Fractions wait in `SimContext.repairDebt`. What
   can be paid for is in `repairs.ts`: a ship without an engine keeps back the
   price of one, and repair drones skip what can't be paid for.
+  With nothing hurt they go to building sites (`nearestWork`), where
+  `helpBuild` brings `completesAt` or `upgradesAt` nearer every fifth tick.
 - **Space jump** (`shared/src/jump.ts`): Space held sends `charge` on each
   input, letting go sends `jump`. 200u to 3200u by charge (0.1 to 2.5 s), at half
   speed meanwhile; 5 to 12 s cooldown by weight. Only the landing spot has to
@@ -237,7 +241,8 @@ with the hull.
   - It is only shot at on orders (`atPeace`). When the ordered part is gone the
     order moves to the nearest one (`keepOrders`).
   - Lost parts go to `SimContext.lostParts`. `Derelict.update` turns them into
-    chunks: asteroids with `salvage` set, which ships can't mine themselves and
+    chunks: asteroids with `salvage` set, which ships fly over (the predictor
+    skips them too) and can't mine themselves, and
     which aren't replaced by new rocks. Parts cut off from the core count too
     (`severedModules`: core reach doesn't apply to it).
   - One pirate goes there with four miners (`pickClaimant` in `pirates.ts`).

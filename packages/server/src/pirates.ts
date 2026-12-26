@@ -938,7 +938,7 @@ export class Pirates {
       if (Math.hypot(dx, dy) < look + clear) obstacles.push({ dx, dy, clear, weight });
     };
     for (const a of this.host.state.asteroids.values()) {
-      consider(a, asteroidRadius(a.radius, a.hp, a.maxHp) + reach + ROCK_SPACING, 3);
+      if (!a.salvage) consider(a, asteroidRadius(a.radius, a.hp, a.maxHp) + reach + ROCK_SPACING, 3);
     }
     for (const other of this.brains.values()) {
       const mate = other === brain ? undefined : this.host.state.players.get(other.id);

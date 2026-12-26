@@ -55,7 +55,6 @@ import {
   turnHull,
   moduleBuildProgress,
   moduleKillBounty,
-  MODULE_BUILD_START_HP_FRAC,
   TICK_DT,
   WORLD_HEIGHT,
   WORLD_WIDTH,
@@ -101,7 +100,7 @@ import {
   setSolid,
   stepWorld,
 } from "./physics.js";
-import { canMend, isPaidRepair, reserveForEngine } from "./repairs.js";
+import { buildHpPerSecond, canMend, helpBuild, isPaidRepair, isSite, reserveForEngine } from "./repairs.js";
 import { CarrierState, homeTarget, isLateHome, runCarriers, undock } from "./carrier.js";
 import { KindBehavior, Velocity, lookupKind } from "./behaviors.js";
 import { FormationState, holdFormation, planFormations, detourVelocity, type SolidShip } from "./formation.js";
@@ -476,7 +475,7 @@ function runJump(
 function landingObstacles(state: ArenaState, jumper: Player, ctx: SimContext): CircleObstacle[] {
   const out: CircleObstacle[] = [];
   for (const a of state.asteroids.values()) {
-    if (a.hp > 0) out.push({ x: a.x, y: a.y, radius: asteroidRadius(a.radius, a.hp, a.maxHp) });
+    if (a.hp > 0 && !a.salvage) out.push({ x: a.x, y: a.y, radius: asteroidRadius(a.radius, a.hp, a.maxHp) });
   }
   for (const p of state.players.values()) {
     if (p === jumper || p.hp <= 0) continue;
@@ -695,7 +694,7 @@ function moveShips(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
       const rocks: CircleObstacle[] = [];
       const query = hull.radius * 2 + MAX_ASTEROID_RADIUS;
       ctx.grids.asteroids.forEachInRadius(pos.x, pos.y, query, (a) => {
-        rocks.push({ x: a.x, y: a.y, radius: asteroidRadius(a.radius, a.hp, a.maxHp) });
+        if (!a.salvage) rocks.push({ x: a.x, y: a.y, radius: asteroidRadius(a.radius, a.hp, a.maxHp) });
       });
       const clear = resolveHull({ ...pos, rotation: player.rotation }, hull.modules, rocks);
       if (clear.x !== pos.x || clear.y !== pos.y) {
@@ -815,7 +814,7 @@ function resolveCollisions(
     const bIsAsteroid = state.asteroids.has(idB);
     if (aIsAsteroid && bIsAsteroid) return;
     if (aIsAsteroid || bIsAsteroid) {
-      // Drones work in between the chunks of salvage, and bump them all the time.
+      // Ships fly over chunks of salvage, and drones bump them all the time.
       if (state.asteroids.get(aIsAsteroid ? idA : idB)?.salvage) return;
       const victim = lookupCombatant(state, aIsAsteroid ? idB : idA);
       if (!victim || victim.hp <= 0) return;
@@ -1032,7 +1031,7 @@ function advanceConstruction(state: ArenaState) {
     if (s.completesAt <= 0) continue;
     const meta = MODULE_KIND_META[s.kind];
     if (meta && meta.buildSeconds > 0) {
-      const perTick = (s.maxHp * (1 - MODULE_BUILD_START_HP_FRAC) * TICK_DT) / meta.buildSeconds;
+      const perTick = buildHpPerSecond(s) * TICK_DT;
       s.hp = Math.min(s.maxHp, s.hp + perTick);
       // Rounding leaves an undamaged module a sliver short of full.
       if (now >= s.completesAt && s.maxHp - s.hp < perTick * 2) s.hp = s.maxHp;
@@ -1480,15 +1479,21 @@ function runMedbays(state: ArenaState, ctx: SimContext) {
   }
 }
 
+/** Help with building is added up this often: each time, clients are told the
+ *  new end. */
+const BUILD_HELP_TICKS = 5;
+
 /**
  * Per-tick repair pass. For every unit with `repairHps + repairRange` set
  * and a friendly target in range, restore `repairHps * TICK_DT` HP capped
  * at maxHp. Multiple repair drones on one target stack linearly. Includes
  * modules — `lookupCombatant` walks players + units + modules so
- * walls / supplies / bases damaged in a fight can be patched up by the
- * same drone that heals units.
+ * walls damaged in a fight can be patched up by the same drone that heals
+ * units. At a building site they also bring the end nearer.
  */
 function runRepairs(state: ArenaState, ctx: SimContext) {
+  const helping = ctx.tickIndex % BUILD_HELP_TICKS === 0;
+  const helpers = new Map<Module, number>();
   for (const unit of state.units.values()) {
     if (unit.hp <= 0) continue;
     if (isInert(unit)) continue;
@@ -1499,12 +1504,17 @@ function runRepairs(state: ArenaState, ctx: SimContext) {
     if (hps <= 0 || range <= 0) continue;
     const target = lookupCombatant(state, unit.targetId);
     if (!target) continue;
-    if (target.hp <= 0 || target.hp >= target.maxHp) continue;
-    if (teamOf(target) !== teamOf(unit)) continue;
+    if (target.hp <= 0 || teamOf(target) !== teamOf(unit)) continue;
+    const site = helping && isSite(target) ? target : null;
+    if (target.hp >= target.maxHp && !site) continue;
     const dx = target.x - unit.x;
     const dy = target.y - unit.y;
     if (dx * dx + dy * dy > range * range) continue;
     mend(state, ctx, target, hps * TICK_DT);
+    if (site) helpers.set(site, (helpers.get(site) ?? 0) + 1);
+  }
+  for (const [site, drones] of helpers) {
+    helpBuild(site, drones * healingShare(site, ctx), BUILD_HELP_TICKS * TICK_DT);
   }
 }
 

@@ -19,7 +19,7 @@ const BLURBS: Record<string, string> = {
   miner: "Mines nearby asteroids and flies back to a bay or your core to unload. Shot down, it drops what it carries. More bays turn miners around faster.",
   gunner: "Launches at enemies and circles them, firing shots that can be dodged.",
   laser: "Escort. Holds position around your ship in a fight and fires a long-range beam.",
-  repair: "Launches when a module or drone is damaged and heals it with a beam. Mending modules costs minerals.",
+  repair: "Heals damaged modules and drones, and helps build new parts and upgrades. The more of them, the faster. Mending modules costs minerals.",
   shielder: "Escort. Shields your ship and drones around it during a fight.",
 };
 

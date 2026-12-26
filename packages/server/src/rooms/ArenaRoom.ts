@@ -93,7 +93,7 @@ import {
   simulateTick,
   takeLowestFreeSlot,
 } from "../simulation.js";
-import { nearestPart } from "../wreckage.js";
+import { dropWreckage, nearestPart } from "../wreckage.js";
 import { createTickGrids } from "../spatial.js";
 import { Derelict } from "../derelict.js";
 import { Pirates } from "../pirates.js";
@@ -189,6 +189,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       chunk.salvage = true;
       return chunk;
     },
+    dropCore: (ship) => void dropWreckage(this.state, this.simCtx, ship, ship.x, ship.y, 0, 0, true),
     announce: (event) => this.broadcast("event", event),
   });
 
@@ -757,6 +758,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   /** Whether a rock or someone else's ship is in the way of a new module. */
   private isCellBlocked(ownerId: string, x: number, y: number): boolean {
     for (const a of this.state.asteroids.values()) {
+      if (a.salvage) continue; // ships fly over it
       const r = asteroidRadius(a.radius, a.hp, a.maxHp) + MODULE_RADIUS;
       if (Math.hypot(a.x - x, a.y - y) < r) return true;
     }

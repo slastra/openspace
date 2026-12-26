@@ -42,6 +42,9 @@ const BLAST_SECONDS = 2;
 
 export const DERELICT_RADIUS = hullRadius(DERELICT_PARTS);
 
+/** How far from its core the last chunk of salvage drifts. */
+const CORE_CHUNK_OFFSET = 60;
+
 export interface DerelictHost {
   readonly state: ArenaState;
   /** Parts shot or broken off it since last asked. */
@@ -53,6 +56,8 @@ export interface DerelictHost {
   removeModules(id: string): void;
   removeShip(id: string): void;
   addSalvage(x: number, y: number, minerals: number): Asteroid;
+  /** Leave its broken core there, for whoever flies to it first. */
+  dropCore(ship: Player): void;
   announce(event: DerelictEvent): void;
 }
 
@@ -105,7 +110,10 @@ export class Derelict {
       for (const m of state.modules.values()) {
         if (m.ownerId === wreck.ship.id) this.shed(wreck, m, derelictMinerals(m.kind));
       }
-      this.shed(wreck, wreck.ship, DERELICT_CORE_MINERALS + wreck.loose, true);
+      // Beside the core itself, which is there to be picked up.
+      const { x, y } = wreck.ship;
+      this.shed(wreck, { x: x + CORE_CHUNK_OFFSET, y }, DERELICT_CORE_MINERALS + wreck.loose, true);
+      this.host.dropCore(wreck.ship);
       this.breakUp(wreck, now, true);
     } else if (now >= wreck.endsAt) {
       wreck.ship.hp = 0;

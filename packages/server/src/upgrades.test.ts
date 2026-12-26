@@ -34,7 +34,7 @@ describe("upgrading modules", () => {
     const me = w.addPlayer("a", 3000, 3000);
     w.addPlayer("b", 5000, 3000).credits = 500;
     const gun = w.addModule("a", "turret", 1, 0);
-    const armor = w.addModule("a", "armor", 2, 0);
+    const armor = w.addModule("a", "hull", 2, 0);
     me.credits = 39;
     expect(upgradeModule(w.state, "a", gun.id)).toBe(false);
     me.credits = 500;
@@ -43,6 +43,21 @@ describe("upgrading modules", () => {
     gun.completesAt = w.state.serverTime + 1000;
     expect(upgradeModule(w.state, "a", gun.id)).toBe(false);
     expect(me.credits).toBe(500);
+  });
+
+  it("makes armor tougher, at the same weight", async () => {
+    const w = await createTestWorld();
+    const me = w.addPilot("a", 3000, 3000);
+    const plate = w.addModule("a", "armor", 1, 0);
+    me.credits = 12 + 30;
+    const hp = [plate.maxHp];
+    for (const wait of [9, 13]) {
+      expect(upgradeModule(w.state, "a", plate.id)).toBe(true);
+      seconds(w, wait);
+      hp.push(plate.maxHp);
+    }
+    expect(hp).toEqual([280, 420, 630]);
+    expect([plate.hp, me.credits]).toEqual([630, 0]);
   });
 
   it("isn't something a broken core can do", async () => {

@@ -580,7 +580,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       say("A derelict ship has drifted in, full of minerals. It's marked on your map");
       sfx.play("derelict");
     } else if (event.phase === "over") {
-      say(event.stripped ? "The derelict is broken up. Send miners for what is left" : "The derelict fell apart by itself");
+      say(event.stripped ? "The derelict is broken up. Its core is adrift for whoever gets there first" : "The derelict fell apart by itself");
     }
   }
 
@@ -1485,7 +1485,7 @@ function upgradeOffer(m: Module, credits: number): { ok: boolean; text: string }
   if (price === null) return { ok: false, text: "Highest level" };
   if (credits < price) return { ok: false, text: `Level ${next} costs ${price} minerals` };
   const gain = modulePower({ kind: m.kind, level: next }) / modulePower(m);
-  const what = { turret: "damage", cannon: "damage", engine: "thrust", bay: "launches", medbay: "healing", shield: "shield" }[m.kind] ?? "output";
+  const what = { turret: "damage", cannon: "damage", engine: "thrust", bay: "launches", medbay: "healing", shield: "shield", armor: "HP" }[m.kind] ?? "output";
   return { ok: true, text: `Level ${next} for ${price} · +${Math.round((gain - 1) * 100)}% ${what}` };
 }
 
@@ -1680,7 +1680,7 @@ function cursorTarget(
  *  ArenaRoom); checking first lets the ghost show the reason. */
 type PlaceBlock = CellProblem | "credits" | "core" | "limit" | "blocked";
 
-const NO_CORE_TEXT = "No core aboard. Kill a pilot with a real ship, or the Dreadnought.";
+const NO_CORE_TEXT = "No core aboard. Kill a pilot with a real ship, or the Dreadnought, or break the derelict.";
 
 const PLACE_BLOCK_TEXT: Record<PlaceBlock, string> = {
   credits: "Not enough minerals",
@@ -1726,6 +1726,7 @@ function placeBlock(
 /** Rocks at their current, mined-down size. */
 function* rockObstacles(asteroids: Iterable<Asteroid>): Iterable<CircleObstacle> {
   for (const a of asteroids) {
+    if (a.salvage) continue; // ships fly over it
     yield { x: a.view.container.x, y: a.view.container.y, radius: a.radius };
   }
 }

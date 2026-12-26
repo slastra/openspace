@@ -16,12 +16,11 @@ import {
   TickGrids,
   gridNearestAsteroid,
   gridNearestEnemy,
-  gridNearestFriendlyDamaged,
 } from "./spatial.js";
 import { inControlRange } from "./carrier.js";
 import type { FormationTarget } from "./formation.js";
 import { mayAttack } from "./grudges.js";
-import { canMend } from "./repairs.js";
+import { isPatient, isSite, nearestWork } from "./repairs.js";
 
 export interface Velocity {
   vx: number;
@@ -231,7 +230,7 @@ const KITE_RANGED: KindBehavior = {
  * Repair — locks onto the nearest damaged friendly within `repairRange` and
  * tethers a heal beam onto them. Movement: closes if too far, drifts to a
  * trailing position behind the patient if in range. Holds formation when
- * nothing needs healing.
+ * nothing needs healing. With nothing hurt it helps at building sites.
  *
  * The actual HP restore is applied per-tick by `runRepairs` in simulation.ts;
  * this behavior just handles target selection and positioning.
@@ -239,32 +238,17 @@ const KITE_RANGED: KindBehavior = {
 const REPAIR_BEHAVIOR: KindBehavior = {
   acquireTarget(unit, state, meta, grids) {
     const range = meta.repairRange ?? 200;
-    if (unit.targetId) {
-      // Walks players + units + modules so a damaged friendly module
-      // survives the sticky check (otherwise the drone
-      // re-acquired every tick and runRepairs failed the same lookup).
-      const held = lookupCombatant(state, unit.targetId);
-      if (
-        held &&
-        held.hp > 0 &&
-        !isInert(held) &&
-        held.hp < held.maxHp &&
-        canMend(state, held) &&
-        teamOf(held) === teamOf(unit) &&
-        (Math.hypot(held.x - unit.x, held.y - unit.y) <= range * 1.2 || shipReaches(unit, held, state, range))
-      ) {
-        return held;
-      }
-    }
-    return gridNearestFriendlyDamaged(
-      grids.combatants,
-      teamOf(unit),
-      unit.id,
-      unit.x,
-      unit.y,
-      range,
-      (c) => canMend(state, c),
-    );
+    const held = unit.targetId ? lookupCombatant(state, unit.targetId) : null;
+    const reachable =
+      held &&
+      held.hp > 0 &&
+      !isInert(held) &&
+      teamOf(held) === teamOf(unit) &&
+      (Math.hypot(held.x - unit.x, held.y - unit.y) <= range * 1.2 || shipReaches(unit, held, state, range));
+    if (reachable && isPatient(state, held)) return held;
+    const work = nearestWork(state, grids.combatants, teamOf(unit), unit.id, unit.x, unit.y, range);
+    // Stay at a site until it is done, unless something is hurt.
+    return reachable && isSite(held) && (!work || isSite(work)) ? held : work;
   },
   engage(unit, target, meta) {
     if (target) {

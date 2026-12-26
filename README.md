@@ -30,7 +30,8 @@ near an asteroid, and spend what they bring in on modules and drones.
   cells from the core. Drag to lay several at once. Each takes a few seconds
   to build, and weight slows your flight and turning.
 - **Cores are won.** Kill the Dreadnought, or a pilot who has put at least 60
-  minerals into their ship, and pick a broken core out of the wreck. You carry
+  minerals into their ship, or break a derelict's core, and pick a broken core
+  out of the wreck. You carry
   one at a time. Repair it for 40 minerals into the type you want (1 to 4) and
   place it, drop it onto a core you have to upgrade that (I, free, up to level
   3), or use it up to heal 600 HP (C).
@@ -44,13 +45,16 @@ near an asteroid, and spend what they bring in on modules and drones.
 - **Miners haul.** Each fills up with 10 minerals, flies back to a bay or your
   core, and you are paid when it docks. Shoot one down and it drops its load for
   whoever gets there first. More bays send them out again sooner.
-- **Upgrade instead of growing.** With turret, cannon, bay, medbay, engine or
-  shield generator in hand, click one you already have. Level 2 costs twice its price and does 1.5
-  times as much, level 3 costs five times its price more and does 2.25 times as
-  much. It keeps working meanwhile. Another one is cheaper, if you have the room.
+- **Upgrade instead of growing.** With any part but hull in hand, click one you
+  already have. Level 2 costs twice its price and does 1.5 times as much, level
+  3 costs five times its price more and does 2.25 times as much. For armor that
+  is its HP: 280, 420, then 630, at the same weight. It keeps working meanwhile. Another one is cheaper, if you have the room.
 - **Shield generators** put 60 shield on the eight cells around them (90 and 135
   upgraded). It refills for free from 3 seconds after the last hit on the ship, so
   it favors hit and run. Two over the same part don't add up.
+- **Repair drones help build.** With nothing to heal, they work on parts being
+  built or upgraded. Each adds half the normal pace, so two make it twice as
+  fast and four three times. Under fire they help much less.
 - **Repairs cost minerals.** Medbays and repair drones charge half of what a
   part is worth to mend it fully, so upgraded parts cost more to keep. The core
   and drones heal free. With no minerals left, repairs stop.
@@ -72,8 +76,9 @@ near an asteroid, and spend what they bring in on modules and drones.
   map, with about 1,000 minerals aboard. Click it and your guns take it apart
   piece by piece. What breaks off is salvage that only miners can carry home,
   and it belongs to whoever gets it first. Break its armored core and the rest
-  goes up at once. After five minutes it falls apart by itself. A pirate usually
-  wants some too.
+  goes up at once, leaving a broken core for whoever gets there first. Ships fly
+  over the debris. After five minutes the derelict falls apart by itself, and
+  its core with it. A pirate usually wants some of it too.
 - **Guns can't shoot through your own ship.** Mount turrets on the outside and
   keep the cells ahead of a cannon clear. Placing one shows what it can hit.
   Turret shots burst among drones, so a few turrets can thin out a swarm.
