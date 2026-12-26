@@ -81,6 +81,7 @@
   class:blocked={reason !== undefined}
   class:placing
   class:ready
+  class:owned={count > 0}
   class:out={launched > 0}
   onanimationend={() => (ready = false)}
   role="button"
@@ -272,9 +273,12 @@
     justify-content: center;
     transition: opacity 120ms ease;
   }
-  /* The longer badge needs the room. */
+  /* Make room for the badge, and more for the longer one. */
+  .card.owned .icon {
+    left: calc(50% - 5px);
+  }
   .card.out .icon {
-    left: calc(50% - 7px);
+    left: calc(50% - 9px);
   }
   .card.blocked .icon {
     opacity: 0.35;

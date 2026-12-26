@@ -48,6 +48,8 @@ import {
   isPirate,
   openField,
   openShare,
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
 } from "@openspace/shared";
 import { Renderer } from "./render/renderer.js";
 import { InputState } from "./input.js";
@@ -400,6 +402,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     color: string,
   ) => {
     effects.add(createJumpEffect(fx, from, to, hullRadius(hull), color));
+    minimap.jumped(from, to, color);
     sfx.play("jump", { x: to.x, y: to.y });
   };
 
@@ -416,14 +419,18 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const preview = prediction.jumpPreview(target);
       const heading = Math.atan2(target.y - ship.pose.y, target.x - ship.pose.x);
       // The view stays on the ship, so a landing off the screen is out of sight
-      // too: from there on the marker and the map only show the way.
+      // too: from there on the marker only shows the way, and the map the spot
+      // it is aimed at.
       const spot = preview.landing;
       const blind = preview.range > JUMP_SIGHT || (spot !== null && !renderer.camera.sees(spot.x, spot.y));
       jumpMarker.show(ship.pose, hull, preview, heading, blind);
       const landing = blind
-        ? { x: ship.pose.x + Math.cos(heading) * JUMP_SIGHT, y: ship.pose.y + Math.sin(heading) * JUMP_SIGHT }
+        ? {
+            x: Math.min(WORLD_WIDTH, Math.max(0, ship.pose.x + Math.cos(heading) * preview.range)),
+            y: Math.min(WORLD_HEIGHT, Math.max(0, ship.pose.y + Math.sin(heading) * preview.range)),
+          }
         : spot;
-      minimap.jump = preview.ready && landing ? { ...landing, blind } : null;
+      minimap.jump = landing ? { ...landing, ready: preview.ready } : null;
       ship.ship.setCharge(preview.ready ? preview.charge : null);
       sfx.charge(preview.ready ? preview.charge : null);
     } else {
@@ -1403,16 +1410,16 @@ export function startGame({ renderer, input, net }: GameDeps) {
     const raises = hulls.of(net.sessionId).some((m) => m.kind === placing && m.finished && m.upgradesAt <= 0 && upgradeCost(m) !== null);
     hud.modeHint = recycling
       ? isTouch
-        ? "Recycle · tap a module to reclaim it"
-        : "Recycle · [Click] a module to reclaim it · [Esc] when done"
+        ? "Recycle · tap a part"
+        : "Recycle · [Click] a part · [Esc] done"
       : placing === "subcore"
-        ? `Place the ${CORE_TYPE_META[coreType].name} core · ${isTouch ? "tap a cell" : "[Click] a cell · [Esc] to keep it"}`
+        ? `${CORE_TYPE_META[coreType].name} core · ${isTouch ? "tap a cell" : "[Click] a cell · [Esc] keep it for later"}`
         : upgrading
-        ? `Upgrade · ${isTouch ? "tap" : "[Click]"} one of your cores`
+        ? `Upgrade · ${isTouch ? "tap" : "[Click]"} a core`
         : placing
         ? isTouch
-          ? `Add ${moduleName(placing)} · ${raises ? "tap yours to upgrade it" : "tap, or drag across cells"}`
-          : `Add ${moduleName(placing)} · [Click] or drag across cells${raises ? ", or on yours to upgrade it" : ""} · [Esc] when done`
+          ? `${capitalized(moduleName(placing))} · ${raises ? "tap a cell to build, yours to upgrade" : "tap or drag to build"}`
+          : `${capitalized(moduleName(placing))} · [Click] or drag to build${raises ? ", click yours to upgrade" : ""} · [Esc] done`
         : "";
 
     const owned: Record<string, number> = {};
@@ -1447,6 +1454,8 @@ const ORDER_WAIT_MS = 1500;
 /** Minimum gap between spawn-refused notices across repeated presses. */
 const SPAWN_NOTICE_COOLDOWN_MS = 1500;
 
+const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** The on-screen explanation for a unit spawn the server would refuse for
  *  lack of supply or minerals, or "" when the spawn should just be sent. */
 function spawnRefusal(kind: string, reason: BlockReason | undefined): string {
@@ -1457,7 +1466,7 @@ function spawnRefusal(kind: string, reason: BlockReason | undefined): string {
   }
   if (reason === "credits") {
     const cost = UNIT_KIND_META[kind]?.cost ?? 0;
-    const name = kind.charAt(0).toUpperCase() + kind.slice(1);
+    const name = capitalized(kind);
     return `Not enough minerals. ${name} costs ${cost}.`;
   }
   return "";

@@ -313,17 +313,16 @@ export function createPlacementGhost(): {
       fontFamily: CANVAS_FONT,
       fontWeight: "500",
       fontSize: 11,
-      letterSpacing: 1,
       fill: INK.danger,
-      stroke: { color: VAGUE.bg, width: 4 },
     },
   });
   label.anchor.set(0.5, 0);
   label.resolution = 2;
-  label.y = SIZE * 0.75;
+  label.y = SIZE * 0.75 + 4;
   // The label hangs below the cell on screen, whatever way the ship points.
   const upright = new Container();
-  upright.addChild(label);
+  const plate = new Graphics();
+  upright.addChild(plate, label);
   body.addChild(g, upright);
   cursor.addChild(body);
   container.addChild(fields, reach, open, plan, cursor);
@@ -397,8 +396,16 @@ export function createPlacementGhost(): {
       if (ok === lastOk && note === lastNote) return;
       lastOk = ok;
       lastNote = note;
-      label.text = note.toUpperCase();
+      label.text = note;
       label.style.fill = ok ? INK.mineral : INK.danger;
+      // It lies over the ship, so it needs a ground of its own.
+      plate.clear();
+      if (note) {
+        plate
+          .roundRect(-label.width / 2 - 7, label.y - 4, label.width + 14, label.height + 8, 4)
+          .fill({ color: VAGUE.surface, alpha: 0.94 })
+          .stroke({ color: ok ? VAGUE.line : INK.danger, width: 1, alpha: ok ? 1 : 0.5 });
+      }
       draw(ok);
     },
     reject() {

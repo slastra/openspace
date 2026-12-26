@@ -18,7 +18,7 @@
     transform: translateX(-50%);
     /* Between the pilot list and the stats panel, wrapping when it's tight. */
     width: max-content;
-    max-width: calc(100vw - 2 * (var(--gutter-x) + 226px));
+    max-width: calc(100vw - 2 * (var(--gutter-x) + 248px));
     box-sizing: border-box;
     text-align: center;
     text-wrap: balance;
@@ -44,6 +44,8 @@
     line-height: 20px;
     border: 1px solid var(--line-strong);
     color: var(--text);
+    letter-spacing: 0.01em;
+    text-transform: none;
   }
   .mode :global(:is(.keycap, .mouse)) {
     margin: 0 2px;

@@ -25,24 +25,31 @@
     onSubmit(trimmed.length > 0 ? trimmed : "Pilot");
   }
 
-  // Static reference card. Two columns: movement/utility on the left,
-  // build + spawn keys on the right. Single source of truth for the
-  // controls a new player needs before their first match.
+  // What a first game takes. The build and drone cards show their own keys in
+  // play, so the rest waits behind "All controls".
+  const FIRST_KEYS: ReadonlyArray<readonly [string, string]> = [
+    ["[Mouse]", "Steer"],
+    ["[Click]", "Attack or mine"],
+    ["[Space]", "Hold to charge a jump"],
+    ["[S]", "Launch a miner"],
+    ["[Q]", "Build more hull"],
+    ["[X]", "Recycle a part"],
+  ];
   const MOVE_KEYS: ReadonlyArray<readonly [string, string]> = [
     ["[Mouse]", "Steer"],
     ["[Click]", "Attack or mine"],
     ["[Space]", "Hold to charge a jump"],
+    ["[Wheel]", "Zoom"],
     ["[RightClick]", "Drag for emotes"],
+    ["[X]", "Recycle a part"],
+    ["[Esc]", "Cancel"],
     ["[1]-[4]", "Repair a core"],
     ["[I]", "Upgrade a core"],
     ["[C]", "Heal with a core"],
-    ["[X]", "Recycle"],
-    ["[Esc]", "Cancel"],
-    ["[Wheel]", "Zoom"],
     ["[M]", "Mute"],
     ["[N]", "Music on or off"],
-    ["[F1]", "Debug"],
   ];
+  let showAll = $state(false);
   const SPAWN_KEYS: ReadonlyArray<readonly [string, string]> = [
     ["A", "Rammer"],
     ["S", "Miner"],
@@ -106,6 +113,15 @@
           </div>
         {/each}
       </div>
+    {:else if !showAll}
+      <div class="first">
+        {#each FIRST_KEYS as [k, label] (k)}
+          <div class="row">
+            <span class="keys"><KeyText text={k} /></span>
+            <span class="label">{label}</span>
+          </div>
+        {/each}
+      </div>
     {:else}
     <div class="controls">
       <div class="col col-pilot">
@@ -127,7 +143,7 @@
         {/each}
       </div>
       <div class="col col-spawn">
-        <div class="hud-label heading">Spawn</div>
+        <div class="hud-label heading">Drones</div>
         {#each SPAWN_KEYS as [k, label] (k)}
           <div class="row">
             <Key {k} />
@@ -136,6 +152,11 @@
         {/each}
       </div>
     </div>
+    {/if}
+    {#if !isTouch}
+      <button type="button" class="more" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>
+        {showAll ? "Just the basics" : "All controls"}
+      </button>
     {/if}
     <footer class="hint">Launch a few miners first, then spend what they bring in on your ship.</footer>
   </form>
@@ -235,6 +256,38 @@
     outline: none;
     border-color: var(--text-dim);
   }
+  .first {
+    --key: 21px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 24px;
+    margin: 26px -36px 0;
+    padding: 22px 36px 0;
+    border-top: 1px solid var(--line);
+  }
+  .first .label {
+    font-size: 12px;
+    color: var(--text);
+  }
+  .more {
+    display: block;
+    margin: 18px auto 0;
+    padding: 6px 12px;
+    background: none;
+    border: 0;
+    border-radius: 4px;
+    font-family: var(--font-ui);
+    font-stretch: inherit;
+    font-size: 11px;
+    color: var(--text-dim);
+    text-decoration: underline;
+    text-decoration-color: var(--text-faint);
+    text-underline-offset: 4px;
+    cursor: pointer;
+  }
+  .more:hover {
+    color: var(--text-strong);
+  }
   .controls {
     display: grid;
     grid-template-columns: 1.3fr 1.15fr 0.9fr;
@@ -286,7 +339,7 @@
   }
   /* Runs edge to edge along the bottom of the card. */
   .hint {
-    margin: 24px -36px 0;
+    margin: 18px -36px 0;
     padding: 14px 36px;
     background: var(--inset-bg);
     border-top: 1px solid var(--line);
@@ -302,6 +355,7 @@
       padding: 22px 20px 0;
     }
     .controls,
+    .first,
     .touch-help,
     .hint {
       margin-left: -20px;

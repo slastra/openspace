@@ -17,7 +17,7 @@
 >
   <div class="hud-label heading">
     <span>Pilots <span class="n">{hud.players.length}</span></span>
-    <span class="cols"><span title="Ship kills">K</span><span title="Fleet size">Fleet</span></span>
+    <span class="cols"><span>Kills</span><span>Drones</span></span>
   </div>
   {#each hud.players as p, i (p.id)}
     <div
@@ -46,7 +46,7 @@
     padding: 10px 10px 8px;
     pointer-events: none;
     user-select: none;
-    width: 210px;
+    width: 232px;
     box-sizing: border-box;
   }
   .heading {
@@ -60,18 +60,18 @@
   }
   .cols {
     display: flex;
-    gap: 6px;
+    letter-spacing: 0.02em;
   }
-  .cols span:first-child {
-    min-width: 2.4ch;
+  .cols span {
+    width: 46px;
     text-align: right;
   }
   .kills {
-    min-width: 2.4ch;
+    width: 26px;
     text-align: right;
     font-family: var(--font-num);
     font-size: 11px;
-    color: var(--danger);
+    color: var(--text-dim);
   }
   .row {
     display: flex;
@@ -121,7 +121,7 @@
     font-size: 12px;
     font-weight: 600;
     color: var(--text-strong);
-    min-width: 4.2ch;
+    width: 39px;
     text-align: right;
   }
   .dead-mark {

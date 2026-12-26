@@ -1,5 +1,5 @@
 import { Application, Container, Graphics } from "pixi.js";
-import { isDerelict, AOI_RADIUS_U, WORLD_HEIGHT, WORLD_WIDTH } from "@openspace/shared";
+import { isDerelict, AOI_RADIUS_U, JUMP_RANGE_MAX, WORLD_HEIGHT, WORLD_WIDTH } from "@openspace/shared";
 import type { Asteroid } from "../entities/asteroids.js";
 import type { LocalPlayer, RemotePlayer } from "../entities/players.js";
 import type { Unit } from "../entities/units.js";
@@ -7,6 +7,11 @@ import type { Wreckage } from "../entities/wreckages.js";
 import type { Camera } from "./camera.js";
 import { parseHexColor } from "./colors.js";
 import { INK, VAGUE } from "./palette.js";
+
+interface Point {
+  x: number;
+  y: number;
+}
 
 /** Drawing size; the container is scaled to the HUD's `.minimap-slot`. */
 const MAP_SIZE = 168;
@@ -19,6 +24,8 @@ const WRECK_COLOR = INK.mineral;
 /** Minimum interval (ms) between minimap redraws. 10 Hz looks identical
  *  to per-frame for map-scale motion and skips most Graphics rebuilds. */
 const MIN_RENDER_INTERVAL_MS = 100;
+/** How long a jump's streak stays. */
+const STREAK_MS = 900;
 /** Without a fresh report for this long, the Dreadnought is gone. */
 const BOSS_STALE_MS = 5000;
 
@@ -38,9 +45,11 @@ export class Minimap {
   private lastRenderAt = 0;
   private boss: { x: number; y: number; at: number } | null = null;
   private slot: Element | null = null;
-  /** Where the jump being charged would come down, or when it is a blind one,
-   *  a point on the way. */
-  jump: { x: number; y: number; blind: boolean } | null = null;
+  /** The spot the jump being charged is aimed at. A blind one gets no more
+   *  than that: rocks there may push the landing aside. */
+  jump: { x: number; y: number; ready: boolean } | null = null;
+  /** Jumps just made, fading out. */
+  private streaks: { from: Point; to: Point; color: number; at: number }[] = [];
 
   constructor(app: Application) {
     this.app = app;
@@ -69,6 +78,11 @@ export class Minimap {
       .stroke({ color: VAGUE.visual, width: 1, alpha: 1 });
   }
 
+  /** A ship jumped: leave a streak on the map. */
+  jumped(from: Point, to: Point, color: string) {
+    this.streaks.push({ from: { ...from }, to: { ...to }, color: parseHexColor(color), at: performance.now() });
+  }
+
   /** The derelict, or null while there is none. */
   derelict: { x: number; y: number } | null = null;
 
@@ -89,7 +103,10 @@ export class Minimap {
     // Rate-limit both the layout read and the Graphics rebuild.
     const { width: sw, height: sh } = this.app.screen;
     const now = performance.now();
-    if (now - this.lastRenderAt < MIN_RENDER_INTERVAL_MS) return;
+    // Aiming a jump and the streak it leaves have to be smooth.
+    this.streaks = this.streaks.filter((j) => now - j.at < STREAK_MS);
+    const interval = this.jump || this.streaks.length > 0 ? 0 : MIN_RENDER_INTERVAL_MS;
+    if (now - this.lastRenderAt < interval) return;
     this.lastRenderAt = now;
     this.followSlot();
 
@@ -159,11 +176,23 @@ export class Minimap {
     });
 
     if (local && this.jump) {
+      const color = this.jump.ready ? VAGUE.fg : INK.danger;
+      const x = mx(local.prediction.position.x);
+      const y = my(local.prediction.position.y);
       const lx = mx(this.jump.x);
       const ly = my(this.jump.y);
-      d.moveTo(mx(local.prediction.position.x), my(local.prediction.position.y)).lineTo(lx, ly);
-      d.stroke({ color: VAGUE.fg, width: 1, alpha: 0.5 });
-      if (!this.jump.blind) d.circle(lx, ly, 3).stroke({ color: VAGUE.fg, width: 1.25 });
+      // As far as a full charge goes.
+      d.circle(x, y, JUMP_RANGE_MAX * s).fill({ color, alpha: 0.07 }).stroke({ color, width: 1, alpha: 0.4 });
+      d.moveTo(x, y).lineTo(lx, ly).stroke({ color, width: 1.75, alpha: 0.9 });
+      d.circle(lx, ly, 3.5).fill({ color: VAGUE.bg }).stroke({ color, width: 1.5 });
+    }
+
+    for (const j of this.streaks) {
+      const left = 1 - (now - j.at) / STREAK_MS;
+      const x = mx(j.to.x);
+      const y = my(j.to.y);
+      d.moveTo(mx(j.from.x), my(j.from.y)).lineTo(x, y).stroke({ color: j.color, width: 2.5 * left, alpha: left });
+      d.circle(x, y, 4 + 7 * (1 - left)).stroke({ color: j.color, width: 1.25, alpha: left });
     }
 
     if (local && local.hp > 0) {
