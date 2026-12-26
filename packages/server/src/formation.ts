@@ -13,15 +13,16 @@ import {
   formationSlotOffset,
   shortestAngleDelta,
 } from "@openspace/shared";
-import type { Unit } from "@openspace/shared";
+import type { Combatant, Unit } from "@openspace/shared";
+import { type Front, placeFronts } from "./fronts.js";
 import type { TickGrids } from "./spatial.js";
 
 /**
- * Formations: every group of units sharing an anchor (an owner's ship, or
- * the wreckage orphans orbit) holds a sunflower disc around it (layout in
- * shared/src/formation.ts). This module owns the per-anchor frame and the
- * unit → slot assignment, and hands the simulation a target (position +
- * velocity) per unit. Steering toward it is `holdFormation`.
+ * Where every drone should be. The drones of a ship take their places from
+ * fronts.ts. Those left behind at a wreck circle it in a sunflower disc
+ * (layout in shared/src/formation.ts), which this module lays out. Either way
+ * the simulation gets a target (position + velocity) per unit, and steering
+ * toward it is `holdFormation`.
  */
 
 /** Rim speed (u/s) of the parked spin. ω = RIM_SPEED / rimRadius, so the
@@ -48,6 +49,8 @@ export interface FormationState {
   memberKey: string;
   /** unit id → slot index. */
   slotOf: Map<string, number>;
+  /** The arcs of its working drones (fronts.ts). */
+  fronts: Map<string, Front>;
 }
 
 /** Where a unit should be this tick, and how fast that point is moving. */
@@ -56,6 +59,12 @@ export interface FormationTarget {
   y: number;
   vx: number;
   vy: number;
+  /** Top speed on the way there, if not the kind's formation speed. */
+  speed?: number;
+  /** Top speed over all, the place's own included. */
+  limit?: number;
+  /** The rock or ship it means to touch, so not one to steer around. */
+  touchId?: string;
 }
 
 interface Anchor {
@@ -82,6 +91,8 @@ export function planFormations(
   formations: Map<string, FormationState>,
   ownerVelocity: (ownerId: string) => { x: number; y: number },
   hullRadiusOf: (ownerId: string) => number,
+  threatTo: (ownerId: string) => { x: number; y: number } | null,
+  velocityOf: (c: Combatant) => { x: number; y: number },
   dt: number,
 ): Map<string, FormationTarget> {
   const groups = new Map<string, Unit[]>();
@@ -101,15 +112,33 @@ export function planFormations(
   }
 
   const targets = new Map<string, FormationTarget>();
-  for (const [key, units] of groups) {
-    const anchor = resolveAnchor(state, units[0]!, ownerVelocity, hullRadiusOf);
+  for (const [key, members] of groups) {
+    const anchor = resolveAnchor(state, members[0]!, ownerVelocity, hullRadiusOf);
     if (!anchor) continue;
 
     let f = formations.get(key);
     if (!f) {
-      f = { angle: 0, memberKey: "", slotOf: new Map() };
+      f = { angle: 0, memberKey: "", slotOf: new Map(), fronts: new Map() };
       formations.set(key, f);
     }
+    if (!members[0]!.wreckageId) {
+      const ship = {
+        id: key,
+        x: anchor.x,
+        y: anchor.y,
+        vx: anchor.vx,
+        vy: anchor.vy,
+        hullRadius: hullRadiusOf(key),
+        threat: threatTo(key),
+      };
+      placeFronts(state, ship, members, f.fronts, velocityOf, dt, targets);
+      for (const u of members) {
+        const t = targets.get(u.id);
+        if (t) keepOffEdge(t, u);
+      }
+      continue;
+    }
+    const units = members;
     const memberKey = units.map((u) => u.id).join(",");
     if (memberKey !== f.memberKey) {
       f.slotOf = assignSlots(units, anchor, f);
@@ -127,24 +156,33 @@ export function planFormations(
 
     for (const u of units) {
       const off = formationSlotOffset(f.slotOf.get(u.id) ?? 0, f.angle, anchor.inner);
-      const margin = (UNIT_KIND_META[u.kind]?.contactRadius ?? 0) + WORLD_EDGE_MARGIN;
-      const rawX = anchor.x + off.x;
-      const rawY = anchor.y + off.y;
-      const x = clamp(rawX, margin, WORLD_WIDTH - margin);
-      const y = clamp(rawY, margin, WORLD_HEIGHT - margin);
-      targets.set(u.id, {
-        x,
-        y,
-        // Rigid-body velocity of the slot: anchor velocity + ω × offset. A
-        // slot pinned to the world edge doesn't move along that axis: carrying
-        // the anchor's velocity there would push the unit past its clamped
-        // target (by v/FORMATION_GAIN) and into the lethal boundary.
-        vx: x === rawX ? anchor.vx - omega * off.y : 0,
-        vy: y === rawY ? anchor.vy + omega * off.x : 0,
-      });
+      const target: FormationTarget = {
+        x: anchor.x + off.x,
+        y: anchor.y + off.y,
+        // Rigid-body velocity of the slot: anchor velocity + ω × offset.
+        vx: anchor.vx - omega * off.y,
+        vy: anchor.vy + omega * off.x,
+      };
+      keepOffEdge(target, u);
+      targets.set(u.id, target);
     }
   }
   return targets;
+}
+
+/**
+ * The world edge kills, so a place never lies past it. A place pinned to the
+ * edge doesn't move along that axis: carrying the anchor's velocity there would
+ * push the unit past it (by v/FORMATION_GAIN) and into the edge.
+ */
+function keepOffEdge(target: FormationTarget, unit: Unit) {
+  const margin = (UNIT_KIND_META[unit.kind]?.contactRadius ?? 0) + WORLD_EDGE_MARGIN;
+  const x = clamp(target.x, margin, WORLD_WIDTH - margin);
+  const y = clamp(target.y, margin, WORLD_HEIGHT - margin);
+  if (x !== target.x) target.vx = 0;
+  if (y !== target.y) target.vy = 0;
+  target.x = x;
+  target.y = y;
 }
 
 function resolveAnchor(
@@ -243,7 +281,10 @@ export function holdFormation(
     cx *= maxCorrection / mag;
     cy *= maxCorrection / mag;
   }
-  return { vx: target.vx + cx, vy: target.vy + cy };
+  const vx = target.vx + cx;
+  const vy = target.vy + cy;
+  const over = target.limit ? Math.hypot(vx, vy) / target.limit : 0;
+  return over > 1 ? { vx: vx / over, vy: vy / over } : { vx, vy };
 }
 
 /** Gap kept between a detouring unit and an obstacle's surface. */
@@ -301,8 +342,8 @@ export function detourVelocity(
 
   // The blocking obstacle closest to the unit along its path.
   let block: { cx: number; cy: number; vx: number; vy: number; r: number; t: number } | null = null;
-  const consider = (cx: number, cy: number, radius: number, vx = 0, vy = 0) => {
-    const r = radius + pad;
+  const consider = (cx: number, cy: number, radius: number, vx = 0, vy = 0, room = pad) => {
+    const r = radius + room;
     const t = len2 > 1e-9 ? clamp(((cx - sx) * dx + (cy - sy) * dy) / len2, 0, 1) : 0;
     const px = sx + dx * t - cx;
     const py = sy + dy * t - cy;
@@ -316,11 +357,12 @@ export function detourVelocity(
   const midY = sy + dy / 2;
   const reach = Math.sqrt(len2) / 2 + MAX_OBSTACLE_RADIUS + pad;
   grids.asteroids.forEachInRadius(midX, midY, reach, (a) => {
-    if (a.hp > 0) consider(a.x, a.y, asteroidRadius(a.radius, a.hp, a.maxHp));
+    // Around its own rock too, but right along its face.
+    if (a.hp > 0) consider(a.x, a.y, asteroidRadius(a.radius, a.hp, a.maxHp), 0, 0, a.id === target.touchId ? unitRadius + 1 : pad);
   });
   let among = false;
   for (const s of ships) {
-    if (s.id === unit.ownerId) continue;
+    if (s.id === unit.ownerId || s.id === target.touchId) continue;
     if (Math.hypot(target.x - s.x, target.y - s.y) < s.radius + pad) among = true;
     else consider(s.x, s.y, s.radius, s.vx, s.vy);
   }

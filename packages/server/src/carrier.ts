@@ -79,6 +79,8 @@ export interface CarrierState {
   readyAt: Map<string, number>;
   /** Server time until which escorts stay out. */
   escortUntil: number;
+  /** What its escorts face: the ordered target, or else the nearest enemy. */
+  threat?: { x: number; y: number } | null;
 }
 
 /** A place drones leave from and return to. */
@@ -130,6 +132,7 @@ export function runCarriers(
     if (contacts.focus || contacts.enemyDistance <= ESCORT_RANGE) {
       carrier.escortUntil = Math.max(carrier.escortUntil, state.serverTime + ESCORT_LINGER_MS);
     }
+    carrier.threat = contacts.focus ?? contacts.enemy;
     const escorting = state.serverTime < carrier.escortUntil;
     // Charging a jump calls everyone in: whoever is aboard goes along.
     const recalled = ship.chargeSeq > 0;

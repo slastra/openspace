@@ -102,7 +102,7 @@ import {
 } from "./physics.js";
 import { buildHpPerSecond, canMend, helpBuild, isPaidRepair, isSite, reserveForEngine } from "./repairs.js";
 import { CarrierState, homeTarget, isLateHome, runCarriers, undock } from "./carrier.js";
-import { KindBehavior, Velocity, lookupKind } from "./behaviors.js";
+import { KindBehavior, lookupKind } from "./behaviors.js";
 import { FormationState, holdFormation, planFormations, detourVelocity, type SolidShip } from "./formation.js";
 import { TickGrids, gridNearestEnemy, rebuildTickGrids, reindexMovers } from "./spatial.js";
 import { coolGrudges, mayAttack, provoke } from "./grudges.js";
@@ -512,6 +512,13 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
       return ref ? bodyVelocity(ref.body) : { x: 0, y: 0 };
     },
     (ownerId) => hullOf(ctx, ownerId).radius,
+    (ownerId) => ctx.carriers.get(ownerId)?.threat ?? null,
+    (c) => {
+      const ship = isUnit(c) ? undefined : state.players.get(teamOf(c));
+      if (ship) return { x: ship.movedVx, y: ship.movedVy };
+      const ref = bodyRefs.get(c.id);
+      return ref ? bodyVelocity(ref.body) : { x: 0, y: 0 };
+    },
     TICK_DT,
   );
 
@@ -539,9 +546,8 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
     const { behavior, meta } = resolved;
     const owner = state.players.get(unit.ownerId) ?? null;
 
-    // Orphans hold formation around their wreck. Everyone else may engage.
-    let desired: Velocity | null = null;
-    let slot = formation.get(unitId);
+    let desired: { vx: number; vy: number } | null = null;
+    const slot = formation.get(unitId);
     if (unit.returning && owner) {
       // Home to the nearest bay, around any rocks on the way.
       const home = homeTarget(unit, owner, hullOf(ctx, owner.id));
@@ -553,12 +559,6 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
     } else {
       const target = currentTarget(unit, behavior, meta, state, ctx);
       unit.targetId = target ? target.id : "";
-      const engaged = behavior.engage(unit, target, meta);
-      // Separation only while engaging: chasers converge on one point, while
-      // formation slots are already spaced apart (and same-owner units
-      // don't collide physically).
-      if (engaged) desired = applySeparation(unit, engaged, ctx, meta);
-      else if (slot && behavior.station) slot = behavior.station(unit, target, slot, meta, state);
     }
     if (!desired) {
       if (slot) {
@@ -566,7 +566,7 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
         // rim's curve instead of skidding into it.
         desired =
           detourVelocity(unit, slot, meta.contactRadius, ctx.grids, meta.formationSpeed * DETOUR_SPEED_FACTOR, ships) ??
-          holdFormation(unit, slot, meta.formationSpeed);
+          holdFormation(unit, slot, slot.speed ?? meta.formationSpeed);
       } else {
         desired = { vx: 0, vy: 0 };
       }
@@ -581,6 +581,11 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
     setBodyVelocity(ref.body, limited.vx, limited.vy);
   }
 }
+
+/** A drone with nothing to aim at faces its course, from this speed. */
+const FACE_COURSE_SPEED = 40;
+/** How fast (rad/s) a kind without a rate of its own turns. */
+const TURN_RATE = 11;
 
 /** Speed a thrown drone keeps from one tick to the next. */
 const KNOCK_DRAG = 0.9;
@@ -634,53 +639,6 @@ function limitAcceleration(
   if (mag <= MAX_VELOCITY_CHANGE_PER_TICK) return { vx: wantVx, vy: wantVy };
   const scale = MAX_VELOCITY_CHANGE_PER_TICK / mag;
   return { vx: curVx + dx * scale, vy: curVy + dy * scale };
-}
-
-/**
- * Boid-style separation: nudge an engaging unit's velocity away from any
- * friendly unit within `SEPARATION_RADIUS` (3.5× contact radius). Repulsion
- * scales linearly with overlap depth so distant neighbors barely register
- * and near-touching ones get a strong push. Without it, chasers and miners
- * converging on one point bunch into a buzzing cluster.
- */
-function applySeparation(
-  unit: Unit,
-  desired: { vx: number; vy: number },
-  ctx: SimContext,
-  meta: UnitKindMeta,
-): { vx: number; vy: number } {
-  const radius = meta.contactRadius * 3.5;
-  const radSq = radius * radius;
-  const team = teamOf(unit);
-  let sx = 0;
-  let sy = 0;
-  ctx.grids.units.forEachSameTeamInRadius(team, unit.x, unit.y, radius, (other) => {
-    if (other.id === unit.id) return;
-    if (teamOf(other) !== team) return;
-    const dx = unit.x - other.x;
-    const dy = unit.y - other.y;
-    const d2 = dx * dx + dy * dy;
-    if (d2 > radSq || d2 < 1e-4) return;
-    const d = Math.sqrt(d2);
-    const strength = 1 - d / radius;
-    sx += (dx / d) * strength;
-    sy += (dy / d) * strength;
-  });
-  if (sx === 0 && sy === 0) return desired;
-  // Cap the accumulator to unit magnitude. Without this, a unit with
-  // many same-team neighbors (a packed rammer swarm) sees
-  // sx/sy grow with neighbor count and the blend explodes — boid push
-  // ends up rivaling or exceeding the unit's chase velocity, causing
-  // tick-to-tick lateral oscillation as the cluster reshuffles. With
-  // the cap, the cumulative push is always ≤ blend regardless of how
-  // crowded the neighborhood is.
-  const sLen = Math.hypot(sx, sy);
-  if (sLen > 1) {
-    sx /= sLen;
-    sy /= sLen;
-  }
-  const blend = meta.attackSpeed * 0.6;
-  return { vx: desired.vx + sx * blend, vy: desired.vy + sy * blend };
 }
 
 function moveShips(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimContext) {
@@ -742,7 +700,8 @@ function readBackUnits(state: ArenaState, bodyRefs: Map<string, BodyRef>) {
     }
     if (aimX === null || (aimX === 0 && aimY === 0)) {
       const vel = bodyVelocity(ref.body);
-      if (Math.hypot(vel.x, vel.y) > 5) {
+      // Not for a slow drift, which goes one way and then the other.
+      if (Math.hypot(vel.x, vel.y) > FACE_COURSE_SPEED) {
         aimX = vel.x;
         aimY = vel.y;
       }
@@ -750,15 +709,8 @@ function readBackUnits(state: ArenaState, bodyRefs: Map<string, BodyRef>) {
     if (aimX !== null && aimY !== null && (aimX !== 0 || aimY !== 0)) {
       const desired = Math.atan2(aimY, aimX);
       const meta = UNIT_KIND_META[unit.kind];
-      const rate = meta?.rotationRateRadPerSec;
-      if (rate !== undefined) {
-        // Turret-style: rotate toward desired at capped angular speed.
-        const delta = shortestAngleDelta(unit.rotation, desired);
-        const maxStep = rate * TICK_DT;
-        unit.rotation += clamp(delta, -maxStep, maxStep);
-      } else {
-        unit.rotation = desired;
-      }
+      const maxStep = (meta?.rotationRateRadPerSec ?? TURN_RATE) * TICK_DT;
+      unit.rotation += clamp(shortestAngleDelta(unit.rotation, desired), -maxStep, maxStep);
     }
   }
 }

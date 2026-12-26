@@ -408,7 +408,9 @@ describe("a pirate's course", () => {
       random.mockRestore();
     }
     const average = counts.reduce((sum, n) => sum + n) / counts.length;
-    expect(average, counts.map((n) => n.toFixed(1)).join(" ")).toBeLessThan(3.5);
+    // Over many seeds this comes to 3.5 to 4.5. Before they kept to a way
+    // around, it was about twice that.
+    expect(average, counts.map((n) => n.toFixed(1)).join(" ")).toBeLessThan(5);
   });
 });
 

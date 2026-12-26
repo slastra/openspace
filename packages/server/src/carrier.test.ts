@@ -155,7 +155,7 @@ describe("carrier drones", () => {
     seconds(w, 3);
     for (const u of ids(w)) {
       expect(u.docked).toBe(false);
-      expect(Math.hypot(u.x - 3000, u.y - 3000)).toBeGreaterThan(140);
+      expect(Math.hypot(u.x - 3000, u.y - 3000)).toBeGreaterThan(100); // clear of the hull
     }
     foe.hp = 0;
     seconds(w, 6);

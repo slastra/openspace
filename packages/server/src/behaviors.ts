@@ -18,20 +18,12 @@ import {
   gridNearestEnemy,
 } from "./spatial.js";
 import { inControlRange } from "./carrier.js";
-import type { FormationTarget } from "./formation.js";
 import { mayAttack } from "./grudges.js";
 import { isPatient, isSite, nearestWork } from "./repairs.js";
 
-export interface Velocity {
-  vx: number;
-  vy: number;
-}
-
 /**
- * Strategy interface for one unit kind. A behavior only describes combat:
- * which target to pick and how to move while engaging it. Holding formation
- * is the default the simulation applies whenever `engage` returns null
- * (see server/src/formation.ts), so kinds never re-implement it.
+ * What one unit kind goes after. That is all a behavior says: how a drone moves
+ * once it has a target is the same for every kind (server/src/fronts.ts).
  */
 export interface KindBehavior {
   acquireTarget(
@@ -40,16 +32,6 @@ export interface KindBehavior {
     meta: UnitKindMeta,
     grids: TickGrids,
   ): Combatant | null;
-  /** Velocity while engaging `target`, or null to hold formation. */
-  engage(unit: Unit, target: Combatant | null, meta: UnitKindMeta): Velocity | null;
-  /** Where to hold instead of its formation slot, for a kind that moves up. */
-  station?(
-    unit: Unit,
-    target: Combatant | null,
-    slot: FormationTarget,
-    meta: UnitKindMeta,
-    state: ArenaState,
-  ): FormationTarget;
 }
 
 /**
@@ -133,107 +115,15 @@ export function defaultAcquireTarget(
   return gridNearestEnemy(state, grids.combatants, teamOf(unit), unit.x, unit.y, meta.aggroRadius);
 }
 
-/** Rammer: charge enemies at full speed; otherwise hold formation. */
-const RAMMER: KindBehavior = {
-  acquireTarget: defaultAcquireTarget,
-  engage(unit, target, meta) {
-    return target ? chaseAtSpeed(unit.x, unit.y, target.x, target.y, meta.attackSpeed) : null;
-  },
-};
-
-/** Drive flat-out toward the point. Used for chase — overshoot is fine when ramming a moving target. */
-function chaseAtSpeed(
-  fx: number,
-  fy: number,
-  tx: number,
-  ty: number,
-  speed: number,
-): Velocity {
-  const dx = tx - fx;
-  const dy = ty - fy;
-  const dist = Math.hypot(dx, dy);
-  if (dist < 1) return { vx: 0, vy: 0 };
-  const inv = 1 / dist;
-  return { vx: dx * inv * speed, vy: dy * inv * speed };
-}
-
-/** How far into its range a laser goes to reach what it was ordered onto. */
-const LASER_ADVANCE = 0.85;
+/** Gunner, laser, rammer and shielder. */
+const FIGHTER: KindBehavior = { acquireTarget: defaultAcquireTarget };
 
 /**
- * Laser — defensive turret. Holds formation and zaps any enemy that strays
- * into ability range. Only an order on something out of reach takes it out:
- * its slot then moves up toward the target until it can hit it.
- */
-const LASER_DEFENSIVE: KindBehavior = {
-  acquireTarget: defaultAcquireTarget,
-  engage() {
-    return null;
-  },
-  station(unit, target, slot, meta, state) {
-    if (!target || state.players.get(unit.ownerId)?.focusTargetId !== target.id) return slot;
-    const reach = (meta.abilityRange ?? 0) * LASER_ADVANCE;
-    const dx = slot.x - target.x;
-    const dy = slot.y - target.y;
-    const far = Math.hypot(dx, dy);
-    if (far <= reach) return slot;
-    const share = reach / far;
-    return { x: target.x + dx * share, y: target.y + dy * share, vx: slot.vx * share, vy: slot.vy * share };
-  },
-};
-
-/** Shielder — stays with its ship whatever the orders, to cover it. */
-const SHIELDER: KindBehavior = {
-  acquireTarget: defaultAcquireTarget,
-  engage() {
-    return null;
-  },
-};
-
-/**
- * Kite-and-shoot — used by the gunner. Stands off at ~75% of firing range,
- * strafes perpendicular when in the sweet band, closes if too far, backs
- * off if too close. Falls back to formation when no target is in range.
+ * Repair: locks onto the nearest damaged friendly within `repairRange` and
+ * tethers a heal beam onto it from beside it (fronts.ts). With nothing hurt it
+ * helps at building sites.
  *
- * Damage is applied by `runUnitAbilities` in simulation.ts (not here);
- * this behavior is purely positioning.
- */
-const KITE_RANGED: KindBehavior = {
-  acquireTarget: defaultAcquireTarget,
-  engage(unit, target, meta) {
-    if (target) {
-      const range = meta.abilityRange ?? meta.aggroRadius;
-      const dx = unit.x - target.x;
-      const dy = unit.y - target.y;
-      const dist = Math.hypot(dx, dy) || 1;
-      const inv = 1 / dist;
-      // Stand-off band centered at 75% of firing range so even the outer
-      // edge of the strafe band (~88% of range) stays comfortably inside
-      // the fire check.
-      const kiteCenter = range * 0.75;
-      const sweetMin = kiteCenter * 0.85;
-      const sweetMax = kiteCenter * 1.15;
-      if (dist < sweetMin) {
-        return { vx: dx * inv * meta.attackSpeed, vy: dy * inv * meta.attackSpeed };
-      }
-      if (dist > sweetMax) {
-        return { vx: -dx * inv * meta.attackSpeed, vy: -dy * inv * meta.attackSpeed };
-      }
-      const strafe = meta.attackSpeed * 0.4;
-      return { vx: -dy * inv * strafe, vy: dx * inv * strafe };
-    }
-    return null;
-  },
-};
-
-/**
- * Repair — locks onto the nearest damaged friendly within `repairRange` and
- * tethers a heal beam onto them. Movement: closes if too far, drifts to a
- * trailing position behind the patient if in range. Holds formation when
- * nothing needs healing. With nothing hurt it helps at building sites.
- *
- * The actual HP restore is applied per-tick by `runRepairs` in simulation.ts;
- * this behavior just handles target selection and positioning.
+ * The HP is restored per tick by `runRepairs` in simulation.ts.
  */
 const REPAIR_BEHAVIOR: KindBehavior = {
   acquireTarget(unit, state, meta, grids) {
@@ -250,39 +140,12 @@ const REPAIR_BEHAVIOR: KindBehavior = {
     // Stay at a site until it is done, unless something is hurt.
     return reachable && isSite(held) && (!work || isSite(work)) ? held : work;
   },
-  engage(unit, target, meta) {
-    if (target) {
-      const range = meta.repairRange ?? 200;
-      const dx = target.x - unit.x;
-      const dy = target.y - unit.y;
-      const dist = Math.hypot(dx, dy) || 1;
-      // Hold at ~70% of range — close enough to heal reliably, far enough
-      // to stay out of the brawl.
-      const preferred = range * 0.7;
-      if (dist > preferred * 1.1) {
-        const inv = 1 / dist;
-        return { vx: dx * inv * meta.attackSpeed, vy: dy * inv * meta.attackSpeed };
-      }
-      if (dist < preferred * 0.7) {
-        const inv = 1 / dist;
-        return { vx: -dx * inv * meta.attackSpeed * 0.5, vy: -dy * inv * meta.attackSpeed * 0.5 };
-      }
-      return { vx: 0, vy: 0 };
-    }
-    return null;
-  },
 };
 
 /**
- * Miner — ignores enemies; flies to the nearest live asteroid and presses
- * against it (Rapier's solver re-issues contact-begin events while the body
- * is held against the static rock, so damage is applied per re-contact in
- * resolveCollisions). When no asteroids are in range, holds formation like
- * a rammer at rest.
- *
- * Targets are stored on `unit.targetId` so the debug overlay can draw a line
- * to the rock being mined; the actual damage application lives in
- * simulation.ts (it's gated on collider contact, not target identity).
+ * Miner: ignores enemies and takes the nearest live asteroid, or the one its
+ * pilot ordered. It is kept on `unit.targetId`; the mining itself goes by
+ * distance (mining.ts).
  */
 const MINER: KindBehavior = {
   acquireTarget(unit, state, meta, grids) {
@@ -303,30 +166,22 @@ const MINER: KindBehavior = {
     const found = gridNearestAsteroid(grids.asteroids, unit.x, unit.y, range);
     return (found as unknown as Combatant) ?? null;
   },
-  engage(unit, target, meta) {
-    // Press the rock at full speed — the impact wears the miner down via
-    // velocity-scaled asteroid contact damage in `resolveCollisions`,
-    // which fits the brute-force mining fantasy.
-    return target ? chaseAtSpeed(unit.x, unit.y, target.x, target.y, meta.attackSpeed) : null;
-  },
 };
 
 /**
  * To add a new kind:
  *   1. Add an entry to UNIT_KIND_META in shared/kinds.ts
- *   2. Add a behavior here (usually defaultAcquireTarget plus an `engage`
- *      that returns null whenever the unit should hold formation)
- *   3. Add a render fn in client/src/render/units.ts
+ *   2. Say what it goes after here (usually FIGHTER)
+ *   3. Say where it stands in POSTS, in fronts.ts
+ *   4. Add a render fn in client/src/render/units.ts
  */
-// Shielders share the laser's pure-formation behavior — they hold formation
-// and let `runShieldAuras` (in simulation.ts) project the aura per tick.
 export const kindBehaviors: Record<string, KindBehavior> = {
-  rammer: RAMMER,
+  rammer: FIGHTER,
   miner: MINER,
-  laser: LASER_DEFENSIVE,
+  laser: FIGHTER,
   repair: REPAIR_BEHAVIOR,
-  gunner: KITE_RANGED,
-  shielder: SHIELDER,
+  gunner: FIGHTER,
+  shielder: FIGHTER,
 };
 
 /** Resolve behavior + meta together. Returns null if the kind is unknown. */

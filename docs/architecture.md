@@ -31,8 +31,9 @@ packages/server/
   wreckage.ts         what the dead leave, who claims it, parts breaking off
   derelict.ts         when and where the derelict appears, and the salvage that comes off it
   carrier.ts          drone launch, recall, docking and docked healing
-  behaviors.ts        per-kind targeting + engage-velocity registry
-  formation.ts        per-anchor formation frame, slot assignment, steering
+  behaviors.ts        per-kind targeting registry: what each kind goes after
+  fronts.ts           how every working drone moves: a place on an arc by its work (POSTS)
+  formation.ts        one target per drone, the disc around a wreck, steering, detours
   spatial.ts          uniform-grid neighbor index for O(1) acquire / aura queries
 
 packages/client/
