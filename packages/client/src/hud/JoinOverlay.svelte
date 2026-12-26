@@ -40,6 +40,7 @@
     ["[Esc]", "Cancel"],
     ["[Wheel]", "Zoom"],
     ["[M]", "Mute"],
+    ["[N]", "Music on or off"],
     ["[F1]", "Debug"],
   ];
   const SPAWN_KEYS: ReadonlyArray<readonly [string, string]> = [

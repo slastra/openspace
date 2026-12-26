@@ -232,10 +232,10 @@
     transform: translateY(-2px);
   }
   .key {
-    --key: 17px;
+    --key: 16px;
     position: absolute;
     top: 4px;
-    left: 5px;
+    left: 4px;
     display: flex;
   }
   .count {

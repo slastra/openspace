@@ -6,7 +6,7 @@
  * and a few muted accents. The HUD is monochrome on purpose. Color is kept
  * for what it has to say: minerals, hull, warnings and team.
  * Surfaces are flat with hairline borders: no gradients, bevels or glows.
- * Keys are the exception (.keycap): they look like the ones on a keyboard.
+ * Keys (.keycap) are drawn in the same line as the icons.
  *
  * No backdrop-filter on always-visible panels: blurring over a WebGL canvas
  * forces the compositor to re-blur every frame.
@@ -150,44 +150,36 @@
   box-shadow: var(--panel-shadow);
 }
 
-/* A key off a keyboard: a lit top face standing on a darker base, which it
- * sinks into while whatever holds it is pressed. See hud/Key.svelte. */
+/* A key, drawn like the line icons it sits among (Lucide, a 2 unit line on
+ * a 24 unit grid): the same line, all the way around. It dips while whatever
+ * holds it is pressed. See hud/Key.svelte. */
 .keycap {
   --size: var(--key, 18px);
+  --line-w: calc(var(--size) / 12);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-width: var(--size);
   height: var(--size);
-  padding: 0 calc(var(--size) * 0.26);
+  padding: 0 calc(var(--size) * 0.2);
   box-sizing: border-box;
-  background: linear-gradient(#41414d, #30303a);
-  border: 1px solid #4d4d5a;
-  border-radius: calc(var(--size) * 0.22);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 2px 0 #1a1a21,
-    0 2px 0 1px #0e0e11;
+  border: var(--line-w) solid currentColor;
+  border-radius: calc(var(--size) * 0.25);
   color: var(--accent-hi);
   font-family: var(--font-num);
   font-size: calc(var(--size) * 0.5);
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1;
   letter-spacing: 0;
   text-transform: none;
   white-space: nowrap;
-  transition:
-    transform 60ms ease,
-    box-shadow 60ms ease;
+  transition: transform 60ms ease;
 }
 .keycap.space {
   min-width: calc(var(--size) * 2.4);
 }
 :is(button, .card):active .keycap {
-  transform: translateY(2px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 0 0 1px #0e0e11;
+  transform: translateY(1px);
 }
 .keycap svg,
 .mouse svg {
@@ -200,12 +192,14 @@
 .keycap svg {
   width: calc(var(--size) * 0.66);
   height: calc(var(--size) * 0.66);
-  stroke-width: 2.5;
+  stroke-width: 3; /* drawn smaller, so the line comes out the same */
 }
 /* The open box of Lucide's space bar sits low in its frame. */
 .keycap.space svg {
   width: var(--size);
+  height: var(--size);
   margin-top: calc(var(--size) * -0.26);
+  stroke-width: 2;
 }
 /* A mouse is no key, so it gets no cap. */
 .mouse {
