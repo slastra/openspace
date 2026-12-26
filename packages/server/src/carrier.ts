@@ -20,6 +20,7 @@ import {
   BodyRef,
   bodyVelocity,
   setBodyEnabled,
+  setSolid,
   setBodyPosition,
   setBodyVelocity,
 } from "./physics.js";
@@ -150,7 +151,12 @@ export function runCarriers(
       if (!unit.returning) unit.returning = recalled || shouldReturn(unit, meta, ship, escorting);
       if (!unit.returning) continue;
       unit.targetId = "";
+      const wasLate = isLateHome(unit);
       unit.returnSeconds += TICK_DT;
+      if (!wasLate && isLateHome(unit)) {
+        const ref = bodyRefs.get(unit.id);
+        if (ref) setSolid(ref.body, false);
+      }
       const dock = nearestDock(unit, docks);
       if (Math.hypot(dock.x - unit.x, dock.y - unit.y) <= dockReach(unit)) {
         dockUnit(unit, bodyRefs);
@@ -299,6 +305,7 @@ export function undock(unit: Unit, x: number, y: number, bodyRefs: Map<string, B
   const ref = bodyRefs.get(unit.id);
   if (!ref) return;
   setBodyEnabled(ref.body, true);
+  setSolid(ref.body, true);
   setBodyPosition(ref.body, x, y);
   setBodyVelocity(ref.body, 0, 0);
 }
@@ -327,6 +334,12 @@ function nearestDock(unit: Unit, docks: DockPoint[]): DockPoint {
     }
   }
   return best;
+}
+
+/** A drone this long on its way home is stuck, in a pocket of someone's hull or
+ *  between rocks. It then flies straight home through whatever is there. */
+export function isLateHome(unit: Unit): boolean {
+  return unit.returning && unit.returnSeconds > DOCK_PATIENCE_SECONDS;
 }
 
 function dockReach(unit: Unit): number {

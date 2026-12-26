@@ -252,6 +252,16 @@ const OBSTACLE_CLEARANCE = 8;
 /** Largest obstacle radius, so one grid query finds every candidate. */
 const MAX_OBSTACLE_RADIUS = Math.max(MODULE_RADIUS, ...ASTEROID_TIERS.map((t) => t.radius));
 
+/** A whole ship as something to go around. */
+export interface SolidShip {
+  id: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+}
+
 /**
  * Detour for a formation unit whose way to its slot is blocked by a solid
  * obstacle (an asteroid or an enemy module; its own ship and the derelict
@@ -268,6 +278,11 @@ const MAX_OBSTACLE_RADIUS = Math.max(MODULE_RADIUS, ...ASTEROID_TIERS.map((t) =>
  * rock doesn't work: that target flips from the near rim to the far one as
  * the formation passes, and units drive straight through. Chasing a
  * waypoint on the rim doesn't either: the pursuit spirals inward.
+ *
+ * Other ships are gone around in one piece, in their own moving frame. Going
+ * around them a part at a time caught units in the notches of a hull, and the
+ * ship then carried them off. Only a slot in among a hull's parts, as when two
+ * ships touch, is reached by going around single parts.
  */
 export function detourVelocity(
   unit: Unit,
@@ -275,6 +290,7 @@ export function detourVelocity(
   unitRadius: number,
   grids: TickGrids,
   maxSpeed: number,
+  ships: SolidShip[],
 ): { vx: number; vy: number } | null {
   const sx = unit.x;
   const sy = unit.y;
@@ -284,8 +300,8 @@ export function detourVelocity(
   const pad = unitRadius + OBSTACLE_CLEARANCE;
 
   // The blocking obstacle closest to the unit along its path.
-  let block: { cx: number; cy: number; r: number; t: number } | null = null;
-  const consider = (cx: number, cy: number, radius: number) => {
+  let block: { cx: number; cy: number; vx: number; vy: number; r: number; t: number } | null = null;
+  const consider = (cx: number, cy: number, radius: number, vx = 0, vy = 0) => {
     const r = radius + pad;
     const t = len2 > 1e-9 ? clamp(((cx - sx) * dx + (cy - sy) * dy) / len2, 0, 1) : 0;
     const px = sx + dx * t - cx;
@@ -294,7 +310,7 @@ export function detourVelocity(
     // One it is leaving isn't in the way, even while still up against it: a
     // full miner starts for home from the face of its rock.
     if (t === 0 && Math.hypot(target.x - cx, target.y - cy) >= r) return;
-    if (!block || t < block.t) block = { cx, cy, r, t };
+    if (!block || t < block.t) block = { cx, cy, vx, vy, r, t };
   };
   const midX = sx + dx / 2;
   const midY = sy + dy / 2;
@@ -302,12 +318,20 @@ export function detourVelocity(
   grids.asteroids.forEachInRadius(midX, midY, reach, (a) => {
     if (a.hp > 0) consider(a.x, a.y, asteroidRadius(a.radius, a.hp, a.maxHp));
   });
-  grids.modules.forEachInRadius(midX, midY, reach, (s) => {
-    if (s.hp > 0 && s.ownerId !== unit.ownerId && !isDerelict(s.ownerId)) consider(s.x, s.y, MODULE_RADIUS);
-  });
+  let among = false;
+  for (const s of ships) {
+    if (s.id === unit.ownerId) continue;
+    if (Math.hypot(target.x - s.x, target.y - s.y) < s.radius + pad) among = true;
+    else consider(s.x, s.y, s.radius, s.vx, s.vy);
+  }
+  if (among) {
+    grids.modules.forEachInRadius(midX, midY, reach, (s) => {
+      if (s.hp > 0 && s.ownerId !== unit.ownerId && !isDerelict(s.ownerId)) consider(s.x, s.y, MODULE_RADIUS);
+    });
+  }
   if (!block) return null;
 
-  const { cx, cy, r } = block;
+  const { cx, cy, vx, vy, r } = block;
   const ru = Math.hypot(sx - cx, sy - cy);
   // Outward normal at the unit, and the tangent turning toward the slot.
   const nx = ru > 1e-6 ? (sx - cx) / ru : 1;
@@ -322,8 +346,8 @@ export function detourVelocity(
 
   // Around the rim, easing in over the remaining arc; plus the slot's own
   // motion along the tangent (its radial part would push into the rock).
-  const along = Math.min(maxSpeed, FORMATION_GAIN * Math.abs(delta) * r) + target.vx * tx + target.vy * ty;
+  const along = Math.min(maxSpeed, FORMATION_GAIN * Math.abs(delta) * r) + (target.vx - vx) * tx + (target.vy - vy) * ty;
   // Back onto the rim from either side.
   const out = clamp(FORMATION_GAIN * (r - ru), -maxSpeed, maxSpeed);
-  return { vx: tx * along + nx * out, vy: ty * along + ny * out };
+  return { vx: vx + tx * along + nx * out, vy: vy + ty * along + ny * out };
 }

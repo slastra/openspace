@@ -164,6 +164,11 @@ function unitOwnerGroups(ownerBit: number): number {
  * Physics side of an entity. Schema entities can't hold the live RigidBody
  * (not serializable), so the room keeps a map of these by entity id.
  */
+/** Whether anything can stop this body. One that isn't solid still has contacts. */
+export function setSolid(body: BodyRef["body"], solid: boolean) {
+  for (let i = 0; i < body.numColliders(); i++) body.collider(i).setSolverGroups(solid ? 0xffffffff : 0);
+}
+
 export interface BodyRef {
   body: RAPIER.RigidBody;
   colliderHandle: number;
@@ -210,7 +215,7 @@ export function addCombatantBody(phys: PhysicsWorld, opts: BodyOptions): BodyRef
  *  over it. Contacts are still reported, so rammers go off against it. */
 export function makeWreck(body: BodyRef["body"]) {
   body.setBodyType(RAPIER.RigidBodyType.Fixed, true);
-  for (let i = 0; i < body.numColliders(); i++) body.collider(i).setSolverGroups(0);
+  setSolid(body, false);
 }
 
 /**

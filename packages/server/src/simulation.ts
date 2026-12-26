@@ -98,11 +98,12 @@ import {
   setBodyPosition,
   setBodyRotation,
   setBodyVelocity,
+  setSolid,
   stepWorld,
 } from "./physics.js";
-import { CarrierState, homeTarget, runCarriers, undock } from "./carrier.js";
+import { CarrierState, homeTarget, isLateHome, runCarriers, undock } from "./carrier.js";
 import { KindBehavior, Velocity, lookupKind } from "./behaviors.js";
-import { FormationState, holdFormation, planFormations, detourVelocity } from "./formation.js";
+import { FormationState, holdFormation, planFormations, detourVelocity, type SolidShip } from "./formation.js";
 import { TickGrids, gridNearestEnemy, rebuildTickGrids, reindexMovers } from "./spatial.js";
 import { coolGrudges, mayAttack, provoke } from "./grudges.js";
 import { separateShips, hitRock } from "./crashes.js";
@@ -513,6 +514,12 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
     TICK_DT,
   );
 
+  const ships: SolidShip[] = [];
+  for (const p of state.players.values()) {
+    if (p.hp <= 0 || isDerelict(p.id)) continue; // drones fly over the derelict
+    ships.push({ id: p.id, x: p.x, y: p.y, vx: p.movedVx, vy: p.movedVy, radius: hullOf(ctx, p.id).radius });
+  }
+
   for (const [unitId, unit] of state.units) {
     if (unit.docked) continue;
     const ref = bodyRefs.get(unitId);
@@ -537,7 +544,7 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
       // Home to the nearest bay, around any rocks on the way.
       const home = homeTarget(unit, owner, hullOf(ctx, owner.id));
       desired =
-        detourVelocity(unit, home, meta.contactRadius, ctx.grids, meta.formationSpeed * DETOUR_SPEED_FACTOR) ??
+        (isLateHome(unit) ? null : detourVelocity(unit, home, meta.contactRadius, ctx.grids, meta.formationSpeed * DETOUR_SPEED_FACTOR, ships)) ??
         holdFormation(unit, home, meta.formationSpeed);
     } else if (unit.wreckageId) {
       unit.targetId = "";
@@ -556,7 +563,7 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
         // Rounding an obstacle goes slower, so the unit can follow the
         // rim's curve instead of skidding into it.
         desired =
-          detourVelocity(unit, slot, meta.contactRadius, ctx.grids, meta.formationSpeed * DETOUR_SPEED_FACTOR) ??
+          detourVelocity(unit, slot, meta.contactRadius, ctx.grids, meta.formationSpeed * DETOUR_SPEED_FACTOR, ships) ??
           holdFormation(unit, slot, meta.formationSpeed);
       } else {
         desired = { vx: 0, vy: 0 };
@@ -793,6 +800,11 @@ function resolveCollisions(
       }
       return;
     }
+
+    // A drone late home flies through things, and isn't hurt by them.
+    const ua = state.units.get(idA);
+    const ub = state.units.get(idB);
+    if ((ua && isLateHome(ua)) || (ub && isLateHome(ub))) return;
 
     // Asteroid contact: rock takes no damage, but the moving combatant
     // does, scaled by its own impact speed.
@@ -1763,6 +1775,10 @@ function cullAndRespawn(
             if (u.docked) {
               const angle = Math.random() * Math.PI * 2;
               undock(u, player.x + Math.cos(angle) * SPILL_RADIUS, player.y + Math.sin(angle) * SPILL_RADIUS, bodyRefs);
+            } else if (isLateHome(u)) {
+              const ref = bodyRefs.get(u.id);
+              if (ref) setSolid(ref.body, true);
+              u.returnSeconds = 0;
             }
             u.returning = false;
             u.targetId = "";

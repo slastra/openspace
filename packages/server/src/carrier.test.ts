@@ -248,6 +248,35 @@ describe("carrier drones", () => {
     expect(drones.every((d) => d.returnSeconds < 5)).toBe(true);
   });
 
+  it("get home around another ship, even one on the move", async () => {
+    for (const moving of [false, true]) {
+      const w = await createTestWorld();
+      w.addPlayer("a", 5000, 5000);
+      w.addPilot("b", 5000, 5400);
+      // A hull with a notch facing the drone.
+      for (const [x, y] of [[-1, 0], [1, 0], [-1, 1], [1, 1], [-1, 2], [1, 2], [0, -1]] as const) w.addModule("b", "hull", x, y);
+      const miner = w.addUnit("a", "miner", 5000, 5500);
+      miner.returning = true;
+      for (let i = 0; i < 30 * 8; i++) {
+        if (moving) w.pushInput("b", 5000, 9000);
+        w.tick();
+      }
+      expect(miner.docked).toBe(true);
+    }
+  });
+
+  it("get home from a pocket in someone's hull", async () => {
+    const w = await createTestWorld();
+    w.addPlayer("a", 5000, 5000);
+    w.addPlayer("b", 5000, 5400);
+    for (const [x, y] of [[-1, 0], [1, 0], [0, -1], [-1, 1], [-1, 2], [1, 1], [1, 2], [0, 3], [-1, 3], [1, 3]] as const) w.addModule("b", "hull", x, y);
+    const middle = [...w.state.modules.values()].filter((m) => m.gy === 2);
+    const miner = w.addUnit("a", "miner", 5000, (middle[0]!.y + middle[1]!.y) / 2);
+    miner.returning = true;
+    for (let i = 0; i < 30 * 10 && !miner.docked; i++) w.tick();
+    expect(miner.docked).toBe(true);
+  });
+
   it("spill out as orphans when their ship dies, docked ones included", async () => {
     const { w, ship } = await carrier("gunner", 6);
     ship.hp = 0;
