@@ -63,7 +63,6 @@ import { resolveRenderedPosition } from "./entities/lookup.js";
 import { type BuildDrag, createBuildDrag } from "./build-drag.js";
 import { createPlacementGhost } from "./render/modules.js";
 import { EffectManager } from "./effects/manager.js";
-import { createDeathBurst } from "./effects/death.js";
 import { createRespawnPulse } from "./effects/respawn.js";
 import { createBeam } from "./effects/beam.js";
 import { createJumpEffect } from "./effects/jump.js";
@@ -74,15 +73,15 @@ import { JUMP_SIGHT, createJumpMarker } from "./render/jump-marker.js";
 import { createDelayedBlast, createDriftingModule } from "./effects/hull-breakup.js";
 import { createBulletPop } from "./effects/bullet-pop.js";
 import { createEmoteBubble } from "./effects/emote-bubble.js";
-import { createExplosion } from "./effects/explosion.js";
+import { createCoreBlast, createExplosion } from "./effects/explosion.js";
 import { createBoardingTally, type BoardingTally } from "./effects/boarding-tally.js";
 import { createCreditPopup } from "./effects/credit-popup.js";
 import { createTargetCrosshair, type TargetCrosshair } from "./effects/target-crosshair.js";
-import { parseHexColor } from "./render/colors.js";
+import { lighten, parseHexColor, shieldTint } from "./render/colors.js";
+import { INK, VAGUE } from "./render/palette.js";
 import { pollBuildInfo } from "./net/build-info-poll.js";
 import { isTouch } from "./hud/device.js";
 import { sfx } from "./audio.js";
-import { createHitSpark } from "./effects/hit-spark.js";
 import { BUILD_INFO } from "@openspace/shared";
 import { DebugOverlay } from "./debug/overlay.js";
 import { HealTetherLayer } from "./render/heal-tether.js";
@@ -97,6 +96,12 @@ export interface GameDeps {
   input: InputState;
   net: NetClient;
 }
+
+/** How far off a blast still shakes the view. */
+const RUMBLE_REACH = 900;
+
+/** Share of its HP below which the pilot's core counts as about to go. */
+const LOW_CORE = 0.35;
 
 /**
  * Wires the running game together: spawns entities from net events, runs
@@ -152,6 +157,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
   // Effects layer lives in world space (above the entities) so explosions
   // and spawn pulses pan with the camera.
   const effects = new EffectManager(renderer.world);
+  const { fx } = renderer;
   // Impact sparks + tick sound for anything taking damage, capped per
   // frame so a 200-drone brawl stays readable (and cheap).
   const MAX_SPARKS_PER_FRAME = 10;
@@ -159,13 +165,14 @@ export function startGame({ renderer, input, net }: GameDeps) {
   const hitFeedback = (x: number, y: number, color: string) => {
     if (sparksThisFrame >= MAX_SPARKS_PER_FRAME) return;
     sparksThisFrame++;
-    effects.add(createHitSpark(x, y, color));
+    // The struck part lights up for an instant.
+    const tint = parseHexColor(color);
+    fx.emit({ x, y, life: 0.1, size: 19, endSize: 13, color: lighten(tint, 0.6), alpha: 0.75 });
+    fx.sparks(x, y, 4, lighten(tint, 0.4), 170);
     sfx.play("hit", { x, y, volume: 0.5 });
   };
-  // Heal tethers sit between effects and entities — visible above ships so
-  // you can clearly see who's being patched up, but under burst FX.
-  const healTethers = new HealTetherLayer(renderer.world);
-  const miningParticles = new MiningParticleLayer(renderer.world);
+  const healTethers = new HealTetherLayer(fx);
+  const miningParticles = new MiningParticleLayer(fx);
   const run = createRun();
   const threats = new Threats(renderer.app);
   /** Whether the pilot has been told what to do with this derelict. */
@@ -372,7 +379,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     const key = `${snap.crashX},${snap.crashY},${snap.serverTime}`;
     if (key === lastCrash) return;
     lastCrash = key;
-    effects.add(createCrashEffect(snap.crashX, snap.crashY, force));
+    effects.add(createCrashEffect(fx, snap.crashX, snap.crashY, force));
     sfx.play("crash", { x: snap.crashX, y: snap.crashY, volume: 0.5 + 0.7 * force });
   };
 
@@ -386,7 +393,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     hull: readonly HullCell[],
     color: string,
   ) => {
-    effects.add(createJumpEffect(from, to, hullRadius(hull), color));
+    effects.add(createJumpEffect(fx, from, to, hullRadius(hull), color));
     sfx.play("jump", { x: to.x, y: to.y });
   };
 
@@ -432,6 +439,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     range: number,
     color: string,
     volume: number,
+    power = 1,
   ): { x: number; y: number } | null {
     const target = resolveRenderedPosition(targetId, local, net.sessionId, remotes, units, modules);
     if (!target) return null;
@@ -441,7 +449,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     // Long shots look wispy, but never so faint they can't be seen.
     const dist = Math.hypot(end.x - from.x, end.y - from.y);
     const intensity = range > 0 ? Math.max(0.3, 1 - 0.7 * (dist / range)) : 1;
-    effects.add(createBeam(from.x, from.y, end.x, end.y, color, intensity));
+    effects.add(createBeam(fx, from.x, from.y, end.x, end.y, color, intensity, power));
     sfx.play("laser", { x: from.x, y: from.y, volume });
     return end;
   }
@@ -451,6 +459,20 @@ export function startGame({ renderer, input, net }: GameDeps) {
   function leftView(x: number, y: number): boolean {
     const { camera } = renderer;
     return Math.hypot(x - camera.x, y - camera.y) > AOI_RADIUS_U - VIEW_EDGE_MARGIN;
+  }
+
+  /** A blast felt from where the pilot is: less the farther off. */
+  function rumble(x: number, y: number, strength: number) {
+    if (!local) return;
+    const near = 1 - Math.hypot(x - local.pose.x, y - local.pose.y) / RUMBLE_REACH;
+    if (near > 0) renderer.camera.shake(strength * near);
+  }
+
+  /** A rock mined out: what is left of it falls apart. */
+  function rockCrumbles(x: number, y: number, radius: number) {
+    fx.smoke(x, y, 7, Math.min(40, radius * 0.7), radius * 0.6);
+    fx.sparks(x, y, 10, VAGUE.fg, 60 + radius * 2);
+    fx.sparks(x, y, 8, INK.mineral, 50 + radius * 1.6);
   }
 
   /** Living drones the player owns, in and out of the ship, as of last frame. */
@@ -513,17 +535,17 @@ export function startGame({ renderer, input, net }: GameDeps) {
         } else if (ship.hp <= 0) {
           // The blast travels outward from the core.
           const delay = Math.hypot(m.gx, m.gy) * 0.11 + Math.random() * 0.08;
-          effects.add(createDelayedBlast(at, m.kind, m.color, delay, MODULE_BLAST_RADIUS, boom));
+          effects.add(createDelayedBlast(fx, at, m.kind, m.color, moduleLevel(m), delay, MODULE_BLAST_RADIUS, boom));
         } else if (
           // Shot off: it was touching the hull that remains. Anything else
           // came away because the piece holding it did, or the sub core.
           (m.kind === "subcore" || isDerelict(shipId) || inReach(cores, m.gx, m.gy)) &&
           [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => attached.has(`${m.gx + dx!},${m.gy + dy!}`))
         ) {
-          effects.add(createExplosion(at.x, at.y, MODULE_BLAST_RADIUS, m.color));
+          effects.add(createExplosion(fx, at.x, at.y, MODULE_BLAST_RADIUS, m.color));
           boom();
         } else {
-          effects.add(createDriftingModule(at, m.kind, m.color, { x: sx, y: sy }));
+          effects.add(createDriftingModule(fx, at, m.kind, m.color, moduleLevel(m), { x: sx, y: sy }));
           adrift++;
         }
       }
@@ -616,7 +638,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
     if (u) return UNIT_KIND_META[u.kind]?.contactRadius ?? 9;
     const s = modules.get(id);
     if (s) return MODULE_RADIUS;
-    if (remotes.has(id)) return PLAYER_CONTACT_RADIUS;
+    // Around the whole ship. The derelict is too big for that: just its core.
+    if (remotes.has(id)) return isDerelict(id) ? PLAYER_CONTACT_RADIUS : hullRadius(hulls.of(id)) * 0.6;
     const a = asteroids.get(id);
     if (a) return a.radius;
     return FOCUS_FALLBACK_RADIUS;
@@ -746,7 +769,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       }
       if (justDied) {
         effects.add(
-          createDeathBurst(local.prediction.position.x, local.prediction.position.y, local.color),
+          createCoreBlast(fx, local.prediction.position.x, local.prediction.position.y, local.color),
         );
         sfx.play("bigExplode");
         renderer.camera.shake(14);
@@ -771,7 +794,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       if (justRespawned) {
         cancelModes(); // a build key pressed while dead
         run.start(performance.now());
-        effects.add(createRespawnPulse(snap.x, snap.y, snap.color));
+        effects.add(createRespawnPulse(fx, snap.x, snap.y, snap.color));
         local.ship.container.visible = true;
         sfx.play("respawn");
       }
@@ -791,7 +814,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const justRespawned = snap.deathCount > r.deathCount;
       if (snap.hp < r.hp && !justDied) hitFeedback(r.renderedX, r.renderedY, r.color);
       if (justDied) {
-        effects.add(createDeathBurst(r.renderedX, r.renderedY, r.color));
+        effects.add(createCoreBlast(fx, r.renderedX, r.renderedY, r.color));
+        rumble(r.renderedX, r.renderedY, 11);
         sfx.play("bigExplode", { x: r.renderedX, y: r.renderedY });
         r.ship.container.visible = false;
       }
@@ -799,7 +823,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         showJump({ x: r.renderedX, y: r.renderedY }, snap, hulls.of(r.id), r.color);
       }
       if (justRespawned) {
-        effects.add(createRespawnPulse(snap.x, snap.y, snap.color));
+        effects.add(createRespawnPulse(fx, snap.x, snap.y, snap.color));
         r.ship.container.visible = true;
       }
       if (snap.crashCount !== r.crashCount && !justRespawned) showCrash(snap, false);
@@ -811,7 +835,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // The player left the game: fire one death burst at last seen pos.
       if (r.hp > 0) {
         onRemoved(r.renderedX, r.renderedY, () =>
-          effects.add(createDeathBurst(r.renderedX, r.renderedY, r.color)),
+          effects.add(createCoreBlast(fx, r.renderedX, r.renderedY, r.color)),
         );
       }
       r.destroy(renderer);
@@ -879,7 +903,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const { x, y } = u.view.container;
       if (!u.docked) {
         onRemoved(x, y, () => {
-          effects.add(createExplosion(x, y, radius, u.color));
+          effects.add(createExplosion(fx, x, y, radius, u.color));
           sfx.play("explode", { x, y, volume: radius > 0 ? 1 : 0.5 });
         });
       }
@@ -900,16 +924,18 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // Asteroid colour palette differs from player colours; pick a warm
       // earthy hex so the burst looks like dust+rock, not team paint.
       const { x, y } = a.view.container;
-      onRemoved(x, y, () => effects.add(createDeathBurst(x, y, "#878787")));
+      const r = a.fullRadius;
+      onRemoved(x, y, () => rockCrumbles(x, y, r));
       a.destroy(renderer);
       asteroids.delete(id);
     },
     onProjectileAdd(snap) {
       updateOffset(snap.serverTime);
-      const shot = new Projectile(snap, renderer);
+      const shot = new Projectile(snap);
       projectiles.set(snap.id, shot);
       sfx.play(shot.heavy ? "cannon" : "gun", { x: snap.x, y: snap.y });
-      if (shot.heavy) effects.add(createBulletPop(snap.x, snap.y, snap.color));
+      fx.muzzle(snap.x, snap.y, shot.angle, shot.heavy ? 15 : 6, parseHexColor(snap.color));
+      if (shot.heavy) fx.smoke(snap.x, snap.y, 3, 9, 30);
     },
     onProjectileUpdate(snap) {
       updateOffset(snap.serverTime);
@@ -924,13 +950,14 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const serverNow = serverOffset !== null ? performance.now() - serverOffset : performance.now();
       const pos = p.positionAt(serverNow);
       if (p.heavy) {
-        effects.add(createDeathBurst(pos.x, pos.y, "#f3be7c"));
+        fx.blast(pos.x, pos.y, 34, VAGUE.amber);
+        rumble(pos.x, pos.y, 3);
         sfx.play("explode", { x: pos.x, y: pos.y, volume: 0.7 });
       } else {
-        effects.add(createBulletPop(pos.x, pos.y, "#f3be7c"));
+        fx.emit({ x: pos.x, y: pos.y, life: 0.12, size: 11, endSize: 5, color: VAGUE.amber });
+        fx.sparks(pos.x, pos.y, 4, VAGUE.amber, 160, p.angle + Math.PI, 1.2);
         sfx.play("hit", { x: pos.x, y: pos.y, volume: 0.6 });
       }
-      p.destroy(renderer);
       projectiles.delete(id);
     },
     onModuleAdd(snap) {
@@ -938,6 +965,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       modules.set(snap.id, added);
       hulls.add(added);
       if (added.busy) unfinished.add(added);
+      if (!added.finished) added.view.land();
       if (snap.ownerId === net.sessionId) {
         sfx.play("build");
         localModuleCounts[snap.kind] = (localModuleCounts[snap.kind] ?? 0) + 1;
@@ -947,7 +975,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const s = modules.get(snap.id);
       if (!s) return;
       if (snap.level > s.level && (s.level > 0 || snap.level > 1)) {
-        effects.add(createRespawnPulse(s.worldX, s.worldY, s.color));
+        effects.add(createRespawnPulse(fx, s.worldX, s.worldY, s.color));
         sfx.play("claim", { x: s.worldX, y: s.worldY });
         if (s.ownerId === net.sessionId && isCoreType(s.core)) {
           hud.pushFeedEntry({ kind: "notice", text: `${CORE_TYPE_META[s.core].name} core upgraded to level ${snap.level}` });
@@ -964,13 +992,22 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // fireCount increase = the server just fired this turret. Same mechanic
       // as the laser unit (see onUnitUpdate); spawn the beam at the
       // module's current position to the target's rendered spot.
+      if (snap.fireCount !== s.lastFireCount) {
+        s.view.recoil();
+        if (s.kind === "cannon" && s.ownerId === net.sessionId) renderer.camera.shake(1.6 + 0.8 * modulePower(s));
+      }
       if (snap.fireCount !== s.lastFireCount && snap.targetId) {
         const meta = MODULE_KIND_META[s.kind];
-        const end = fireBeam({ x: s.worldX, y: s.worldY }, snap.targetId, meta?.abilityRange ?? 0, s.color, 1.3 * modulePower(s));
+        const end = fireBeam({ x: s.worldX, y: s.worldY }, snap.targetId, meta?.abilityRange ?? 0, s.color, 1.3 * modulePower(s), modulePower(s));
         // Among drones the shot bursts: show how far it reaches.
         if (end && meta?.burstRadius && units.has(snap.targetId)) {
           effects.add(createBulletPop(end.x, end.y, s.color, meta.burstRadius));
         }
+      }
+      if (snap.shield < s.shield - 0.5) {
+        // Taken by its shield: a flare over the part, and no sparks.
+        const glare = shieldTint(parseHexColor(s.color));
+        fx.emit({ x: s.worldX, y: s.worldY, life: 0.28, size: 30, endSize: 20, color: glare, alpha: 0.65 });
       }
       if (snap.hp < s.hp) hitFeedback(s.worldX, s.worldY, s.color);
       s.applyServerUpdate(snap);
@@ -1088,7 +1125,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         const r = remotes.get(event.playerId);
         const at = own && local ? local.pose : r && { x: r.renderedX, y: r.renderedY };
         if (at) {
-          effects.add(createRespawnPulse(at.x, at.y, own && local ? local.color : r!.color));
+          effects.add(createRespawnPulse(fx, at.x, at.y, own && local ? local.color : r!.color));
           sfx.play("respawn", at);
         }
       } else if (event.kind === "hunted") {
@@ -1174,7 +1211,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     renderer.camera.apply();
     sfx.setListener(renderer.camera.x, renderer.camera.y, renderer.app.screen.width);
 
-    renderer.vignette.tick(dt);
+    renderer.vignette.tick(dt, local && local.hp > 0 ? (local.hp / local.maxHp < LOW_CORE ? 1 - 0.6 * (local.hp / local.maxHp / LOW_CORE) : 0) : 0);
     interpDelay.advance(dt);
     const renderTime = serverNow - interpDelay.delayMs;
     for (const r of remotes.values()) r.render(renderTime, serverNow, dt, lastSeenServerTime);
@@ -1195,10 +1232,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
     if (!local || local.hp <= 0) drag = null;
     renderer.camera.setHull(hullRadius(hulls.of(net.sessionId)));
     for (const [id, giveUpAt] of recycled) if (now > giveUpAt) recycled.delete(id);
-    renderUnits(units, renderTime, lastSeenServerTime, dt);
-    renderProjectiles(projectiles, serverNow);
-    tickAsteroids(asteroids, dt);
-    tickWreckages(wreckages, dt, serverNow);
+    renderUnits(units, renderTime, lastSeenServerTime, dt, fx);
+    renderProjectiles(projectiles, serverNow, fx);
+    hulls.tick(dt, fx);
+    tickAsteroids(asteroids, dt, fx);
+    tickWreckages(wreckages, dt, serverNow, fx);
     healTethers.render(units, modules, local, remotes, net.sessionId, now / 1000);
     miningParticles.render(asteroids, units, local, remotes.values(), hulls, dt);
     const wreck = derelictSign.current;
@@ -1219,6 +1257,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       renderer.camera,
     );
     effects.update(dt);
+    fx.update(dt);
     debug.render(local, remotes, units, asteroids, modules, net.sessionId);
 
     // F1 debug metrics: only refresh the panel when the overlay is on, and
@@ -1283,7 +1322,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       );
       if (target && run.length === 0) {
         const offer = upgradeOffer(target, local.credits);
-        placementGhost.setNote(offer.ok, offer.text);
+        placementGhost.setNote(offer.ok || offer.busy === true, offer.text);
       }
     }
     if (recycling && local) {
@@ -1476,11 +1515,12 @@ function speedNote(own: readonly Module[], next: readonly HullPart[]): string {
   return now === then ? "" : `Speed ${now}% → ${then}%`;
 }
 
-/** What a click on `m` with its own kind in hand would do, for the cursor. */
-function upgradeOffer(m: Module, credits: number): { ok: boolean; text: string } {
-  if (!m.finished) return { ok: false, text: "Still being built" };
+/** What a click on `m` with its own kind in hand would do, for the cursor.
+ *  `busy`: nothing for now, and nothing is wrong. */
+function upgradeOffer(m: Module, credits: number): { ok: boolean; busy?: boolean; text: string } {
+  if (!m.finished) return { ok: false, busy: true, text: "Building" };
   const next = moduleLevel(m) + 1;
-  if (m.upgradesAt > 0) return { ok: false, text: `Upgrading to level ${next}` };
+  if (m.upgradesAt > 0) return { ok: false, busy: true, text: `Upgrading to level ${next}` };
   const price = upgradeCost(m);
   if (price === null) return { ok: false, text: "Highest level" };
   if (credits < price) return { ok: false, text: `Level ${next} costs ${price} minerals` };

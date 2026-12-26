@@ -1,63 +1,49 @@
-import { Container, Graphics } from "pixi.js";
+import { Container } from "pixi.js";
 import { lighten, parseHexColor } from "../render/colors.js";
+import type { Fx } from "../render/fx.js";
 import type { Effect } from "./manager.js";
 
-const DURATION = 0.22;
-const CORE_WIDTH = 1.5;
-const GLOW_WIDTH = 4.5;
-const IMPACT_RADIUS = 6;
+const DURATION = 0.2;
 
 /**
- * A short-lived laser beam from (x1,y1) to (x2,y2). Two stroked lines
- * (wide soft glow + narrow bright core) plus a small impact pulse at the
- * destination. Endpoints are captured at fire time and don't track the
- * shooter/target — beams are intentionally instantaneous in fiction.
+ * A short-lived laser beam from (x1,y1) to (x2,y2): a hot core in a wide glow
+ * that thins out as it fades, light at the muzzle, and sparks where it bites,
+ * thrown back the way it came. The ends are where they were when it fired.
  *
- * `intensity` (0..1) baseline-scales every alpha so distant shots look
- * weaker than point-blank ones. Caller computes it from the fire distance
- * vs the firing kind's `abilityRange`.
+ * `intensity` (0..1) dims distant shots. `power` widens the beam: turrets
+ * pass theirs, so an upgraded one looks it.
  */
 export function createBeam(
+  fx: Fx,
   x1: number,
   y1: number,
   x2: number,
   y2: number,
   color: string,
-  intensity: number = 1,
+  intensity = 1,
+  power = 1,
 ): Effect {
-  const container = new Container();
   const tint = parseHexColor(color);
-  const bright = lighten(tint, 0.7);
-  const a = intensity < 0 ? 0 : intensity > 1 ? 1 : intensity;
-
-  const glow = new Graphics();
-  glow
-    .moveTo(x1, y1)
-    .lineTo(x2, y2)
-    .stroke({ color: tint, width: GLOW_WIDTH, alpha: 0.5 * a });
-  container.addChild(glow);
-
-  const core = new Graphics();
-  core
-    .moveTo(x1, y1)
-    .lineTo(x2, y2)
-    .stroke({ color: bright, width: CORE_WIDTH, alpha: 1 * a });
-  container.addChild(core);
-
-  const impact = new Graphics();
-  impact.circle(x2, y2, IMPACT_RADIUS).fill({ color: bright, alpha: 0.85 * a });
-  container.addChild(impact);
-
+  const bright = lighten(tint, 0.75);
+  const a = Math.max(0, Math.min(1, intensity));
+  const angle = Math.atan2(y2 - y1, x2 - x1);
+  // The soft shape fades out toward its ends, so it is drawn a little long.
+  const length = Math.hypot(x2 - x1, y2 - y1) * 1.06;
+  const mx = (x1 + x2) / 2;
+  const my = (y1 + y2) / 2;
+  fx.muzzle(x1, y1, angle, 6 + 2 * power, tint);
+  fx.sparks(x2, y2, Math.round(3 + 3 * power), bright, 150, angle + Math.PI, 1.1);
   let elapsed = 0;
   return {
-    container,
+    container: new Container(),
     update(dt: number) {
       elapsed += dt;
       if (elapsed >= DURATION) return false;
       const t = elapsed / DURATION;
-      container.alpha = 1 - t;
-      const bloom = 1 + Math.sin(t * Math.PI) * 0.6;
-      impact.scale.set(bloom);
+      const left = (1 - t) ** 1.5 * a;
+      fx.streak(mx, my, angle, length, (15 - 7 * t) * power, tint, left);
+      fx.streak(mx, my, angle, length, (5 - 3 * t) * power, bright, left);
+      fx.light(x2, y2, (15 + 5 * power) * (1 - 0.4 * t), bright, 0.9 * left);
       return true;
     },
   };

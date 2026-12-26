@@ -10,7 +10,9 @@ import {
   type MassPart,
 } from "@openspace/shared";
 import { lighten, parseHexColor, shieldTint } from "./colors.js";
-import { CANVAS_FONT, VAGUE } from "./palette.js";
+import type { Fx } from "./fx.js";
+import { drawCorePlate, metal } from "./module-art.js";
+import { CANVAS_FONT, INK, VAGUE } from "./palette.js";
 import { createHealthBar, createShieldBar } from "./units.js";
 
 export interface ShipView {
@@ -64,14 +66,13 @@ const flameSize = (thrust: number) => (thrust > 1 ? Math.sqrt(thrust) : thrust);
  * shrinks as the core loses HP. Also owns the engines, which sit on the
  * hull's rearmost modules (or on the core itself while it's bare).
  */
-export function createShipView(): ShipView {
+export function createShipView(fx: Fx): ShipView {
   const container = new Container({ zIndex: 10 });
   const body = new Container();
-  const glow = new Graphics();
   const flames = new Container();
   const plate = new Graphics();
   const reactor = new Graphics();
-  body.addChild(glow, flames, plate, reactor);
+  body.addChild(flames, plate, reactor);
   const chargeRing = new Graphics({ blendMode: "add" });
   container.addChild(chargeRing, body);
   const trail = new Graphics({ blendMode: "add", zIndex: -10 });
@@ -92,22 +93,17 @@ export function createShipView(): ShipView {
 
   let tagColor: number | string = VAGUE.fg;
   let tint = 0xffffff;
-  let isLocal = false;
   let hp = 1;
   let charge: number | null = null;
   let reach = HALF;
 
   const redraw = () => {
     const h = HALF - 1;
-    const c = h - CLIP;
+    drawCorePlate(plate.clear(), tint, CLIP, 1.75);
     plate
-      .clear()
-      .poly([-c, -h, c, -h, h, -c, h, c, c, h, -c, h, -h, c, -h, -c])
-      .fill({ color: VAGUE.surface })
-      .stroke({ color: lighten(tint, 0.35), width: 2 })
       .circle(0, 0, WELL_RADIUS)
       .fill({ color: VAGUE.bg })
-      .stroke({ color: tint, width: 1, alpha: 0.6 })
+      .stroke({ color: metal(tint).edge, width: 1.25, alpha: 0.7 })
       // Bow notch: the one mark that says which way the ship points.
       .poly([h - 2.5, -5, h + 3.5, 0, h - 2.5, 5])
       .fill({ color: lighten(tint, 0.35) });
@@ -119,18 +115,13 @@ export function createShipView(): ShipView {
       .circle(0, 0, REACTOR_RADIUS * 0.5)
       .fill({ color: lighten(tint, 0.7) });
 
-    glow.clear();
-    if (isLocal) {
-      // Soft ground glow so your own ship stands out inside its swarm.
-      for (const [r, a] of [[38, 0.05], [28, 0.07], [20, 0.09]] as const) {
-        glow.circle(0, 0, r).fill({ color: tint, alpha: a });
-      }
-    }
     for (const f of flames.children) drawFlame(f as Graphics, tint);
     shieldBar.setTint(shieldTint(tint));
   };
 
   let engines: (HullCell & MassPart)[] = [];
+  /** Engines with a module right behind them: they push, but show no flame. */
+  let covered = new Set<HullCell>();
   let hull: readonly MassPart[] = [];
   let seenModules: readonly HullCell[] | null = null;
   let seenCount = -1;
@@ -141,11 +132,10 @@ export function createShipView(): ShipView {
     // Clear of the hull whichever way it turns.
     reach = hullRadius(modules);
     tag.y = -reach - 8;
-    // The glow would only wash over the modules, and a hull needs no help.
-    glow.visible = modules.length <= 1;
     hull = modules;
     // The core's own thrusters come first, and burn when no engine does.
     engines = [{ gx: 0, gy: 0, kind: "core" }, ...modules.filter((m) => m.kind === "engine")];
+    covered = new Set(engines.filter((e) => modules.some((m) => m.gx === e.gx - 1 && m.gy === e.gy)));
     for (const old of flames.removeChildren()) old.destroy();
     for (const e of engines) {
       const flame = new Graphics({ blendMode: "add", visible: false });
@@ -183,6 +173,13 @@ export function createShipView(): ShipView {
 
     // Near death the reactor stutters.
     reactor.alpha = hp > 0.25 ? 1 : 0.65 + 0.35 * Math.sin(clock * 14);
+    const presence = container.alpha;
+    const beat = 0.85 + 0.15 * Math.sin(clock * 2.4);
+    fx.light(x, y, 34 + 6 * beat, tint, 0.38 * beat * reactor.alpha * presence);
+    if (hp < 0.35) {
+      fx.light(x, y, 40, INK.danger, (0.3 + 0.3 * Math.sin(clock * 9)) * presence);
+      if (Math.random() < dt * 5) fx.smoke(x, y, 1, 13, 20);
+    }
 
     chargeRing.clear();
     if (charge !== null) {
@@ -192,6 +189,23 @@ export function createShipView(): ShipView {
         .fill({ color: tint, alpha: 0.1 * charge * flicker })
         .circle(0, 0, reach + 10 + CHARGE_RING_START * (1 - charge))
         .stroke({ color: lighten(tint, 0.5), width: 1.5 + 1.5 * charge, alpha: (0.35 + 0.55 * charge) * flicker });
+      // Light gathers on it from all around.
+      fx.light(x, y, reach * (0.8 + 0.7 * charge), tint, 0.5 * charge * flicker);
+      if (Math.random() < dt * (20 + 50 * charge)) {
+        const a = Math.random() * Math.PI * 2;
+        const far = reach + 40 + 60 * Math.random();
+        const life = 0.35;
+        fx.emit({
+          x: x + Math.cos(a) * far,
+          y: y + Math.sin(a) * far,
+          vx: (-Math.cos(a) * far) / life,
+          vy: (-Math.sin(a) * far) / life,
+          life: life * 0.9,
+          size: 1.8,
+          color: lighten(tint, 0.5),
+          stretch: 7,
+        });
+      }
     }
 
     // Full burn at the hull's own top speed.
@@ -202,8 +216,36 @@ export function createShipView(): ShipView {
       const p = push[i]!;
       // A hurt engine cuts in and out.
       const coughing = p > 0 && p < 0.8 && Math.sin(clock * 23 + i * 1.7) + Math.sin(clock * 9.1 + i) > 2 * p - 0.4;
-      flame.visible = p > 0 && burn >= 0.05 && !coughing;
+      flame.visible = !covered.has(engines[i]!) && p > 0 && burn >= 0.05 && !coughing;
       flame.scale.set((4 + burn * 13 * (1 + 0.12 * Math.sin(clock * 40 + i * 2.1))) * p, (0.8 + 0.2 * burn) * p);
+    });
+
+    // Their light, on the hull around them and in what they throw out.
+    const cos = Math.cos(body.rotation);
+    const sin = Math.sin(body.rotation);
+    engines.forEach((e, i) => {
+      if (!flames.children[i]!.visible) return;
+      const p = push[i]!;
+      const nx = x + (e.gx * SIZE - HALF) * cos - e.gy * SIZE * sin;
+      const ny = y + (e.gx * SIZE - HALF) * sin + e.gy * SIZE * cos;
+      const reach = (10 + 26 * burn) * p;
+      fx.streak(nx - cos * reach * 0.45, ny - sin * reach * 0.45, body.rotation, reach * 2, 15 * p, tint, 0.75 * presence);
+      fx.light(nx, ny, (9 + 9 * burn) * p, lighten(tint, 0.4), 0.8 * presence);
+      if (Math.random() < dt * 16 * burn * p) {
+        const back = body.rotation + Math.PI + (Math.random() - 0.5) * 0.5;
+        const v = 60 + 90 * Math.random();
+        fx.emit({
+          x: nx,
+          y: ny + (Math.random() - 0.5) * 6,
+          vx: Math.cos(back) * v,
+          vy: Math.sin(back) * v,
+          life: 0.3 + 0.3 * Math.random(),
+          size: 2.2,
+          endSize: 0.7,
+          color: lighten(tint, 0.3),
+          drag: 1.5,
+        });
+      }
     });
 
     for (const p of pts) p.age += dt;
@@ -216,7 +258,7 @@ export function createShipView(): ShipView {
 
     trail.clear();
     for (const [n, e] of engines.entries()) {
-      if (!push[n]) continue;
+      if (!push[n] || covered.has(e)) continue;
       const ex = e.gx * SIZE - HALF;
       const ey = e.gy * SIZE;
       for (let i = 1; i < pts.length; i++) {
@@ -239,9 +281,7 @@ export function createShipView(): ShipView {
       redraw();
     },
     setLocal(value) {
-      isLocal = value;
       container.zIndex = value ? 11 : 10;
-      redraw();
     },
     setName(name, color) {
       if (tag.text !== name) tag.text = name;

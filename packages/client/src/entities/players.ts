@@ -55,7 +55,7 @@ export class LocalPlayer {
     ships: () => MovingShip[],
   ) {
     this.id = snap.id;
-    this.ship = createShipView();
+    this.ship = createShipView(renderer.fx);
     this.ship.setColor(snap.color);
     this.ship.setLocal(true);
     this.ship.container.x = snap.x;
@@ -197,7 +197,7 @@ export class RemotePlayer {
     private readonly viewerId: string,
   ) {
     this.id = snap.id;
-    this.ship = createShipView();
+    this.ship = createShipView(renderer.fx);
     this.ship.setColor(snap.color);
     this.ship.setLocal(false);
     this.ship.container.x = snap.x;

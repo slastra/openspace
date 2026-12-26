@@ -26,3 +26,13 @@ export function lighten(color: number, amount: number): number {
 export function shieldTint(color: number): number {
   return lighten(color, 0.45);
 }
+
+/** Blend `a` toward `b` by `amount` ∈ [0,1]. */
+export function mix(a: number, b: number, amount: number): number {
+  let out = 0;
+  for (const shift of [16, 8, 0]) {
+    const from = (a >> shift) & 0xff;
+    out |= Math.round(from + (((b >> shift) & 0xff) - from) * amount) << shift;
+  }
+  return out;
+}

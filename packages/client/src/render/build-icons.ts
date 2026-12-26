@@ -1,6 +1,7 @@
 import { Application, Container, Rectangle } from "pixi.js";
 import { MODULE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
-import { createModuleView } from "./modules.js";
+import { parseHexColor } from "./colors.js";
+import { drawModule } from "./module-art.js";
 import { createUnitBody } from "./units.js";
 import { WHOLE } from "./destroy.js";
 
@@ -14,8 +15,7 @@ const ICON_TINT = "#cbd5e1";
  * actual unit/module art exactly. Generated once at startup; the cards
  * just replace their placeholder SVG with the returned canvas.
  *
- * Units are drawn as the bare hull and modules with `bars: false`, so
- * empty HP/shield bars don't bleed into the icon. Each is scaled to fit `ICON_PX * ICON_PADDING`, then
+ * Units and modules are drawn bare, without bars. Each is scaled to fit `ICON_PX * ICON_PADDING`, then
  * extracted via `app.renderer.extract.canvas` (resolution 2 for crisp
  * rendering on high-DPR displays). Color is a neutral light-slate so
  * cards read as kind-identifiers, not team-specific.
@@ -26,8 +26,7 @@ export function generateBuildIcons(app: Application): Map<string, HTMLCanvasElem
     icons.set(kind, snapshot(app, createUnitBody(kind, ICON_TINT)));
   }
   for (const kind of Object.keys(MODULE_KIND_META)) {
-    const view = createModuleView(kind, ICON_TINT, { bars: false });
-    icons.set(kind, snapshot(app, view.container));
+    icons.set(kind, snapshot(app, drawModule(kind, parseHexColor(ICON_TINT))));
   }
   return icons;
 }

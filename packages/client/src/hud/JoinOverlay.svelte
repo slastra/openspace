@@ -52,7 +52,7 @@
     ["Pinch", "Zoom"],
     ["Cards", "Pick one, then tap your ship"],
     ["Jump", "Hold to charge, release to go"],
-    ["Core", "Won from kills. Repair to place"],
+    ["Core", "Won in fights. Repair to place"],
     ["Rank", "See the other pilots"],
   ];
   const BUILD_KEYS: ReadonlyArray<readonly [string, string]> = [
@@ -136,13 +136,21 @@
 
 <style>
   .join {
-    background: rgba(20, 20, 21, 0.55);
+    background: linear-gradient(90deg, rgba(20, 20, 21, 0) 25%, rgba(20, 20, 21, 0.6) 62%);
     /* Short screens (landscape phones): scroll instead of clipping. */
     overflow-y: auto;
     align-items: safe center;
+    justify-content: center;
     padding: 16px 0;
     box-sizing: border-box;
     touch-action: pan-y;
+  }
+  /* Room beside the form: it moves over for the ship cruising past. */
+  @media (min-width: 1151px) {
+    .join {
+      justify-content: flex-end;
+      padding-right: 48px;
+    }
   }
   .touch-help {
     display: flex;

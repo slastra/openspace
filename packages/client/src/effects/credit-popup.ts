@@ -21,7 +21,9 @@ export function createCreditPopup(x: number, y: number, amount: number, size = 1
   const text = new Text({ text: `+${amount}`, style: STYLE });
   text.anchor.set(0.5);
   container.addChild(text);
-  container.position.set(x, y);
+  // Miners often land together: keep their sums apart.
+  const side = (Math.random() - 0.5) * 56 * size;
+  container.position.set(x + side, y);
   let elapsed = 0;
   return {
     container,

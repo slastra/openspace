@@ -1,6 +1,8 @@
 import { Application, Container } from "pixi.js";
 import { BACKGROUND_COLOR } from "@openspace/shared";
 import { Camera, createCamera } from "./camera.js";
+import { setBakeRenderer } from "./bake.js";
+import { Fx } from "./fx.js";
 import { buildStarfield, buildVignette, type Vignette } from "./background.js";
 
 export interface Renderer {
@@ -18,6 +20,8 @@ export interface Renderer {
   units: Container;
   /** Container for player ships and other entities, drawn over units. */
   entities: Container;
+  /** Glows, sparks and smoke, over the ships. */
+  fx: Fx;
   /** Screen-space damage flash above the world, below the minimap. */
   vignette: Vignette;
   /** Camera owns position + screen↔world transforms. */
@@ -36,6 +40,7 @@ export async function createRenderer(host: HTMLElement): Promise<Renderer> {
     resolution: Math.min(window.devicePixelRatio || 1, 2),
   });
   host.appendChild(app.canvas);
+  setBakeRenderer(app.renderer);
 
   const background = new Container({ label: "background" });
   const world = new Container({ label: "world" });
@@ -44,6 +49,7 @@ export async function createRenderer(host: HTMLElement): Promise<Renderer> {
   // Sorted by zIndex so ships draw over modules regardless of spawn order.
   const entities = new Container({ label: "entities", sortableChildren: true });
   world.addChild(trails, units, entities);
+  const fx = new Fx(world);
 
   app.stage.addChild(background);
   app.stage.addChild(world);
@@ -56,5 +62,5 @@ export async function createRenderer(host: HTMLElement): Promise<Renderer> {
   });
   camera.apply();
 
-  return { app, world, background, trails, units, entities, vignette, camera };
+  return { app, world, background, trails, units, entities, fx, vignette, camera };
 }

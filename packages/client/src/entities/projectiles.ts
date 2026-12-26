@@ -1,9 +1,7 @@
-import { Container, Graphics } from "pixi.js";
 import { PROJECTILE_RADIUS } from "@openspace/shared";
 import { lighten, parseHexColor } from "../render/colors.js";
-import { Renderer } from "../render/renderer.js";
+import type { Fx } from "../render/fx.js";
 import { ProjectileSnapshot } from "../net/client.js";
-import { WHOLE } from "../render/destroy.js";
 
 /** Damage from which a shot counts as a shell. */
 const HEAVY_DAMAGE = 30;
@@ -20,32 +18,24 @@ const HEAVY_DAMAGE = 30;
  */
 export class Projectile {
   readonly id: string;
-  readonly view: Container;
   /** A cannon shell rather than a drone's shot. */
   readonly heavy: boolean;
+  /** Where it was last drawn. */
+  x: number;
+  y: number;
+  private readonly tint: number;
   private anchorX: number;
   private anchorY: number;
   private anchorTime: number;
   private vx: number;
   private vy: number;
 
-  constructor(snap: ProjectileSnapshot, renderer: Renderer) {
+  constructor(snap: ProjectileSnapshot) {
     this.id = snap.id;
-    this.view = new Container();
-    const tint = parseHexColor(snap.color);
-    const bright = lighten(tint, 0.7);
-    // Heavier shots are drawn bigger.
     this.heavy = snap.damage >= HEAVY_DAMAGE;
-    const size = PROJECTILE_RADIUS * (this.heavy ? 2 : 1);
-    const glow = new Graphics();
-    glow.circle(0, 0, size * 1.8).fill({ color: tint, alpha: 0.45 });
-    const core = new Graphics();
-    core.circle(0, 0, size * 0.8).fill({ color: bright, alpha: 1 });
-    this.view.addChild(glow);
-    this.view.addChild(core);
-    this.view.x = snap.x;
-    this.view.y = snap.y;
-    renderer.entities.addChild(this.view);
+    this.tint = parseHexColor(snap.color);
+    this.x = snap.x;
+    this.y = snap.y;
 
     this.anchorX = snap.x;
     this.anchorY = snap.y;
@@ -68,19 +58,25 @@ export class Projectile {
     return { x: this.anchorX + this.vx * dt, y: this.anchorY + this.vy * dt };
   }
 
-  destroy(renderer: Renderer) {
-    renderer.entities.removeChild(this.view);
-    this.view.destroy(WHOLE);
+  /** A tracer: a bright slug with a tail, wider for a shell. */
+  render(serverNow: number, fx: Fx) {
+    const { x, y } = this.positionAt(serverNow);
+    this.x = x;
+    this.y = y;
+    const angle = Math.atan2(this.vy, this.vx);
+    const size = PROJECTILE_RADIUS * (this.heavy ? 1.9 : 1);
+    const length = size * 9;
+    const back = length * 0.36;
+    fx.streak(x - Math.cos(angle) * back, y - Math.sin(angle) * back, angle, length, size * 3.4, this.tint, 0.95);
+    fx.streak(x, y, angle, size * 4.4, size * 2.4, lighten(this.tint, 0.75), 1);
+    fx.light(x, y, size * 5, this.tint, 0.5);
+  }
+
+  get angle(): number {
+    return Math.atan2(this.vy, this.vx);
   }
 }
 
-export function renderProjectiles(
-  projectiles: Map<string, Projectile>,
-  serverNow: number,
-) {
-  for (const p of projectiles.values()) {
-    const pos = p.positionAt(serverNow);
-    p.view.x = pos.x;
-    p.view.y = pos.y;
-  }
+export function renderProjectiles(projectiles: Map<string, Projectile>, serverNow: number, fx: Fx) {
+  for (const p of projectiles.values()) p.render(serverNow, fx);
 }

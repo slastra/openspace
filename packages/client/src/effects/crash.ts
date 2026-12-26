@@ -1,5 +1,6 @@
 import { Container, Graphics } from "pixi.js";
 import { VAGUE } from "../render/palette.js";
+import type { Fx } from "../render/fx.js";
 import type { Effect } from "./manager.js";
 
 const DURATION = 0.45;
@@ -8,7 +9,10 @@ const DURATION = 0.45;
  * Two hulls meeting at (x, y): a flash, a ring and a fan of sparks thrown out along
  * the line between them, more and longer the harder they hit (`force`, 0..1).
  */
-export function createCrashEffect(x: number, y: number, force: number): Effect {
+export function createCrashEffect(fx: Fx, x: number, y: number, force: number): Effect {
+  fx.emit({ x, y, life: 0.3, size: 30 + 60 * force, endSize: 20, color: VAGUE.amber, alpha: 0.85 });
+  fx.sparks(x, y, Math.round(8 + 20 * force), VAGUE.amber, 200 + 320 * force);
+  fx.smoke(x, y, Math.round(2 + 4 * force), 22, 50);
   const container = new Container();
   container.position.set(x, y);
   const g = new Graphics();

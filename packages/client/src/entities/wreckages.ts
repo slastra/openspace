@@ -1,4 +1,5 @@
 import { SALVAGE_LOCK_MS, clamp } from "@openspace/shared";
+import type { Fx } from "../render/fx.js";
 import { Renderer } from "../render/renderer.js";
 import { WreckageView, createWreckageView } from "../render/wreckages.js";
 import { WreckageSnapshot } from "../net/client.js";
@@ -29,6 +30,8 @@ export class Wreckage {
     this.view.container.x = snap.x;
     this.view.container.y = snap.y;
     this.view.setCredits(snap.credits);
+    // A core shows over the debris it lies in.
+    if (snap.core) this.view.container.zIndex = 3;
     renderer.entities.addChildAt(this.view.container, 0);
   }
 
@@ -39,8 +42,8 @@ export class Wreckage {
     }
   }
 
-  tick(dt: number, serverNow: number) {
-    this.view.tick(dt, clamp((this.claimableAt - serverNow) / SALVAGE_LOCK_MS, 0, 1));
+  tick(dt: number, serverNow: number, fx: Fx) {
+    this.view.tick(dt, clamp((this.claimableAt - serverNow) / SALVAGE_LOCK_MS, 0, 1), fx);
   }
 
   destroy(renderer: Renderer) {
@@ -49,6 +52,6 @@ export class Wreckage {
   }
 }
 
-export function tickWreckages(wreckages: Map<string, Wreckage>, dt: number, serverNow: number) {
-  for (const w of wreckages.values()) w.tick(dt, serverNow);
+export function tickWreckages(wreckages: Map<string, Wreckage>, dt: number, serverNow: number, fx: Fx) {
+  for (const w of wreckages.values()) w.tick(dt, serverNow, fx);
 }

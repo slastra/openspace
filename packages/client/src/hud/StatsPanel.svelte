@@ -1,6 +1,14 @@
 <script lang="ts">
   import { hud } from "./hudState.svelte.js";
   import { onMount } from "svelte";
+  import { Tween } from "svelte/motion";
+  import { cubicOut } from "svelte/easing";
+
+  /** Minerals run up and down to the new total instead of switching to it. */
+  const shown = new Tween(hud.minerals, { duration: 260, easing: cubicOut });
+  $effect(() => {
+    void shown.set(hud.minerals);
+  });
 
   let mineralEl: HTMLSpanElement;
   let hpEl: HTMLDivElement;
@@ -57,7 +65,7 @@
   }
 </script>
 
-<div class="stats hud-panel" style:--team={teamColor}>
+<div class="stats hud-panel" class:alarm={hud.hp > 0 && hpPct <= 35} style:--team={teamColor}>
   <!-- On a compact screen the rank is the button that opens the pilot list. -->
   <button
     type="button"
@@ -77,7 +85,7 @@
       <path d="M6 0 L12 4.5 L9.5 14 L2.5 14 L0 4.5 Z" />
       <path class="facet" d="M6 0 L8 4.5 L6 14 L4 4.5 Z" />
     </svg>
-    <span class="mineral-value" bind:this={mineralEl}>{hud.minerals.toLocaleString("en-US")}</span>
+    <span class="mineral-value" bind:this={mineralEl}>{Math.round(shown.current).toLocaleString("en-US")}</span>
   </div>
 
   <div class="fleet">
@@ -149,6 +157,14 @@
       "minerals minerals"
       "meters meters";
     gap: 10px;
+  }
+  .stats.alarm {
+    animation: alarm 1.14s ease-in-out infinite;
+  }
+  @keyframes alarm {
+    50% {
+      border-color: var(--danger);
+    }
   }
   .place {
     grid-area: place;

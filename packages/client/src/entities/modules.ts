@@ -1,7 +1,11 @@
-import { Container } from "pixi.js";
+import { Container, Graphics } from "pixi.js";
 import { HullPose, MODULE_BUILD_START_HP_FRAC, MODULE_KIND_META, cellToWorld, isDerelict, moduleBuildProgress, moduleLevel, upgradeSeconds } from "@openspace/shared";
+import type { Fx } from "../render/fx.js";
 import { Renderer } from "../render/renderer.js";
-import { ModuleView, createModuleView } from "../render/modules.js";
+import { ModuleView, WRECKED_BELOW, createModuleView } from "../render/modules.js";
+import { drawSilhouette } from "../render/module-art.js";
+import { parseHexColor } from "../render/colors.js";
+import { INK, VAGUE } from "../render/palette.js";
 import { ModuleSnapshot } from "../net/client.js";
 import { WHOLE } from "../render/destroy.js";
 
@@ -22,6 +26,7 @@ export class Module {
   worldX = 0;
   worldY = 0;
   hp: number;
+  shield: number;
   maxHp: number;
   targetId: string;
   /** Last fireCount seen from server. An increase is a fire event. */
@@ -41,6 +46,7 @@ export class Module {
     this.gx = snap.gx;
     this.gy = snap.gy;
     this.hp = snap.hp;
+    this.shield = snap.shield;
     this.maxHp = snap.maxHp;
     this.targetId = snap.targetId;
     this.lastFireCount = snap.fireCount;
@@ -95,6 +101,7 @@ export class Module {
     this.completesAt = snap.completesAt;
     this.upgradesAt = snap.upgradesAt;
     this.hp = snap.hp;
+    this.shield = snap.shield;
     this.maxHp = snap.maxHp;
     this.targetId = snap.targetId;
     if (snap.core !== this.core || snap.level !== this.level) {
@@ -120,6 +127,9 @@ function burnt(gx: number, gy: number): number {
 
 interface HullEntry {
   container: Container;
+  /** The outline of the whole ship, under its modules. */
+  outline: Graphics;
+  outlined: boolean;
   modules: Module[];
   /** The pose its modules were last placed for; "" after one was added. */
   posedAt: string;
@@ -146,12 +156,16 @@ export class Hulls {
     let hull = this.byOwner.get(m.ownerId);
     if (!hull) {
       // zIndex under the ships (10+), so the core and engines draw on top.
-      hull = { container: new Container({ zIndex: 5, visible: false }), modules: [], posedAt: "" };
+      const container = new Container({ zIndex: 5, visible: false });
+      const outline = new Graphics();
+      container.addChild(outline);
+      hull = { container, outline, outlined: false, modules: [], posedAt: "" };
       this.renderer.entities.addChild(hull.container);
       this.byOwner.set(m.ownerId, hull);
     }
     hull.modules.push(m);
     hull.posedAt = "";
+    hull.outlined = false;
     hull.container.addChild(m.view.container);
   }
 
@@ -159,6 +173,7 @@ export class Hulls {
     const hull = this.byOwner.get(m.ownerId);
     if (!hull) return;
     hull.modules = hull.modules.filter((other) => other !== m);
+    hull.outlined = false;
     m.view.container.destroy(WHOLE);
     if (hull.modules.length > 0) return;
     hull.container.destroy(WHOLE);
@@ -173,6 +188,13 @@ export class Hulls {
     hull.container.rotation = pose.rotation;
     hull.container.alpha = alpha;
     hull.container.visible = visible;
+    if (!hull.outlined && hull.modules[0]) {
+      hull.outlined = true;
+      const { color } = hull.modules[0];
+      const wreck = isDerelict(ownerId);
+      drawSilhouette(hull.outline, [{ gx: 0, gy: 0 }, ...hull.modules], parseHexColor(color));
+      hull.outline.tint = wreck ? 0x8a8a8a : 0xffffff;
+    }
     // Most of the time most ships in view don't move, the derelict never.
     const at = `${pose.x} ${pose.y} ${pose.rotation}`;
     if (at === hull.posedAt) return;
@@ -182,6 +204,32 @@ export class Hulls {
       m.worldX = p.x;
       m.worldY = p.y;
       m.view.setHullRotation(pose.rotation);
+    }
+  }
+
+  /** Barrels coming forward again, and what badly hurt parts give off. */
+  tick(dt: number, fx: Fx) {
+    for (const [ownerId, hull] of this.byOwner) {
+      if (!hull.container.visible) continue;
+      const wreck = isDerelict(ownerId);
+      for (const m of hull.modules) {
+        m.view.tick(dt);
+        if (!m.finished) {
+          // Welding.
+          if (Math.random() < dt * 5) {
+            const x = m.worldX + (Math.random() - 0.5) * 24;
+            const y = m.worldY + (Math.random() - 0.5) * 24;
+            fx.emit({ x, y, life: 0.12, size: 9, endSize: 4, color: VAGUE.mint, alpha: 0.8 });
+            fx.sparks(x, y, 2, VAGUE.mint, 70);
+          }
+          continue;
+        }
+        const hp = m.hp / m.maxHp;
+        if (hp >= WRECKED_BELOW) continue;
+        if (Math.random() < dt * (wreck ? 0.6 : 3)) fx.smoke(m.worldX, m.worldY, 1, 11, 14);
+        if (Math.random() < dt * (wreck ? 0.2 : 1.6)) fx.sparks(m.worldX, m.worldY, 3, VAGUE.amber, 90);
+        if (!wreck) fx.light(m.worldX, m.worldY, 15, INK.danger, 0.22 + 0.14 * Math.sin(performance.now() / 130 + m.gx * 2 + m.gy));
+      }
     }
   }
 }

@@ -1,4 +1,6 @@
 import { UNIT_KIND_META } from "@openspace/shared";
+import { parseHexColor } from "../render/colors.js";
+import type { Fx } from "../render/fx.js";
 import { Renderer } from "../render/renderer.js";
 import { UnitView, createUnitSpriteView } from "../render/units.js";
 import { RemoteInterpolator } from "../interpolation.js";
@@ -39,6 +41,8 @@ export class Unit {
   /** Seconds since it left its bay; it grows to full size as it emerges. */
   private launchAge = LAUNCH_POP_SECONDS;
   private dockAge = DOCK_SECONDS;
+  private speed = 0;
+  private readonly tint: number;
   /** Last fireCount seen from server. An increase is a fire event. */
   lastFireCount: number;
 
@@ -47,7 +51,8 @@ export class Unit {
     this.ownerId = snap.ownerId;
     this.kind = snap.kind;
     this.color = snap.color;
-    this.view = createUnitSpriteView(snap.kind, snap.color, renderer.app.renderer);
+    this.tint = parseHexColor(snap.color);
+    this.view = createUnitSpriteView(snap.kind, snap.color);
     this.view.container.x = snap.x;
     this.view.container.y = snap.y;
     this.view.setHp(snap.maxHp > 0 ? snap.hp / snap.maxHp : 1);
@@ -104,7 +109,7 @@ export class Unit {
     this.orphaned = snap.orphaned;
   }
 
-  render(renderTime: number, latestSnapshotT: number, dt: number) {
+  render(renderTime: number, latestSnapshotT: number, dt: number, fx: Fx) {
     if (this.docked) {
       if (!this.view.container.visible) return;
       this.dockAge += dt;
@@ -115,10 +120,18 @@ export class Unit {
     }
     const sample = this.interp.sample(renderTime, latestSnapshotT);
     if (!sample) return;
-    this.view.container.position.set(sample.x, sample.y);
+    const { container } = this.view;
+    const speed = dt > 0 ? Math.min(400, Math.hypot(sample.x - container.x, sample.y - container.y) / dt) : 0;
+    this.speed += (speed - this.speed) * Math.min(1, dt * 8);
+    container.position.set(sample.x, sample.y);
+    this.glow(sample.x, sample.y, sample.rotation, fx);
     if (this.docked) {
       this.view.container.scale.set(1 - 0.7 * (this.dockAge / DOCK_SECONDS));
     } else if (this.launchAge < LAUNCH_POP_SECONDS) {
+      if (this.launchAge === 0) {
+        fx.emit({ x: sample.x, y: sample.y, life: 0.2, size: 20, endSize: 8, color: this.tint, alpha: 0.8 });
+        fx.sparks(sample.x, sample.y, 5, this.tint, 130, sample.rotation + Math.PI, 0.8);
+      }
       this.launchAge = Math.min(LAUNCH_POP_SECONDS, this.launchAge + dt);
       this.view.container.scale.set(0.3 + 0.7 * (this.launchAge / LAUNCH_POP_SECONDS));
     }
@@ -126,6 +139,18 @@ export class Unit {
     this.view.setCargo(this.cargo / (UNIT_KIND_META[this.kind]?.cargo ?? 1));
     this.view.setHp(this.maxHp > 0 ? this.hp / this.maxHp : 0);
     this.view.setShield(this.maxShield > 0 ? this.shield / this.maxShield : 0);
+  }
+
+  /** Its engine: a spark at rest, a tail at speed. */
+  private glow(x: number, y: number, rotation: number, fx: Fx) {
+    if (this.docked) return;
+    const back = rotation + Math.PI;
+    const length = 8 + this.speed * 0.13;
+    const ex = x + Math.cos(back) * 8;
+    const ey = y + Math.sin(back) * 8;
+    const far = length * 0.42;
+    fx.streak(ex + Math.cos(back) * far, ey + Math.sin(back) * far, rotation, length, 6, this.tint, 0.65);
+    fx.light(ex, ey, 6, this.tint, 0.7);
   }
 
   destroy(renderer: Renderer) {
@@ -139,6 +164,7 @@ export function renderUnits(
   renderTime: number,
   latestSnapshotT: number,
   dt: number,
+  fx: Fx,
 ) {
-  for (const unit of units.values()) unit.render(renderTime, latestSnapshotT, dt);
+  for (const unit of units.values()) unit.render(renderTime, latestSnapshotT, dt, fx);
 }

@@ -1,6 +1,7 @@
 import { Container, Graphics } from "pixi.js";
 import { JUMP_SHOCK_REACH } from "@openspace/shared";
 import { lighten, parseHexColor } from "../render/colors.js";
+import type { Fx } from "../render/fx.js";
 import type { Effect } from "./manager.js";
 
 const DURATION = 0.5;
@@ -13,6 +14,7 @@ const COLLAPSE_S = 0.2;
  * the shockwave reaches. `radius` is the ship's own.
  */
 export function createJumpEffect(
+  fx: Fx,
   from: { x: number; y: number },
   to: { x: number; y: number },
   radius: number,
@@ -26,6 +28,28 @@ export function createJumpEffect(
   const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
   const ux = (to.x - from.x) / length;
   const uy = (to.y - from.y) / length;
+
+  fx.emit({ ...to, life: 0.35, size: radius * 2.4, endSize: radius, color: bright, alpha: 0.9 });
+  fx.sparks(to.x, to.y, 26, bright, 420);
+  fx.emit({ ...from, life: 0.25, size: radius * 1.6, endSize: 6, color: bright, alpha: 0.8 });
+  // What it drags along the way hangs in the air a moment.
+  const motes = Math.min(60, Math.round(length / 14));
+  for (let i = 0; i < motes; i++) {
+    const along = Math.random() * length;
+    const side = (Math.random() - 0.5) * radius * 1.2;
+    fx.emit({
+      x: from.x + ux * along - uy * side,
+      y: from.y + uy * along + ux * side,
+      vx: ux * 160,
+      vy: uy * 160,
+      life: 0.25 + 0.5 * Math.random(),
+      size: 1.7,
+      endSize: 0.5,
+      color: bright,
+      drag: 2,
+      stretch: 6,
+    });
+  }
 
   let elapsed = 0;
   return {
@@ -61,7 +85,6 @@ export function createJumpEffect(
         width: 1 + 5 * (1 - t),
         alpha: 0.8 * (1 - t),
       });
-      g.circle(to.x, to.y, radius + 12).fill({ color: bright, alpha: 0.3 * (1 - t) ** 3 });
       return true;
     },
   };

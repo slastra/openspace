@@ -1,4 +1,3 @@
-import { Container, Graphics } from "pixi.js";
 import {
   HullPose,
   MODULE_RADIUS,
@@ -10,6 +9,7 @@ import type { Asteroid } from "../entities/asteroids.js";
 import type { LocalPlayer, RemotePlayer } from "../entities/players.js";
 import type { Hulls } from "../entities/modules.js";
 import type { Unit } from "../entities/units.js";
+import type { Fx } from "./fx.js";
 import { INK } from "./palette.js";
 
 const COLOR = INK.mineral;
@@ -35,19 +35,12 @@ interface Particle {
 /**
  * Tiny mineral motes that drift from each asteroid toward whatever's
  * mining it (a miner unit, or a player ship parked on it). Spawned
- * stochastically each frame; one shared Graphics for cheap batched draw.
+ * stochastically each frame.
  */
 export class MiningParticleLayer {
-  readonly layer: Container;
-  private readonly g: Graphics;
   private particles: Particle[] = [];
 
-  constructor(parent: Container) {
-    this.layer = new Container({ label: "mining-particles" });
-    this.g = new Graphics();
-    this.layer.addChild(this.g);
-    parent.addChild(this.layer);
-  }
+  constructor(private readonly fx: Fx) {}
 
   render(
     asteroids: Map<string, Asteroid>,
@@ -57,6 +50,7 @@ export class MiningParticleLayer {
     hulls: Hulls,
     dt: number,
   ) {
+    const { fx } = this;
     const spawnP = dt * SPAWN_CHANCE_PER_SECOND;
 
     for (const a of asteroids.values()) {
@@ -74,10 +68,16 @@ export class MiningParticleLayer {
           ey: my,
           age: 0,
         });
+        // The drill biting.
+        if (Math.random() < 0.35) {
+          const bx = ax + Math.cos(angle) * a.radius;
+          const by = ay + Math.sin(angle) * a.radius;
+          fx.sparks(bx, by, 2, INK.mineral, 110, angle, 1.2);
+          fx.emit({ x: bx, y: by, life: 0.1, size: 7, endSize: 3, color: INK.mineral, alpha: 0.45 });
+        }
       });
     }
 
-    this.g.clear();
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i]!;
       p.age += dt;
@@ -89,7 +89,8 @@ export class MiningParticleLayer {
       const eased = t * t; // accelerate as ore is "pulled in"
       const x = p.sx + (p.ex - p.sx) * eased;
       const y = p.sy + (p.ey - p.sy) * eased;
-      this.g.circle(x, y, 1.5).fill({ color: COLOR, alpha: 1 - t });
+      fx.light(x, y, 4, COLOR, 0.5 * (1 - t * 0.6));
+      fx.light(x, y, 2, COLOR, 1 - t * 0.6);
     }
   }
 }

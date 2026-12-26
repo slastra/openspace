@@ -1,4 +1,5 @@
 import { asteroidRadius } from "@openspace/shared";
+import type { Fx } from "../render/fx.js";
 import { Renderer } from "../render/renderer.js";
 import { AsteroidView, asteroidSeed, createAsteroidView } from "../render/asteroids.js";
 import { AsteroidSnapshot } from "../net/client.js";
@@ -52,7 +53,8 @@ export class Asteroid {
   }
 
   /** Per-frame: advance the spawn-in fade. No-op once at full opacity. */
-  tick(dt: number) {
+  tick(dt: number, fx: Fx) {
+    if (Math.random() < dt * GLINTS_PER_SECOND) this.view.glint(fx);
     if (this.age >= FADE_IN_SECONDS) return;
     this.age = Math.min(FADE_IN_SECONDS, this.age + dt);
     const t = this.age / FADE_IN_SECONDS;
@@ -69,7 +71,9 @@ export class Asteroid {
 }
 
 const FADE_IN_SECONDS = 0.6;
+/** How often its crystals sparkle. */
+const GLINTS_PER_SECOND = 0.35;
 
-export function tickAsteroids(asteroids: Map<string, Asteroid>, dt: number) {
-  for (const a of asteroids.values()) a.tick(dt);
+export function tickAsteroids(asteroids: Map<string, Asteroid>, dt: number, fx: Fx) {
+  for (const a of asteroids.values()) a.tick(dt, fx);
 }

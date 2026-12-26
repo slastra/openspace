@@ -1,0 +1,285 @@
+import { Container, Graphics } from "pixi.js";
+import { MODULE_CELL } from "@openspace/shared";
+import { lighten, mix } from "./colors.js";
+import { INK, VAGUE } from "./palette.js";
+import { mulberry32 } from "./random.js";
+
+const SIZE = MODULE_CELL;
+const HALF = SIZE / 2;
+
+/** The metal of a ship in the tones it is painted in, dark to bright. Ships
+ *  turn, so light falls on them evenly: edges catch it, recesses don't. */
+export function metal(tint: number) {
+  return {
+    /** Recesses and what's behind the plates. */
+    pit: mix(VAGUE.bg, tint, 0.06),
+    deep: mix(VAGUE.surface, tint, 0.12),
+    plate: mix(VAGUE.surface, tint, 0.19),
+    raised: mix(VAGUE.surface, tint, 0.37),
+    bold: mix(VAGUE.surface, tint, 0.66),
+    edge: lighten(tint, 0.3),
+    shine: lighten(tint, 0.65),
+  };
+}
+type Metal = ReturnType<typeof metal>;
+
+/** A module's body, bow toward +x, one cell in size. Levels change its
+ *  build, so what a ship can do shows on the outside. */
+export function drawModuleBody(kind: string, tint: number, level: number): Container {
+  const m = metal(tint);
+  const g = new Graphics();
+  const draw = BODIES[kind] ?? drawHull;
+  if (kind !== "subcore") drawPlate(g, m);
+  draw(g, m, level, tint);
+  const body = new Container();
+  body.addChild(g);
+  return body;
+}
+
+/** A fresh module as a drawing: what the build cards show. */
+export function drawModule(kind: string, tint: number): Container {
+  const body = drawModuleBody(kind, tint, 1);
+  if (kind === "turret") body.addChild(drawTurretBarrel(tint, 1));
+  return body;
+}
+
+const BODIES: Record<string, (g: Graphics, m: Metal, level: number, tint: number) => void> = {
+  hull: drawHull,
+  armor: drawArmor,
+  turret: drawTurretBase,
+  cannon: drawCannon,
+  engine: drawEngine,
+  bay: drawBay,
+  medbay: drawMedbay,
+  shield: drawShield,
+  subcore: drawSubcore,
+};
+
+/** The deck under a module: it meets its neighbors edge to edge, with a
+ *  seam where the panels join. */
+function drawPlate(g: Graphics, m: Metal) {
+  g.rect(-HALF, -HALF, SIZE, SIZE).fill({ color: m.pit });
+  g.roundRect(-HALF + 0.75, -HALF + 0.75, SIZE - 1.5, SIZE - 1.5, 2.5).fill({ color: m.plate });
+  g.roundRect(-HALF + 1.5, -HALF + 1.5, SIZE - 3, SIZE - 3, 2).stroke({ color: m.edge, width: 0.75, alpha: 0.3 });
+}
+
+function bolts(g: Graphics, at: number, r: number, color: number, alpha = 1) {
+  for (const x of [-at, at]) for (const y of [-at, at]) g.circle(x, y, r);
+  g.fill({ color, alpha });
+}
+
+/** Open framework: visibly the weak link between heavier pieces. */
+function drawHull(g: Graphics, m: Metal) {
+  // Four openings with the struts between them left standing.
+  const o = 10.5;
+  const s = 2.6;
+  g.poly([-o + s, -o, o - s, -o, 0, -s]).poly([-o + s, o, o - s, o, 0, s]).poly([-o, -o + s, -o, o - s, -s, 0]).poly([o, -o + s, o, o - s, s, 0]);
+  g.fill({ color: m.pit }).stroke({ color: m.edge, width: 0.75, alpha: 0.35 });
+  g.circle(0, 0, 3.2).fill({ color: m.raised }).stroke({ color: m.edge, width: 0.75, alpha: 0.6 });
+  bolts(g, 12.2, 1, m.edge, 0.6);
+}
+
+/** A slab bolted on top, one more layer to it per level. */
+function drawArmor(g: Graphics, m: Metal, level: number) {
+  const slab = (r: number, clip: number, fill: number) => {
+    const c = r - clip;
+    g.poly([-c, -r, c, -r, r, -c, r, c, c, r, -c, r, -r, c, -r, -c]).fill({ color: fill });
+    g.poly([-c, -r, c, -r, r, -c, r, c, c, r, -c, r, -r, c, -r, -c]).stroke({ color: m.edge, width: 1, alpha: 0.75, alignment: 1 });
+  };
+  slab(15, 4, m.raised);
+  if (level < 2) {
+    for (const x of [-5, 0, 5]) g.moveTo(x - 4, 8).lineTo(x + 4, -8);
+    g.stroke({ color: m.pit, width: 1.75, alpha: 0.55 });
+  } else {
+    slab(11, 4, m.bold);
+    if (level > 2) slab(6.5, 2.5, m.edge);
+  }
+  bolts(g, 11.2, 1.1, m.shine, 0.85);
+}
+
+function drawTurretBase(g: Graphics, m: Metal) {
+  bolts(g, 12, 1.1, m.edge, 0.7);
+  g.circle(0, 0, 12.5).fill({ color: m.pit });
+  g.circle(0, 0, 11.5).fill({ color: m.deep }).stroke({ color: m.edge, width: 1.25, alpha: 0.8 });
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    g.moveTo(Math.cos(a) * 8.6, Math.sin(a) * 8.6).lineTo(Math.cos(a) * 10.4, Math.sin(a) * 10.4);
+  }
+  g.stroke({ color: m.edge, width: 0.75, alpha: 0.45 });
+}
+
+/** The part of a turret that aims: one barrel, two, then two heavy ones. */
+export function drawTurretBarrel(tint: number, level: number): Container {
+  const m = metal(tint);
+  const g = new Graphics();
+  const w = level > 2 ? 3.6 : 3;
+  const rows = level > 1 ? [-3.1, 3.1] : [0];
+  for (const y of rows) {
+    const h = rows.length > 1 ? w : 4.4;
+    g.rect(2, y - h / 2 - 0.75, 15.5, h + 1.5).fill({ color: m.pit });
+    g.rect(2, y - h / 2, 15, h).fill({ color: m.edge });
+    g.rect(2, y - h / 2, 15, h * 0.35).fill({ color: m.shine });
+    g.rect(15, y - h / 2 - 0.6, 3, h + 1.2).fill({ color: INK.hot });
+  }
+  // The housing, blunt toward the target.
+  const r = level > 2 ? 8 : 7;
+  g.poly([-r, -r * 0.6, -r * 0.4, -r, r * 0.6, -r * 0.75, r, -r * 0.3, r, r * 0.3, r * 0.6, r * 0.75, -r * 0.4, r, -r, r * 0.6])
+    .fill({ color: m.bold })
+    .stroke({ color: m.shine, width: 1, alpha: 0.8 });
+  g.circle(-0.5, 0, 2.4).fill({ color: m.shine });
+  const body = new Container();
+  body.addChild(g);
+  return body;
+}
+
+/** One long barrel fixed to the bow: it only points where the ship does. */
+function drawCannon(g: Graphics, m: Metal, level: number) {
+  g.roundRect(-13, -10.5, 17, 21, 2.5).fill({ color: m.raised }).stroke({ color: m.edge, width: 1, alpha: 0.8 });
+  for (const y of [-6.5, 6.5]) g.rect(-10.5, y - 1.5, 11, 3);
+  g.fill({ color: m.pit, alpha: 0.7 });
+  const w = 7 + level;
+  g.rect(-4, -w / 2 - 1, 22, w + 2).fill({ color: m.pit });
+  g.rect(-4, -w / 2, 21, w).fill({ color: m.edge });
+  g.rect(-4, -w / 2, 21, w * 0.3).fill({ color: m.shine });
+  // A cooling band per level.
+  for (let i = 0; i < level; i++) g.rect(1 + i * 4.2, -w / 2 - 1.2, 2, w + 2.4);
+  g.fill({ color: m.bold });
+  g.rect(15.5, -w / 2 - 1.75, 3.5, w + 3.5).fill({ color: INK.hot });
+}
+
+/** Coils forward, nozzle astern: a wide single, then two and three. */
+function drawEngine(g: Graphics, m: Metal, level: number) {
+  g.roundRect(-4, -11.5, 17, 23, 2.5).fill({ color: m.raised }).stroke({ color: m.edge, width: 1, alpha: 0.7 });
+  for (const x of [-0.5, 4, 8.5]) g.roundRect(x, -9, 2.4, 18, 1);
+  g.fill({ color: m.bold });
+  for (const x of [-0.5, 4, 8.5]) g.rect(x + 0.3, -9, 0.8, 18);
+  g.fill({ color: m.shine, alpha: 0.6 });
+  const count = Math.min(3, level);
+  const half = 11 / count;
+  for (let i = 0; i < count; i++) {
+    const y = (i - (count - 1) / 2) * half * 2;
+    const w = half - 0.6;
+    g.poly([-4, y - w * 0.5, -15.5, y - w, -15.5, y + w, -4, y + w * 0.5])
+      .fill({ color: m.edge })
+      .stroke({ color: m.pit, width: 0.75 });
+    g.poly([-9, y - w * 0.42, -15.5, y - w * 0.66, -15.5, y + w * 0.66, -9, y + w * 0.42]).fill({ color: m.pit });
+  }
+}
+
+/** Launch doors: two leaves with a gap, and runway lights that point out. */
+function drawBay(g: Graphics, m: Metal, level: number) {
+  g.roundRect(-13, -13, 26, 26, 2.5).fill({ color: m.pit });
+  for (const s of [-1, 1]) {
+    g.roundRect(-12, s > 0 ? 1.2 : -12, 24, 10.8, 1.5).fill({ color: m.raised }).stroke({ color: m.edge, width: 0.9, alpha: 0.75 });
+    for (let i = 0; i <= level; i++) {
+      const x = -5.5 + i * 4.6;
+      g.poly([x - 1.5, s * 6.6 - 3.4, x + 1.6, s * 6.6, x - 1.5, s * 6.6 + 3.4, x - 0.2, s * 6.6]);
+    }
+    g.fill({ color: m.shine, alpha: 0.9 });
+  }
+  g.rect(-12, -0.75, 24, 1.5).fill({ color: INK.warn, alpha: 0.55 });
+}
+
+function drawMedbay(g: Graphics, m: Metal, level: number) {
+  g.roundRect(-12, -12, 24, 24, 5).fill({ color: m.deep }).stroke({ color: m.edge, width: 1, alpha: 0.7 });
+  const arm = 7.5 + level * 0.6;
+  const w = 2.7 + level * 0.3;
+  g.poly([-w, -arm, w, -arm, w, -w, arm, -w, arm, w, w, w, w, arm, -w, arm, -w, w, -arm, w, -arm, -w, -w, -w])
+    .fill({ color: VAGUE.fg })
+    .stroke({ color: INK.heal, width: 1.5, alignment: 0 });
+  for (let i = 1; i < level; i++) g.circle(0, 0, arm + 0.6 + i * 1.6).stroke({ color: INK.heal, width: 0.9, alpha: 0.7 });
+}
+
+/** An emitter with its field opening around it. */
+function drawShield(g: Graphics, m: Metal, level: number) {
+  g.circle(0, 0, 13).fill({ color: m.pit }).stroke({ color: m.edge, width: 1, alpha: 0.6 });
+  const rings = [6.4, 9, 11.6].slice(0, level + 1);
+  for (const r of rings) {
+    for (let i = 0; i < 3; i++) {
+      const from = -2.6 + (i * Math.PI * 2) / 3;
+      g.moveTo(Math.cos(from) * r, Math.sin(from) * r).arc(0, 0, r, from, from + 1.5);
+    }
+  }
+  g.stroke({ color: m.edge, width: 1.6 });
+  g.circle(0, 0, 3.8).fill({ color: m.bold }).circle(0, 0, 2.4).fill({ color: m.shine });
+}
+
+/** The ship's own core in small: clipped plate, well, reactor. */
+function drawSubcore(g: Graphics, m: Metal, _level: number, tint: number) {
+  drawCorePlate(g, tint, 6, 1.75);
+  g.circle(0, 0, 9.5).fill({ color: VAGUE.bg }).stroke({ color: m.edge, width: 1, alpha: 0.6 });
+  g.circle(0, 0, 5.5).fill({ color: tint }).circle(0, 0, 2.75).fill({ color: m.shine });
+}
+
+/** The clipped plate that sets cores apart from modules. */
+export function drawCorePlate(g: Graphics, tint: number, clip: number, stroke: number) {
+  const m = metal(tint);
+  const ring = (h: number, k: number) => {
+    const c = h - k;
+    return g.poly([-c, -h, c, -h, h, -c, h, c, c, h, -c, h, -h, c, -h, -c]);
+  };
+  ring(HALF - 1, clip).fill({ color: m.raised }).stroke({ color: m.edge, width: stroke });
+  // Panel lines running in to the well.
+  for (let i = 0; i < 8; i++) {
+    const a = ((i + 0.5) / 8) * Math.PI * 2;
+    g.moveTo(Math.cos(a) * 10, Math.sin(a) * 10).lineTo(Math.cos(a) * 14, Math.sin(a) * 14);
+  }
+  g.stroke({ color: m.pit, width: 1.25, alpha: 0.8 });
+}
+
+/** Scorch marks and cracks: `heavy` once a part is close to going. */
+export function drawDamage(variant: number, heavy: boolean): Container {
+  const rng = mulberry32(911 + variant * 77);
+  const g = new Graphics();
+  const spots = heavy ? 4 : 2;
+  for (let i = 0; i < spots; i++) {
+    const x = (rng() - 0.5) * 18;
+    const y = (rng() - 0.5) * 18;
+    const r = 3 + rng() * (heavy ? 4 : 2.5);
+    for (const k of [1, 0.7, 0.42]) g.circle(x, y, r * k).fill({ color: 0x0b0b0d, alpha: 0.3 });
+  }
+  for (let i = 0; i < (heavy ? 5 : 2); i++) {
+    let x = (rng() - 0.5) * 14;
+    let y = (rng() - 0.5) * 14;
+    let a = rng() * Math.PI * 2;
+    g.moveTo(x, y);
+    for (let k = 0; k < 3; k++) {
+      a += (rng() - 0.5) * 1.6;
+      x = Math.max(-14, Math.min(14, x + Math.cos(a) * 5));
+      y = Math.max(-14, Math.min(14, y + Math.sin(a) * 5));
+      g.lineTo(x, y);
+    }
+  }
+  g.stroke({ color: 0x08080a, width: 1.2, alpha: 0.85 });
+  // Keeps every variant the same size, so they line up.
+  g.rect(-HALF, -HALF, SIZE, SIZE).fill({ color: 0, alpha: 0.001 });
+  const body = new Container();
+  body.addChild(g);
+  return body;
+}
+
+/** Everything on a ship as one dark shape with a bright rim, under its
+ *  modules: what makes a pile of cells read as a vessel. Inner corners are
+ *  braced so the outline has slopes to it, not only steps. */
+export function drawSilhouette(g: Graphics, cells: readonly { gx: number; gy: number }[], tint: number) {
+  g.clear();
+  const has = new Set(cells.map((c) => `${c.gx},${c.gy}`));
+  const pass = (grow: number, brace: number, color: number, alpha: number) => {
+    for (const { gx, gy } of cells) {
+      const x = gx * SIZE;
+      const y = gy * SIZE;
+      g.roundRect(x - HALF - grow, y - HALF - grow, SIZE + grow * 2, SIZE + grow * 2, 3 + grow);
+      for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+        // The corner between this cell and the one diagonal to it.
+        if (has.has(`${gx + dx},${gy}`) || !has.has(`${gx + dx},${gy + dy}`)) continue;
+        const cx = x + dx * HALF;
+        const cy = y + dy * HALF;
+        g.poly([cx, cy, cx + dx * brace, cy, cx, cy - dy * brace]);
+      }
+    }
+    g.fill({ color, alpha });
+  };
+  const m = metal(tint);
+  pass(2.6, 13.5, m.edge, 1);
+  pass(1.1, 10.5, m.deep, 1);
+}

@@ -1,14 +1,21 @@
-import { Container, Graphics, Text } from "pixi.js";
+import { Container, Graphics, Sprite, Text } from "pixi.js";
 import { isCoreType, HullCell, HullCore, HullPart, HullPose, MODULE_CELL, openCells } from "@openspace/shared";
 import { lighten, parseHexColor, shieldTint } from "./colors.js";
+import { bakedSprite, showBaked } from "./bake.js";
+import { drawDamage, drawModuleBody, drawTurretBarrel } from "./module-art.js";
 import { CANVAS_FONT, CORE_COLOR, INK, VAGUE, meterColor } from "./palette.js";
 
 export interface ModuleView {
   container: Container;
-  /** Update the HP bar (hidden at full HP for clean visual). */
+  /** Update the HP bar (hidden at full HP). */
   setHp: (frac: number) => void;
   /** World angle of the moving part (turret barrel). No-op for the rest. */
   setRotation: (radians: number) => void;
+  /** It fired: throw the barrel back. */
+  recoil: () => void;
+  /** It was just put there: it drops into place. */
+  land: () => void;
+  tick: (dtSeconds: number) => void;
   /** The hull's own rotation. The barrel aims in world space and the bars
    *  stay upright, so both have to undo it. */
   setHullRotation: (radians: number) => void;
@@ -27,19 +34,42 @@ export interface ModuleView {
 const SIZE = MODULE_CELL;
 const HALF = SIZE / 2;
 const BAR_WIDTH = SIZE * 0.75;
+/** HP below which a part looks battered, and close to going. */
+const WORN_BELOW = 0.7;
+export const WRECKED_BELOW = 0.35;
+const DAMAGE_VARIANTS = 4;
+
+/** How far a shot throws a barrel back, and how fast it comes forward. */
+const RECOIL = 4;
+const RECOIL_PER_SECOND = 7;
+const DROPS_PER_SECOND = 5.5;
 
 /** `bars: false` leaves out the HP bar, for build-card icons. */
-export function createModuleView(kind: string, color: string, opts: { bars?: boolean } = {}): ModuleView {
+export function createModuleView(kind: string, color: string, opts: { bars?: boolean; level?: number } = {}): ModuleView {
   const tint = parseHexColor(color);
   const container = new Container();
   // The module itself, apart from its bars, so construction can fade it.
   const body = new Container();
   const upright = new Container();
   container.addChild(body, upright);
-  const barrel = drawModule(kind, body, tint);
+  const deck = new Sprite();
+  const barrel = kind === "turret" ? new Sprite() : null;
+  let built = 0;
+  const build = (level: number) => {
+    if (level === built) return;
+    built = level;
+    showBaked(deck, `${kind}|${color}|${level}`, () => drawModuleBody(kind, tint, level));
+    if (barrel) showBaked(barrel, `barrel|${color}|${level}`, () => drawTurretBarrel(tint, level));
+  };
+  build(opts.level ?? 1);
+  body.addChild(deck);
+  if (barrel) body.addChild(barrel);
 
   const hpBar = opts.bars === false ? null : createHpBar();
   if (hpBar) upright.addChild(hpBar.container);
+  let wounds: Sprite | null = null;
+  let woundStage = 0;
+  const variant = Math.floor(Math.random() * DAMAGE_VARIANTS);
   // A sub core takes a lot with it, so a badly hurt one shows from afar.
   const alarm = kind === "subcore" ? new Graphics().circle(0, 0, 7).fill({ color: INK.danger }) : null;
   if (alarm) {
@@ -50,18 +80,25 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
   if (kind === "subcore") body.addChildAt(sign, body.children.length - (alarm ? 1 : 0));
   const pips = new Graphics();
   body.addChild(pips);
-  const film = new Graphics()
-    .roundRect(-HALF + 0.5, -HALF + 0.5, SIZE - 1, SIZE - 1, 6)
-    .fill({ color: shieldTint(tint), alpha: 0.16 })
-    .stroke({ color: shieldTint(tint), width: 1.5, alpha: 0.75 });
+  const film = bakedSprite(`film|${color}`, () =>
+    new Graphics()
+      .roundRect(-HALF, -HALF, SIZE, SIZE, 4)
+      .fill({ color: shieldTint(tint), alpha: 0.14 })
+      .roundRect(-HALF + 1, -HALF + 1, SIZE - 2, SIZE - 2, 4)
+      .stroke({ color: shieldTint(tint), width: 1.25, alpha: 0.55 }),
+  );
   film.visible = false;
   container.addChildAt(film, 1);
   const site = createConstructionSite(tint);
 
   let aim = 0;
   let hullRotation = 0;
+  let kick = 0;
+  let drop = 0;
   const pointBarrel = () => {
-    if (barrel) barrel.rotation = aim - hullRotation;
+    if (!barrel) return;
+    barrel.rotation = aim - hullRotation;
+    barrel.position.set(-Math.cos(barrel.rotation) * kick * RECOIL, -Math.sin(barrel.rotation) * kick * RECOIL);
   };
   let building = false;
   return {
@@ -69,6 +106,12 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
     setHp(frac) {
       hpBar?.set(frac);
       if (alarm) alarm.visible = frac < 0.5;
+      const stage = frac >= WORN_BELOW ? 0 : frac >= WRECKED_BELOW ? 1 : 2;
+      if (stage === woundStage) return;
+      woundStage = stage;
+      if (!wounds) body.addChildAt((wounds = new Sprite()), 1);
+      wounds.visible = stage > 0;
+      if (stage > 0) showBaked(wounds, `damage|${variant}|${stage}`, () => drawDamage(variant, stage > 1));
     },
     setRotation(r) {
       aim = r;
@@ -78,6 +121,22 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
       hullRotation = r;
       upright.rotation = -r;
       pointBarrel();
+    },
+    recoil() {
+      kick = 1;
+    },
+    land() {
+      drop = 1;
+    },
+    tick(dt) {
+      if (drop > 0) {
+        drop = Math.max(0, drop - dt * DROPS_PER_SECOND);
+        container.scale.set(1 + 0.7 * drop * drop);
+      }
+      if (kick <= 0) return;
+      kick = Math.max(0, kick - dt * RECOIL_PER_SECOND);
+      if (barrel) pointBarrel();
+      else body.position.x = -kick * RECOIL * 0.6;
     },
     setCore(type, level) {
       drawCoreSign(sign, type, level);
@@ -89,12 +148,13 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
       film.alpha = 0.25 + 0.75 * frac;
     },
     setLevel(level) {
+      build(Math.max(1, level));
       pips.clear();
       if (level < 2) return;
       for (let i = 0; i < level; i++) {
-        pips.circle((i - (level - 1) / 2) * 6.5, 11.5, 2.4);
+        pips.circle((i - (level - 1) / 2) * 5, 13, 1.7);
       }
-      pips.fill({ color: lighten(tint, 0.7) }).stroke({ color: VAGUE.bg, width: 1.5, alignment: 0 });
+      pips.fill({ color: lighten(tint, 0.8) }).stroke({ color: VAGUE.bg, width: 1.25, alignment: 0 });
     },
     setConstruction(progress, working = false) {
       if (progress >= 1) {
@@ -194,105 +254,6 @@ function createHpBar(): { container: Container; set: (frac: number) => void } {
       fg.rect(-BAR_WIDTH / 2, 0, BAR_WIDTH * f, 3).fill({ color: meterColor(f), alpha: 0.95 });
     },
   };
-}
-
-/** The flat plate every module sits on, filling its cell edge to edge. */
-function plate(tint: number, frame: { width?: number; alpha?: number } = {}): Graphics {
-  return new Graphics()
-    .roundRect(-HALF + 1, -HALF + 1, SIZE - 2, SIZE - 2, 3)
-    .fill({ color: VAGUE.surface })
-    .stroke({ color: lighten(tint, 0.2), width: frame.width ?? 1.25, alpha: frame.alpha ?? 0.9 });
-}
-
-/** Draw a kind, bow toward +x. Returns the part that aims, if it has one. */
-function drawModule(kind: string, body: Container, tint: number): Container | null {
-  const line = lighten(tint, 0.35);
-  const g = new Graphics();
-  switch (kind) {
-    case "armor": {
-      // Solid team-colored slab: the heaviest-looking thing on the hull.
-      body.addChild(plate(tint, { width: 2, alpha: 1 }), g);
-      g.roundRect(-10, -10, 20, 20, 2).fill({ color: tint, alpha: 0.55 });
-      for (const o of [-8, 0, 8]) g.moveTo(Math.max(-10, o - 10), Math.min(10, o + 10)).lineTo(Math.min(10, o + 10), Math.max(-10, o - 10));
-      g.stroke({ color: VAGUE.surface, width: 1.5, alpha: 0.7 });
-      return null;
-    }
-    case "turret": {
-      body.addChild(plate(tint), g);
-      g.circle(0, 0, 10).fill({ color: tint, alpha: 0.25 }).stroke({ color: line, width: 1.25 });
-      const barrel = new Container();
-      barrel.addChild(
-        new Graphics().rect(0, -2.5, 17, 5).fill({ color: line }).circle(0, 0, 5).fill({ color: line }),
-        new Graphics().circle(17, 0, 2.5).fill({ color: INK.hot }),
-      );
-      body.addChild(barrel);
-      return barrel;
-    }
-    case "cannon": {
-      // One long barrel fixed to the bow: it only points where the ship does.
-      body.addChild(plate(tint), g);
-      g.roundRect(-11, -7, 15, 14, 2).fill({ color: tint, alpha: 0.45 }).stroke({ color: line, width: 1.25 })
-        .rect(2, -3.5, 16, 7).fill({ color: line })
-        .rect(16, -4.5, 3.5, 9).fill({ color: INK.hot });
-      return null;
-    }
-    case "engine": {
-      // Nozzle astern, coils forward.
-      body.addChild(plate(tint), g);
-      g.poly([-14, -9, -4, -5, -4, 5, -14, 9]).fill({ color: line, alpha: 0.85 });
-      for (const x of [1, 5.5, 10]) g.moveTo(x, -8).lineTo(x, 8);
-      g.stroke({ color: tint, width: 2.5, alpha: 0.8 });
-      return null;
-    }
-    case "bay": {
-      // Launch doors: two leaves with a gap, and a runway chevron on each.
-      body.addChild(plate(tint), g);
-      g.rect(-11, -11, 22, 9.5).rect(-11, 1.5, 22, 9.5).fill({ color: tint, alpha: 0.3 });
-      for (const y of [-6.25, 6.25]) g.moveTo(-3, y - 3).lineTo(1, y).lineTo(-3, y + 3);
-      g.stroke({ color: line, width: 1.5 });
-      return null;
-    }
-    case "subcore": {
-      // The ship's own core in small: clipped plate, well, reactor.
-      const h = HALF - 1;
-      const c = h - 6;
-      body.addChild(g);
-      g.poly([-c, -h, c, -h, h, -c, h, c, c, h, -c, h, -h, c, -h, -c])
-        .fill({ color: VAGUE.surface })
-        .stroke({ color: line, width: 1.75 })
-        .circle(0, 0, 9.5)
-        .fill({ color: VAGUE.bg })
-        .stroke({ color: tint, width: 1, alpha: 0.7 })
-        .circle(0, 0, 5.5)
-        .fill({ color: tint })
-        .circle(0, 0, 2.75)
-        .fill({ color: lighten(tint, 0.7) });
-      return null;
-    }
-    case "medbay": {
-      body.addChild(plate(tint), g);
-      g.rect(-2.75, -9, 5.5, 18).rect(-9, -2.75, 18, 5.5).fill({ color: VAGUE.fg, alpha: 0.95 });
-      return null;
-    }
-    case "shield": {
-      // An emitter with its field opening around it.
-      body.addChild(plate(tint), g);
-      g.circle(0, 0, 3.5).fill({ color: lighten(tint, 0.7) });
-      for (const r of [7, 11]) {
-        for (const from of [-2.6, -0.54, 1.52]) g.moveTo(Math.cos(from) * r, Math.sin(from) * r).arc(0, 0, r, from, from + 1.5);
-      }
-      g.stroke({ color: line, width: 1.75 });
-      return null;
-    }
-    case "hull":
-    default: {
-      // Bare truss: visibly the weak link between heavier pieces.
-      body.addChild(plate(tint, { alpha: 0.6 }), g);
-      g.moveTo(-10, -10).lineTo(10, 10).moveTo(-10, 10).lineTo(10, -10);
-      g.stroke({ color: line, width: 1, alpha: 0.45 });
-      return null;
-    }
-  }
 }
 
 /** One gun's field of fire, in the ship's frame. */

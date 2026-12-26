@@ -1,6 +1,7 @@
 import { Container, Graphics } from "pixi.js";
 import { DERELICT_COLOR, asteroidRadius } from "@openspace/shared";
-import { parseHexColor } from "./colors.js";
+import { lighten, mix, parseHexColor } from "./colors.js";
+import type { Fx } from "./fx.js";
 import { INK, VAGUE } from "./palette.js";
 import { mulberry32 } from "./random.js";
 
@@ -9,6 +10,8 @@ export interface AsteroidView {
   /** Update the HP bar (only drawn when hp < max) and the rock's size: it
    *  shrinks as it is mined. Pass [0,1]. */
   setHp: (frac: number) => void;
+  /** Let one of its crystals catch the light. */
+  glint: (fx: Fx) => void;
 }
 
 /** The three flat tones a rock is painted in. */
@@ -37,8 +40,7 @@ const PALETTE_WEIGHT = PALETTES.reduce((s, p) => s + p.weight, 0);
 
 /** Angle toward the light (top-left). */
 const LIGHT = Math.atan2(-0.8, -0.6);
-/** How far the lit disc sits toward the light, as a fraction of the radius.
- *  The part of the rock it leaves uncovered is the night-side crescent. */
+/** How far the lit face sits toward the light, as a fraction of the radius. */
 const TERMINATOR_SHIFT = 0.2;
 /** Same idea inside a crater: how far its floor sits away from the light,
  *  leaving a crescent of shadowed wall on the near side. */
@@ -57,11 +59,6 @@ interface Crater {
  * Build the view of a chunk of `salvage` or of an asteroid: a flat, vector-style rock, generated once from
  * `seed` (a hash of the asteroid id, so the same rock always looks the same).
  *
- *  - a round body the size of the collider, in one flat tone;
- *  - a crescent of shade on the side away from the light;
- *  - flat craters, each with a sliver of shadowed wall toward the light and a
- *    sunlit rim where it crosses into the shade.
- *
  * `radius` is the rock's full size. `setHp` scales the whole rock down as it
  * is mined, in step with the server's collider.
  */
@@ -69,8 +66,9 @@ export function createAsteroidView(radius: number, seed: number, salvage = false
   const rng = mulberry32(seed);
   const container = new Container();
   const rock = new Graphics();
+  let seams: Crater[] = [{ x: 0, y: 0, r: radius * 0.4 }];
   if (salvage) drawSalvage(rock, rng, radius);
-  else drawRock(rock, rng, radius);
+  else seams = drawRock(rock, rng, radius);
   container.addChild(rock);
 
   const hpBar = createHealthBar(Math.min(radius * 1.5, 160));
@@ -85,17 +83,80 @@ export function createAsteroidView(radius: number, seed: number, salvage = false
       rock.scale.set(scale);
       hpBar.container.y = -radius * scale - 8;
     },
+    glint(fx) {
+      const at = seams[Math.floor(Math.random() * seams.length)];
+      if (!at) return;
+      const x = container.x + at.x * rock.scale.x;
+      const y = container.y + at.y * rock.scale.y;
+      fx.emit({ x, y, life: 0.5, size: at.r * 1.6, endSize: at.r * 0.5, color: INK.mineral, alpha: 0.7 });
+      fx.emit({ x, y, vx: 0.01, life: 0.35, size: 1.4, color: INK.mineralBright, stretch: 9 });
+    },
   };
 }
 
-function drawRock(rock: Graphics, rng: () => number, radius: number) {
+/** A lumpy body in three steps from light to dark, craters, and the seams of
+ *  mineral that make it worth coming for. Returns where those are. */
+function drawRock(rock: Graphics, rng: () => number, radius: number): Crater[] {
   const palette = pickPalette(rng());
-  rock.circle(0, 0, radius).fill(palette.shade);
-  rock.poly(lens(0, 0, radius, LIGHT, radius * TERMINATOR_SHIFT)).fill(palette.lit);
-  const count = Math.max(3, Math.min(13, Math.round(1 + Math.sqrt(radius) * 0.72)));
+  // A few slow waves around the edge: uneven, but close to the round collider.
+  const waves = [2, 3, 5, 8].map((n) => ({ n, size: (rng() * 0.045) / Math.sqrt(n / 2), phase: rng() * Math.PI * 2 }));
+  const count = Math.max(22, Math.min(90, Math.round(radius * 0.9)));
+  const outline = (scale: number, shift: number) => {
+    const pts: number[] = [];
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2;
+      const r = radius * scale * (0.985 + waves.reduce((sum, w) => sum + w.size * Math.sin(a * w.n + w.phase), 0));
+      pts.push(Math.cos(a) * r + Math.cos(LIGHT) * shift * radius, Math.sin(a) * r + Math.sin(LIGHT) * shift * radius);
+    }
+    return pts;
+  };
+  rock.poly(outline(1, 0)).fill(mix(palette.shade, VAGUE.bg, 0.5));
+  rock.poly(outline(0.93, 0.065)).fill(palette.shade);
+  rock.poly(outline(0.8, 0.17)).fill(mix(palette.shade, palette.lit, 0.55));
+  rock.poly(outline(0.58, 0.3)).fill({ color: palette.lit, alpha: 0.55 });
+  // The edge that faces the light catches it.
+  const rim = outline(0.975, 0);
+  const first = Math.round(((LIGHT - 1.25 + Math.PI * 2) / (Math.PI * 2)) * count);
+  const steps = Math.round((2.5 / (Math.PI * 2)) * count);
+  for (let i = 0; i <= steps; i++) {
+    const at = ((first + i) % count) * 2;
+    if (i === 0) rock.moveTo(rim[at]!, rim[at + 1]!);
+    else rock.lineTo(rim[at]!, rim[at + 1]!);
+  }
+  rock.stroke({ color: lighten(palette.lit, 0.35), width: Math.max(1, radius * 0.022), alpha: 0.45, cap: "round", join: "round" });
+
   const placed: Crater[] = [];
-  placeCraters(placed, rng, radius, count);
+  placeCraters(placed, rng, radius * 0.92, Math.max(3, Math.min(13, Math.round(1 + Math.sqrt(radius) * 0.72))));
   drawCraters(rock, placed, palette);
+  return drawSeams(rock, rng, radius, placed);
+}
+
+/** Clusters of crystal poking through the surface, clear of the craters. */
+function drawSeams(g: Graphics, rng: () => number, radius: number, craters: Crater[]): Crater[] {
+  const seams: Crater[] = [];
+  const wanted = Math.max(2, Math.min(5, Math.round(radius / 22)));
+  for (let tries = 0; tries < 60 && seams.length < wanted; tries++) {
+    const a = rng() * Math.PI * 2;
+    const d = radius * (0.2 + 0.55 * rng());
+    const spot = { x: Math.cos(a) * d, y: Math.sin(a) * d, r: Math.max(3.5, Math.min(9, radius * 0.11)) };
+    if ([...craters, ...seams].some((c) => Math.hypot(c.x - spot.x, c.y - spot.y) < c.r + spot.r * 1.3)) continue;
+    seams.push(spot);
+    g.ellipse(spot.x, spot.y, spot.r * 1.25, spot.r).fill({ color: VAGUE.bg, alpha: 0.35 });
+    const shards = 3 + Math.floor(rng() * 2);
+    for (let i = 0; i < shards; i++) {
+      const dir = ((i + rng() * 0.6) / shards) * Math.PI * 2;
+      const len = spot.r * (0.7 + 0.5 * rng());
+      const w = spot.r * 0.34;
+      const c = Math.cos(dir);
+      const n = Math.sin(dir);
+      const tip = [spot.x + c * len, spot.y + n * len] as const;
+      const left = [spot.x + c * len * 0.4 - n * w, spot.y + n * len * 0.4 + c * w] as const;
+      const right = [spot.x + c * len * 0.4 + n * w, spot.y + n * len * 0.4 - c * w] as const;
+      g.poly([spot.x, spot.y, ...left, ...tip]).fill({ color: INK.mineralBright });
+      g.poly([spot.x, spot.y, ...right, ...tip]).fill({ color: INK.mineral });
+    }
+  }
+  return seams;
 }
 
 /** A torn piece of hull plate with the minerals still in it. */

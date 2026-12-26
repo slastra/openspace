@@ -1,13 +1,16 @@
 import { Container, Graphics, Text } from "pixi.js";
 import { lighten, parseHexColor } from "./colors.js";
+import type { Fx } from "./fx.js";
+import { metal } from "./module-art.js";
 import { CANVAS_FONT, INK, VAGUE } from "./palette.js";
+import { mulberry32 } from "./random.js";
 
 export interface WreckageView {
   container: Container;
   setCredits: (n: number) => void;
   /** Drives the breathing glow. `locked` runs from 1 to 0 while fresh
    *  salvage can't be claimed yet: it stays dim inside a closing ring. */
-  tick: (dt: number, locked: number) => void;
+  tick: (dt: number, locked: number, fx: Fx) => void;
 }
 
 const MINERAL_GOLD = INK.mineral;
@@ -15,10 +18,51 @@ const MINERAL_BRIGHT = INK.mineralBright;
 /** A new wreck swells out of the explosion instead of covering it. */
 const GROW_SECONDS = 0.7;
 
+/** Crystals spilled among torn plates. */
+function drawLoot(g: Graphics, half: number, seed: number) {
+  const rng = mulberry32(seed);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + rng();
+    const x = Math.cos(a) * half * 0.75;
+    const y = Math.sin(a) * half * 0.75;
+    const s = half * (0.4 + 0.25 * rng());
+    const t = rng() * Math.PI;
+    const corner = (k: number, r: number) => [x + Math.cos(t + k) * s * r, y + Math.sin(t + k) * s * r] as const;
+    g.poly([...corner(0, 1), ...corner(1.3, 0.7), ...corner(2.9, 1), ...corner(4.4, 0.65)])
+      .fill({ color: VAGUE.visual })
+      .stroke({ color: VAGUE.comment, width: 1 });
+  }
+  for (let i = 0; i < 5; i++) {
+    const a = i === 0 ? 0 : (i / 4) * Math.PI * 2 + 0.6 * rng();
+    const d = i === 0 ? 0 : half * 0.52;
+    const x = Math.cos(a) * d;
+    const y = Math.sin(a) * d;
+    const s = half * (i === 0 ? 0.62 : 0.3 + 0.14 * rng());
+    const lean = i === 0 ? 0 : (rng() - 0.5) * 1.2;
+    const at = (px: number, py: number) =>
+      [x + (px * Math.cos(lean) - py * Math.sin(lean)) * s, y + (px * Math.sin(lean) + py * Math.cos(lean)) * s] as const;
+    g.poly([...at(0, -1), ...at(0.8, -0.25), ...at(0.5, 0.85), ...at(-0.5, 0.85), ...at(-0.8, -0.25)])
+      .fill({ color: MINERAL_GOLD })
+      .stroke({ color: VAGUE.bg, width: 1 });
+    g.poly([...at(0, -1), ...at(0.25, -0.2), ...at(0, 0.85), ...at(-0.5, 0.85), ...at(-0.8, -0.25)]).fill({ color: MINERAL_BRIGHT });
+  }
+}
+
+/** A broken core: its plate cracked, a piece of it gone, still burning. */
+function drawCore(g: Graphics, h: number, tint: number) {
+  const m = metal(tint);
+  const c = h * 0.6;
+  g.poly([-c, -h, c * 0.3, -h, c * 0.1, -h * 0.55, h * 0.75, -h * 0.35, h, -c * 0.4, h, c, c, h, -c, h, -h, c, -h, -c])
+    .fill({ color: m.raised })
+    .stroke({ color: m.edge, width: 1.75, join: "round" });
+  g.poly([c * 0.7, -h * 1.05, h * 1.05, -c * 0.9, h * 0.75, -h * 0.62]).fill({ color: m.raised }).stroke({ color: m.edge, width: 1.25 });
+  g.circle(0, 0, h * 0.56).fill({ color: VAGUE.bg }).stroke({ color: m.edge, width: 1.25, alpha: 0.7 });
+  g.circle(0, 0, h * 0.38).fill({ color: tint }).circle(0, 0, h * 0.18).fill({ color: m.shine });
+  g.moveTo(-h * 0.9, h * 0.2).lineTo(-h * 0.55, h * 0.35).lineTo(-h * 0.35, h * 0.8).stroke({ color: VAGUE.bg, width: 1.25 });
+}
+
 /**
- * Wreckage square — dead pilot's loot drop. Always rendered in mineral
- * gold (matches the credits palette) regardless of the dead player's color
- * so it visually screams "minerals here". The pilot's name above identifies
+ * A dead pilot's loot. Minerals keep their own color whoever dropped them. The pilot's name above identifies
  * whose wreck it is; a core in it and the orphan units orbiting carry their original color.
  */
 export function createWreckageView(
@@ -36,31 +80,9 @@ export function createWreckageView(
   container.addChild(square);
 
   const half = halfSize;
-  square
-    .roundRect(-half, -half, half * 2, half * 2, 4)
-    .fill({ color: MINERAL_GOLD, alpha: 0.85 })
-    .stroke({ color: MINERAL_BRIGHT, width: 1.5, alpha: 0.95 });
-  // Inner highlight rectangle — gives the gold block some surface depth.
-  square
-    .roundRect(-half * 0.6, -half * 0.6, half * 1.2, half * 1.2, 2)
-    .stroke({ color: MINERAL_BRIGHT, width: 0.75, alpha: 0.6 });
-
-  if (core) {
-    const tint = parseHexColor(color);
-    const h = half * 0.8;
-    const c = h * 0.6;
-    square
-      .poly([-c, -h, c, -h, h, -c, h, c, c, h, -c, h, -h, c, -h, -c])
-      .fill({ color: VAGUE.surface })
-      .stroke({ color: lighten(tint, 0.35), width: 1.75 })
-      .circle(0, 0, h * 0.62)
-      .fill({ color: VAGUE.bg })
-      .stroke({ color: tint, width: 1, alpha: 0.7 })
-      .circle(0, 0, h * 0.38)
-      .fill({ color: tint })
-      .circle(0, 0, h * 0.18)
-      .fill({ color: lighten(tint, 0.7) });
-  }
+  const tint = parseHexColor(color);
+  if (core) drawCore(square, half * 1.05, tint);
+  else drawLoot(square, half, Math.floor(half * 97 + ownerName.length * 13 + tint));
 
   const nameLabel = new Text({
     text: ownerName,
@@ -100,14 +122,6 @@ export function createWreckageView(
         .stroke({ color: MINERAL_BRIGHT, width: 1.5, alpha: 0.7 });
       return;
     }
-    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 3);
-    const r = halfSize * 1.6;
-    aura
-      .circle(0, 0, r)
-      .fill({ color: MINERAL_GOLD, alpha: 0.05 + 0.08 * pulse });
-    aura
-      .circle(0, 0, r * 0.7)
-      .stroke({ color: MINERAL_BRIGHT, width: 1, alpha: 0.25 + 0.25 * pulse });
   };
   drawAura(0);
 
@@ -117,11 +131,27 @@ export function createWreckageView(
       const str = core ? (n > 0 ? `Core + ${n}` : "Core") : String(n);
       if (creditsLabel.text !== str) creditsLabel.text = str;
     },
-    tick(dt, locked) {
+    tick(dt, locked, fx) {
       elapsed += dt;
       const t = Math.min(1, elapsed / GROW_SECONDS);
       container.scale.set(1 - (1 - t) ** 3);
       drawAura(locked);
+      square.rotation = Math.sin(elapsed * 0.7) * 0.12;
+      if (locked > 0) return;
+      const { x, y } = container;
+      const pulse = 0.5 + 0.5 * Math.sin(elapsed * 3);
+      const glow = core ? tint : MINERAL_GOLD;
+      fx.light(x, y, half * (2.6 + 0.5 * pulse), glow, 0.35 + 0.25 * pulse);
+      if (core) {
+        // Rays turning around it: worth crossing the map for.
+        for (let i = 0; i < 3; i++) {
+          fx.streak(x, y, elapsed * 0.5 + (i * Math.PI) / 3, half * (7 + pulse), 7, lighten(tint, 0.3), 0.35 + 0.2 * pulse);
+        }
+      }
+      if (Math.random() < dt * 4) {
+        const a = Math.random() * Math.PI * 2;
+        fx.emit({ x: x + Math.cos(a) * half, y: y + Math.sin(a) * half, vy: -16, life: 0.9, size: 2, endSize: 0.6, color: lighten(glow, 0.4) });
+      }
     },
   };
 }

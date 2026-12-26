@@ -47,8 +47,8 @@
     if (installed || !iconHost) return;
     const canvas = hud.buildIcons.get(kind);
     if (!canvas) return;
-    canvas.style.width = "32px";
-    canvas.style.height = "32px";
+    canvas.style.width = "100%";
+    canvas.style.height = "100%";
     iconHost.replaceChildren(canvas);
     installed = true;
   });
@@ -63,12 +63,25 @@
   let launched = $derived(hud.launchedCounts[kind] ?? 0);
   let reason = $derived<BlockReason | undefined>(hud.blocked[kind]);
   let placing = $derived(hud.placing === kind);
+
+  let ready = $state(false);
+  let wasShort = false;
+  $effect(() => {
+    const short = reason === "credits";
+    const nowReady = wasShort && !short;
+    wasShort = short;
+    if (short) ready = false;
+    if (nowReady) ready = true;
+  });
 </script>
 
 <div
   class="card"
   class:blocked={reason !== undefined}
   class:placing
+  class:ready
+  class:out={launched > 0}
+  onanimationend={() => (ready = false)}
   role="button"
   tabindex="-1"
   aria-label="{label} ({hotkey})"
@@ -186,6 +199,32 @@
     color: var(--text-faint);
     font-weight: 500;
   }
+  .card:active {
+    transform: scale(0.95);
+    border-color: var(--text);
+  }
+  /* A light runs over a card the moment it can be afforded again. */
+  .card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 3px;
+    background: linear-gradient(105deg, transparent 35%, rgba(232, 181, 137, 0.28) 50%, transparent 65%);
+    background-size: 260% 100%;
+    background-position: 120% 0;
+    pointer-events: none;
+  }
+  .card.ready::after {
+    animation: glint 620ms ease-out;
+  }
+  @keyframes glint {
+    from {
+      background-position: 120% 0;
+    }
+    to {
+      background-position: -60% 0;
+    }
+  }
   .card.placing {
     border-color: var(--text);
     background: var(--accent-soft);
@@ -201,10 +240,10 @@
   }
   .count {
     position: absolute;
-    left: calc(50% + 8px);
-    top: calc(50% + 2px);
-    min-width: 15px;
-    height: 15px;
+    right: 3px;
+    bottom: 17px;
+    min-width: 14px;
+    height: 13px;
     padding: 0 3px;
     box-sizing: border-box;
     display: inline-flex;
@@ -224,14 +263,18 @@
   .icon {
     position: absolute;
     left: 50%;
-    top: calc(50% - 16px);
-    width: 32px;
-    height: 32px;
+    top: calc(50% - 11px);
+    width: 30px;
+    height: 30px;
     transform: translateX(-50%);
     display: flex;
     align-items: center;
     justify-content: center;
     transition: opacity 120ms ease;
+  }
+  /* The longer badge needs the room. */
+  .card.out .icon {
+    left: calc(50% - 7px);
   }
   .card.blocked .icon {
     opacity: 0.35;
@@ -281,6 +324,15 @@
   .reason {
     color: var(--text-faint);
   }
+  /* No key to show on a touch screen, so the count takes its corner. */
+  @media (--touch) {
+    .count {
+      top: 3px;
+      left: 3px;
+      right: auto;
+      bottom: auto;
+    }
+  }
   /* No hover, no tooltip: keep it out of layout on touch screens. */
   @media (hover: none) {
     .tip {
@@ -307,8 +359,8 @@
       font-size: 8px;
     }
     .count {
-      top: calc(50% - 5px);
-      left: calc(50% + 6px);
+      bottom: 14px;
+      right: 1px;
     }
     .footer {
       bottom: 3px;

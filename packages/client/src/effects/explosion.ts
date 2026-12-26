@@ -1,82 +1,68 @@
 import { Container, Graphics } from "pixi.js";
 import { lighten, parseHexColor } from "../render/colors.js";
+import type { Fx } from "../render/fx.js";
 import type { Effect } from "./manager.js";
 
-const DURATION = 0.55;
+const DURATION = 0.5;
 
 /**
- * Big death pop with an expanding shockwave ring sized to the unit's actual
- * AOE radius. Used for unit deaths so a rammer's blast visibly fills the
- * area it just damaged. Layered as: bright central flash → expanding ring →
- * outward shards. All three fade over `DURATION`.
- *
- * `radius` is the AOE radius from the unit kind's `explodeRadius`. Pass 0
- * for a tiny no-payload pop.
+ * Something blowing up. The light, embers and smoke come from `fx`; what is
+ * drawn here is the shockwave, which runs out to exactly `radius`, so a
+ * rammer's blast shows the area it just damaged. Pass 0 for a small pop.
  */
-export function createExplosion(
-  x: number,
-  y: number,
-  radius: number,
-  color: string,
-): Effect {
+export function createExplosion(fx: Fx, x: number, y: number, radius: number, color: string): Effect {
   const container = new Container();
-  container.x = x;
-  container.y = y;
+  container.position.set(x, y);
+  container.blendMode = "add";
   const tint = parseHexColor(color);
-  const bright = lighten(tint, 0.7);
-
-  const flash = new Graphics();
-  flash.circle(0, 0, Math.max(7, radius * 0.2)).fill({ color: bright, alpha: 0.95 });
-  container.addChild(flash);
-
+  const bright = lighten(tint, 0.6);
   const ring = new Graphics();
   container.addChild(ring);
-
-  const shardCount = radius > 50 ? 12 : 6;
-  const shardSpeed = Math.max(120, radius * 2.5);
-  const shards: { g: Graphics; vx: number; vy: number }[] = [];
-  for (let i = 0; i < shardCount; i++) {
-    const g = new Graphics();
-    g.poly([-3, -2, 4, 0, -3, 2])
-      .fill({ color: tint, alpha: 1 })
-      .stroke({ color: bright, width: 0.75, alpha: 0.9 });
-    const angle = (i / shardCount) * Math.PI * 2 + Math.random() * 0.5;
-    g.rotation = angle;
-    container.addChild(g);
-    shards.push({
-      g,
-      vx: Math.cos(angle) * (shardSpeed * (0.6 + Math.random() * 0.5)),
-      vy: Math.sin(angle) * (shardSpeed * (0.6 + Math.random() * 0.5)),
-    });
-  }
-
+  fx.blast(x, y, radius, tint);
   let elapsed = 0;
   return {
     container,
     update(dt: number) {
       elapsed += dt;
-      if (elapsed >= DURATION) return false;
+      if (elapsed >= DURATION || radius <= 0) return false;
       const t = elapsed / DURATION;
-      // Shockwave: stroke ring grows from 0 → radius, fades out as it expands.
-      ring.clear();
-      if (radius > 0) {
-        const ringR = radius * (1 - Math.pow(1 - t, 2));
-        const ringAlpha = (1 - t) * 0.85;
-        ring
-          .circle(0, 0, ringR)
-          .stroke({ color: bright, width: 2, alpha: ringAlpha });
+      const out = radius * (1 - (1 - t) ** 3);
+      ring
+        .clear()
+        .circle(0, 0, out)
+        .fill({ color: tint, alpha: 0.12 * (1 - t) })
+        .stroke({ color: bright, width: 0.5 + 2.5 * (1 - t), alpha: 0.65 * (1 - t) ** 1.5 });
+      return true;
+    },
+  };
+}
+
+/** A ship's core going: a flash that washes over the area, two shockwaves and
+ *  a lot of debris. */
+export function createCoreBlast(fx: Fx, x: number, y: number, color: string): Effect {
+  const container = new Container();
+  container.position.set(x, y);
+  container.blendMode = "add";
+  const tint = parseHexColor(color);
+  const rings = new Graphics();
+  container.addChild(rings);
+  fx.blast(x, y, 90, tint);
+  fx.emit({ x, y, life: 0.7, size: 260, endSize: 120, color: tint, alpha: 0.6 });
+  fx.sparks(x, y, 34, lighten(tint, 0.3), 620);
+  fx.smoke(x, y, 10, 42, 70);
+  let elapsed = 0;
+  return {
+    container,
+    update(dt: number) {
+      elapsed += dt;
+      const t = elapsed / 0.9;
+      if (t >= 1) return false;
+      rings.clear();
+      for (const [delay, reach, width] of [[0, 210, 7], [0.14, 130, 4]] as const) {
+        const u = (t - delay) / (1 - delay);
+        if (u <= 0) continue;
+        rings.circle(0, 0, reach * (1 - (1 - u) ** 3)).stroke({ color: lighten(tint, 0.5), width: width * (1 - u), alpha: 0.85 * (1 - u) });
       }
-      // Flash blooms then collapses.
-      flash.alpha = (1 - t) ** 2;
-      flash.scale.set(1 + t * 1.6);
-      // Shards fly outward with drag.
-      const drag = 1 - Math.min(0.85, t * 0.9);
-      for (const s of shards) {
-        s.g.x = s.vx * t * 0.55;
-        s.g.y = s.vy * t * 0.55;
-        s.g.alpha = (1 - t) * drag;
-      }
-      container.alpha = 1 - t * 0.5;
       return true;
     },
   };

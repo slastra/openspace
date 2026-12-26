@@ -1,10 +1,10 @@
 import { mount, unmount } from "svelte";
 import type { Ticker } from "pixi.js";
-import { WORLD_HEIGHT, WORLD_WIDTH } from "@openspace/shared";
 import "./hud/theme.css";
 import { createRenderer } from "./render/renderer.js";
 import { buildGrid } from "./render/background.js";
 import { generateBuildIcons } from "./render/build-icons.js";
+import { createShowcase } from "./render/showcase.js";
 import { createInput } from "./input.js";
 import { connectToArena } from "./net/client.js";
 import { startGame } from "./game.js";
@@ -25,7 +25,7 @@ async function main() {
 
   const renderer = await createRenderer(host);
   buildGrid(renderer.world);
-  for (const layer of [renderer.trails, renderer.units, renderer.entities]) {
+  for (const layer of [renderer.trails, renderer.units, renderer.entities, ...renderer.fx.layers]) {
     renderer.world.setChildIndex(layer, renderer.world.children.length - 1);
   }
 
@@ -35,19 +35,17 @@ async function main() {
 
   const input = createInput(renderer.app);
 
-  // Behind the join screen, drift the camera slowly around the arena so
-  // the starfield and grid read as a live backdrop.
+  // Behind the join screen a ship cruises across the arena with its drones,
+  // and the camera keeps pace.
+  const showcase = createShowcase(renderer);
   const drift = (t: Ticker) => {
-    const s = t.lastTime / 1000;
-    renderer.camera.setTarget(
-      WORLD_WIDTH / 2 + Math.cos(s * 0.05) * 900,
-      WORLD_HEIGHT / 2 + Math.sin(s * 0.05) * 600,
-    );
+    showcase.tick(Math.min(0.05, t.deltaMS / 1000));
     renderer.camera.apply();
   };
   renderer.app.ticker.add(drift);
   const name = await promptForName(joinRoot);
   renderer.app.ticker.remove(drift);
+  showcase.destroy();
 
   const net = await connectToArena({ name }).catch((err) => {
     hud.status = `failed to join: ${(err as Error).message}`;

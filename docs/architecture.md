@@ -44,7 +44,11 @@ packages/client/
   entities/           LocalPlayer, RemotePlayer, Unit, Module, Asteroid, Projectile, Wreckage
   render/             Pixi views (ships, units, modules, minimap, background,
                       wreckages, mining particles, heal tethers, build icons)
-  effects/            death burst, respawn pulse, explosions, beams, bullet pops, hull breakup, emote bubbles
+    fx.ts             all light, sparks and smoke, in two pooled batches
+    module-art.ts     how each part, core and hull outline is drawn, per level
+    bake.ts           drawings turned into textures, one per kind, color and level
+    showcase.ts       the ship behind the join screen
+  effects/            core blast, respawn pulse, explosions, beams, jumps, hull breakup, emote bubbles
   hud/                Svelte 5 components — Hud (root), StatsPanel, PlayerList, BuildHud,
                       JoinOverlay, RespawnOverlay, EventFeed (top-center toasts),
                       RadialEmoteMenu (right-drag wheel), DebugPanel, Status

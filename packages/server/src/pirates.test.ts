@@ -315,8 +315,10 @@ describe("the Dreadnought", () => {
     expect(boss.hasCore).toBe(true);
     expect(heard).not.toContain("a:hunted");
     expect(Math.hypot(boss.x - 9000, boss.y - 6000)).toBeLessThan(900);
-    w.bodyRefs.get("a")!.body.setTranslation({ x: 9000, y: 6000 }, true);
-    me.x = 9000;
+    // Well inside its territory, but clear of it: bumping into it is an attack.
+    const beside = { x: boss.x, y: boss.y + 600 };
+    w.bodyRefs.get("a")!.body.setTranslation(beside, true);
+    Object.assign(me, beside);
     run(2);
     expect(heard).not.toContain("a:hunted");
     provoke(w.state, w.ctx, id, "a");

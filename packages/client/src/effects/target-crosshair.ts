@@ -2,6 +2,7 @@ import { Container, Graphics } from "pixi.js";
 import type { Effect } from "./manager.js";
 
 const FADE_IN_SECONDS = 0.18;
+const LOCK_SECONDS = 0.35;
 const FADE_OUT_SECONDS = 0.35;
 /** Anchor briefly returns null while AOI streams a target re-add. The
  *  grace period rides those out so a transient null doesn't trigger
@@ -45,25 +46,21 @@ export function createTargetCrosshair(
   let fadeOutAt: number | null = null;
   let anchorLostFor = 0;
 
-  // The ring's geometry is fixed at construction — radius doesn't change
-  // frame-to-frame. Build the Pixi Graphics once; per-frame work then is
-  // just transform + alpha mutation, no clear()/stroke()/circle() rebuild.
-  ring.circle(0, 0, radius).stroke({ width: 1.5, color, alpha: 0.85 });
-  // Four short axis ticks just outside the ring — a classic reticle
-  // silhouette that reads at any zoom.
-  {
-    const tickIn = radius * 0.95;
-    const tickOut = radius * 1.18;
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2;
-      const cx = Math.cos(a);
-      const cy = Math.sin(a);
-      ring
-        .moveTo(cx * tickIn, cy * tickIn)
-        .lineTo(cx * tickOut, cy * tickOut)
-        .stroke({ width: 1.5, color, alpha: 0.85 });
-    }
+  // Four corners closing on the target and a pointer on each side, clear of
+  // its middle so what is being shot at stays readable.
+  const c = radius * 1.05;
+  const arm = Math.max(5, radius * 0.4);
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+    ring.moveTo(sx * c, sy * (c - arm)).lineTo(sx * c, sy * c).lineTo(sx * (c - arm), sy * c);
   }
+  ring.stroke({ width: 2, color, alpha: 0.95 });
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    const at = (out: number, side: number) =>
+      [Math.cos(a) * out - Math.sin(a) * side, Math.sin(a) * out + Math.cos(a) * side] as const;
+    ring.poly([...at(c * 0.98, 0), ...at(c * 0.98 + 6, -3.5), ...at(c * 0.98 + 6, 3.5)]);
+  }
+  ring.fill({ color, alpha: 0.95 });
 
   return {
     container,
@@ -104,7 +101,10 @@ export function createTargetCrosshair(
 
       container.x = lastX;
       container.y = lastY;
-      container.scale.set(1 + 0.08 * pulse);
+      // It swings in from wide and locks on.
+      const settle = Math.max(0, 1 - elapsed / LOCK_SECONDS) ** 3;
+      container.scale.set(1 + 0.05 * pulse + 1.4 * settle);
+      ring.rotation = settle * 1.6;
       container.alpha = steadyAlpha * envelope;
       return true;
     },
