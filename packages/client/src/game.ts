@@ -1323,6 +1323,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // for one frame after the mode flips off.
       for (const s of modules.values()) s.view.container.alpha = 1;
     }
+    const raises = hulls.of(net.sessionId).some((m) => m.kind === placing && m.finished && m.upgradesAt <= 0 && upgradeCost(m) !== null);
     hud.modeHint = recycling
       ? isTouch
         ? "Recycle · tap a module to reclaim it"
@@ -1333,8 +1334,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
         ? `Upgrade · ${isTouch ? "tap" : "click"} one of your cores`
         : placing
         ? isTouch
-          ? `Add ${moduleName(placing)} · tap, or drag across cells`
-          : `Add ${moduleName(placing)} · click or drag across cells · Esc when done`
+          ? `Add ${moduleName(placing)} · ${raises ? "tap yours to upgrade it" : "tap, or drag across cells"}`
+          : `Add ${moduleName(placing)} · click or drag across cells${raises ? ", or click yours to upgrade it" : ""} · Esc when done`
         : "";
 
     const owned: Record<string, number> = {};
