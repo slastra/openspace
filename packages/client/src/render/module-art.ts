@@ -39,9 +39,16 @@ export function drawModuleBody(kind: string, tint: number, level: number): Conta
 /** A fresh module as a drawing: what the build cards show. */
 export function drawModule(kind: string, tint: number): Container {
   const body = drawModuleBody(kind, tint, 1);
-  if (kind === "turret") body.addChild(drawTurretBarrel(tint, 1));
+  const barrel = BARRELS[kind];
+  if (barrel) body.addChild(barrel(tint, 1));
   return body;
 }
+
+/** Guns: the part that reaches past the cell, drawn over the whole ship. */
+export const BARRELS: Record<string, ((tint: number, level: number) => Container) | undefined> = {
+  turret: drawTurretBarrel,
+  cannon: drawCannonBarrel,
+};
 
 const BODIES: Record<string, (g: Graphics, m: Metal, level: number, tint: number) => void> = {
   hull: drawHull,
@@ -109,7 +116,7 @@ function drawTurretBase(g: Graphics, m: Metal) {
 }
 
 /** The part of a turret that aims: one barrel, two, then two heavy ones. */
-export function drawTurretBarrel(tint: number, level: number): Container {
+function drawTurretBarrel(tint: number, level: number): Container {
   const m = metal(tint);
   const g = new Graphics();
   const w = level > 2 ? 3.6 : 3;
@@ -132,11 +139,17 @@ export function drawTurretBarrel(tint: number, level: number): Container {
   return body;
 }
 
-/** One long barrel fixed to the bow: it only points where the ship does. */
-function drawCannon(g: Graphics, m: Metal, level: number) {
+/** The breech. */
+function drawCannon(g: Graphics, m: Metal) {
   g.roundRect(-13, -10.5, 17, 21, 2.5).fill({ color: m.raised }).stroke({ color: m.edge, width: 1, alpha: 0.8 });
   for (const y of [-6.5, 6.5]) g.rect(-10.5, y - 1.5, 11, 3);
   g.fill({ color: m.pit, alpha: 0.7 });
+}
+
+/** One long barrel fixed to the bow: it only points where the ship does. */
+function drawCannonBarrel(tint: number, level: number): Container {
+  const m = metal(tint);
+  const g = new Graphics();
   const w = 7 + level;
   g.rect(-4, -w / 2 - 1, 22, w + 2).fill({ color: m.pit });
   g.rect(-4, -w / 2, 21, w).fill({ color: m.edge });
@@ -145,6 +158,9 @@ function drawCannon(g: Graphics, m: Metal, level: number) {
   for (let i = 0; i < level; i++) g.rect(1 + i * 4.2, -w / 2 - 1.2, 2, w + 2.4);
   g.fill({ color: m.bold });
   g.rect(15.5, -w / 2 - 1.75, 3.5, w + 3.5).fill({ color: INK.hot });
+  const body = new Container();
+  body.addChild(g);
+  return body;
 }
 
 /** Coils forward, nozzle astern: a wide single, then two and three. */

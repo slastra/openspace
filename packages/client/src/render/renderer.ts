@@ -1,4 +1,4 @@
-import { Application, Container } from "pixi.js";
+import { Application, Container, RenderLayer } from "pixi.js";
 import { BACKGROUND_COLOR } from "@openspace/shared";
 import { Camera, createCamera } from "./camera.js";
 import { setBakeRenderer } from "./bake.js";
@@ -20,6 +20,10 @@ export interface Renderer {
   units: Container;
   /** Container for player ships and other entities, drawn over units. */
   entities: Container;
+  /** What is drawn over whole ships though it belongs to one part: gun
+   *  barrels, and over those the bars and pips. */
+  barrels: RenderLayer;
+  marks: RenderLayer;
   /** Glows, sparks and smoke, over the ships. */
   fx: Fx;
   /** Screen-space damage flash above the world, below the minimap. */
@@ -48,6 +52,12 @@ export async function createRenderer(host: HTMLElement): Promise<Renderer> {
   const units = new Container({ label: "units", isRenderGroup: true });
   // Sorted by zIndex so ships draw over modules regardless of spawn order.
   const entities = new Container({ label: "entities", sortableChildren: true });
+  // Over every part of a ship, its core included.
+  const barrels = new RenderLayer();
+  barrels.zIndex = 12;
+  const marks = new RenderLayer();
+  marks.zIndex = 13;
+  entities.addChild(barrels, marks);
   world.addChild(trails, units, entities);
   const fx = new Fx(world);
 
@@ -62,5 +72,5 @@ export async function createRenderer(host: HTMLElement): Promise<Renderer> {
   });
   camera.apply();
 
-  return { app, world, background, trails, units, entities, fx, vignette, camera };
+  return { app, world, background, trails, units, entities, barrels, marks, fx, vignette, camera };
 }

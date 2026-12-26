@@ -167,6 +167,8 @@ export class Hulls {
     hull.posedAt = "";
     hull.outlined = false;
     hull.container.addChild(m.view.container);
+    if (m.view.barrel) this.renderer.barrels.attach(m.view.barrel);
+    this.renderer.marks.attach(...m.view.marks);
   }
 
   remove(m: Module) {

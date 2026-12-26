@@ -2,11 +2,15 @@ import { Container, Graphics, Sprite, Text } from "pixi.js";
 import { isCoreType, HullCell, HullCore, HullPart, HullPose, MODULE_CELL, openCells } from "@openspace/shared";
 import { lighten, parseHexColor, shieldTint } from "./colors.js";
 import { bakedSprite, showBaked } from "./bake.js";
-import { drawDamage, drawModuleBody, drawTurretBarrel } from "./module-art.js";
+import { drawDamage, BARRELS, drawModuleBody } from "./module-art.js";
 import { CANVAS_FONT, CORE_COLOR, INK, VAGUE, meterColor } from "./palette.js";
 
 export interface ModuleView {
   container: Container;
+  /** A gun's barrel, which reaches over the parts around it. */
+  barrel: Container | null;
+  /** Bars and pips, which have to stay readable on top of that. */
+  marks: Container[];
   /** Update the HP bar (hidden at full HP). */
   setHp: (frac: number) => void;
   /** World angle of the moving part (turret barrel). No-op for the rest. */
@@ -53,13 +57,14 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
   const upright = new Container();
   container.addChild(body, upright);
   const deck = new Sprite();
-  const barrel = kind === "turret" ? new Sprite() : null;
+  const drawBarrel = BARRELS[kind];
+  const barrel = drawBarrel ? new Sprite() : null;
   let built = 0;
   const build = (level: number) => {
     if (level === built) return;
     built = level;
     showBaked(deck, `${kind}|${color}|${level}`, () => drawModuleBody(kind, tint, level));
-    if (barrel) showBaked(barrel, `barrel|${color}|${level}`, () => drawTurretBarrel(tint, level));
+    if (barrel && drawBarrel) showBaked(barrel, `barrel|${kind}|${color}|${level}`, () => drawBarrel(tint, level));
   };
   build(opts.level ?? 1);
   body.addChild(deck);
@@ -97,12 +102,15 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
   let drop = 0;
   const pointBarrel = () => {
     if (!barrel) return;
-    barrel.rotation = aim - hullRotation;
+    // A cannon is fixed to the bow.
+    if (kind === "turret") barrel.rotation = aim - hullRotation;
     barrel.position.set(-Math.cos(barrel.rotation) * kick * RECOIL, -Math.sin(barrel.rotation) * kick * RECOIL);
   };
   let building = false;
   return {
     container,
+    barrel,
+    marks: [pips, upright],
     setHp(frac) {
       hpBar?.set(frac);
       if (alarm) alarm.visible = frac < 0.5;
@@ -135,8 +143,7 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
       }
       if (kick <= 0) return;
       kick = Math.max(0, kick - dt * RECOIL_PER_SECOND);
-      if (barrel) pointBarrel();
-      else body.position.x = -kick * RECOIL * 0.6;
+      pointBarrel();
     },
     setCore(type, level) {
       drawCoreSign(sign, type, level);
