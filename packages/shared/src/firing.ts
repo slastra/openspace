@@ -4,7 +4,8 @@ import { shortestAngleDelta } from "./math.js";
 
 /**
  * Field of fire. A gun can't shoot through its own ship: every other cell of
- * the hull, the core included, casts a shadow on it. Angles are in the hull's
+ * the hull, the core included, casts a shadow on it, but for the low ones it
+ * can fire over (`firedOver`). Angles are in the hull's
  * frame, 0 being the bow, so a field only changes when the hull does.
  */
 export interface Shadow {
@@ -15,8 +16,11 @@ export interface Shadow {
   hi: number;
 }
 
+/** A cell of the hull; one with no kind blocks. */
+type Cell = HullCell & { kind?: string };
+
 /** The shadows the rest of a hull casts on a gun at (gx, gy). */
-export function shadowsOn(gun: HullCell, modules: Iterable<HullCell>): Shadow[] {
+export function shadowsOn(gun: HullCell, modules: Iterable<Cell>): Shadow[] {
   const out: Shadow[] = [];
   const cast = (gx: number, gy: number) => {
     const dx = gx - gun.gx;
@@ -35,7 +39,7 @@ export function shadowsOn(gun: HullCell, modules: Iterable<HullCell>): Shadow[] 
     out.push({ angle, lo, hi });
   };
   cast(0, 0);
-  for (const m of modules) cast(m.gx, m.gy);
+  for (const m of modules) if (!m.kind || !MODULE_KIND_META[m.kind]?.firedOver) cast(m.gx, m.gy);
   return out;
 }
 
@@ -57,7 +61,7 @@ const FIELD_STEPS = 72;
 
 /** The open stretches of a gun's field as [from, to] angles, for drawing.
  *  A gun fixed to the hull only covers its arc off the bow. */
-export function openField(gun: HullCell & { kind: string }, modules: Iterable<HullCell>): [number, number][] {
+export function openField(gun: HullCell & { kind: string }, modules: Iterable<Cell>): [number, number][] {
   const arc = MODULE_KIND_META[gun.kind]?.fireArc ?? Math.PI;
   const shadows = shadowsOn(gun, modules);
   const step = (2 * arc) / FIELD_STEPS;
@@ -73,7 +77,7 @@ export function openField(gun: HullCell & { kind: string }, modules: Iterable<Hu
 }
 
 /** Share of its field a gun can use, 0 to 1. */
-export function openShare(gun: HullCell & { kind: string }, modules: Iterable<HullCell>): number {
+export function openShare(gun: HullCell & { kind: string }, modules: Iterable<Cell>): number {
   const arc = MODULE_KIND_META[gun.kind]?.fireArc ?? Math.PI;
   return openField(gun, modules).reduce((sum, [from, to]) => sum + to - from, 0) / (2 * arc);
 }

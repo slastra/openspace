@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isShadowed, openShare, shadowsOn } from "./firing.js";
+import { MODULE_KIND_META } from "./modules.js";
 import { cellToWorld, firstCellHit } from "./hull.js";
 
 const HULL = [{ gx: 1, gy: 0 }, { gx: 2, gy: 0 }, { gx: 1, gy: 1 }, { gx: 0, gy: 1 }, { gx: -1, gy: 0 }, { gx: 2, gy: -1 }];
@@ -24,5 +25,13 @@ describe("field of fire", () => {
     expect(openShare({ gx: 2, gy: 0, kind: "turret" }, around)).toBe(0);
     expect(openShare({ gx: 1, gy: 0, kind: "cannon" }, [])).toBeCloseTo(1);
     expect(openShare({ gx: 1, gy: 0, kind: "cannon" }, [{ gx: 2, gy: 0 }])).toBe(0);
+  });
+
+  it("lets guns fire over a shield generator, and nothing else", () => {
+    for (const kind of Object.keys(MODULE_KIND_META)) {
+      const share = openShare({ gx: 1, gy: 0, kind: "cannon" }, [{ gx: 2, gy: 0, kind }]);
+      if (kind === "shield") expect(share).toBeCloseTo(1);
+      else expect(share).toBe(0);
+    }
   });
 });

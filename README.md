@@ -80,7 +80,7 @@ near an asteroid, and spend what they bring in on modules and drones.
   goes up at once, leaving a broken core for whoever gets there first. Ships fly
   over the debris. After five minutes the derelict falls apart by itself, and
   its core with it. A pirate usually wants some of it too.
-- **Guns can't shoot through your own ship.** Mount turrets on the outside and
+- **Guns can't shoot through your own ship**, except over a shield generator. Mount turrets on the outside and
   keep the cells ahead of a cannon clear. Placing one shows what it can hit.
   Turret shots burst among drones, so a few turrets can thin out a swarm.
 - **Ramming works.** Damage goes by speed, and the lighter ship takes more of

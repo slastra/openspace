@@ -7,6 +7,8 @@ import { MAX_SUB_CORES } from "./constants.js";
  * one cell of the hull grid (see hull.ts).
  */
 export interface ModuleKindMeta {
+  /** Sits low: the ship's own guns fire over it. Enemy shots still hit it. */
+  firedOver?: boolean;
   /** Mineral cost charged on placement. */
   cost: number;
   /** Starting HP. Damage flows through the standard `applyDamage` path. */
@@ -159,6 +161,7 @@ export const SHIELD_FILL_SECONDS = 4;
 /** Shield generator: a layer over the parts around it that comes back by itself
  *  between fights, for free. Two over the same part don't add up. */
 export const SHIELD: ModuleKindMeta = {
+  firedOver: true,
   upgradable: true,
   cost: 16,
   hp: 90,
