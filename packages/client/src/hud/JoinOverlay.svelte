@@ -132,7 +132,7 @@
       </div>
     </div>
     {/if}
-    <p class="hint">Launch a few miners first, then spend what they bring in on your ship.</p>
+    <footer class="hint">Launch a few miners first, then spend what they bring in on your ship.</footer>
   </form>
 </div>
 
@@ -168,7 +168,7 @@
     gap: 12px;
   }
   .panel {
-    padding: 30px 36px 22px;
+    padding: 30px 36px 0;
     width: min(680px, calc(100vw - 32px));
     box-sizing: border-box;
   }
@@ -278,18 +278,26 @@
     font-size: 11px;
     color: var(--text-dim);
   }
+  /* Runs edge to edge along the bottom of the card. */
   .hint {
-    margin: 20px 0 0;
+    margin: 24px -36px 0;
+    padding: 14px 36px;
+    background: var(--inset-bg);
+    border-top: 1px solid var(--line);
+    border-radius: 0 0 7px 7px;
     font-family: var(--font-ui);
     font-size: 11px;
-    color: var(--text-faint);
+    text-align: center;
+    text-wrap: balance;
+    color: var(--text-dim);
   }
   @media (--slim) {
     .panel {
-      padding: 22px 20px 18px;
+      padding: 22px 20px 0;
     }
     .controls,
-    .touch-help {
+    .touch-help,
+    .hint {
       margin-left: -20px;
       margin-right: -20px;
       padding-left: 20px;
