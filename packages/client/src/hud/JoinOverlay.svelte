@@ -19,45 +19,86 @@
     inputEl?.select();
   });
 
+  const keepFocus = (ev: Event) => ev.preventDefault();
+
   function submit(ev: Event) {
     ev.preventDefault();
     const trimmed = name.trim().slice(0, 16);
     onSubmit(trimmed.length > 0 ? trimmed : "Pilot");
   }
 
+  type Keys = ReadonlyArray<readonly [string, string]>;
   // What a first game takes. The build and drone cards show their own keys in
-  // play, so the rest waits behind "All controls".
-  const FIRST_KEYS: ReadonlyArray<readonly [string, string]> = [
+  // play, so the rest waits behind "All".
+  const BASICS: Keys = [
     ["[Mouse]", "Steer"],
     ["[Click]", "Attack or mine"],
-    ["[Space]", "Hold to charge a jump"],
+    ["[Space]", "Hold to jump"],
     ["[S]", "Launch a miner"],
-    ["[Q]", "Build more hull"],
+    ["[Q]", "Build hull"],
     ["[X]", "Recycle a part"],
   ];
-  const MOVE_KEYS: ReadonlyArray<readonly [string, string]> = [
-    ["[Mouse]", "Steer"],
-    ["[Click]", "Attack or mine"],
-    ["[Space]", "Hold to charge a jump"],
-    ["[Wheel]", "Zoom"],
-    ["[RightClick]", "Drag for emotes"],
-    ["[X]", "Recycle a part"],
-    ["[Esc]", "Cancel"],
-    ["[1]-[4]", "Repair a core"],
-    ["[I]", "Upgrade a core"],
-    ["[C]", "Heal with a core"],
-    ["[M]", "Mute"],
-    ["[N]", "Music on or off"],
+  // Three columns of about the same height.
+  const ALL: ReadonlyArray<ReadonlyArray<{ title: string; keys: Keys }>> = [
+    [
+      {
+        title: "Fly",
+        keys: [
+          ["[Mouse]", "Steer"],
+          ["[Click]", "Attack or mine"],
+          ["[Space]", "Hold to jump"],
+          ["[Wheel]", "Zoom"],
+          ["[RightClick]", "Drag for emotes"],
+        ],
+      },
+      {
+        title: "Sound",
+        keys: [
+          ["[M]", "Mute"],
+          ["[N]", "Music on or off"],
+        ],
+      },
+    ],
+    [
+      {
+        title: "Build",
+        keys: [
+          ["[Q]", "Hull"],
+          ["[W]", "Armor"],
+          ["[E]", "Turret"],
+          ["[R]", "Drone bay"],
+          ["[T]", "Medbay"],
+          ["[Y]", "Engine"],
+          ["[U]", "Cannon"],
+          ["[O]", "Shield"],
+          ["[X]", "Recycle"],
+          ["[Esc]", "Cancel"],
+        ],
+      },
+    ],
+    [
+      {
+        title: "Drones",
+        keys: [
+          ["[A]", "Rammer"],
+          ["[S]", "Miner"],
+          ["[D]", "Gunner"],
+          ["[F]", "Laser"],
+          ["[G]", "Repair"],
+          ["[H]", "Shielder"],
+        ],
+      },
+      {
+        title: "Cores",
+        keys: [
+          ["[1]-[4]", "Repair"],
+          ["[I]", "Upgrade"],
+          ["[C]", "Heal"],
+        ],
+      },
+    ],
   ];
   let showAll = $state(false);
-  const SPAWN_KEYS: ReadonlyArray<readonly [string, string]> = [
-    ["A", "Rammer"],
-    ["S", "Miner"],
-    ["D", "Gunner"],
-    ["F", "Laser"],
-    ["G", "Repair"],
-    ["H", "Shielder"],
-  ];
   const TOUCH_CONTROLS: ReadonlyArray<readonly [string, string]> = [
     ["Hold", "Steer toward your finger"],
     ["Tap", "Attack a ship or mine a rock"],
@@ -68,19 +109,9 @@
     ["Core", "Win one, repair it, place it"],
     ["Rank", "Tap to see other pilots"],
   ];
-  const BUILD_KEYS: ReadonlyArray<readonly [string, string]> = [
-    ["Q", "Hull"],
-    ["W", "Armor"],
-    ["E", "Turret"],
-    ["R", "Drone bay"],
-    ["T", "Medbay"],
-    ["Y", "Engine"],
-    ["U", "Cannon"],
-    ["O", "Shield generator"],
-  ];
 </script>
 
-<div class="scrim join">
+<div class="scrim join" class:still={!isTouch}>
   <form class="modal panel" onsubmit={submit}>
     <div class="brand">
       <h1 class="wordmark">open<span>space</span></h1>
@@ -113,50 +144,45 @@
           </div>
         {/each}
       </div>
-    {:else if !showAll}
-      <div class="first">
-        {#each FIRST_KEYS as [k, label] (k)}
-          <div class="row">
-            <span class="keys"><KeyText text={k} /></span>
-            <span class="label">{label}</span>
-          </div>
-        {/each}
-      </div>
     {:else}
-    <div class="controls">
-      <div class="col col-pilot">
-        <div class="hud-label heading">Pilot</div>
-        {#each MOVE_KEYS as [k, label] (k)}
-          <div class="row">
-            <span class="keys"><KeyText text={k} /></span>
-            <span class="label">{label}</span>
+      <section class="controls">
+        <div class="controls-head">
+          <span class="hud-label">Controls</span>
+          <!-- Clicking keeps the cursor in the name, so Enter still launches. -->
+          <div class="views" role="group" aria-label="Which controls to show" onpointerdown={keepFocus} onmousedown={keepFocus}>
+            <button type="button" aria-pressed={!showAll} onclick={() => (showAll = false)}>Basics</button>
+            <button type="button" aria-pressed={showAll} onclick={() => (showAll = true)}>All</button>
           </div>
-        {/each}
-      </div>
-      <div class="col col-build">
-        <div class="hud-label heading">Build</div>
-        {#each BUILD_KEYS as [k, label] (k)}
-          <div class="row">
-            <Key {k} />
-            <span class="label">{label}</span>
+        </div>
+        {#if showAll}
+          <div class="all">
+            {#each ALL as groups, i (i)}
+              <div class="col">
+                {#each groups as { title, keys } (title)}
+                  <div class="group">
+                    <div class="hud-label heading">{title}</div>
+                    {#each keys as [k, label] (k)}
+                      <div class="row">
+                        <span class="keys"><KeyText text={k} /></span>
+                        <span class="label">{label}</span>
+                      </div>
+                    {/each}
+                  </div>
+                {/each}
+              </div>
+            {/each}
           </div>
-        {/each}
-      </div>
-      <div class="col col-spawn">
-        <div class="hud-label heading">Drones</div>
-        {#each SPAWN_KEYS as [k, label] (k)}
-          <div class="row">
-            <Key {k} />
-            <span class="label">{label}</span>
+        {:else}
+          <div class="basics">
+            {#each BASICS as [k, label] (k)}
+              <div class="tile">
+                <span class="tile-key"><KeyText text={k} /></span>
+                <span class="tile-label">{label}</span>
+              </div>
+            {/each}
           </div>
-        {/each}
-      </div>
-    </div>
-    {/if}
-    {#if !isTouch}
-      <button type="button" class="more" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>
-        {showAll ? "Just the basics" : "All controls"}
-      </button>
+        {/if}
+      </section>
     {/if}
     <footer class="hint">Launch a few miners first, then spend what they bring in on your ship.</footer>
   </form>
@@ -179,6 +205,12 @@
       justify-content: flex-end;
       padding-right: 48px;
     }
+  }
+  /* The top stays put when the list of controls opens, so the switch stays
+   * under the cursor. Centered for the open one, about 620px tall. */
+  .join.still {
+    align-items: flex-start;
+    padding-top: max(16px, calc(50vh - 310px));
   }
   .touch-help {
     --key: 20px;
@@ -256,48 +288,88 @@
     outline: none;
     border-color: var(--text-dim);
   }
-  .first {
-    --key: 21px;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px 24px;
+  .controls {
     margin: 26px -36px 0;
-    padding: 22px 36px 0;
+    padding: 16px 36px 0;
     border-top: 1px solid var(--line);
   }
-  .first .label {
-    font-size: 12px;
-    color: var(--text);
+  .controls-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
   }
-  .more {
-    display: block;
-    margin: 18px auto 0;
-    padding: 6px 12px;
+  .views {
+    display: flex;
+    padding: 2px;
+    background: var(--inset-bg);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+  }
+  .views button {
+    padding: 4px 12px;
     background: none;
     border: 0;
-    border-radius: 4px;
+    border-radius: 3px;
     font-family: var(--font-ui);
     font-stretch: inherit;
     font-size: 11px;
     color: var(--text-dim);
-    text-decoration: underline;
-    text-decoration-color: var(--text-faint);
-    text-underline-offset: 4px;
     cursor: pointer;
+    transition:
+      background 120ms ease,
+      color 120ms ease;
   }
-  .more:hover {
+  .views button:hover {
     color: var(--text-strong);
   }
-  .controls {
+  .views button[aria-pressed="true"] {
+    background: var(--line-strong);
+    color: var(--accent-hi);
+  }
+  .views button:focus-visible {
+    outline: 1px solid var(--text-dim);
+    outline-offset: 1px;
+  }
+  /* Tiles like the build cards: the key, and what it does under it. */
+  .basics {
+    --key: 26px;
     display: grid;
-    grid-template-columns: 1.3fr 1.15fr 0.9fr;
-    gap: 22px;
-    margin: 26px -36px 0;
-    padding: 20px 36px 0;
-    border-top: 1px solid var(--line);
-    text-align: left;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 16px 6px 13px;
+    background: var(--inset-bg);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+  }
+  .tile-key {
+    display: flex;
+    height: var(--key);
+  }
+  .tile-label {
+    font-family: var(--font-ui);
+    font-size: 11px;
+    text-align: center;
+    color: var(--text);
+  }
+  .all {
+    --key: 20px;
+    display: grid;
+    grid-template-columns: 1.25fr 1fr 1fr;
+    gap: 28px;
   }
   .col {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .group {
     display: flex;
     flex-direction: column;
     gap: 7px;
@@ -312,17 +384,20 @@
     align-items: center;
     gap: 10px;
   }
-  .controls {
-    --key: 21px;
-  }
+  /* As wide as the widest in the column, so the words line up. */
   .keys {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    gap: 4px;
-    min-width: 60px;
+    gap: 3px;
+    min-width: 32px;
     font-size: 11px;
     color: var(--text-dim);
+  }
+  .col:first-child .keys {
+    min-width: 48px;
+  }
+  .col:last-child .keys {
+    min-width: 54px;
   }
   /* What a finger does: words, not keys. */
   .gesture {
@@ -355,7 +430,6 @@
       padding: 22px 20px 0;
     }
     .controls,
-    .first,
     .touch-help,
     .hint {
       margin-left: -20px;
@@ -363,10 +437,10 @@
       padding-left: 20px;
       padding-right: 20px;
     }
-    .controls {
+    .all {
       grid-template-columns: 1fr 1fr;
     }
-    .col-pilot {
+    .col:first-child {
       grid-column: 1 / -1;
     }
     .tagline {
