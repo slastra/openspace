@@ -26,15 +26,16 @@
   // controls a new player needs before their first match.
   const MOVE_KEYS: ReadonlyArray<readonly [string, string]> = [
     ["Mouse", "Steer"],
-    ["Click", "Attack a ship, or mine a rock"],
-    ["Hold Space", "Charge a jump, release to go. Long ones go in blind"],
-    ["Right-drag", "Emote wheel"],
-    ["I / C", "Place a captured core, or repair with it"],
-    ["X", "Recycle module"],
-    ["Esc", "Cancel placement"],
+    ["Click", "Attack or mine"],
+    ["Hold Space", "Charge a jump"],
+    ["Right-drag", "Emotes"],
+    ["I", "Place a core"],
+    ["C", "Repair with a core"],
+    ["X", "Recycle"],
+    ["Esc", "Cancel"],
     ["Wheel", "Zoom"],
-    ["M", "Mute sound"],
-    ["F1", "Debug overlay"],
+    ["M", "Mute"],
+    ["F1", "Debug"],
   ];
   const SPAWN_KEYS: ReadonlyArray<readonly [string, string]> = [
     ["A", "Rammer"],
@@ -45,13 +46,13 @@
     ["H", "Shielder"],
   ];
   const TOUCH_CONTROLS: ReadonlyArray<readonly [string, string]> = [
-    ["Hold", "Touch and hold anywhere to steer toward your finger"],
-    ["Tap", "Tap a ship to attack it, or an asteroid to mine it. Pirates are neutral until you do"],
-    ["Pinch", "Zoom in and out"],
-    ["Cards", "Tap a module, then tap a cell on your ship, or drag across several. Hold a drone card to keep spawning."],
-    ["Jump", "Hold to charge and call your drones in, release to jump the way you're steering"],
-    ["Core", "Kill a pilot or the Dreadnought and grab the core. Place it to grow, or repair with it"],
-    ["Rank", "Tap your rank to see the other pilots"],
+    ["Hold", "Steer toward your finger"],
+    ["Tap", "Attack a ship or mine a rock"],
+    ["Pinch", "Zoom"],
+    ["Cards", "Pick one, then tap your ship"],
+    ["Jump", "Hold to charge, release to go"],
+    ["Core", "Won from kills. Grow or repair"],
+    ["Rank", "See the other pilots"],
   ];
   const BUILD_KEYS: ReadonlyArray<readonly [string, string]> = [
     ["Q", "Hull"],
