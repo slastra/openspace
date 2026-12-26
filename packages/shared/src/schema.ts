@@ -152,6 +152,8 @@ export const Asteroid = schema(
     maxHp: t.uint16().default(0),
     resourceValue: t.uint32().default(0),
     lastHitBy: t.string().default(""),
+    /** The mother lode: can't be mined, only held (server/src/lode.ts). */
+    rich: t.boolean().default(false),
   },
   "Asteroid",
 );

@@ -67,6 +67,7 @@ function focusAsteroidFor(unit: Unit, state: ArenaState): Asteroid | null {
   const owner = state.players.get(unit.ownerId);
   if (!owner || !owner.focusTargetId) return null;
   const a = state.asteroids.get(owner.focusTargetId);
+  if (a?.rich) return null;
   return a && a.hp > 0 && inControlRange(owner, a) ? a : null;
 }
 

@@ -27,6 +27,9 @@ export type SfxName =
   | "charge"
   | "jump"
   | "jumpReady"
+  | "lode"
+  | "claim"
+  | "contest"
   | "click";
 
 interface PlayOpts {
@@ -61,6 +64,9 @@ const RULES: Record<SfxName, { gap: number; gain: number }> = {
   charge: { gap: 110, gain: 0.16 },
   jump: { gap: 120, gain: 0.5 },
   jumpReady: { gap: 300, gain: 0.14 },
+  lode: { gap: 1000, gain: 0.3 },
+  claim: { gap: 400, gain: 0.26 },
+  contest: { gap: 600, gain: 0.24 },
   click: { gap: 40, gain: 0.12 },
 };
 
@@ -272,6 +278,19 @@ const RECIPES: Record<SfxName, Recipe> = {
   jumpReady: (c, o, _n, t) => {
     tone(c, o, t, "triangle", 440, 440, 0.09, 0.6);
     tone(c, o, t + 0.07, "triangle", 880, 880, 0.14, 0.5);
+  },
+  // The mother lode turning up: a slow rise, so it isn't taken for an alarm.
+  lode: (c, o, _n, t) => {
+    [392, 523, 784].forEach((f, i) => tone(c, o, t + i * 0.13, "triangle", f, f, 0.42, 0.6));
+    tone(c, o, t + 0.26, "sine", 1568, 1568, 0.5, 0.2);
+  },
+  claim: (c, o, _n, t) => {
+    tone(c, o, t, "triangle", 523, 523, 0.12, 0.6);
+    tone(c, o, t + 0.09, "triangle", 784, 784, 0.22, 0.6);
+  },
+  contest: (c, o, _n, t) => {
+    tone(c, o, t, "sawtooth", 294, 277, 0.14, 0.5);
+    tone(c, o, t + 0.13, "sawtooth", 233, 220, 0.2, 0.5);
   },
   click: (c, o, _n, t) => tone(c, o, t, "square", 1800, 1200, 0.025, 0.4),
 };

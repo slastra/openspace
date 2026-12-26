@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  LODE_RADIUS,
+  LODE_RING,
   MODULE_KIND_META,
   type Player,
   STARTING_SUPPLY_CAP,
@@ -15,7 +17,7 @@ import { provoke } from "./grudges.js";
 import { hullOf } from "./simulation.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
-function hire(w: TestWorld) {
+function hire(w: TestWorld, lode: { x: number; y: number } | null = null) {
   const heard: string[] = [];
   const pirates = new Pirates({
     state: w.state,
@@ -28,6 +30,7 @@ function hire(w: TestWorld) {
     addDrone: (ship, kind) => void w.addUnit(ship.id, kind, ship.x, ship.y),
     queueOf: (id) => w.inputQueues.get(id),
     freeSlots: () => 10,
+    lode: () => lode,
     tell: (id, e) => heard.push(`${id}:${e.kind}`),
   });
   const run = (seconds: number) => {
@@ -163,6 +166,27 @@ describe("Pirates", () => {
     expect(heard.filter((h) => h === "a:hunted").length).toBeGreaterThan(0);
     expect(foe.crashCount).toBeGreaterThan(1); // and it comes back for more
     expect([...w.state.modules.values()].some((m) => m.ownerId === "a" && m.hp < m.maxHp) || me.hp < me.maxHp).toBe(true);
+  });
+});
+
+describe("the mother lode", () => {
+  it("draws one pirate into its ring, which still leaves pilots be", async () => {
+    const w = await createTestWorld();
+    const at = { x: 9000, y: 6000 };
+    w.addAsteroid(at.x, at.y, LODE_RADIUS, 1e6);
+    const { pirates, run } = hire(w, at);
+    w.addPlayer("a", 9000, 6350);
+    const ids = [1, 2].map((i) => pirates.spawn(60, PIRATE_STYLES[i]!, { x: 6500 - i * 300, y: 6000 })!);
+    run(22);
+    const inside = ids.filter((id) => {
+      const p = w.state.players.get(id);
+      return p && Math.hypot(p.x - at.x, p.y - at.y) < LODE_RING;
+    });
+    expect(inside).toContain(ids[0]); // the other may drift by, but has no business there
+    expect(w.state.players.get(ids[0]!)!.foes).toBe("");
+    run(8); // and it stays there
+    const p = w.state.players.get(ids[0]!)!;
+    expect(Math.hypot(p.x - at.x, p.y - at.y)).toBeLessThan(LODE_RING);
   });
 });
 

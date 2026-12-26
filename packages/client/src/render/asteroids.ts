@@ -30,6 +30,8 @@ const PALETTES: { weight: number; palette: RockPalette }[] = [
   // Slightly green-gray, like weathered stone.
   { weight: 2.5, palette: { lit: 0x99a2a3, shade: 0x687173, pit: 0x52595b } },
 ];
+/** The mother lode, in the color of minerals. */
+const RICH: RockPalette = { lit: 0xe8b589, shade: 0xa9764f, pit: 0x85593a };
 const PALETTE_WEIGHT = PALETTES.reduce((s, p) => s + p.weight, 0);
 
 /** Angle toward the light (top-left). */
@@ -62,9 +64,10 @@ interface Crater {
  * `radius` is the rock's full size. `setHp` scales the whole rock down as it
  * is mined, in step with the server's collider.
  */
-export function createAsteroidView(radius: number, seed: number): AsteroidView {
+export function createAsteroidView(radius: number, seed: number, rich = false): AsteroidView {
   const rng = mulberry32(seed);
-  const palette = pickPalette(rng());
+  const roll = rng();
+  const palette = rich ? RICH : pickPalette(roll);
   const container = new Container();
 
   const rock = new Graphics();
@@ -79,6 +82,7 @@ export function createAsteroidView(radius: number, seed: number): AsteroidView {
 
   const hpBar = createHealthBar(Math.min(radius * 1.5, 160));
   hpBar.container.position.set(0, -radius - 8);
+  hpBar.container.visible = !rich; // the ring shows what is left
   container.addChild(hpBar.container);
 
   return {

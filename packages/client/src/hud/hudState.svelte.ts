@@ -82,6 +82,8 @@ class HudState {
 
   /** Points at the pilot's own wreck while it is off screen. */
   wreckPointer = $state<WreckPointer | null>(null);
+  /** The way to the mother lode while it is off screen. */
+  lodePointer = $state<LodePointer | null>(null);
 
   /** Of those, the drones outside the ship right now. */
   launchedCounts = $state<Record<string, number>>({});
@@ -271,6 +273,15 @@ export interface WreckPointer {
   /** World units, rounded. */
   distance: number;
   secondsLeft: number;
+}
+
+export interface LodePointer {
+  /** Direction from the ship, radians. */
+  angle: number;
+  /** World units, rounded. */
+  distance: number;
+  /** Who has it, or when it opens. */
+  status: string;
 }
 
 /** Why a build card is greyed out. */

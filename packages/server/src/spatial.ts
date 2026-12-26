@@ -221,7 +221,7 @@ export function gridNearestAsteroid(
   let best: Asteroid | null = null;
   let bestD2 = radius * radius;
   grid.forEachInRadius(x, y, radius, (a) => {
-    if (a.hp <= 0) return;
+    if (a.hp <= 0 || a.rich) return;
     const dx = a.x - x;
     const dy = a.y - y;
     const d2 = dx * dx + dy * dy;

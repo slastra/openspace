@@ -106,6 +106,8 @@ export interface AsteroidSnapshot {
   maxHp: number;
   resourceValue: number;
   lastHitBy: string;
+  /** The mother lode. */
+  rich: boolean;
   serverTime: number;
 }
 
@@ -458,6 +460,7 @@ function toAsteroidSnapshot(
     maxHp: a.maxHp,
     resourceValue: a.resourceValue,
     lastHitBy: a.lastHitBy,
+    rich: a.rich,
     serverTime,
   };
 }

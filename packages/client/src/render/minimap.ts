@@ -69,6 +69,9 @@ export class Minimap {
       .stroke({ color: VAGUE.visual, width: 1, alpha: 1 });
   }
 
+  /** The mother lode, or null while there is none. `color` is its holder's. */
+  lode: { x: number; y: number; color: number } | null = null;
+
   /** Note where the Dreadnought was just reported. */
   markBoss(x: number, y: number) {
     this.boss = { x, y, at: performance.now() };
@@ -126,6 +129,14 @@ export class Minimap {
     for (const r of remotes) {
       if (r.hp <= 0) continue;
       d.circle(mx(r.renderedX), my(r.renderedY), 2.5).fill({ color: parseHexColor(r.color), alpha: r.peaceful ? 0.45 : 0.95 });
+    }
+
+    if (this.lode) {
+      const lx = mx(this.lode.x);
+      const ly = my(this.lode.y);
+      const pulse = 0.5 + 0.5 * Math.sin(now / 420);
+      d.circle(lx, ly, 6 + pulse * 1.5).stroke({ color: this.lode.color, width: 1.25, alpha: 0.95 - pulse * 0.35 });
+      d.poly([lx, ly - 3.2, lx + 3.2, ly, lx, ly + 3.2, lx - 3.2, ly]).fill({ color: INK.mineral });
     }
 
     if (this.boss && now - this.boss.at < BOSS_STALE_MS) {

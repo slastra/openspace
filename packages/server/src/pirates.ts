@@ -25,6 +25,8 @@ import {
   firstCellHit,
   hullDragFactor,
   isGun,
+  LODE_RADIUS,
+  LODE_RING,
   isPirate,
   jumpRange,
   openCells,
@@ -54,6 +56,8 @@ export interface PirateHost {
   queueOf(id: string): PlayerInput[] | undefined;
   /** Ship slots nobody holds. */
   freeSlots(): number;
+  /** Where the mother lode is, while there is one. */
+  lode(): Point | null;
   tell(playerId: string, event: GameEvent): void;
 }
 
@@ -146,6 +150,12 @@ const LEASH_SECONDS = 30;
 const SATED_LEAVES_AT = 1900;
 const RETHINK_TICKS = 12;
 const EDGE_MARGIN = 700;
+/** How much room it leaves pilots there. */
+const CLAIMANT_SPACING = 30;
+/** How fast it goes round once it is there. */
+const CLAIMANT_THROTTLE = 0.3;
+/** A pirate this near the mother lode may go for it. */
+const CLAIM_RANGE = 9000;
 /** Clear space pirates like to keep between each other's hulls, */
 const PACK_SPACING = 160;
 /** and between theirs and a rock. */
@@ -390,6 +400,8 @@ export class Pirates {
   private nextSpawnAt = 0;
   private nextBossAt = 0;
   private bossId = "";
+  /** The one that has gone to sit on the mother lode. */
+  private claimantId = "";
   private tick = 0;
 
   constructor(
@@ -431,6 +443,7 @@ export class Pirates {
     }
 
     this.runBoss(pilots, now);
+    this.pickClaimant();
 
     for (const brain of [...this.brains.values()]) {
       const ship = state.players.get(brain.id);
@@ -445,7 +458,7 @@ export class Pirates {
         continue;
       }
       const near = nearest(ship, pilots);
-      if (near.distance > LEASH_RANGE && !brain.post) {
+      if (near.distance > LEASH_RANGE && !brain.post && brain.id !== this.claimantId) {
         brain.lonelySince ||= now;
         if (now - brain.lonelySince > LEASH_SECONDS * 1000) {
           this.remove(brain.id);
@@ -455,6 +468,27 @@ export class Pirates {
       if ((this.tick + brain.phase) % RETHINK_TICKS === 0) this.rethink(brain, ship, pilots, now);
       if (!this.brains.has(brain.id)) continue;
       this.fly(brain, ship, now);
+    }
+  }
+
+  /** While there is a mother lode, the nearest free pirate goes for it. */
+  private pickClaimant() {
+    const lode = this.host.lode();
+    if (!lode) {
+      this.claimantId = "";
+      return;
+    }
+    if (this.brains.has(this.claimantId) && !this.brains.get(this.claimantId)!.sated) return;
+    this.claimantId = "";
+    let closest = CLAIM_RANGE;
+    for (const brain of this.brains.values()) {
+      const ship = this.host.state.players.get(brain.id);
+      if (!ship || ship.hp <= 0 || brain.post || brain.sated || brain.preyId) continue;
+      const d = Math.hypot(ship.x - lode.x, ship.y - lode.y);
+      if (d >= closest) continue;
+      closest = d;
+      this.claimantId = brain.id;
+      brain.goal = { x: ship.x, y: ship.y };
     }
   }
 
@@ -684,6 +718,14 @@ export class Pirates {
     const next = held && foes.includes(held) && inReach(held) ? held : foes.find(inReach);
     brain.preyId = next?.id ?? "";
     if (next) return;
+    const lode = brain.id === this.claimantId ? this.host.lode() : null;
+    if (lode) {
+      // Round the rock, well inside the ring.
+      const angle = Math.atan2(ship.y - lode.y, ship.x - lode.x) + brain.spin * 0.7;
+      const d = Math.min(LODE_RING * 0.8, LODE_RADIUS + this.host.hullOf(brain.id).radius + ROCK_SPACING + 40);
+      brain.goal = { x: lode.x + Math.cos(angle) * d, y: lode.y + Math.sin(angle) * d };
+      return;
+    }
     // At peace: drift between spots near whoever is around.
     if (Math.hypot(brain.goal.x - ship.x, brain.goal.y - ship.y) < 200) {
       const around = nearest(ship, pilots).ship ?? ship;
@@ -772,6 +814,8 @@ export class Pirates {
     // A rammer eases off to turn onto its prey and to stay on it, where at
     // full speed it would sail past and have to come round again.
     let throttle = prey || brain.sated ? 1 : CRUISE;
+    const lode = brain.id === this.claimantId && !prey ? this.host.lode() : null;
+    if (lode) throttle = Math.hypot(ship.x - lode.x, ship.y - lode.y) < LODE_RING * 0.85 ? CLAIMANT_THROTTLE : 1;
     if (prey && !wedged && !brain.desperate && brain.style.tactic === "ram" && now >= brain.fleeUntil) {
       const d = Math.hypot(prey.x - ship.x, prey.y - ship.y);
       const near = clamp((d - brain.style.range) / 200, 0, 1);
@@ -819,7 +863,9 @@ export class Pirates {
     }
 
     if (!prey) {
-      for (const p of this.pilots()) if (p.hp > 0) consider(p, reach + this.host.hullOf(p.id).radius + POLITE_SPACING, 2);
+      // One sitting on the mother lode gives way, but not its place.
+      const spacing = brain.id === this.claimantId ? CLAIMANT_SPACING : POLITE_SPACING;
+      for (const p of this.pilots()) if (p.hp > 0) consider(p, reach + this.host.hullOf(p.id).radius + spacing, 2);
     }
 
     let best = want;

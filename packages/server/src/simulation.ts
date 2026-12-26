@@ -1697,7 +1697,7 @@ function mineWithShips(state: ArenaState, ctx: SimContext) {
     const hull = hullOf(ctx, sessionId);
     const query = hull.radius + MAX_ASTEROID_RADIUS + PLAYER_MINING_REACH;
     grids.asteroids.forEachInRadius(player.x, player.y, query, (asteroid) => {
-      if (asteroid.hp <= 0) return;
+      if (asteroid.hp <= 0 || asteroid.rich) return;
       const reach = asteroidRadius(asteroid.radius, asteroid.hp, asteroid.maxHp) + PLAYER_MINING_REACH;
       if (!hullReaches(player, hull.modules, asteroid.x, asteroid.y, reach)) return;
       const damage = Math.min(asteroid.hp, PLAYER_MINING_DPS * TICK_DT);

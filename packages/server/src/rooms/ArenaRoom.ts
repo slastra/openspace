@@ -18,6 +18,8 @@ import {
   DesignateTargetMessage,
   DEV_SANDBOX_CREDITS,
   DEV_SANDBOX_SUPPLY_CAP,
+  LODE_POOL,
+  LODE_RADIUS,
   LeaderboardEntry,
   MAX_PLAYERS_PER_ROOM,
   MAX_UNITS_PER_PLAYER,
@@ -77,6 +79,7 @@ import {
   takeLowestFreeSlot,
 } from "../simulation.js";
 import { createTickGrids } from "../spatial.js";
+import { Lode } from "../lode.js";
 import { Pirates } from "../pirates.js";
 import { recomputeViews } from "../views.js";
 
@@ -156,6 +159,27 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     pendingEvents: [],
   };
 
+  private lode = new Lode({
+    state: this.state,
+    isClear: (x, y, radius) => this.isAsteroidPlacementClear(x, y, radius),
+    addRock: (x, y) => {
+      const rock = this.addAsteroid(x, y, LODE_RADIUS, LODE_POOL);
+      rock.rich = true;
+      return rock;
+    },
+    removeRock: (id) => {
+      const ref = this.bodyRefs.get(id);
+      if (ref) removeBody(this.physics, ref);
+      this.bodyRefs.delete(id);
+      this.state.asteroids.delete(id);
+    },
+    pay: (id, minerals) => {
+      const { creditAccrual } = this.simCtx;
+      creditAccrual.set(id, (creditAccrual.get(id) ?? 0) + minerals);
+    },
+    announce: (event) => this.broadcast("event", event),
+  });
+
   private pirates = new Pirates({
     state: this.state,
     hullOf: (id) => hullOf(this.simCtx, id),
@@ -175,6 +199,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     },
     queueOf: (id) => this.inputQueues.get(id),
     freeSlots: () => this.freeOwnerBits.length,
+    lode: () => this.lode.place,
     tell: (playerId, event) => this.clients.find((c) => c.sessionId === playerId)?.send("event", event),
   });
 
@@ -296,7 +321,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         return;
       }
       const asteroid = this.state.asteroids.get(payload.targetId);
-      if (asteroid && asteroid.hp > 0) {
+      if (asteroid && asteroid.hp > 0 && !asteroid.rich) {
         player.focusTargetId = payload.targetId;
         return;
       }
@@ -523,6 +548,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     // timer jitter as speed changes.
     const now = this.simEpochMs + (tick + 1) * TICK_MS;
     this.state.serverTime = now;
+    this.lode.update();
     if (PIRATES) this.pirates.update();
     const result = simulateTick(
       this.state,
@@ -637,16 +663,18 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         break;
       }
     }
-    if (!placed) return;
+    if (placed) this.addAsteroid(x, y, tier.radius, tier.hp);
+  }
 
+  private addAsteroid(x: number, y: number, radius: number, hp: number): Asteroid {
     const asteroid = new Asteroid();
     asteroid.id = `a${++this.asteroidCounter}`;
     asteroid.x = Math.round(x);
     asteroid.y = Math.round(y);
-    asteroid.radius = tier.radius;
-    asteroid.hp = tier.hp;
-    asteroid.maxHp = tier.hp;
-    asteroid.resourceValue = Math.round(tier.hp * CREDITS_PER_ASTEROID_HP);
+    asteroid.radius = radius;
+    asteroid.hp = hp;
+    asteroid.maxHp = hp;
+    asteroid.resourceValue = Math.round(hp * CREDITS_PER_ASTEROID_HP);
     asteroid.lastHitBy = "";
     this.state.asteroids.set(asteroid.id, asteroid);
 
@@ -654,9 +682,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       entityId: asteroid.id,
       x,
       y,
-      radius: tier.radius,
+      radius,
     });
     this.bodyRefs.set(asteroid.id, ref);
+    return asteroid;
   }
 
   private modulesOf(ownerId: string): Module[] {
