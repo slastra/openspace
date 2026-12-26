@@ -103,6 +103,16 @@ describe("carrier drones", () => {
     expect(deployed(w) * UNIT_KIND_META.gunner!.supplyCost).toBe(ship.supplyCap);
   });
 
+  it("escorts launch on an attack order at a target attackers would go for", async () => {
+    const { w, ship } = await carrier("laser", 2);
+    const foe = w.addPlayer("pirate:1", 3800, 3000);
+    seconds(w, 2);
+    expect(deployed(w)).toBe(0); // peaceful, and too far to guard against
+    ship.focusTargetId = foe.id;
+    seconds(w, 2);
+    expect(deployed(w)).toBe(2);
+  });
+
   it("escorts hold formation near an enemy and leave when it does", async () => {
     const { w } = await carrier("shielder", 6);
     for (const gx of [-1, 1]) w.addModule("a", "bay", gx, 0);

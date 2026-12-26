@@ -41,9 +41,10 @@ export const CONTROL_RANGE = 900;
 /** Attackers launch at enemies this far beyond their own aggro radius: that
  *  radius is measured from a drone, and here the ship does the looking. */
 const LAUNCH_REACH = 250;
-/** Escorts launch while an enemy is within this distance of the ship. */
+/** Escorts launch while an enemy is within this distance of the ship, or on an
+ *  attack order, which reaches as far as it does for attackers. */
 const ESCORT_RANGE = 700;
-/** How long escorts stay out after the last enemy leaves that range. */
+/** How long escorts stay out once neither is true. */
 const ESCORT_LINGER_MS = 2500;
 
 /** A drone needs this much HP to launch, */
@@ -119,7 +120,7 @@ export function runCarriers(
     const hull = hullOf(ownerId);
     const docks = dockPoints(ship, hull);
     const contacts = scan(state, ship, hull, ctx);
-    if (contacts.enemyDistance <= ESCORT_RANGE) {
+    if (contacts.focus || contacts.enemyDistance <= ESCORT_RANGE) {
       carrier.escortUntil = Math.max(carrier.escortUntil, state.serverTime + ESCORT_LINGER_MS);
     }
     const escorting = state.serverTime < carrier.escortUntil;
