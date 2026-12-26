@@ -497,6 +497,7 @@ describe("bookkeeping", () => {
     const victim = w.addPlayer("a", 3000, 3000);
     w.addPlayer("b", 5000, 5000);
     victim.credits = 0;
+    victim.invested = 100;
     w.tick();
     w.ctx.lastAttackerByVictim.set("a", "b");
     victim.hp = 0;

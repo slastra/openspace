@@ -6,7 +6,7 @@
   <div class="banner status">{hud.status}</div>
 {/if}
 {#if hud.modeHint}
-  <div class="banner mode">{hud.modeHint}</div>
+  <div class="banner mode" class:second={hud.status}>{hud.modeHint}</div>
 {/if}
 
 <style>
@@ -41,6 +41,8 @@
   .mode {
     border: 1px solid var(--line-strong);
     color: var(--text);
+  }
+  .second {
     /* Shift down if both banners are visible. */
     margin-top: 36px;
   }

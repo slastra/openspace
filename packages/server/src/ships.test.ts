@@ -1,6 +1,6 @@
-import { useCore } from "./simulation.js";
+import { upgradeCore, useCore } from "./simulation.js";
 import { describe, expect, it } from "vitest";
-import { MODULE_CELL, type Player, cellToWorld } from "@openspace/shared";
+import { CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld } from "@openspace/shared";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
 const ARM = [1, 2, 3];
@@ -192,6 +192,7 @@ describe("captured cores", () => {
   async function killed(id: string, by?: string) {
     const w = await createTestWorld();
     const ship = w.addPlayer(id, 6000, 6000);
+    ship.invested = CORE_DROP_WORTH;
     const me = w.addPlayer("a", 9000, 6000);
     if (by) w.ctx.lastAttackerByVictim.set(id, by);
     const sink = () => {
@@ -216,6 +217,13 @@ describe("captured cores", () => {
     }
   });
 
+  it("don't come from a bare ship", async () => {
+    const { ship, sink, wreck } = await killed("b", "a");
+    ship.invested = CORE_DROP_WORTH - 1;
+    sink();
+    expect(wreck()?.core ?? false).toBe(false);
+  });
+
   it("go to whoever claims the wreck, one at a time", async () => {
     const { me, ship, sink, claim, wreck } = await killed("b", "a");
     ship.credits = 40;
@@ -238,7 +246,7 @@ describe("captured cores", () => {
     expect(ship.hasCore).toBe(false);
   });
 
-  it("repair the whole ship, and are kept when nothing is hurt", async () => {
+  it("heal the ship by a set amount, and are kept when nothing is hurt", async () => {
     const w = await createTestWorld();
     const ship = w.addPlayer("a", 6000, 6000);
     const armor = w.addModule("a", "armor", 1, 0);
@@ -251,5 +259,122 @@ describe("captured cores", () => {
     armor.hp = 5;
     expect(useCore(w.state, w.ctx, "a")).toBe(true);
     expect([ship.hp, armor.hp, ship.hasCore]).toEqual([ship.maxHp, armor.maxHp, false]);
+
+    // A big ship gets the same amount, shared out.
+    const rest = [2, 3].map((x) => w.addModule("a", "armor", x, 0));
+    for (const y of [1, -1, 2, -2]) rest.push(w.addModule("a", "armor", 0, y));
+    w.tick();
+    ship.hasCore = true;
+    for (const m of rest) m.hp = 40;
+    useCore(w.state, w.ctx, "a");
+    expect(rest.reduce((sum, m) => sum + m.hp - 40, 0)).toBeCloseTo(CORE_HEAL, -1);
+  });
+});
+
+describe("core types", () => {
+  /** A ship with a sub core of this type and level at 2,0. */
+  async function withCore(type: CoreType, level: number) {
+    const w = await createTestWorld();
+    const ship = w.addPlayer("a", 6000, 6000);
+    w.addModule("a", "hull", 1, 0);
+    const core = w.addModule("a", "subcore", 2, 0);
+    Object.assign(core, { core: type, level });
+    w.tick();
+    return { w, ship, core };
+  }
+
+  it("give more with each level, up to the last, and need a broken core for it", async () => {
+    for (const type of CORE_TYPES) {
+      const { w, ship, core } = await withCore(type, 1);
+      const seen = [coreBonus([core], type)];
+      expect(upgradeCore(w.state, "a", core.id)).toBe(false);
+      for (let i = 0; i < 3; i++) {
+        ship.hasCore = true;
+        upgradeCore(w.state, "a", core.id);
+        seen.push(coreBonus([core], type));
+      }
+      expect(core.level).toBe(3);
+      expect(ship.hasCore).toBe(true); // the one too many is kept
+      expect(seen[1]).toBeGreaterThan(seen[0]!);
+      expect(seen[2]).toBeGreaterThan(seen[1]!);
+      expect(seen[3]).toBe(seen[2]);
+    }
+  });
+
+  it("do nothing until built, and start at level 1", async () => {
+    const { w, core } = await withCore("fury", 0);
+    core.completesAt = w.state.serverTime + 100;
+    expect(coreBonus([core], "fury")).toBe(0);
+    for (let i = 0; i < 6; i++) w.tick();
+    expect(core.level).toBe(1);
+  });
+
+  it("don't add up, and only reach their own circle", async () => {
+    const at = (gx: number, level: number) => ({ gx, gy: 0, core: "bastion", level });
+    expect(coreBonus([at(0, 1), at(1, 3), at(2, 1)], "bastion", { gx: 1, gy: 0 })).toBe(coreBonus([at(1, 3)], "bastion"));
+    expect(coreBonus([at(0, 3)], "bastion", { gx: 3, gy: 0 })).toBe(0);
+    expect(coreBonus([at(0, 3)], "fury", { gx: 0, gy: 0 })).toBe(0);
+  });
+
+  it("Bastion takes a share of the damage near it", async () => {
+    const lost = async (level: number) => {
+      const { w } = await withCore("bastion", level);
+      const armor = w.addModule("a", "armor", 3, 0);
+      w.addPlayer("b", 6300, 6000);
+      w.addModule("b", "turret", -1, 0);
+      for (let i = 0; i < 60; i++) w.tick();
+      return armor.maxHp - armor.hp;
+    };
+    const [bare, third] = await Promise.all([lost(0), lost(3)]);
+    expect(bare).toBeGreaterThan(0);
+    expect(third).toBeCloseTo(bare! * 0.8, 1);
+  });
+
+  it("Fury makes the guns near it fire more often", async () => {
+    const shots = async (level: number) => {
+      const { w } = await withCore("fury", level);
+      const gun = w.addModule("a", "turret", 3, 0);
+      const foe = w.addPlayer("b", 6350, 6000);
+      for (let i = 0; i < 600; i++) {
+        foe.hp = foe.maxHp;
+        w.tick();
+      }
+      return gun.fireCount;
+    };
+    const [plain, third] = await Promise.all([shots(0), shots(3)]);
+    expect(third! / plain!).toBeGreaterThan(1.1);
+    expect(third! / plain!).toBeLessThan(1.25);
+  });
+
+  it("Rift makes the whole ship lighter", async () => {
+    const { w, core } = await withCore("rift", 3);
+    for (const y of [1, -1]) w.addModule("a", "armor", 0, y);
+    const hull = [...w.state.modules.values()];
+    expect(hullWeight(hull)).toBeCloseTo(hullWeight(hull.map((m) => ({ kind: m.kind }))) * 0.65);
+    core.level = 0;
+    expect(hullWeight(hull)).toBe(hull.reduce((sum, m) => sum + MODULE_KIND_META[m.kind]!.weight, 0));
+  });
+
+  it("Harvest gets more out of the same rock", async () => {
+    const mined = async (level: number) => {
+      const { w } = await withCore("harvest", level);
+      const rock = w.addAsteroid(6000, 6200, 40, 1e4);
+      const miner = w.addUnit("a", "miner", 6000, 6200 - 40 - UNIT_KIND_META.miner!.contactRadius);
+      for (let i = 0; i < 90; i++) w.tick();
+      expect(miner.hp).toBeGreaterThan(0);
+      return (w.state.players.get("a")!.credits + (w.ctx.creditAccrual.get("a") ?? 0)) / (1e4 - rock.hp);
+    };
+    const [plain, third] = await Promise.all([mined(0), mined(3)]);
+    expect(third! / plain!).toBeCloseTo(1.5, 1);
+  });
+
+  it("leave a broken core when an upgraded one is destroyed", async () => {
+    for (const [level, drops] of [[1, false], [2, true]] as const) {
+      const { w, ship, core } = await withCore("fury", level);
+      core.hp = 0;
+      w.tick();
+      expect([...w.state.wreckages.values()].some((x) => x.core)).toBe(drops);
+      expect(ship.hp).toBeGreaterThan(0);
+    }
   });
 });

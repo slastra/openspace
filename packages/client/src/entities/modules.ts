@@ -28,6 +28,8 @@ export class Module {
   lastFireCount: number;
   /** Server time construction finishes; 0 once complete. */
   completesAt: number;
+  core: string;
+  level: number;
 
   constructor(snap: ModuleSnapshot) {
     this.id = snap.id;
@@ -41,7 +43,10 @@ export class Module {
     this.targetId = snap.targetId;
     this.lastFireCount = snap.fireCount;
     this.completesAt = snap.completesAt;
+    this.core = snap.core;
+    this.level = snap.level;
     this.view = createModuleView(snap.kind, snap.color);
+    this.view.setCore(snap.core, snap.level);
     // The hull's own frame: its container carries the ship's pose.
     const at = cellToWorld({ x: 0, y: 0, rotation: 0 }, snap.gx, snap.gy);
     this.view.container.position.set(at.x, at.y);
@@ -75,6 +80,11 @@ export class Module {
     this.hp = snap.hp;
     this.maxHp = snap.maxHp;
     this.targetId = snap.targetId;
+    if (snap.core !== this.core || snap.level !== this.level) {
+      this.core = snap.core;
+      this.level = snap.level;
+      this.view.setCore(snap.core, snap.level);
+    }
     if (this.finished) this.view.setHp(snap.maxHp > 0 ? snap.hp / snap.maxHp : 0);
     this.view.setRotation(snap.rotation);
   }

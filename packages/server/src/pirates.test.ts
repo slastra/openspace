@@ -12,7 +12,7 @@ import {
   shortestAngleDelta,
   hullWeight,
 } from "@openspace/shared";
-import { PIRATE_STYLES, Pirates, bossDesign, designPirate, rankOf, shipWorth } from "./pirates.js";
+import { PIRATE_STYLES, Pirates, SUB_CORE_BUDGET, bossDesign, designPirate, rankOf, shipWorth } from "./pirates.js";
 import { provoke } from "./grudges.js";
 import { hullOf } from "./simulation.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
@@ -55,7 +55,7 @@ describe("designPirate", () => {
           supply += MODULE_KIND_META[m.kind]!.supplyContribution;
         }
         const cost =
-          modules.reduce((s, m) => s + MODULE_KIND_META[m.kind]!.cost, 0) +
+          modules.reduce((s, m) => s + (m.kind === "subcore" ? SUB_CORE_BUDGET : MODULE_KIND_META[m.kind]!.cost), 0) +
           drones.reduce((s, k) => s + UNIT_KIND_META[k]!.cost, 0);
         expect(cost).toBeLessThanOrEqual(budget);
         expect(drones.reduce((s, k) => s + UNIT_KIND_META[k]!.supplyCost, 0)).toBeLessThanOrEqual(supply);

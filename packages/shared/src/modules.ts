@@ -33,7 +33,7 @@ export interface ModuleKindMeta {
   abilityDamage?: number;
   /** Cooldown between shots in seconds (weapon modules only). */
   abilityCooldownSeconds?: number;
-  /** Placed from a captured core instead of being bought. */
+  /** Takes a broken core as well as minerals. */
   captured?: boolean;
   /** Its shot at a drone also hurts the drones within this distance. */
   burstRadius?: number;
@@ -142,11 +142,10 @@ export const MEDBAY: ModuleKindMeta = {
 
 /** Sub core: modules can be built around it as they can around the core, so it
  *  is how a ship outgrows its first circle. Whatever only it reaches comes
- *  off when it goes. A pilot can't buy one: placing it takes a captured core
- *  (`Player.hasCore`). Its cost is what it is worth in salvage and scrap, and
- *  what pirates budget for it. */
+ *  off when it goes. A pilot's takes a broken core
+ *  (`Player.hasCore`) on top of its cost, and has a type (cores.ts). */
 export const SUB_CORE: ModuleKindMeta = {
-  cost: 30,
+  cost: 40,
   hp: 180,
   weight: 6,
   supplyContribution: 0,
@@ -168,12 +167,6 @@ export const MODULE_KIND_META: Record<string, ModuleKindMeta> = {
 };
 
 export type ModuleKindName = keyof typeof MODULE_KIND_META;
-
-/** Minerals a pilot pays to place one. */
-export function modulePrice(kind: string): number {
-  const meta = MODULE_KIND_META[kind];
-  return !meta || meta.captured ? 0 : meta.cost;
-}
 
 /** What to call a kind in a sentence. */
 export function moduleName(kind: string): string {

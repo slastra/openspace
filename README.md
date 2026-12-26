@@ -29,9 +29,15 @@ near an asteroid, and spend what they bring in on modules and drones.
 - **Your ship is what you build.** Modules go on a grid, up to 3
   cells from the core. Drag to lay several at once. Each takes a few seconds
   to build, and weight slows your flight and turning.
-- **Cores are won, not bought.** Kill another pilot or the Dreadnought and
-  pick one out of the wreck. You carry one at a time: place it on your ship
-  (I), or use it up to repair everything at once (C).
+- **Cores are won.** Kill the Dreadnought, or a pilot who has put at least 60
+  minerals into their ship, and pick a broken core out of the wreck. You carry
+  one at a time. Repair it for 40 minerals into the type you want (1 to 4) and
+  place it, drop it onto a core you have to upgrade that (I, free, up to level
+  3), or use it up to heal 600 HP (C).
+- **Four types of core.** Bastion: modules in its circle take 10 / 15 / 20% less
+  damage by level. Fury: guns in its circle fire that much faster. Rift: the
+  whole ship weighs 15 / 25 / 35% less. Harvest: 20 / 35 / 50% more minerals.
+  Two of a type don't add up. A level 2 or 3 core that dies leaves a broken one.
 - **A placed core lets your ship grow.** Each opens a new circle to build in, and they
   can be chained, up to four. Lose one and everything only it reached breaks
   off, so overlap them or guard them.

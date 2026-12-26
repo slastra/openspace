@@ -12,7 +12,10 @@ async function setUp() {
     isClear: () => true,
     addRock: (x, y) => Object.assign(w.addAsteroid(x, y, LODE_RADIUS, 1000), { rich: true }),
     removeRock: (id) => void w.state.asteroids.delete(id),
-    pay: (id, n) => void paid.set(id, (paid.get(id) ?? 0) + n),
+    pay: (id, n) => {
+      paid.set(id, (paid.get(id) ?? 0) + n);
+      return n;
+    },
     announce: (e) => void heard.push(e),
   });
   const run = (seconds: number) => {

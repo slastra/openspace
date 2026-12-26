@@ -44,7 +44,7 @@
   }
 </script>
 
-<div class="feed">
+<div class="feed" class:below={hud.modeHint}>
   {#each hud.events as entry (entry.pushedAt)}
     <div
       class="toast"
@@ -113,6 +113,10 @@
     user-select: none;
     z-index: 6;
   }
+  /* Under the banner that says what a click does. */
+  .below {
+    margin-top: 34px;
+  }
   .toast {
     padding: 5px 14px;
     background: var(--panel-bg);
@@ -169,6 +173,9 @@
       transform: none;
       align-items: flex-start;
       max-width: calc(100vw - 2 * var(--gutter-x) - 100px);
+    }
+    .below {
+      margin-top: 46px;
     }
     .toast {
       font-size: 10px;

@@ -1,3 +1,5 @@
+import type { CoreType } from "@openspace/shared";
+
 /**
  * The vague.nvim palette as Pixi colors: the one source for canvas colors
  * that aren't a team tint. Mirrors the CSS tokens in hud/theme.css.
@@ -46,6 +48,14 @@ export const INK = {
   /** Weapon emitters and muzzles. */
   hot: VAGUE.rose,
 } as const;
+
+/** What each type of core glows. Mirrored in hud/CorePrompt.svelte. */
+export const CORE_COLOR: Record<CoreType, number> = {
+  bastion: VAGUE.lavender,
+  fury: VAGUE.rose,
+  rift: VAGUE.mint,
+  harvest: VAGUE.amber,
+};
 
 /** Typeface for text drawn on the canvas; matches the HUD's --font-ui. */
 export const CANVAS_FONT = '"Martian Mono Variable", ui-monospace, Menlo, monospace';

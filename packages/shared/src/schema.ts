@@ -41,8 +41,8 @@ export const Player = schema(
     coastedSteps: t.uint8().default(0),
     /** Resource counter — accrued by mining asteroids with owned miner units. */
     credits: t.uint32().default(0),
-    /** A captured core is aboard: to be placed as a sub core, or used up to
-     *  repair the ship. One at a time. */
+    /** A broken core is aboard: to be repaired into a sub core, dropped onto
+     *  one to upgrade it, or used up to heal the ship. One at a time. */
     hasCore: t.boolean().default(false),
     /** Max supply this player can field. Increases with built supply modules. */
     supplyCap: t.uint16().default(0),
@@ -78,6 +78,8 @@ export const Player = schema(
     /** A pirate's: the ids of the pilots who provoked it, space-separated.
      *  It leaves everybody else alone (server/grudges.ts). */
     foes: t.string().default(""),
+    /** Server-only: minerals put into this ship since it last spawned. */
+    invested: t.number().noSync().default(0),
     /** Live owned-unit count (excludes wreckage orphans). Maintained by
      *  the server alongside `supplyUsed`; server-only, for the unit cap. */
     ownedUnitCount: t.number().noSync().default(0),
@@ -200,6 +202,10 @@ export const Module = schema(
     color: t.string().default("#ffffff"),
     gx: t.int8().default(0),
     gy: t.int8().default(0),
+    /** Sub cores only: what it was repaired into (cores.ts), "" for a plain
+     *  one, and its level, 0 until it is built. */
+    core: t.string().default(""),
+    level: t.uint8().default(0),
     /** Server-only world position (see above). */
     x: t.number().noSync().default(0),
     y: t.number().noSync().default(0),

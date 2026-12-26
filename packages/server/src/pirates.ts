@@ -212,6 +212,9 @@ const GUNS_AFTER = 0.7;
 /** Share of its field a gun must have open to be worth its place. */
 const GUN_NEEDS_CLEAR: Record<string, number> = { turret: 0.24, cannon: 0.5 };
 
+/** What a sub core counts for in a pirate's budget: theirs is a plain one. */
+export const SUB_CORE_BUDGET = 30;
+
 /** What they shoot at, best first. They stay with one part of a ship until it
  *  is gone, out of sight behind the rest, or this long has passed. */
 const AIM_ORDER = ["subcore", "cannon", "turret", "bay", "medbay", "engine"];
@@ -333,10 +336,10 @@ export function designPirate(style: Style, budget: number): Design {
     if (
       subCores < PIRATE_SUB_CORES &&
       kinds.length >= PIRATE_MODULES + subCores * MODULES_PER_SUB_CORE &&
-      left >= MODULE_KIND_META.subcore!.cost
+      left >= SUB_CORE_BUDGET
     ) {
       subCores++;
-      left -= MODULE_KIND_META.subcore!.cost;
+      left -= SUB_CORE_BUDGET;
     }
     const kind = style.modules[i % style.modules.length]!;
     const meta = MODULE_KIND_META[kind]!;

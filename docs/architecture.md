@@ -9,6 +9,7 @@ packages/shared/      cross-process source of truth
   schema.ts           Colyseus Schema (ArenaState, Player, Unit, Module, Wreckage, Projectile, Asteroid)
   constants.ts        world dims, tick rate, gameplay tunables
   kinds.ts            UNIT_KIND_META — rammer / miner / gunner / laser / repair / shielder
+  cores.ts            the four core types, their levels and bonuses
   modules.ts          MODULE_KIND_META: hull / armor / turret / bay / medbay / engine / cannon / subcore, recycle and salvage math
   hull.ts             hull grid: cell transforms, placement, break-off, line of fire, push-out, does-it-fit
   combat.ts           Combatant union; type guards; targeting helpers
@@ -178,11 +179,15 @@ with the hull.
   core, and a sub core is live only within reach of another live one.
   `looseModules` finds what comes off when a module dies, by reach and by
   connection together. A finished sub core also blasts its neighbors.
-- **Captured cores**: a pilot killed by someone drops one in their wreck
-  (`Wreckage.core`), and the Dreadnought carries one. Claiming it sets
+- **Cores** (`shared/src/cores.ts`): a pilot killed by someone drops a broken
+  core in their wreck (`Wreckage.core`) if they had `invested` at least
+  `CORE_DROP_WORTH`; the Dreadnought carries one. Claiming it sets
   `Player.hasCore`; a claimer who has one leaves the core behind. `build-module`
-  spends it on a sub core, `use-core` on full HP for the core and every finished
-  module. It is lost with the ship, so whoever kills the holder gets one.
+  spends it and minerals on a sub core of a type (`Module.core`), `upgrade-core`
+  adds a level, `use-core` heals `CORE_HEAL`. `level` stays 0 until the sub core
+  is built, so `coreBonus` needs no other check. Rift works through
+  `hullWeight`, which prediction shares. Losing a level 2 or 3 core drops a
+  broken one.
 - **Space jump** (`shared/src/jump.ts`): Space held sends `charge` on each
   input, letting go sends `jump`. 200u to 3200u by charge (0.1 to 2.5 s), at half
   speed meanwhile; 5 to 12 s cooldown by weight. Only the landing spot has to

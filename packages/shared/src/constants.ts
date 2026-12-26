@@ -88,6 +88,11 @@ export const HULL_TURN_RATE_FLOOR = 1.2;
 
 /** Smallest wreckage square (player died with no credits) — still claimable. */
 export const WRECKAGE_HALF_SIZE_MIN = 12;
+/** What using up a core heals, shared out over the ship. */
+export const CORE_HEAL = 600;
+/** A pilot has to have put this much into their ship for killing them to be
+ *  worth a core: bare ships would be too easy to farm. */
+export const CORE_DROP_WORTH = 60;
 /** Smallest one with a core in it. */
 export const CORE_WRECK_HALF_SIZE = 22;
 /** Largest wreckage square (capped so a hoarder's death isn't an entire screen). */

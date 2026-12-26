@@ -8,7 +8,12 @@ import {
   COLLISION_DAMAGE_MIN,
   COLLISION_DAMAGE_PER_SPEED,
   BURST_SHARE,
+  CORE_DROP_WORTH,
+  CORE_HEAL,
+  CORE_LEVEL_HP,
   CORE_WRECK_HALF_SIZE,
+  MAX_CORE_LEVEL,
+  coreBonus,
   CREDITS_PER_ASTEROID_HP,
   MAX_PROJECTILES_PER_ROOM,
   PLAYER_CONTACT_RADIUS,
@@ -1083,13 +1088,20 @@ function damage(
   // hit that landed during invuln doesn't queue up a stale "killed by"
   // record for the next time they actually die.
   if (isProtected(state, victim)) return;
-  applyDamage(victim, amount);
+  applyDamage(victim, amount * (1 - armorBonus(victim, ctx)));
   if (attackerId && !isUnit(victim)) ctx.underFireUntil.set(teamOf(victim), ctx.tickIndex + UNDER_FIRE_TICKS);
   if (attackerId && provokes) provoke(state, ctx, teamOf(victim), attackerId);
   // Players track for the kill toast, modules for the kill bounty.
   if (attackerId && (isPlayer(victim) || isModule(victim))) {
     ctx.lastAttackerByVictim.set(victim.id, attackerId);
   }
+}
+
+/** The share of a hit that a Bastion core near this part of the ship takes. */
+function armorBonus(victim: Combatant, ctx: SimContext): number {
+  if (isUnit(victim)) return 0;
+  const at = isModule(victim) ? victim : { gx: 0, gy: 0 };
+  return coreBonus(hullOf(ctx, teamOf(victim)).modules, "bastion", at);
 }
 
 /** Spawn protection covers a ship's modules along with its core. */
@@ -1242,6 +1254,7 @@ function advanceConstruction(state: ArenaState) {
 function completeModule(state: ArenaState, s: Module) {
   s.completesAt = 0;
   const meta = MODULE_KIND_META[s.kind];
+  if (s.core) s.level = 1;
   if (!meta || meta.supplyContribution <= 0) return;
   const owner = state.players.get(s.ownerId);
   if (owner) owner.supplyCap += meta.supplyContribution;
@@ -1267,7 +1280,7 @@ function runModuleAbilities(state: ArenaState, ctx: SimContext) {
     if (!meta) continue;
     const dmg = meta.abilityDamage ?? 0;
     const range = meta.abilityRange ?? 0;
-    const cd = meta.abilityCooldownSeconds ?? 0;
+    const cd = (meta.abilityCooldownSeconds ?? 0) / (1 + coreBonus(hullOf(ctx, s.ownerId).modules, "fury", s));
     if (dmg <= 0 || range <= 0 || cd <= 0) continue;
     if (meta.shellSpeed) {
       if (cooldown > 0) continue;
@@ -1662,7 +1675,7 @@ function mineAsteroids(
   bodyRefs: Map<string, BodyRef>,
 ) {
   minedThisTick.clear();
-  mineWithUnits(state, ctx.creditAccrual);
+  mineWithUnits(state, ctx);
   mineWithShips(state, ctx);
   // A mined rock shrinks: keep its collider at the size clients draw it.
   for (const asteroid of minedThisTick) {
@@ -1674,7 +1687,8 @@ function mineAsteroids(
   }
 }
 
-function mineWithUnits(state: ArenaState, creditAccrual: Map<string, number>) {
+function mineWithUnits(state: ArenaState, ctx: SimContext) {
+  const { creditAccrual } = ctx;
   for (const unit of state.units.values()) {
     if (unit.hp <= 0) continue;
     if (isInert(unit)) continue;
@@ -1697,7 +1711,8 @@ function mineWithUnits(state: ArenaState, creditAccrual: Map<string, number>) {
     minedThisTick.add(asteroid);
     if (unit.ownerId) {
       const prev = creditAccrual.get(unit.ownerId) ?? 0;
-      creditAccrual.set(unit.ownerId, prev + damage * CREDITS_PER_ASTEROID_HP);
+      const bonus = coreBonus(hullOf(ctx, unit.ownerId).modules, "harvest");
+      creditAccrual.set(unit.ownerId, prev + damage * CREDITS_PER_ASTEROID_HP * (1 + bonus));
     }
   }
 }
@@ -1719,7 +1734,7 @@ function mineWithShips(state: ArenaState, ctx: SimContext) {
       asteroid.lastHitBy = sessionId;
       minedThisTick.add(asteroid);
       const prev = creditAccrual.get(sessionId) ?? 0;
-      creditAccrual.set(sessionId, prev + damage * CREDITS_PER_ASTEROID_HP);
+      creditAccrual.set(sessionId, prev + damage * CREDITS_PER_ASTEROID_HP * (1 + coreBonus(hull.modules, "harvest")));
     });
   }
 }
@@ -1933,19 +1948,42 @@ function breakOff(
     y += m.y / loose.length;
     removeModule(state, m, bodyRefs, phys, ctx);
   }
-  dropWreckage(state, ctx, ship, x, y, salvageValue(loose), SALVAGE_LOCK_MS);
+  dropWreckage(state, ctx, ship, x, y, salvageValue(loose), SALVAGE_LOCK_MS, loose.some(isUpgraded));
 }
 
-/** Use up the core `id` has aboard: the ship is whole again. False, and the
- *  core is kept, when there is none or nothing to repair. */
+/** Losing one of these leaves a broken core for whoever gets there first, which
+ *  makes a much-upgraded ship worth sniping at. */
+function isUpgraded(m: Module): boolean {
+  return m.level >= 2;
+}
+
+/** Drop the broken core `id` has aboard onto one of their sub cores. */
+export function upgradeCore(state: ArenaState, id: string, moduleId: string): boolean {
+  const ship = state.players.get(id);
+  const m = state.modules.get(moduleId);
+  if (!ship || ship.hp <= 0 || !ship.hasCore || !m || m.ownerId !== id || m.hp <= 0) return false;
+  if (m.level < 1 || m.level >= MAX_CORE_LEVEL) return false;
+  ship.hasCore = false;
+  m.level++;
+  m.maxHp += CORE_LEVEL_HP;
+  m.hp += CORE_LEVEL_HP;
+  return true;
+}
+
+/** Use up the core `id` has aboard to heal the ship by CORE_HEAL, everything
+ *  hurt getting its share. False, and the core is kept, when there is none or
+ *  nothing to heal. */
 export function useCore(state: ArenaState, ctx: SimContext, id: string): boolean {
   const ship = state.players.get(id);
   if (!ship || ship.hp <= 0 || !ship.hasCore) return false;
   const hurt = hullOf(ctx, id).modules.filter((m) => m.hp > 0 && m.completesAt <= 0 && m.hp < m.maxHp);
   if (hurt.length === 0 && ship.hp >= ship.maxHp) return false;
   ship.hasCore = false;
-  ship.hp = ship.maxHp;
-  for (const m of hurt) m.hp = m.maxHp;
+  let missing = ship.maxHp - ship.hp;
+  for (const m of hurt) missing += m.maxHp - m.hp;
+  const share = Math.min(1, CORE_HEAL / missing);
+  ship.hp += (ship.maxHp - ship.hp) * share;
+  for (const m of hurt) m.hp += (m.maxHp - m.hp) * share;
   return true;
 }
 
@@ -2016,6 +2054,8 @@ function cullAndRespawn(
       }
     }
     if (s.kind === "subcore" && s.completesAt <= 0) blowSubCore(s, attackerId, state, ctx);
+    const ship = state.players.get(s.ownerId);
+    if (ship && isUpgraded(s)) dropWreckage(state, ctx, ship, s.x, s.y, 0, SALVAGE_LOCK_MS, true);
     removeModule(state, s, bodyRefs, phys, ctx);
     brokenShips.add(s.ownerId);
   }
@@ -2078,9 +2118,9 @@ function cullAndRespawn(
       const lost = [...state.modules.values()].filter((m) => m.ownerId === id);
       const loot = player.credits + salvageValue(lost);
       for (const m of lost) removeModule(state, m, bodyRefs, phys, ctx);
-      // A pilot's own core is the prize for killing them; crashing into a rock
-      // gives nothing away. One they had captured is always lost with the ship.
-      const core = player.hasCore || (!!attacker && !isPirate(id));
+      // A pilot's own core is the prize for killing them, if there was a ship
+      // around it; crashing into a rock gives nothing away. One they had captured is always lost with the ship.
+      const core = player.hasCore || (!!attacker && !isPirate(id) && player.invested >= CORE_DROP_WORTH);
       player.hasCore = false;
       if (loot > 0 || hasFleet || core) {
         const wid = dropWreckage(state, ctx, player, player.x, player.y, loot, 0, core).id;
@@ -2125,6 +2165,7 @@ function cullAndRespawn(
     // build before taking hits.
     player.invulnerableUntil = state.serverTime + SPAWN_INVULN_MS;
     player.credits = STARTING_CREDITS;
+    player.invested = 0;
   }
 
   // Stale-focus sweep: a designated target may have died, been

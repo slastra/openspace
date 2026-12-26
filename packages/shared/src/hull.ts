@@ -1,3 +1,4 @@
+import { type CorePart, coreBonus } from "./cores.js";
 import { CORE_REACH, MODULE_CELL, MODULE_RADIUS, PLAYER_CONTACT_RADIUS, SUB_CORE_REACH } from "./constants.js";
 import { MODULE_KIND_META } from "./modules.js";
 
@@ -165,12 +166,13 @@ export function hullRadius(modules: Iterable<HullCell>): number {
   return r;
 }
 
-/** Total module weight; it slows the ship's flight and turning (movement.ts). */
-export function hullWeight(modules: Iterable<{ kind: string }>): number {
+/** Total module weight; it slows the ship's flight and turning (movement.ts).
+ *  A Rift core takes a share of it off. */
+export function hullWeight(modules: readonly ({ kind: string } & CorePart)[]): number {
   let w = 0;
   for (const m of modules) w += MODULE_KIND_META[m.kind]?.weight ?? 0;
   // Engines carry weight, but can't lift a hull past weightless.
-  return Math.max(0, w);
+  return Math.max(0, w) * (1 - coreBonus(modules, "rift"));
 }
 
 /** Whether any part of the hull comes within `reach` of a point. */

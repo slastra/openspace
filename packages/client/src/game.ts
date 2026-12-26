@@ -13,8 +13,12 @@ import {
   liveCores,
   looseModules,
   moduleName,
+  CORE_TYPES,
+  CORE_TYPE_META,
+  type CoreType,
+  isCoreType,
+  MAX_CORE_LEVEL,
   MAX_SUB_CORES,
-  modulePrice,
   moduleRecycleRefund,
   firstCellHit,
   AOI_RADIUS_U,
@@ -76,7 +80,7 @@ import { MiningParticleLayer } from "./render/mining-particles.js";
 import { Minimap } from "./render/minimap.js";
 import { LodeView, lodeStatus } from "./render/lode.js";
 import { Threats } from "./render/threats.js";
-import { hud, SCORE_PER_KILL, type BlockReason, type LeaderboardEntry, type DebugMetrics, type LodePointer, type WreckPointer, type RunSummary } from "./hud/hudState.svelte.js";
+import { hud, SCORE_PER_KILL, type CoreUses, type BlockReason, type LeaderboardEntry, type DebugMetrics, type LodePointer, type WreckPointer, type RunSummary } from "./hud/hudState.svelte.js";
 
 export interface GameDeps {
   renderer: Renderer;
@@ -110,6 +114,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
   /** True while the player is in recycle mode (X). Click an owned module
    *  to reclaim it for a partial refund. Esc / right-click cancels. */
   let recycling = false;
+  /** What the core being placed is repaired into. Set while `placing` one. */
+  let coreType: CoreType = "bastion";
+  /** Picking which sub core to drop the broken one aboard onto. */
+  let upgrading = false;
   /** Modules being laid by holding the button down (see build-drag.ts). */
   let drag: BuildDrag | null = null;
   /** Asked of the server and not on the ship yet. They count as built for the
@@ -240,7 +248,6 @@ export function startGame({ renderer, input, net }: GameDeps) {
     ["KeyT", "medbay"],
     ["KeyY", "engine"],
     ["KeyU", "cannon"],
-    ["KeyI", "subcore"],
   ];
   const refuse = (text: string) => {
     hud.pushFeedEntry({ kind: "notice", text });
@@ -248,28 +255,49 @@ export function startGame({ renderer, input, net }: GameDeps) {
   };
   for (const [key, kind] of BUILD_BINDINGS) {
     input.onKeyTap(key, () => {
-      if (kind === "subcore" && placing !== kind) {
-        if (!local?.hasCore) return refuse(NO_CORE_TEXT);
-        if (!hud.core?.canPlace) return refuse("Your ship can't hold more cores. Repair with this one instead.");
-      }
       placing = placing === kind ? null : kind;
       drag = null;
       if (placing) {
         local?.prediction.cancelJump();
         recycling = false;
+        upgrading = false;
       }
       placementGhost.container.visible = placing !== null;
     });
   }
+  CORE_TYPES.forEach((type, i) => {
+    input.onKeyTap(`Digit${i + 1}`, () => {
+      if (!local || local.hp <= 0) return;
+      const again = placing === "subcore" && coreType === type;
+      cancelModes();
+      if (again) return;
+      if (!local.hasCore) return refuse(NO_CORE_TEXT);
+      if (hud.core?.place === "limit") return refuse("Your ship can't hold more cores. Upgrade one instead.");
+      if (hud.core?.place === "credits") return refuse(`Not enough minerals. Repairing a core costs ${costOf("subcore")}.`);
+      placing = "subcore";
+      coreType = type;
+      placementGhost.container.visible = true;
+    });
+  });
+  input.onKeyTap("KeyI", () => {
+    if (!local || local.hp <= 0) return;
+    const again = upgrading;
+    cancelModes();
+    if (again) return;
+    if (!local.hasCore) return refuse(NO_CORE_TEXT);
+    if (!hud.core?.upgrade) return refuse("No core to upgrade. Repair this one and place it first.");
+    upgrading = true;
+  });
   input.onKeyTap("KeyC", () => {
     if (!local || local.hp <= 0) return;
     if (!local.hasCore) return refuse(NO_CORE_TEXT);
-    if (!hud.core?.canRepair) return refuse("Nothing to repair. The core stays aboard.");
-    if (placing === "subcore") cancelModes();
+    if (!hud.core?.heal) return refuse("Nothing to heal. The core stays aboard.");
+    if (placing === "subcore" || upgrading) cancelModes();
     net.useCore();
   });
   input.onKeyTap("KeyX", () => {
     recycling = !recycling;
+    upgrading = false;
     local?.prediction.cancelJump();
     placing = null;
     drag = null;
@@ -277,6 +305,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
   });
   const cancelModes = () => {
     placing = null;
+    upgrading = false;
     drag = null;
     placementGhost.container.visible = false;
     recycling = false;
@@ -608,6 +637,15 @@ export function startGame({ renderer, input, net }: GameDeps) {
       recycled.set(target.id, performance.now() + RECYCLE_WAIT_MS);
       return;
     }
+    if (upgrading) {
+      if (!local) return;
+      const cell = worldToCell(local.pose, world.x, world.y);
+      const target = hulls.of(net.sessionId).find((m) => m.gx === cell.gx && m.gy === cell.gy);
+      if (!target || !canUpgrade(target)) return refuse(target?.level === MAX_CORE_LEVEL ? "That core is at its highest level." : "Pick one of your finished cores.");
+      net.upgradeCore(target.id);
+      cancelModes();
+      return;
+    }
     if (placing) return; // see onPress
     // Default click: designate a focus target. Picks the topmost enemy
     // entity (unit > module > remote player) under the cursor, then
@@ -621,8 +659,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
     const own: HullPart[] = [...hulls.of(net.sessionId), ...ordered, ...run.map((c) => ({ ...c, kind }))];
     // One core aboard at most, so one sub core at a time.
     if (kind === "subcore" && (!local.hasCore || run.length > 0 || ordered.some((o) => o.kind === kind))) return "core";
-    let spent = run.length * modulePrice(kind);
-    for (const o of ordered) spent += modulePrice(o.kind);
+    let spent = run.length * costOf(kind);
+    for (const o of ordered) spent += costOf(o.kind);
     return placeBlock(kind, cell, own, local.credits - spent, local, remotes.values(), hulls, asteroids.values());
   };
   const cellAt = (sx: number, sy: number): HullCell => {
@@ -649,7 +687,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     }
     // Stays in placement mode, for the next click or drag.
     for (const { gx, gy } of done.cells) {
-      net.buildModule(placing, gx, gy);
+      net.buildModule(placing, gx, gy, placing === "subcore" ? coreType : undefined);
       ordered.push({ kind: placing, gx, gy, until: performance.now() + ORDER_WAIT_MS });
     }
     if (placing === "subcore") cancelModes(); // that was the only one
@@ -700,7 +738,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         hud.diedAt = performance.now();
       }
       if (snap.hasCore && !local.hasCore && !justRespawned) {
-        hud.pushFeedEntry({ kind: "notice", text: "You have a core. Place it on your ship, or use it for a full repair" });
+        hud.pushFeedEntry({ kind: "notice", text: "You picked up a broken core. Repair it, upgrade with it, or use it to heal" });
         sfx.play("claim");
       }
       if (justRespawned) {
@@ -877,6 +915,13 @@ export function startGame({ renderer, input, net }: GameDeps) {
     onModuleUpdate(snap) {
       const s = modules.get(snap.id);
       if (!s) return;
+      if (snap.level > s.level && s.level > 0) {
+        effects.add(createRespawnPulse(s.worldX, s.worldY, s.color));
+        sfx.play("claim", { x: s.worldX, y: s.worldY });
+        if (s.ownerId === net.sessionId && isCoreType(s.core)) {
+          hud.pushFeedEntry({ kind: "notice", text: `${CORE_TYPE_META[s.core].name} core upgraded to level ${snap.level}` });
+        }
+      }
       if (unfinished.has(s) && snap.completesAt <= 0) {
         unfinished.delete(s);
         s.view.setConstruction(1);
@@ -1071,7 +1116,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         // reticle, not a steering input; freeze the ship by pointing input
         // at its own current location (inside the input deadzone → zero
         // desired velocity).
-        const target = placing || recycling
+        const target = placing || recycling || upgrading
           ? local.prediction.position
           : steerTarget(local, input, renderer);
         const stepped = local.step(dt, target, serverNow);
@@ -1091,7 +1136,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         renderer.camera.setTarget(local.prediction.position.x, local.prediction.position.y);
       }
     }
-    renderer.camera.setCloseUp(isTouch && (placing !== null || recycling));
+    renderer.camera.setCloseUp(isTouch && (placing !== null || recycling || upgrading));
     renderer.camera.apply();
     sfx.setListener(renderer.camera.x, renderer.camera.y, renderer.app.screen.width);
 
@@ -1192,7 +1237,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       placementGhost.showPlan(planned, liveCores([...own, ...next]), dependents(own, cell));
       placementGhost.showFields(gunFields(own, next));
       const blind = isGun(MODULE_KIND_META[kind]) && openShare({ ...cell, kind }, [...own, ...next]) < BLIND_BELOW;
-      const total = run.length > 1 ? `${run.length} for ${run.length * modulePrice(kind)}` : "";
+      const total = run.length > 1 ? `${run.length} for ${run.length * costOf(kind)}` : "";
       placementGhost.setNote(
         block === null || run.length > 1,
         total || (block ? PLACE_BLOCK_TEXT[block] : blind ? "Your ship blocks its shots" : ""),
@@ -1214,18 +1259,21 @@ export function startGame({ renderer, input, net }: GameDeps) {
       }
     }
     placementGhost.tick(dt);
-    input.releaseClicks = placing !== null || recycling;
-    hud.inMode = placing !== null || recycling;
+    if (upgrading && !local?.hasCore) upgrading = false;
+    input.releaseClicks = placing !== null || recycling || upgrading;
+    hud.inMode = placing !== null || recycling || upgrading;
+    hud.coreMode = upgrading ? "upgrade" : placing === "subcore" ? coreType : null;
 
     for (const s of unfinished) s.tickConstruction(serverNow);
 
     // Recycle-mode visuals: pulse owned modules to make them obvious targets.
     // Pulse uses a sin wave so it's a soft strobe rather than a hard flash.
-    if (recycling) {
+    if (recycling || upgrading) {
       const pulse = 0.55 + 0.35 * Math.sin(now / 140);
       const own = hulls.of(net.sessionId);
       for (const s of modules.values()) {
-        s.view.container.alpha = s.ownerId === net.sessionId && !holdsOthers(s, own) ? pulse : 0.35;
+        const able = s.ownerId === net.sessionId && (upgrading ? canUpgrade(s) : !holdsOthers(s, own));
+        s.view.container.alpha = able ? pulse : 0.35;
       }
     } else {
       // Restore default alpha on exit. Cheap to set every frame; only matters
@@ -1237,7 +1285,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
         ? "Recycle · tap a module to reclaim it"
         : "Recycle · click a module to reclaim it · Esc when done"
       : placing === "subcore"
-        ? `Place the core · ${isTouch ? "tap a cell" : "click a cell · Esc to keep it"}`
+        ? `Place the ${CORE_TYPE_META[coreType].name} core · ${isTouch ? "tap a cell" : "click a cell · Esc to keep it"}`
+        : upgrading
+        ? `Upgrade · ${isTouch ? "tap" : "click"} one of your cores`
         : placing
         ? isTouch
           ? `Add ${moduleName(placing)} · tap, or drag across cells`
@@ -1256,10 +1306,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
     if (!sameRecord(hud.launchedCounts, launched)) hud.launchedCounts = launched;
     pushHudUpdates(owned, localModuleCounts, fleet, local, placing);
     const core = local && local.hp > 0 && local.hasCore ? coreUses(local, hulls.of(net.sessionId)) : null;
-    if (core?.canPlace !== hud.core?.canPlace || core?.canRepair !== hud.core?.canRepair) hud.core = core;
+    if (core?.place !== hud.core?.place || core?.upgrade !== hud.core?.upgrade || core?.heal !== hud.core?.heal) hud.core = core;
     hud.wreckPointer = local && local.hp > 0 ? pointToWreck(local.pose, serverNow) : null;
     hud.lodePointer = local && local.hp > 0 ? pointToLode(local.pose, serverNow) : null;
-    hud.hint = onboarding.step(local, hulls.of(net.sessionId).length, fleet, Object.keys(launched).length > 0, placing !== null || recycling);
+    hud.hint = onboarding.step(local, hulls.of(net.sessionId).length, fleet, Object.keys(launched).length > 0, placing !== null || recycling || upgrading);
     if (local && local.hp > 0) run.track(shipValue(hulls.of(net.sessionId), owned));
     pushLeaderboard(net);
     hud.isDead = local !== null && local.hp <= 0;
@@ -1346,11 +1396,18 @@ function holdsOthers(m: Module, hull: readonly Module[]): boolean {
   return looseModules(hull.filter((other) => other !== m)).length > 0;
 }
 
+/** Whether the broken core aboard could go onto this one. */
+function canUpgrade(m: Module): boolean {
+  return m.level > 0 && m.level < MAX_CORE_LEVEL;
+}
+
 /** What the core aboard could be used for right now. */
-function coreUses(ship: LocalPlayer, hull: readonly Module[]): { canPlace: boolean; canRepair: boolean } {
+function coreUses(ship: LocalPlayer, hull: readonly Module[]): CoreUses {
+  const full = hull.filter((m) => m.kind === "subcore").length >= MAX_SUB_CORES;
   return {
-    canPlace: hull.filter((m) => m.kind === "subcore").length < MAX_SUB_CORES,
-    canRepair: ship.hp < ship.maxHp || hull.some((m) => m.finished && m.hp < m.maxHp),
+    place: full ? "limit" : ship.credits < costOf("subcore") ? "credits" : "ok",
+    upgrade: hull.some(canUpgrade),
+    heal: ship.hp < ship.maxHp || hull.some((m) => m.finished && m.hp < m.maxHp),
   };
 }
 
@@ -1360,10 +1417,15 @@ function dependents(hull: readonly Module[], cell: HullCell): Module[] {
   return core ? looseModules(hull.filter((m) => m !== core)) : [];
 }
 
+function costOf(kind: string): number {
+  return MODULE_KIND_META[kind]?.cost ?? 0;
+}
+
 /** What recycling `m` would give back. A core just placed comes back as one. */
 function recycleNote(m: Module, hasCore: boolean): string {
-  if (m.kind === "subcore" && !m.finished && !hasCore) return "Core back";
-  return `+${recycleValue(m)}`;
+  const pays = `+${recycleValue(m)}`;
+  if (m.kind !== "subcore" || m.finished) return pays;
+  return hasCore ? `${pays}, core lost` : `${pays}, core back`;
 }
 
 /** What recycling `m` pays, as the server works it out. */
@@ -1539,7 +1601,7 @@ function cursorTarget(
  *  ArenaRoom); checking first lets the ghost show the reason. */
 type PlaceBlock = CellProblem | "credits" | "core" | "limit" | "blocked";
 
-const NO_CORE_TEXT = "No core aboard. Kill a pilot or the Dreadnought to get one.";
+const NO_CORE_TEXT = "No core aboard. Kill a pilot with a real ship, or the Dreadnought.";
 
 const PLACE_BLOCK_TEXT: Record<PlaceBlock, string> = {
   credits: "Not enough minerals",
@@ -1566,7 +1628,7 @@ function placeBlock(
   if (!meta) return "limit";
   const problem = cellProblem(own, cell.gx, cell.gy);
   if (problem) return problem;
-  if (credits < modulePrice(kind)) return "credits";
+  if (credits < meta.cost) return "credits";
   if (meta.maxPerPlayer !== undefined && own.filter((m) => m.kind === kind).length >= meta.maxPerPlayer) {
     return "limit";
   }

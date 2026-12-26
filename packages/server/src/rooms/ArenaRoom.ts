@@ -30,9 +30,9 @@ import {
   looseModules,
   hullReaches,
   RecycleModuleMessage,
+  UpgradeCoreMessage,
   isInert,
   lookupCombatant,
-  modulePrice,
   moduleRecycleRefund,
   MODULE_BUILD_START_HP_FRAC,
   teamOf,
@@ -54,6 +54,8 @@ import {
   WORLD_WIDTH,
   isKnownKind,
   isKnownModuleKind,
+  isCoreType,
+  coreBonus,
 } from "@openspace/shared";
 import {
   addAsteroidBody,
@@ -76,6 +78,7 @@ import {
   ownerSlotIndexes,
   positionModule,
   removeModule,
+  upgradeCore,
   useCore,
   simulateTick,
   takeLowestFreeSlot,
@@ -177,7 +180,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     },
     pay: (id, minerals) => {
       const { creditAccrual } = this.simCtx;
-      creditAccrual.set(id, (creditAccrual.get(id) ?? 0) + minerals);
+      const paid = minerals * (1 + coreBonus(hullOf(this.simCtx, id).modules, "harvest"));
+      creditAccrual.set(id, (creditAccrual.get(id) ?? 0) + paid);
+      return paid;
     },
     announce: (event) => this.broadcast("event", event),
   });
@@ -246,6 +251,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       if (now - last < UNIT_SPAWN_COOLDOWN_MS) return;
       this.lastUnitSpawnAt.set(client.sessionId, now);
       player.credits -= meta.cost;
+      player.invested += meta.cost;
       player.supplyUsed += meta.supplyCost;
       this.spawnUnit(client.sessionId, kind, player.x, player.y);
     });
@@ -256,7 +262,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const player = this.state.players.get(client.sessionId);
       if (!player || player.hp <= 0) return;
       const meta = MODULE_KIND_META[kind]!;
-      if (meta.captured ? !player.hasCore : player.credits < meta.cost) return;
+      if (player.credits < meta.cost) return;
+      if (meta.captured && !(player.hasCore && isCoreType(payload.core))) return;
       const modules = this.modulesOf(client.sessionId);
       if (cellProblem(modules, gx, gy) !== null) return;
       if (
@@ -267,10 +274,19 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       }
       const at = cellToWorld(player, gx, gy);
       if (this.isCellBlocked(client.sessionId, at.x, at.y)) return;
-      player.credits -= modulePrice(kind);
-      if (meta.captured) player.hasCore = false;
+      player.credits -= meta.cost;
+      player.invested += meta.cost;
       // Supply is added when construction finishes (advanceConstruction).
-      this.spawnModule(player, kind, gx, gy);
+      const module = this.spawnModule(player, kind, gx, gy);
+      if (module && meta.captured && isCoreType(payload.core)) {
+        player.hasCore = false;
+        module.core = payload.core;
+      }
+    });
+
+    this.onMessage<UpgradeCoreMessage>("upgrade-core", (client, payload) => {
+      if (!payload || typeof payload.id !== "string") return;
+      upgradeCore(this.state, client.sessionId, payload.id);
     });
 
     this.onMessage<RecycleModuleMessage>("recycle-module", (client, payload) => {
@@ -291,8 +307,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const refund = unfinished
         ? meta.cost
         : moduleRecycleRefund(meta.cost, module.maxHp > 0 ? module.hp / module.maxHp : 0);
-      if (unfinished && meta.captured && !player.hasCore) player.hasCore = true;
-      else player.credits += refund;
+      player.credits += refund;
+      player.invested -= refund;
+      if (unfinished && meta.captured) player.hasCore = true;
       removeModule(this.state, module, this.bodyRefs, this.physics, this.simCtx);
     });
 

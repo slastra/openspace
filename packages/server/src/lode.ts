@@ -41,7 +41,8 @@ export interface LodeHost {
   isClear(x: number, y: number, radius: number): boolean;
   addRock(x: number, y: number): Asteroid;
   removeRock(id: string): void;
-  pay(playerId: string, minerals: number): void;
+  /** Returns what they really got: some ships get more out of it. */
+  pay(playerId: string, minerals: number): number;
   announce(event: LodeEvent): void;
 }
 
@@ -96,10 +97,10 @@ export class Lode {
     if (holder) {
       const amount = Math.min(lode.left, LODE_RATE * TICK_DT);
       lode.left -= amount;
-      this.host.pay(holder.id, amount);
+      const paid = this.host.pay(holder.id, amount);
       const so = lode.earned.get(holder.id);
-      if (so) so.amount += amount;
-      else lode.earned.set(holder.id, { name: holder.name, amount });
+      if (so) so.amount += paid;
+      else lode.earned.set(holder.id, { name: holder.name, amount: paid });
       lode.rock.hp = Math.max(1, Math.ceil((lode.left / LODE_POOL) * lode.rock.maxHp));
     }
     if (lode.left <= 0 || now >= lode.opensAt + OPEN_SECONDS * 1000) {

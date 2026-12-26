@@ -6,6 +6,7 @@ export * from "./movement.js";
 export * from "./asteroids.js";
 export * from "./kinds.js";
 export * from "./modules.js";
+export * from "./cores.js";
 export * from "./hull.js";
 export * from "./jump.js";
 export * from "./combat.js";

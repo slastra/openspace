@@ -3,6 +3,8 @@ import {
   ArenaState,
   Asteroid,
   BuildModuleMessage,
+  CoreType,
+  UpgradeCoreMessage,
   DesignateTargetMessage,
   EmoteKind,
   EmoteMessage,
@@ -97,6 +99,9 @@ export interface ModuleSnapshot {
   targetId: string;
   /** Server time construction finishes; 0 once complete. */
   completesAt: number;
+  /** Sub cores: type and level (shared/cores.ts). */
+  core: string;
+  level: number;
 }
 
 export interface AsteroidSnapshot {
@@ -202,11 +207,14 @@ export interface NetClient {
   getLeaderboard(): LeaderboardSnapshot[];
   send(input: PlayerInput): void;
   spawnUnit(kind?: string): void;
-  buildModule(kind: string, gx: number, gy: number): void;
+  /** `core`: what a sub core is repaired into. */
+  buildModule(kind: string, gx: number, gy: number, core?: CoreType): void;
+  /** Drop the broken core aboard onto one of your sub cores. */
+  upgradeCore(id: string): void;
   /** Reclaim an owned module. Server validates ownership and refunds
    *  credits scaled by the module's current HP fraction. */
   recycleModule(id: string): void;
-  /** Use up the captured core aboard to repair the ship. */
+  /** Use up the broken core aboard to heal the ship. */
   useCore(): void;
   /** Ask the server to respawn the local player. No-op server-side if alive. */
   respawn(): void;
@@ -354,9 +362,13 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
       const msg: SpawnUnitMessage = { kind };
       room.send("spawn-unit", msg);
     },
-    buildModule(kind, gx, gy) {
-      const msg: BuildModuleMessage = { kind, gx, gy };
+    buildModule(kind, gx, gy, core) {
+      const msg: BuildModuleMessage = { kind, gx, gy, core };
       room.send("build-module", msg);
+    },
+    upgradeCore(id) {
+      const msg: UpgradeCoreMessage = { id };
+      room.send("upgrade-core", msg);
     },
     recycleModule(id) {
       const msg: RecycleModuleMessage = { id };
@@ -452,6 +464,8 @@ function toModuleSnapshot(s: Module, id: string): ModuleSnapshot {
     fireCount: s.fireCount,
     targetId: s.targetId,
     completesAt: s.completesAt,
+    core: s.core,
+    level: s.level,
   };
 }
 

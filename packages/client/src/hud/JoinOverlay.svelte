@@ -29,8 +29,9 @@
     ["Click", "Attack or mine"],
     ["Hold Space", "Charge a jump"],
     ["Right-drag", "Emotes"],
-    ["I", "Place a core"],
-    ["C", "Repair with a core"],
+    ["1-4", "Repair a core"],
+    ["I", "Upgrade a core"],
+    ["C", "Heal with a core"],
     ["X", "Recycle"],
     ["Esc", "Cancel"],
     ["Wheel", "Zoom"],
@@ -51,7 +52,7 @@
     ["Pinch", "Zoom"],
     ["Cards", "Pick one, then tap your ship"],
     ["Jump", "Hold to charge, release to go"],
-    ["Core", "Won from kills. Grow or repair"],
+    ["Core", "Won from kills. Repair to place"],
     ["Rank", "See the other pilots"],
   ];
   const BUILD_KEYS: ReadonlyArray<readonly [string, string]> = [

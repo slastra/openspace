@@ -1,4 +1,4 @@
-import type { BuildInfo, ModuleKindName } from "@openspace/shared";
+import type { CoreType, BuildInfo, ModuleKindName } from "@openspace/shared";
 
 /**
  * One row in the leaderboard panel. Pushed each frame from the game loop.
@@ -135,9 +135,10 @@ class HudState {
    *  Populated only when `connectionState === "update-available"`. */
   serverBuildInfo = $state<BuildInfo | null>(null);
 
-  /** The captured core aboard, or null: whether there is room to place it,
-   *  and anything to repair with it. */
-  core = $state<{ canPlace: boolean; canRepair: boolean } | null>(null);
+  /** What the broken core aboard can be used for, or null without one. */
+  core = $state<CoreUses | null>(null);
+  /** The type being placed, or whether a core to upgrade is being picked. */
+  coreMode = $state<CoreType | "upgrade" | null>(null);
 
   pushFeedEntry(entry: FeedEntryInput) {
     // Cast keeps the discriminated union intact — Omit on the union
@@ -286,6 +287,14 @@ export interface LodePointer {
   distance: number;
   /** Who has it, or when it opens. */
   status: string;
+}
+
+export interface CoreUses {
+  /** Why it can't be placed, if it can't. */
+  place: "ok" | "credits" | "limit";
+  /** There is a sub core that can still go up a level. */
+  upgrade: boolean;
+  heal: boolean;
 }
 
 /** Why a build card is greyed out. */

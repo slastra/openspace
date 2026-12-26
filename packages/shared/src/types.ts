@@ -1,3 +1,5 @@
+import type { CoreType } from "./cores.js";
+
 /**
  * One tick of player intent. Everything that sets the ship's speed rides
  * on the input itself, so the server simulates each input with exactly the
@@ -27,6 +29,13 @@ export interface BuildModuleMessage {
   /** Cell on the ship's own grid (see hull.ts). */
   gx: number;
   gy: number;
+  /** What a sub core is repaired into. */
+  core?: CoreType;
+}
+
+/** Drop the broken core aboard onto this sub core. */
+export interface UpgradeCoreMessage {
+  id: string;
 }
 
 export interface RecycleModuleMessage {
@@ -90,7 +99,7 @@ export interface ModuleKillEvent {
   y: number;
 }
 
-/** Somebody used up a captured core to repair their ship. */
+/** Somebody used up a broken core to heal their ship. */
 export interface CoreUsedEvent {
   kind: "core-used";
   playerId: string;

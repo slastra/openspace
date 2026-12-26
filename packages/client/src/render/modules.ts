@@ -1,7 +1,7 @@
 import { Container, Graphics, Text } from "pixi.js";
-import { HullCell, HullCore, HullPart, HullPose, MODULE_CELL, openCells } from "@openspace/shared";
+import { isCoreType, HullCell, HullCore, HullPart, HullPose, MODULE_CELL, openCells } from "@openspace/shared";
 import { lighten, parseHexColor } from "./colors.js";
-import { CANVAS_FONT, INK, VAGUE, meterColor } from "./palette.js";
+import { CANVAS_FONT, CORE_COLOR, INK, VAGUE, meterColor } from "./palette.js";
 
 export interface ModuleView {
   container: Container;
@@ -15,6 +15,8 @@ export interface ModuleView {
   /** Construction progress in [0, 1]: below 1 the module draws as a faded
    *  blueprint inside brackets with a progress bar; 1 shows it finished. */
   setConstruction: (progress: number) => void;
+  /** Sub cores: the type's sign over the reactor, and a pip per level. */
+  setCore: (type: string, level: number) => void;
 }
 
 const SIZE = MODULE_CELL;
@@ -39,6 +41,8 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
     alarm.visible = false;
     body.addChild(alarm);
   }
+  const sign = new Graphics();
+  if (kind === "subcore") body.addChildAt(sign, body.children.length - (alarm ? 1 : 0));
   const site = createConstructionSite(tint);
 
   let aim = 0;
@@ -62,6 +66,11 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
       upright.rotation = -r;
       pointBarrel();
     },
+    setCore(type, level) {
+      drawCoreSign(sign, type, level);
+      // A ring there, so the type still shows.
+      if (isCoreType(type)) alarm?.clear().circle(0, 0, 13).stroke({ color: INK.danger, width: 2.5 });
+    },
     setConstruction(progress) {
       if (progress >= 1) {
         if (!building) return;
@@ -80,6 +89,30 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
       site.set(progress);
     },
   };
+}
+
+/** What a sub core was repaired into: a shape as well as a color, so types
+ *  can be told apart at a glance and without seeing the hue. */
+function drawCoreSign(g: Graphics, type: string, level: number) {
+  g.clear();
+  if (!isCoreType(type)) return;
+  const color = CORE_COLOR[type];
+  g.circle(0, 0, 10).fill({ color: VAGUE.bg }).stroke({ color, width: 1.5 });
+  switch (type) {
+    case "bastion":
+      g.poly([-5, -5, 5, -5, 5, 1, 0, 6, -5, 1]).fill({ color }); // a shield
+      break;
+    case "fury":
+      g.poly([6, 0, -4, -5.5, -4, 5.5]).fill({ color }); // a warhead
+      break;
+    case "rift":
+      g.moveTo(-4, -5).lineTo(1, 0).lineTo(-4, 5).moveTo(1, -5).lineTo(6, 0).lineTo(1, 5).stroke({ color, width: 2 });
+      break;
+    case "harvest":
+      g.poly([0, -6, 5, -1, 3, 5, -3, 5, -5, -1]).fill({ color }); // a mineral
+      break;
+  }
+  for (let i = 0; i < level; i++) g.circle((i - (level - 1) / 2) * 6, 12.5, 2.2).fill({ color: lighten(color, 0.4) });
 }
 
 /** Corner brackets around the cell and a progress bar across it. */
