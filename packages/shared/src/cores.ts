@@ -9,6 +9,12 @@ export const CORE_TYPES = ["bastion", "fury", "rift", "harvest"] as const;
 export type CoreType = (typeof CORE_TYPES)[number];
 
 export const MAX_CORE_LEVEL = 3;
+/** How far (in cells) a sub core of this level reaches: where it lets modules
+ *  be built, and what its bonus covers. One still being built has the first
+ *  level's. */
+export function subCoreReach(level = 1): number {
+  return SUB_CORE_REACH[Math.max(1, Math.min(level, MAX_CORE_LEVEL)) - 1] ?? SUB_CORE_REACH[0];
+}
 /** HP a sub core gains with each level past the first. */
 export const CORE_LEVEL_HP = 60;
 
@@ -55,7 +61,7 @@ export function coreBonus(
   let best = 0;
   for (const m of modules) {
     if (m.core !== type || !m.level) continue;
-    if (at && Math.hypot((m.gx ?? 0) - at.gx, (m.gy ?? 0) - at.gy) > SUB_CORE_REACH) continue;
+    if (at && Math.hypot((m.gx ?? 0) - at.gx, (m.gy ?? 0) - at.gy) > subCoreReach(m.level)) continue;
     best = Math.max(best, CORE_TYPE_META[type].bonus[Math.min(m.level, MAX_CORE_LEVEL) - 1] ?? 0);
   }
   return best;

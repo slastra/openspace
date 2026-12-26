@@ -1341,6 +1341,22 @@ export function startGame({ renderer, input, net }: GameDeps) {
         placementGhost.setNote(!holds, holds ? "Holds others" : recycleNote(target, local.hasCore));
       }
     }
+    if (upgrading && local) {
+      // How much farther the core under the cursor would reach.
+      const own = hulls.of(net.sessionId);
+      const cursor = cursorTarget(local, input, renderer);
+      const cell = worldToCell(local.pose, cursor.x, cursor.y);
+      const target = own.find((m) => m.gx === cell.gx && m.gy === cell.gy && canUpgrade(m));
+      placementGhost.container.visible = target !== undefined;
+      if (target) {
+        const raised = own.map((m): HullPart => ({ kind: m.kind, gx: m.gx, gy: m.gy, level: m === target ? m.level + 1 : m.level }));
+        placementGhost.update(local.pose, raised, cell);
+        placementGhost.showOpenCells(true);
+        placementGhost.showFields([]);
+        placementGhost.showPlan([], liveCores(raised), []);
+        placementGhost.setNote(true, `Level ${target.level + 1} · wider circle`);
+      }
+    }
     placementGhost.tick(dt);
     if (upgrading && !local?.hasCore) upgrading = false;
     input.releaseClicks = placing !== null || recycling || upgrading;

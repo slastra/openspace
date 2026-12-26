@@ -41,7 +41,8 @@ near an asteroid, and spend what they bring in on modules and drones.
   Two of a type don't add up. A level 2 or 3 core that dies leaves a broken one.
 - **A placed core lets your ship grow.** Each opens a new circle to build in, and they
   can be chained, up to four. Lose one and everything only it reached breaks
-  off, so overlap them or guard them.
+  off, so overlap them or guard them. Each level widens a core's circle by a cell
+  all around, for building and for its bonus.
 - **Miners haul.** Each fills up with 10 minerals, flies back to a bay or your
   core, and you are paid when it docks. Shoot one down and it drops its load for
   whoever gets there first. More bays send them out again sooner.

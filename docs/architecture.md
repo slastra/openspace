@@ -183,8 +183,8 @@ with the hull.
 - **Weight**: speed is 1 / (1 + weight / 100), floored at 0.35, and turn
   rate falls faster.
 - **Reach** (`shared/src/hull.ts`): there is no module cap. A cell can be built
-  on when a live core reaches it: 3 cells from the ship's own, 2.5 from a sub
-  core, and a sub core is live only within reach of another live one.
+  on when a live core reaches it: 3 cells from the ship's own, 2.5 / 3.5 / 4.5
+  from a sub core by its level (`subCoreReach`), and a sub core is live only within reach of another live one.
   `looseModules` finds what comes off when a module dies, by reach and by
   connection together. A finished sub core also blasts its neighbors.
 - **Cores** (`shared/src/cores.ts`): a pilot killed by someone drops a broken

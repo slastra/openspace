@@ -42,11 +42,12 @@ export const MAX_CELLS_PER_BLAST = 3;
 export const SALVAGE_LOCK_MS = 3000;
 /** How far (in cells) modules can sit from the ship's core, */
 export const CORE_REACH = 3;
-/** and from a sub core. */
-export const SUB_CORE_REACH = 2.5;
+/** and from a sub core, by its level: 21, 37 and 69 cells in its circle. */
+export const SUB_CORE_REACH = [2.5, 3.5, 4.5] as const;
 export const MAX_SUB_CORES = 4;
-/** Upper bound on a hull's radius: every sub core strung out in one line. */
-export const MAX_HULL_RADIUS = (CORE_REACH + MAX_SUB_CORES * SUB_CORE_REACH) * MODULE_CELL + MODULE_RADIUS;
+/** Upper bound on a hull's radius: every sub core at its highest level, strung
+ *  out in one line. */
+export const MAX_HULL_RADIUS = (CORE_REACH + MAX_SUB_CORES * SUB_CORE_REACH[2]) * MODULE_CELL + MODULE_RADIUS;
 /** A sub core going up hurts its own ship's modules this near (cells), by this much. */
 export const SUB_CORE_BLAST_REACH = 1.5;
 export const SUB_CORE_BLAST_DAMAGE = 40;

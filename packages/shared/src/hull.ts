@@ -1,4 +1,4 @@
-import { type CorePart, coreBonus } from "./cores.js";
+import { type CorePart, coreBonus, subCoreReach } from "./cores.js";
 import {
   CORE_REACH,
   ENGINE_CARRIES,
@@ -9,7 +9,6 @@ import {
   MODULE_RADIUS,
   OVERLOAD_WEIGHT,
   PLAYER_CONTACT_RADIUS,
-  SUB_CORE_REACH,
 } from "./constants.js";
 import { clamp, clamp01, lerp } from "./math.js";
 import { MODULE_KIND_META, type LeveledPart, modulePower } from "./modules.js";
@@ -57,6 +56,8 @@ const keyOf = (gx: number, gy: number) => `${gx},${gy}`;
 /** A module as far as the hull's rules care. */
 export interface HullPart extends HullCell {
   kind: string;
+  /** A sub core reaches farther with each. */
+  level?: number;
 }
 
 /** A core that holds modules around it, out to `reach` cells. */
@@ -73,7 +74,7 @@ export function liveCores(modules: Iterable<HullPart>): HullCore[] {
     const core = cores[i]!;
     waiting = waiting.filter((m) => {
       if (!reaches(core, m.gx, m.gy)) return true;
-      cores.push({ gx: m.gx, gy: m.gy, reach: SUB_CORE_REACH });
+      cores.push({ gx: m.gx, gy: m.gy, reach: subCoreReach(m.level) });
       return false;
     });
   }

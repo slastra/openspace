@@ -42,7 +42,7 @@
   <div class="row">
     <button type="button" class:off={!hud.core?.upgrade} class:on={hud.coreMode === "upgrade"} onpointerdown={tap("KeyI")}>
       <span class="name">{#if !isTouch}<Key k="I" />{/if}Upgrade</span>
-      <span class="perk">Free</span>
+      <span class="perk">Wider circle</span>
     </button>
     <button type="button" class:off={!hud.core?.heal} onpointerdown={tap("KeyC")}>
       <span class="name">{#if !isTouch}<Key k="C" />{/if}Heal</span>

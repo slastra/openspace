@@ -301,6 +301,19 @@ describe("core types", () => {
     }
   });
 
+  it("cover modules farther out with each level", async () => {
+    const { w, ship, core } = await withCore("bastion", 1);
+    const far = { gx: 5, gy: 0 }; // 3 from the core at 2,0
+    expect(coreBonus([core], "bastion", far)).toBe(0);
+    ship.hasCore = true;
+    expect(upgradeCore(w.state, "a", core.id)).toBe(true);
+    expect(coreBonus([core], "bastion", far)).toBeGreaterThan(0);
+    // And it holds what is built out there.
+    for (let gx = 3; gx <= 5; gx++) w.addModule("a", "hull", gx, 0);
+    w.tick();
+    expect(w.state.modules.size).toBe(5);
+  });
+
   it("do nothing until built, and start at level 1", async () => {
     const { w, core } = await withCore("fury", 0);
     core.completesAt = w.state.serverTime + 100;
@@ -312,7 +325,7 @@ describe("core types", () => {
   it("don't add up, and only reach their own circle", async () => {
     const at = (gx: number, level: number) => ({ gx, gy: 0, core: "bastion", level });
     expect(coreBonus([at(0, 1), at(1, 3), at(2, 1)], "bastion", { gx: 1, gy: 0 })).toBe(coreBonus([at(1, 3)], "bastion"));
-    expect(coreBonus([at(0, 3)], "bastion", { gx: 3, gy: 0 })).toBe(0);
+    expect(coreBonus([at(0, 1)], "bastion", { gx: 3, gy: 0 })).toBe(0);
     expect(coreBonus([at(0, 3)], "fury", { gx: 0, gy: 0 })).toBe(0);
   });
 

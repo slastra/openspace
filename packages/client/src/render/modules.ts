@@ -346,7 +346,7 @@ export function createPlacementGhost(): {
       cursor.position.set(cell.gx * SIZE, cell.gy * SIZE);
       // The cursor rests on the core between touches: not a rejected choice.
       cursor.visible = cell.gx !== 0 || cell.gy !== 0;
-      const hull = modules.map((m) => `${m.gx},${m.gy},${m.kind}`).join(" ");
+      const hull = modules.map((m) => `${m.gx},${m.gy},${m.kind},${m.level ?? 0}`).join(" ");
       if (hull === lastHull && open.context.instructions.length > 0) return;
       lastHull = hull;
       open.clear();

@@ -1,18 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CORE_REACH, MAX_HULL_RADIUS, MAX_SUB_CORES, MODULE_CELL, MODULE_RADIUS } from "./constants.js";
-import {
-  cellProblem,
-  hullUnder,
-  withBuilt,
-  cellToWorld,
-  looseModules,
-  firstCellHit,
-  hullRadius,
-  hullReaches,
-  openCells,
-  resolveHull,
-  worldToCell,
-} from "./hull.js";
+import { cellProblem, hullUnder, withBuilt, cellToWorld, looseModules, firstCellHit, hullRadius, hullReaches, openCells, resolveHull, worldToCell, liveCores, type HullPart } from "./hull.js";
 
 const spot = (gx: number, gy: number) => ({ gx, gy });
 const cell = (gx: number, gy: number, kind = "hull") => ({ gx, gy, kind });
@@ -76,6 +64,19 @@ describe("cellProblem", () => {
     const one = fill([[3, 0]]);
     expect(one.length).toBeGreaterThan(36);
     expect(one.length).toBeLessThan(45);
+  });
+  it("opens more around a sub core with each level", () => {
+    const sizes = [1, 2, 3].map((level) => {
+      const all: HullPart[] = [cell(1, 0), cell(2, 0), { ...cell(3, 0, "subcore"), level }];
+      for (let next = openCells(all); next.length > 0; next = openCells(all)) all.push(...next.map((c) => cell(c.gx, c.gy)));
+      expect(looseModules(all)).toEqual([]);
+      return all.length;
+    });
+    expect(sizes[1]).toBeGreaterThan(sizes[0]! + 10);
+    expect(sizes[2]).toBeGreaterThan(sizes[1]! + 20);
+    // One still being built (level 0) reaches as far as at level 1.
+    const spine = [cell(1, 0), cell(2, 0)];
+    expect(liveCores([...spine, { ...cell(3, 0, "subcore"), level: 0 }])).toEqual(liveCores([...spine, { ...cell(3, 0, "subcore"), level: 1 }]));
   });
   it("lets sub cores chain, within the largest hull there can be", () => {
     const chain = fill([[3, 0], [5, 1], [7, 2], [9, 3]]);
