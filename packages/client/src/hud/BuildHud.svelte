@@ -30,6 +30,8 @@
     { kind: "shielder", label: "Shielder", hotkey: "H" },
   ];
 
+  const tipTab = $derived(hud.tip?.kind ? (MODULE_CARDS.some((c) => c.kind === hud.tip?.kind) ? "build" : "units") : null);
+
   // Portrait phones show one group at a time.
   let tab = $state<"build" | "units">("units");
   function pick(next: "build" | "units") {
@@ -42,10 +44,10 @@
 
 <div class="build-hud hud-panel" data-tab={tab}>
   <div class="tabs" role="tablist" aria-label="Build or drones">
-    <button type="button" role="tab" aria-selected={tab === "build"} onpointerdown={pick("build")}>
+    <button type="button" role="tab" aria-selected={tab === "build"} class:suggested={tipTab === "build" && tab !== "build"} onpointerdown={pick("build")}>
       Build
     </button>
-    <button type="button" role="tab" aria-selected={tab === "units"} onpointerdown={pick("units")}>
+    <button type="button" role="tab" aria-selected={tab === "units"} class:suggested={tipTab === "units" && tab !== "units"} onpointerdown={pick("units")}>
       Drones <span class="n">{hud.fleetSize}</span>
     </button>
   </div>
@@ -195,5 +197,9 @@
     .divider {
       margin: 2px 0;
     }
+  }
+  /* A tip is about a card in the other group. */
+  .tabs .suggested {
+    color: var(--mineral);
   }
 </style>

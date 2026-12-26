@@ -54,8 +54,8 @@
       {
         title: "Sound",
         keys: [
-          ["[M]", "Mute"],
-          ["[N]", "Music on or off"],
+          ["[M]", "Game sounds"],
+          ["[N]", "Music"],
         ],
       },
     ],
@@ -149,9 +149,9 @@
         <div class="controls-head">
           <span class="hud-label">Controls</span>
           <!-- Clicking keeps the cursor in the name, so Enter still launches. -->
-          <div class="views" role="group" aria-label="Which controls to show" onpointerdown={keepFocus} onmousedown={keepFocus}>
-            <button type="button" aria-pressed={!showAll} onclick={() => (showAll = false)}>Basics</button>
-            <button type="button" aria-pressed={showAll} onclick={() => (showAll = true)}>All</button>
+          <div class="views" role="group" aria-label="Which controls to show">
+            <button type="button" aria-pressed={!showAll} onmousedown={keepFocus} onclick={() => (showAll = false)}>Basics</button>
+            <button type="button" aria-pressed={showAll} onmousedown={keepFocus} onclick={() => (showAll = true)}>All</button>
           </div>
         </div>
         {#if showAll}
@@ -394,7 +394,7 @@
     color: var(--text-dim);
   }
   .col:first-child .keys {
-    min-width: 48px;
+    min-width: 30px;
   }
   .col:last-child .keys {
     min-width: 54px;

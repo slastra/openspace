@@ -69,6 +69,7 @@ import { createRespawnPulse } from "./effects/respawn.js";
 import { createBeam } from "./effects/beam.js";
 import { createJumpEffect } from "./effects/jump.js";
 import { createHaul } from "./effects/haul.js";
+import { type PilotState, type Tip, type TipStorage, Tips } from "./onboarding.js";
 import { createCrashEffect } from "./effects/crash.js";
 import type { PlayerSnapshot } from "./net/client.js";
 import type { MovingShip } from "./prediction.js";
@@ -349,10 +350,12 @@ export function startGame({ renderer, input, net }: GameDeps) {
   );
   input.onPinch((factor) => renderer.camera.zoomBy(factor));
   input.onKeyTap("KeyN", () => {
-    hud.musicOff = sfx.toggleMusic();
+    sfx.toggle("music");
+    hud.sound.music = sfx.level("music");
   });
   input.onKeyTap("KeyM", () => {
-    hud.muted = sfx.toggleMute();
+    sfx.toggle("fx");
+    hud.sound.fx = sfx.level("fx");
   });
   input.onRightClick(cancelModes);
   // Right-button DOWN also opens the radial emote menu at the click
@@ -594,6 +597,27 @@ export function startGame({ renderer, input, net }: GameDeps) {
     if (!wreck || Math.hypot(wreck.x - from.x, wreck.y - from.y) < DERELICT_REACH) return null;
     const way = wayTo(from, wreck);
     return way && { ...way, status: derelictStatus(wreck, serverNow) };
+  }
+
+  function showTip(tip: Tip | null) {
+    const shown = hud.tip;
+    if (tip?.id !== shown?.id || tip?.done !== shown?.done) hud.tip = tip;
+    hud.rockPointer = local && tip?.id === "rock" && !tip.done ? pointToRock(local.pose) : null;
+  }
+
+  /** The way to the nearest asteroid, unless one is on the screen. */
+  function pointToRock(from: { x: number; y: number }) {
+    let nearest: { x: number; y: number } | null = null;
+    let best = Infinity;
+    for (const a of asteroids.values()) {
+      const { x, y } = a.view.container;
+      const d = Math.hypot(x - from.x, y - from.y) - a.radius;
+      if (d < best) {
+        best = d;
+        nearest = { x, y };
+      }
+    }
+    return nearest && wayTo(from, nearest);
   }
 
   /** Direction and distance to a point off the screen; null when it's on it. */
@@ -1171,7 +1195,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
 
   let lastFrame = performance.now();
   let lastCredits = -1;
-  const onboarding = createOnboarding();
+  const tips = new Tips(isTouch, browserStorage());
+  hud.skipTip = () => tips.skip(performance.now());
   let lastDebugPush = 0;
   renderer.app.ticker.add(() => {
     const now = performance.now();
@@ -1437,7 +1462,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
     if (core?.place !== hud.core?.place || core?.upgrade !== hud.core?.upgrade || core?.heal !== hud.core?.heal) hud.core = core;
     hud.wreckPointer = local && local.hp > 0 ? pointToWreck(local.pose, serverNow) : null;
     hud.derelictPointer = local && local.hp > 0 ? pointToDerelict(local.pose, serverNow) : null;
-    hud.hint = onboarding.step(local, hulls.of(net.sessionId).filter((m) => m.kind !== "engine").length, fleet, Object.keys(launched).length > 0, placing !== null || recycling || upgrading);
+    const busy = placing !== null || recycling || upgrading;
+    showTip(tips.next(local && local.hp > 0 && !busy ? pilotState(local, hulls.of(net.sessionId), owned, launched) : null, now));
     if (local && local.hp > 0) run.track(shipValue(hulls.of(net.sessionId), owned));
     pushLeaderboard(net);
     hud.isDead = local !== null && local.hp <= 0;
@@ -1522,7 +1548,6 @@ function createRun() {
 /** A wreck worth no more than this is one lost miner's cargo. */
 const MINER_LOAD = UNIT_KIND_META.miner?.cargo ?? 0;
 
-const ONBOARDED_KEY = "openspace.onboarded";
 
 /** Whether losing `m` would cut other modules off from the core. */
 function holdsOthers(m: Module, hull: readonly Module[]): boolean {
@@ -1600,46 +1625,54 @@ function recycleValue(m: Module): number {
   return m.finished ? moduleRecycleRefund(cost, m.hp / m.maxHp) : cost;
 }
 
-/**
- * First-session coaching: a short hint per step (buy miners, take them to a
- * rock, add a module) until the pilot has done it all, then never again on
- * this browser.
- */
-function createOnboarding() {
-  let done = false;
-  let hasLaunched = false;
+function browserStorage(): TipStorage | null {
   try {
-    done = localStorage.getItem(ONBOARDED_KEY) === "1";
+    return localStorage;
   } catch {
-    // Storage blocked: just coach every session.
+    return null; // Blocked: just coach every session.
+  }
+}
+
+/** Below this speed (percent of full) a tip suggests another engine. */
+const SLOW_PERCENT = 70;
+/** A part this hurt is worth a word about repairs. */
+const HURT_BELOW = 0.6;
+/** This many times an upgrade's price is minerals to spare. */
+const RICH_TIMES = 3;
+
+function pilotState(
+  local: LocalPlayer,
+  hull: readonly Module[],
+  owned: Record<string, number>,
+  launched: Record<string, number>,
+): PilotState {
+  let parts = 0;
+  let arms = 0;
+  let hurt = false;
+  let mends = (owned.repair ?? 0) > 0;
+  let upgraded = false;
+  let cheapest = Infinity;
+  for (const m of hull) {
+    if (m.kind !== "engine") parts++;
+    if (isGun(MODULE_KIND_META[m.kind])) arms++;
+    if (m.kind === "medbay") mends = true;
+    if (m.finished && m.hp < m.maxHp * HURT_BELOW) hurt = true;
+    if (moduleLevel(m) > 1) upgraded = true;
+    cheapest = Math.min(cheapest, upgradeCost(m) ?? Infinity);
+  }
+  for (const [kind, n] of Object.entries(owned)) {
+    const meta = UNIT_KIND_META[kind];
+    if (kind === "rammer" || meta?.abilityDamage) arms += n;
   }
   return {
-    step(local: LocalPlayer | null, modules: number, fleet: number, launched: boolean, busy: boolean): string {
-      if (launched) hasLaunched = true;
-      if (done || !local || local.hp <= 0 || busy) return "";
-      if (fleet < 2 && modules === 0) {
-        return isTouch
-          ? "Tap Miner twice to put two miners aboard."
-          : "Press [S] twice to put two miners aboard.";
-      }
-      if (modules === 0 && !hasLaunched) {
-        return isTouch
-          ? "Touch and hold to steer to an asteroid. Your miners launch when it's close."
-          : "Steer to an asteroid with the mouse. Your miners launch when it's close.";
-      }
-      if (modules === 0) {
-        return isTouch
-          ? "Now grow your ship. Tap Hull or Armor, then tap a cell next to your core."
-          : "Now grow your ship. Press [Q] for hull or [W] for armor, then [Click] a cell next to your core.";
-      }
-      done = true;
-      try {
-        localStorage.setItem(ONBOARDED_KEY, "1");
-      } catch {
-        // Ignore: the hint just comes back next session.
-      }
-      return "";
-    },
+    miners: owned.miner ?? 0,
+    minersOut: launched.miner ?? 0,
+    parts,
+    arms,
+    jumped: hud.jumpCooldown > 0,
+    slow: hud.speed.percent < SLOW_PERCENT,
+    hurt: hurt && !mends,
+    rich: !upgraded && local.credits >= cheapest * RICH_TIMES,
   };
 }
 

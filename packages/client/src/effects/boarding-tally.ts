@@ -19,7 +19,7 @@ export interface BoardingTally extends Effect {
 }
 
 /**
- * "+3 miner, +1 gunner aboard" beside the ship. A bought drone goes straight inside,
+ * "+3 miners, +1 gunner aboard" beside the ship. A bought drone goes straight inside,
  * so without this nothing in the world would answer the key press.
  * `anchor` returns where to float this frame.
  */
@@ -34,7 +34,7 @@ export function createBoardingTally(first: string, anchor: () => { x: number; y:
     if (age >= DURATION) return false;
     age = 0;
     counts.set(kind, (counts.get(kind) ?? 0) + 1);
-    text.text = `${[...counts].map(([k, n]) => `+${n} ${k}`).join(", ")} aboard`;
+    text.text = `${[...counts].map(([k, n]) => `+${n} ${k === "repair" ? "repair drone" : k}${n > 1 ? "s" : ""}`).join(", ")} aboard`;
     return true;
   };
   bump(first);

@@ -83,6 +83,7 @@
   class:ready
   class:owned={count > 0}
   class:out={launched > 0}
+  class:suggested={hud.tip?.kind === kind}
   onanimationend={() => (ready = false)}
   role="button"
   tabindex="-1"
@@ -225,6 +226,17 @@
     }
     to {
       background-position: -60% 0;
+    }
+  }
+  /* A tip is about this one. */
+  .card.suggested {
+    border-color: var(--mineral);
+    animation: suggest 1.4s ease-in-out infinite;
+  }
+  @keyframes suggest {
+    50% {
+      border-color: rgba(232, 181, 137, 0.35);
+      background: rgba(232, 181, 137, 0.1);
     }
   }
   .card.placing {

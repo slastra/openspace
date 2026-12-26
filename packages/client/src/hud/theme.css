@@ -175,9 +175,6 @@
   white-space: nowrap;
   transition: transform 60ms ease;
 }
-.keycap.space {
-  min-width: calc(var(--size) * 2.4);
-}
 :is(button, .card):active .keycap {
   transform: translateY(1px);
 }

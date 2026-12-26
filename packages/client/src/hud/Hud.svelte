@@ -14,6 +14,7 @@
   import SoundToggle from "./SoundToggle.svelte";
   import ActionRail from "./ActionRail.svelte";
   import DerelictPointer from "./DerelictPointer.svelte";
+  import RockPointer from "./RockPointer.svelte";
   import WreckPointer from "./WreckPointer.svelte";
   import SteerRing from "./SteerRing.svelte";
   import { isTouch } from "./device.js";
@@ -41,6 +42,7 @@
 <BuildHud {onPress} {onRelease} />
 <DerelictPointer />
 <WreckPointer />
+<RockPointer />
 <Status />
 {#if hud.core}
   <CorePrompt {onPress} {onRelease} />

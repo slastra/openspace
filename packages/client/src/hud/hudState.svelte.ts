@@ -1,3 +1,5 @@
+import type { Channel, ChannelLevel } from "../audio.js";
+import type { Tip } from "../onboarding.js";
 import type { CoreType, BuildInfo, ModuleKindName } from "@openspace/shared";
 
 /**
@@ -72,12 +74,14 @@ class HudState {
   /** Compact screens only: the pilot list is open (toggled by the rank
    *  button in the status strip). Wide screens always show the list. */
   pilotsOpen = $state(false);
-  /** Sound muted (mirrors sfx.muted; toggled with M or the HUD button). */
-  muted = $state(false);
-  /** Music switched off (mirrors sfx.musicOff; N or the HUD button). */
-  musicOff = $state(false);
-  /** First-session onboarding step text; empty once the pilot has a fleet. */
-  hint = $state("");
+  /** How loud each channel is (mirrors sfx.level; M and N switch them off). */
+  sound = $state<Record<Channel, ChannelLevel>>({ fx: { volume: 0, off: false }, music: { volume: 0, off: false } });
+  /** What to do next, for a pilot who is new to it. */
+  tip = $state<Tip | null>(null);
+  /** The way to the nearest asteroid, while a tip asks for one. */
+  rockPointer = $state<{ angle: number; distance: number } | null>(null);
+  /** Dismisses the tip. Set by the game. */
+  skipTip: () => void = () => {};
 
   /** Sorted leaderboard rows, replaced wholesale each frame. */
   players = $state<LeaderboardEntry[]>([]);

@@ -41,6 +41,14 @@ export type SfxName =
   | "core"
   | "claim";
 
+/** The two that are set apart from each other. */
+export type Channel = "fx" | "music";
+export interface ChannelLevel {
+  /** Where its slider stands, 0 to 1. */
+  volume: number;
+  off: boolean;
+}
+
 export type LoopName = "engine" | "mine" | "repair";
 
 interface PlayOpts {
@@ -53,9 +61,13 @@ interface PlayOpts {
 
 /** Beyond this distance from the camera, world sounds are silent. */
 const HEARING_RANGE = 1300;
-const MUTE_KEY = "openspace.muted";
-const MUSIC_KEY = "openspace.music-off";
+const LEVELS_KEY = "openspace.sound";
+/** From when one switch muted everything. */
+const OLD_MUTE_KEY = "openspace.muted";
+const OLD_MUSIC_KEY = "openspace.music-off";
 const VOLUME = 0.8;
+/** Where the sliders start; there is some room above it. */
+const DEFAULT_VOLUME = 0.7;
 /** Sounds at once; past it, new ones are dropped. */
 const MAX_VOICES = 40;
 
@@ -90,7 +102,7 @@ const RULES: Record<SfxName, { gap: number; gain: number; stray?: number }> = {
   claim: { gap: 400, gain: 0.3 },
 };
 const LOOPS: Record<LoopName, number> = { engine: 0.1, mine: 0.1, repair: 0.07 };
-const MUSIC_GAIN = 0.24;
+const MUSIC_GAIN = 0.26;
 /** Seconds, about, for the music to come and go. */
 const MUSIC_FADE = 1;
 
@@ -108,25 +120,29 @@ interface Loop {
   level: number;
 }
 
-function stored(key: string): boolean {
+function loadLevels(): Record<Channel, ChannelLevel> {
+  const levels = { fx: { volume: DEFAULT_VOLUME, off: false }, music: { volume: DEFAULT_VOLUME, off: false } };
   try {
-    return localStorage.getItem(key) === "1";
+    const muted = localStorage.getItem(OLD_MUTE_KEY) === "1";
+    levels.fx.off = muted;
+    levels.music.off = muted || localStorage.getItem(OLD_MUSIC_KEY) === "1";
+    const saved: Partial<Record<Channel, Partial<ChannelLevel>>> | null = JSON.parse(localStorage.getItem(LEVELS_KEY) ?? "null");
+    for (const channel of ["fx", "music"] as const) {
+      const { volume, off } = saved?.[channel] ?? {};
+      if (typeof volume === "number" && volume >= 0 && volume <= 1) levels[channel].volume = volume;
+      if (typeof off === "boolean") levels[channel].off = off;
+    }
   } catch {
-    return false; // Storage blocked: default to sound on.
+    // Storage blocked or garbled: the defaults do.
   }
-}
-
-function store(key: string, on: boolean) {
-  try {
-    localStorage.setItem(key, on ? "1" : "0");
-  } catch {
-    // Ignore: it just won't persist.
-  }
+  return levels;
 }
 
 class Sfx {
   private ctx: AudioContext | null = null;
-  private master: GainNode | null = null;
+  /** Everything but the music, through a limiter; and the music, past it, so
+   *  that explosions don't push it down. */
+  private readonly buses: Partial<Record<Channel, GainNode>> = {};
   private noise: AudioBuffer | null = null;
   private readonly clips = new Map<string, AudioBuffer>();
   private readonly lastAt = new Map<SfxName, number>();
@@ -136,21 +152,23 @@ class Sfx {
   private listenerX = 0;
   private listenerY = 0;
   private halfWidth = 800;
-  muted = stored(MUTE_KEY);
-  musicOff = stored(MUSIC_KEY);
+  private readonly levels = loadLevels();
 
   /** Create/resume the context. Must run inside a user gesture. */
   unlock() {
     if (!this.ctx) {
       const ctx = new AudioContext();
       this.ctx = ctx;
-      this.master = ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : VOLUME;
+      const fx = (this.buses.fx = ctx.createGain());
+      const music = (this.buses.music = ctx.createGain());
+      fx.gain.value = this.gainOf("fx");
+      music.gain.value = this.gainOf("music");
       // Gentle limiter so a pile-up of explosions can't clip.
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -14;
       comp.ratio.value = 6;
-      this.master.connect(comp).connect(ctx.destination);
+      fx.connect(comp).connect(ctx.destination);
+      music.connect(ctx.destination);
       const len = ctx.sampleRate;
       this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
       const data = this.noise.getChannelData(0);
@@ -177,18 +195,33 @@ class Sfx {
     this.playMusic();
   }
 
-  toggleMute(): boolean {
-    this.muted = !this.muted;
-    if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : VOLUME, this.ctx.currentTime, 0.02);
-    store(MUTE_KEY, this.muted);
-    return this.muted;
+  level(channel: Channel): ChannelLevel {
+    return { ...this.levels[channel] };
   }
 
-  toggleMusic(): boolean {
-    this.musicOff = !this.musicOff;
-    store(MUSIC_KEY, this.musicOff);
-    this.playMusic();
-    return this.musicOff;
+  /** Moving a slider also switches its channel on. */
+  setVolume(channel: Channel, volume: number) {
+    this.setLevel(channel, { volume: Math.min(1, Math.max(0, volume)), off: false });
+  }
+
+  toggle(channel: Channel) {
+    this.setLevel(channel, { ...this.levels[channel], off: !this.levels[channel].off });
+  }
+
+  private setLevel(channel: Channel, level: ChannelLevel) {
+    this.levels[channel] = level;
+    if (this.ctx) this.buses[channel]?.gain.setTargetAtTime(this.gainOf(channel), this.ctx.currentTime, 0.03);
+    try {
+      localStorage.setItem(LEVELS_KEY, JSON.stringify(this.levels));
+    } catch {
+      // Ignore: it just won't persist.
+    }
+  }
+
+  /** Squared, since loudness is heard that way. */
+  private gainOf(channel: Channel): number {
+    const { volume, off } = this.levels[channel];
+    return off ? 0 : VOLUME * (volume / DEFAULT_VOLUME) ** 2;
   }
 
   /** Camera position + screen half-width, for falloff and stereo pan. */
@@ -208,7 +241,8 @@ class Sfx {
 
   play(name: SfxName, opts: PlayOpts = {}) {
     const { ctx } = this;
-    if (!ctx || !this.master || this.muted || ctx.state !== "running" || this.voices >= MAX_VOICES) return;
+    const bus = this.buses.fx;
+    if (!ctx || !bus || this.levels.fx.off || ctx.state !== "running" || this.voices >= MAX_VOICES) return;
     const rule = RULES[name];
     const nowMs = performance.now();
     if (nowMs - (this.lastAt.get(name) ?? -1e9) < rule.gap) return;
@@ -233,7 +267,7 @@ class Sfx {
     } else {
       out.connect(pan);
     }
-    pan.connect(this.master);
+    pan.connect(bus);
     this.voices++;
     const done = () => {
       this.voices--;
@@ -271,12 +305,12 @@ class Sfx {
       gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
       source.stop(ctx.currentTime + 0.3);
       this.charging = null;
-    } else if (!this.charging && ctx && this.master) {
+    } else if (!this.charging && ctx && this.buses.fx) {
       const source = ctx.createBufferSource();
       source.buffer = clip;
       const gain = ctx.createGain();
       gain.gain.value = RULES.charge.gain;
-      source.connect(gain).connect(this.master);
+      source.connect(gain).connect(this.buses.fx);
       source.start();
       this.charging = { source, gain };
     }
@@ -295,15 +329,16 @@ class Sfx {
   }
 
   private playMusic() {
-    this.setLoop("calm", this.musicOff ? 0 : MUSIC_GAIN, MUSIC_FADE);
+    this.setLoop("calm", MUSIC_GAIN, MUSIC_FADE);
   }
 
   /** Bring a loop to `level`, starting it if it is needed and isn't running. */
   private setLoop(name: LoopName | "calm", level: number, ease: number): Loop | undefined {
     const { ctx } = this;
+    const bus = this.buses[name === "calm" ? "music" : "fx"];
     let loop = this.loops.get(name);
     const clip = this.clips.get(name);
-    if (!ctx || !this.master || (!loop && (level === 0 || !clip))) return undefined;
+    if (!ctx || !bus || (!loop && (level === 0 || !clip))) return undefined;
     if (!loop) {
       const source = ctx.createBufferSource();
       source.buffer = clip!;
@@ -313,7 +348,7 @@ class Sfx {
       const gain = ctx.createGain();
       gain.gain.value = 0;
       const pan = ctx.createStereoPanner();
-      source.connect(gain).connect(pan).connect(this.master);
+      source.connect(gain).connect(pan).connect(bus);
       source.start(0, LOOP_MARGIN);
       loop = { gain, pan, source, level: 0 };
       this.loops.set(name, loop);
