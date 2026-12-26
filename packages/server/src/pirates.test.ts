@@ -17,7 +17,8 @@ import {
 } from "@openspace/shared";
 import { PIRATE_STYLES, Pirates, SUB_CORE_BUDGET, bossDesign, designPirate, rankOf, shipWorth } from "./pirates.js";
 import { provoke } from "./grudges.js";
-import { hullOf, nearestPart } from "./simulation.js";
+import { hullOf } from "./simulation.js";
+import { nearestPart } from "./wreckage.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
 function hire(w: TestWorld, derelict: Player | null = null) {

@@ -85,7 +85,6 @@ import {
   openSpawnPoint,
   ownerSlotIndexes,
   positionModule,
-  nearestPart,
   removeModule,
   upgradeCore,
   upgradeModule,
@@ -94,6 +93,7 @@ import {
   simulateTick,
   takeLowestFreeSlot,
 } from "../simulation.js";
+import { nearestPart } from "../wreckage.js";
 import { createTickGrids } from "../spatial.js";
 import { Derelict } from "../derelict.js";
 import { Pirates } from "../pirates.js";

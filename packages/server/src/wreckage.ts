@@ -1,0 +1,187 @@
+import {
+  ArenaState,
+  CORE_WRECK_HALF_SIZE,
+  hullReaches,
+  looseModules,
+  isDerelict,
+  severedModules,
+  SALVAGE_LOCK_MS,
+  salvageValue,
+  WRECKAGE_LIFETIME_MS,
+  Wreckage,
+  wreckageHalfSize,
+  UNIT_KIND_META,
+  type Player,
+  type Module,
+} from "@openspace/shared";
+import { BodyRef, PhysicsWorld, removeBody, setColliderOwnerBit } from "./physics.js";
+import {
+  type SimContext,
+  hullOf,
+  removeModule,
+  forgetUnit,
+  ownerSlotIndexes,
+  takeLowestFreeSlot,
+} from "./simulation.js";
+
+/**
+ * Per-tick wreckage claim + expiry. Any live player whose ship overlaps a
+ * wreckage instantly inherits everything: credits added, every orphan unit
+ * (i.e. unit.wreckageId === wid) ownership transfers and AI resumes
+ * normally. Past `expiresAt`, an unclaimed wreckage despawns and its
+ * orphan units are removed (with their bodies).
+ */
+export function claimWreckages(
+  state: ArenaState,
+  bodyRefs: Map<string, BodyRef>,
+  phys: PhysicsWorld,
+  ctx: SimContext,
+) {
+  if (state.wreckages.size === 0) return;
+  const now = state.serverTime;
+  const removed: string[] = [];
+
+  for (const [wid, w] of state.wreckages) {
+    if (now >= w.expiresAt) {
+      for (const [uid, u] of state.units) {
+        if (u.wreckageId !== wid) continue;
+        const ref = bodyRefs.get(uid);
+        if (ref) removeBody(phys, ref);
+        bodyRefs.delete(uid);
+        state.units.delete(uid);
+        forgetUnit(ctx, uid);
+      }
+      removed.push(wid);
+      continue;
+    }
+
+    if (now < w.claimableAt) continue;
+
+    let claimerId = "";
+    let claimer: Player | null = null;
+    for (const [pid, p] of state.players) {
+      if (p.hp <= 0 || isDerelict(pid)) continue;
+      if (hullReaches(p, hullOf(ctx, pid).modules, w.x, w.y, w.halfSize)) {
+        claimer = p;
+        claimerId = pid;
+        break;
+      }
+    }
+    if (!claimer) continue;
+
+    // Someone with a core aboard already can't take another: it stays, and
+    // everything else goes with them.
+    const leaveCore = w.core && claimer.hasCore;
+    if (w.core && !leaveCore) claimer.hasCore = true;
+    claimer.credits += w.credits;
+    w.credits = 0;
+    const claimerBit = ctx.ownerBitOf?.(claimerId);
+    const takenSlots = ownerSlotIndexes(state, claimerId);
+    for (const u of state.units.values()) {
+      if (u.wreckageId !== wid) continue;
+      u.ownerId = claimerId;
+      u.wreckageId = "";
+      // Renumber into the claimer's sequence; the old owner's indexes
+      // would collide with the claimer's own units.
+      u.slotIndex = takeLowestFreeSlot(takenSlots);
+      const meta = UNIT_KIND_META[u.kind];
+      if (meta) claimer.supplyUsed += meta.supplyCost;
+      claimer.ownedUnitCount++;
+      // Refresh the unit's collision group so it passes through its new ship.
+      if (claimerBit !== undefined) {
+        const ref = bodyRefs.get(u.id);
+        if (ref) setColliderOwnerBit(phys, ref.colliderHandle, claimerBit);
+      }
+    }
+    if (!leaveCore) removed.push(wid);
+  }
+
+  for (const wid of removed) state.wreckages.delete(wid);
+}
+
+export function dropWreckage(
+  state: ArenaState,
+  ctx: SimContext,
+  from: Player,
+  x: number,
+  y: number,
+  credits: number,
+  lockMs: number,
+  core = false,
+): Wreckage {
+  const w = new Wreckage();
+  w.id = ctx.allocWreckageId();
+  w.x = x;
+  w.y = y;
+  w.color = from.color;
+  w.ownerId = from.id;
+  w.ownerName = from.name;
+  w.credits = credits;
+  w.core = core;
+  w.halfSize = Math.max(core ? CORE_WRECK_HALF_SIZE : 0, wreckageHalfSize(credits));
+  w.claimableAt = state.serverTime + lockMs;
+  w.expiresAt = state.serverTime + WRECKAGE_LIFETIME_MS;
+  state.wreckages.set(w.id, w);
+  return w;
+}
+
+/**
+ * Shed every module that lost its connection to the core, or the last core in
+ * reach of it. The pieces are
+ * gone for good; part of their cost stays behind as one salvage wreck. A
+ * ship that died this tick is left alone: its whole hull goes in its wreck.
+ */
+export function breakOff(
+  state: ArenaState,
+  ownerId: string,
+  bodyRefs: Map<string, BodyRef>,
+  phys: PhysicsWorld,
+  ctx: SimContext,
+) {
+  const ship = state.players.get(ownerId);
+  if (!ship || ship.hp <= 0) return;
+  const dead = isDerelict(ownerId);
+  const attached = hullOf(ctx, ownerId).modules.filter((m) => state.modules.has(m.id));
+  const loose = dead ? severedModules(attached) : looseModules(attached);
+  if (loose.length === 0) return;
+  let x = 0;
+  let y = 0;
+  for (const m of loose) {
+    x += m.x / loose.length;
+    y += m.y / loose.length;
+    removeModule(state, m, bodyRefs, phys, ctx);
+    if (!dead) continue;
+    ctx.lostParts.push({ kind: m.kind, x: m.x, y: m.y });
+    keepOrders(state, m.id, ownerId, ctx);
+  }
+  if (dead) return;
+  dropWreckage(state, ctx, ship, x, y, salvageValue(loose), SALVAGE_LOCK_MS, loose.some(isUpgraded));
+}
+
+/** Whoever was ordered onto part `lostId` of the derelict goes on to the part
+ *  nearest to them, so taking it apart isn't a click for every piece. */
+export function keepOrders(state: ArenaState, lostId: string, derelictId: string, ctx: SimContext) {
+  for (const p of state.players.values()) {
+    if (p.focusTargetId === lostId) p.focusTargetId = nearestPart(state, ctx, derelictId, p);
+  }
+}
+
+/** The part of a ship nearest to a point: its core's id with nothing left. */
+export function nearestPart(state: ArenaState, ctx: SimContext, shipId: string, to: { x: number; y: number }): string {
+  let best = shipId;
+  let bestDistance = Infinity;
+  for (const m of hullOf(ctx, shipId).modules) {
+    if (m.hp <= 0 || !state.modules.has(m.id)) continue;
+    const d = Math.hypot(m.x - to.x, m.y - to.y);
+    if (d >= bestDistance) continue;
+    bestDistance = d;
+    best = m.id;
+  }
+  return best;
+}
+
+/** Losing one of these leaves a broken core for whoever gets there first, which
+ *  makes a much-upgraded ship worth sniping at. */
+export function isUpgraded(m: Module): boolean {
+  return m.kind === "subcore" && m.level >= 2;
+}

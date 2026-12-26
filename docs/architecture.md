@@ -26,6 +26,9 @@ packages/server/
                       explosions → wreckage claim → cull/break-off,
                       with a transient event channel (kills, module bounties)
   pirates.ts          ships without a pilot: designs, arrivals, hunting, the Dreadnought
+  crashes.ts          ships pushing each other apart, and crash damage
+  mining.ts           rocks and salvage: what miners and hulls dig out
+  wreckage.ts         what the dead leave, who claims it, parts breaking off
   derelict.ts         when and where the derelict appears, and the salvage that comes off it
   carrier.ts          drone launch, recall, docking and docked healing
   behaviors.ts        per-kind targeting + engage-velocity registry

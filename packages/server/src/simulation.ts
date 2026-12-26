@@ -1,7 +1,5 @@
 import {
-  ASTEROID_TIERS,
   ASTEROID_MIN_SPACING,
-  Asteroid,
   asteroidRadius,
   ArenaState,
   COLLISION_DAMAGE_MAX,
@@ -11,54 +9,35 @@ import {
   CORE_DROP_WORTH,
   CORE_HEAL,
   CORE_LEVEL_HP,
-  CORE_WRECK_HALF_SIZE,
   MAX_CORE_LEVEL,
   coreBonus,
-  CREDITS_PER_ASTEROID_HP,
   MAX_PROJECTILES_PER_ROOM,
   PLAYER_CONTACT_RADIUS,
   PLAYER_MAX_HP,
   SPAWN_INVULN_MS,
-  PLAYER_MINING_DPS,
-  PLAYER_MINING_REACH,
   PROJECTILE_LIFETIME_GRACE_MS,
   PROJECTILE_RADIUS,
   PlayerInput,
   Projectile,
-  MODULE_CELL,
   MODULE_RADIUS,
   SPAWN_AREA_HALF_EXTENT,
   STARTING_CREDITS,
   cellToWorld,
-  type HullPose,
   hullRadius,
-  hullReaches,
   hullWeight,
   LIMP_WEIGHT,
-  looseModules,
   MAX_HULL_RADIUS,
   SUB_CORE_BLAST_DAMAGE,
   SUB_CORE_BLAST_REACH,
   areAllies,
   isDerelict,
-  SALVAGE_LOADING,
-  severedModules,
-  CRASH_AGAIN_TICKS,
-  CRASH_ARMOR_DEALS,
-  CRASH_ARMOR_TAKES,
-  CRASH_CELLS,
-  CRASH_MIN_SPEED,
-  ROCK_DAMAGE_PER_SPEED,
   UNDER_FIRE_HEALING,
   UNDER_FIRE_TICKS,
-  lerp,
   type Shadow,
-  crashEffect,
   decayKick,
   firstCellHit,
   isShadowed,
   kickedVelocity,
-  CONTACT_SUBSTEPS,
   shadowsOn,
   MAX_CELLS_PER_BLAST,
   SALVAGE_LOCK_MS,
@@ -80,9 +59,6 @@ import {
   TICK_DT,
   WORLD_HEIGHT,
   WORLD_WIDTH,
-  WRECKAGE_LIFETIME_MS,
-  Wreckage,
-  wreckageHalfSize,
   JUMP_SHOCK_MS,
   JUMP_SHOCK_REACH,
   JUMP_SHOCK_SPEED,
@@ -106,9 +82,13 @@ import {
   shortestAngleDelta,
   teamOf,
   UNIT_KIND_META,
+  type Player,
+  type Module,
+  type Unit,
+  type UnitKindMeta,
 } from "@openspace/shared";
-import { WALL_ENTITY_ID } from "./physics.js";
 import {
+  WALL_ENTITY_ID,
   BodyRef,
   bodyPosition,
   bodyVelocity,
@@ -118,25 +98,16 @@ import {
   setBodyPosition,
   setBodyRotation,
   setBodyVelocity,
-  setColliderOwnerBit,
   stepWorld,
 } from "./physics.js";
-import { CarrierState, homeTarget, load, runCarriers, undock } from "./carrier.js";
+import { CarrierState, homeTarget, runCarriers, undock } from "./carrier.js";
 import { KindBehavior, Velocity, lookupKind } from "./behaviors.js";
-import {
-  FormationState,
-  holdFormation,
-  planFormations,
-  detourVelocity,
-} from "./formation.js";
-import {
-  TickGrids,
-  gridNearestEnemy,
-  rebuildTickGrids,
-  reindexMovers,
-} from "./spatial.js";
+import { FormationState, holdFormation, planFormations, detourVelocity } from "./formation.js";
+import { TickGrids, gridNearestEnemy, rebuildTickGrids, reindexMovers } from "./spatial.js";
 import { coolGrudges, mayAttack, provoke } from "./grudges.js";
-import type { Player, Module, Unit, UnitKindMeta } from "@openspace/shared";
+import { separateShips, hitRock } from "./crashes.js";
+import { mineAsteroids, MAX_ASTEROID_RADIUS } from "./mining.js";
+import { claimWreckages, dropWreckage, breakOff, keepOrders, isUpgraded } from "./wreckage.js";
 
 /** A part of the derelict that came off. */
 export interface LostPart {
@@ -703,239 +674,6 @@ function applySeparation(
   return { vx: desired.vx + sx * blend, vy: desired.vy + sy * blend };
 }
 
-/** Farthest two ships are pushed apart in one tick, so a hull wedged into a
- *  pileup slides out instead of jumping. */
-const MAX_SHIP_PUSH = MODULE_CELL;
-
-/** Ships this much farther apart than touching are looked at for contact. */
-const SHIP_PAIR_SLACK = 40;
-
-/**
- * Push ships that overlap apart, the lighter one farther. Rapier stops
- * them driving into each other, but turning is set directly, so a hull
- * rotating against another would sweep its cells right through it.
- */
-function separateShips(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimContext) {
-  for (const [pair, until] of ctx.crashedUntil) if (ctx.tickIndex >= until) ctx.crashedUntil.delete(pair);
-  const ships: MovingShip[] = [];
-  for (const [id, player] of state.players) {
-    const ref = bodyRefs.get(id);
-    if (!ref || player.hp <= 0) continue;
-    const to = bodyPosition(ref.body);
-    ships.push({
-      player,
-      body: ref.body,
-      to: { ...to, rotation: player.rotation },
-      pose: { ...to, rotation: player.rotation },
-      hull: hullOf(ctx, id),
-      step: { x: 0, y: 0 },
-    });
-  }
-  const pairs: [MovingShip, MovingShip][] = [];
-  // Last, so it is always the second of a pair (partShips).
-  ships.sort((a, b) => Number(isDerelict(a.player.id)) - Number(isDerelict(b.player.id)));
-  ships.forEach((a, i) => {
-    for (const b of ships.slice(i + 1)) {
-      const reach = a.hull.radius + b.hull.radius + SHIP_PAIR_SLACK;
-      if (Math.hypot(a.to.x - b.to.x, a.to.y - b.to.y) < reach) pairs.push([a, b]);
-    }
-  });
-  if (pairs.length === 0) return;
-  // Fly this tick again in small steps, parting them after each. Letting them
-  // sink in a whole tick's worth first made two interlocked hulls hop from
-  // one side of a notch to the other, tick after tick.
-  const close = new Set(pairs.flat());
-  for (const s of close) {
-    const { player, to } = s;
-    s.step = { x: (to.x - player.x) / CONTACT_SUBSTEPS, y: (to.y - player.y) / CONTACT_SUBSTEPS };
-    s.pose = { x: player.x, y: player.y, rotation: player.rotation };
-  }
-  for (let n = 0; n < CONTACT_SUBSTEPS; n++) {
-    for (const s of close) {
-      s.pose.x += s.step.x;
-      s.pose.y += s.step.y;
-    }
-    for (const [a, b] of pairs) partShips(a, b, state, ctx);
-  }
-  for (const s of close) setBodyPosition(s.body, s.pose.x, s.pose.y);
-}
-
-/** Push two ships out of each other, if they overlap. */
-function partShips(a: MovingShip, b: MovingShip, state: ArenaState, ctx: SimContext) {
-  if (Math.hypot(a.pose.x - b.pose.x, a.pose.y - b.pose.y) >= a.hull.radius + b.hull.radius) return;
-  // Only what of b is near enough to touch a: the derelict is mostly not.
-  const cells: ShipCell[] = [];
-  const consider = (part: Combatant, at: { x: number; y: number }, radius: number) => {
-    if (Math.hypot(at.x - a.pose.x, at.y - a.pose.y) < a.hull.radius + radius) cells.push({ ...at, radius, part });
-  };
-  consider(b.player, { x: b.pose.x, y: b.pose.y }, PLAYER_CONTACT_RADIUS);
-  for (const m of b.hull.modules) consider(m, cellToWorld(b.pose, m.gx, m.gy), MODULE_RADIUS);
-  if (cells.length === 0) return;
-  const clear = resolveHull(a.pose, a.hull.modules, cells);
-  const dx = clear.x - a.pose.x;
-  const dy = clear.y - a.pose.y;
-  const depth = Math.hypot(dx, dy);
-  if (depth === 0) return;
-  // The derelict doesn't budge.
-  const share = isDerelict(b.player.id) ? 1 : (b.hull.modules.length + 1) / (a.hull.modules.length + b.hull.modules.length + 2);
-  crashShips(a, b, { x: dx / depth, y: dy / depth }, share, cells, state, ctx);
-  const push = Math.min(depth, (MAX_SHIP_PUSH * 2) / CONTACT_SUBSTEPS) / depth;
-  a.pose.x += dx * push * share;
-  a.pose.y += dy * push * share;
-  b.pose.x -= dx * push * (1 - share);
-  b.pose.y -= dy * push * (1 - share);
-}
-
-/** One part of a ship, where it is in the world. */
-interface ShipCell extends CircleObstacle {
-  part: Combatant;
-}
-
-interface MovingShip {
-  player: Player;
-  body: BodyRef["body"];
-  hull: Hull;
-  /** Where physics put it this tick. */
-  to: HullPose;
-  /** Where it is, as contact is worked out. */
-  pose: HullPose;
-  step: { x: number; y: number };
-}
-
-/**
- * Two ships just met: if they closed fast enough, both take damage where they
- * touch and are thrown apart, the lighter one harder. `normal` points from b
- * to a; `share` is b's part of their mass. What counts is how fast they really
- * moved, so ships already leaning on each other don't crash.
- */
-function crashShips(
-  a: MovingShip,
-  b: MovingShip,
-  normal: { x: number; y: number },
-  share: number,
-  cellsOfB: ShipCell[],
-  state: ArenaState,
-  ctx: SimContext,
-) {
-  const pair = a.player.id < b.player.id ? `${a.player.id} ${b.player.id}` : `${b.player.id} ${a.player.id}`;
-  if (ctx.crashedUntil.has(pair)) return;
-  const closing =
-    (b.player.movedVx - a.player.movedVx) * normal.x + (b.player.movedVy - a.player.movedVy) * normal.y;
-  const onA = crashEffect(closing, share);
-  const onB = crashEffect(closing, 1 - share);
-  if (!onA || !onB) return;
-  ctx.crashedUntil.set(pair, ctx.tickIndex + CRASH_AGAIN_TICKS);
-
-  // Every pair of touching cells, deepest first.
-  const partsOfA: Combatant[] = [a.player, ...a.hull.modules];
-  const touching: { partA: Combatant; partB: Combatant; depth: number; x: number; y: number }[] = [];
-  for (const partA of partsOfA) {
-    if (partA.hp <= 0) continue;
-    const at = isModule(partA) ? cellToWorld(a.pose, partA.gx, partA.gy) : a.pose;
-    const radius = contactRadiusOf(partA);
-    for (const c of cellsOfB) {
-      const partB = c.part;
-      const depth = radius + c.radius - Math.hypot(at.x - c.x, at.y - c.y);
-      if (depth > 0 && partB.hp > 0) touching.push({ partA, partB, depth, x: (at.x + c.x) / 2, y: (at.y + c.y) / 2 });
-    }
-  }
-  touching.sort((p, q) => q.depth - p.depth);
-  if (!areAllies(a.player.id, b.player.id)) {
-    const front = (parts: Combatant[]) => [...new Set(parts)].slice(0, CRASH_CELLS);
-    const partsHitA = front(touching.map((t) => t.partA));
-    const partsHitB = front(touching.map((t) => t.partB));
-    // Whoever flew into the other started it: a pirate drifting into a pilot
-    // is no reason for the pirate to be angry.
-    const intoB = -(a.player.movedVx * normal.x + a.player.movedVy * normal.y);
-    const aStarted = intoB > closing / 2;
-    const forA = onA.damage * ramming(partsHitB);
-    const forB = onB.damage * ramming(partsHitA);
-    // Flying into the derelict is an accident, as with a rock.
-    crush(partsHitA, forA, isDerelict(b.player.id) ? undefined : b.player.id, !aStarted, state, ctx);
-    crush(partsHitB, forB, a.player.id, aStarted, state, ctx);
-  }
-
-  const at = touching[0] ?? a.pose;
-  for (const [ship, kick, sign] of [[a.player, onA.kick, 1], [b.player, onB.kick, -1]] as const) {
-    ship.kickVx = normal.x * kick * sign;
-    ship.kickVy = normal.y * kick * sign;
-    reportCrash(ship, at, closing);
-  }
-}
-
-/** How much harder these cells hit what they run into. */
-function ramming(parts: Combatant[]): number {
-  const armored = parts.filter((p) => isModule(p) && p.kind === "armor").length;
-  return parts.length === 0 ? 1 : lerp(1, CRASH_ARMOR_DEALS, armored / parts.length);
-}
-
-/** Share a crash out over the cells that took it. What is left over from one
- *  that breaks goes on into the next. */
-function crush(
-  parts: Combatant[],
-  total: number,
-  attacker: string | undefined,
-  provokes: boolean,
-  state: ArenaState,
-  ctx: SimContext,
-) {
-  let left = total;
-  parts.forEach((part, i) => {
-    const takes = isModule(part) && part.kind === "armor" ? CRASH_ARMOR_TAKES : 1;
-    const dealt = left / (parts.length - i);
-    const health = (part.hp + part.shield) / takes;
-    damage(part, dealt * takes, attacker, ctx, state, provokes);
-    left -= Math.min(dealt, health);
-  });
-}
-
-/**
- * A ship ran into rock: one knock where it touched, by how fast it was going
- * into it. Sliding along or resting against one costs nothing. `sunk` is where
- * it would have ended up and `clear` where the rock left it.
- */
-function hitRock(
-  ship: Player,
-  hull: Hull,
-  sunk: { x: number; y: number },
-  clear: { x: number; y: number },
-  rocks: CircleObstacle[],
-  state: ArenaState,
-  ctx: SimContext,
-) {
-  const key = `${ship.id} rock`;
-  if (ctx.crashedUntil.has(key)) return;
-  const depth = Math.hypot(clear.x - sunk.x, clear.y - sunk.y);
-  const speed = -(ship.movedVx * (clear.x - sunk.x) + ship.movedVy * (clear.y - sunk.y)) / depth;
-  if (speed < CRASH_MIN_SPEED) return;
-  ctx.crashedUntil.set(key, ctx.tickIndex + CRASH_AGAIN_TICKS);
-  let hit: Combatant = ship;
-  let deepest = -Infinity;
-  let at = { x: ship.x, y: ship.y };
-  for (const part of [ship, ...hull.modules]) {
-    if (part.hp <= 0) continue;
-    const p = isModule(part) ? cellToWorld({ ...sunk, rotation: ship.rotation }, part.gx, part.gy) : sunk;
-    for (const r of rocks) {
-      const d = Math.hypot(r.x - p.x, r.y - p.y);
-      const overlap = contactRadiusOf(part) + r.radius - d;
-      if (overlap <= deepest) continue;
-      deepest = overlap;
-      hit = part;
-      at = { x: r.x + ((p.x - r.x) / d) * r.radius, y: r.y + ((p.y - r.y) / d) * r.radius };
-    }
-  }
-  crush([hit], (speed - CRASH_MIN_SPEED / 2) * ROCK_DAMAGE_PER_SPEED, undefined, false, state, ctx);
-  reportCrash(ship, at, speed);
-}
-
-/** Tell clients about it, for the sparks. */
-function reportCrash(ship: Player, at: { x: number; y: number }, speed: number) {
-  ship.crashCount = (ship.crashCount + 1) & 0xffff;
-  ship.crashX = clamp(Math.round(at.x), 0, WORLD_WIDTH);
-  ship.crashY = clamp(Math.round(at.y), 0, WORLD_HEIGHT);
-  ship.crashSpeed = Math.min(0xffff, Math.round(speed));
-}
-
 function moveShips(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimContext) {
   separateShips(state, bodyRefs, ctx);
   for (const [sessionId, player] of state.players) {
@@ -1120,7 +858,7 @@ function resolveCollisions(
  * Non-player victims (units, modules) skip attribution since they
  * don't pay bounties.
  */
-function damage(
+export function damage(
   victim: Combatant,
   amount: number,
   attackerId: string | undefined,
@@ -1164,17 +902,6 @@ function impactDamage(speed: number): number {
   return raw;
 }
 
-/**
- * Per-tick mining pass. Each live miner whose target asteroid is within
- * mining reach drains `miningDps * TICK_DT` from that asteroid's HP and
- * tags `lastHitBy` with its owner. Contributions from concurrent miners
- * add linearly (each one applies its own slice every tick); the player
- * whose miner lands the killing tick takes the reward.
- *
- * "Reach" is the sum of the unit's contactRadius, the asteroid's radius,
- * and the kind's `miningReach` slack — so a drone parked just outside its
- * physical contact still chips the rock without needing to bounce.
- */
 /**
  * Per-tick ranged-ability pass. Decrements every unit's `cooldown` clock;
  * for kinds with `abilityRange + abilityDamage` configured, fires once the
@@ -1766,176 +1493,6 @@ function runRepairs(state: ArenaState, ctx: SimContext) {
   }
 }
 
-/**
- * Per-tick mining + income drip. Each miner attached to its target asteroid
- * (within reach) drains `dps * TICK_DT` HP and accrues
- * `damage * CREDITS_PER_ASTEROID_HP` fractional credits to the owner. The
- * room flushes integer parts of `creditAccrual` into player.credits each
- * tick — income is smooth and continuous, not gated on rock destruction.
- * Player ships also mine (weaker DPS) so a starting player without miners
- * can bootstrap an economy by parking on a rock.
- */
-/** Largest asteroid tier, for grid queries around a hull. */
-const MAX_ASTEROID_RADIUS = Math.max(...ASTEROID_TIERS.map((t) => t.radius));
-
-/** Asteroids that lost HP this tick; their colliders are resized after. */
-const minedThisTick = new Set<Asteroid>();
-/** Collider resizes smaller than this are skipped (world units). */
-const ASTEROID_RESIZE_STEP = 0.25;
-
-function mineAsteroids(
-  state: ArenaState,
-  ctx: SimContext,
-  phys: PhysicsWorld,
-  bodyRefs: Map<string, BodyRef>,
-) {
-  minedThisTick.clear();
-  mineWithUnits(state);
-  mineWithShips(state, ctx);
-  // A mined rock shrinks: keep its collider at the size clients draw it.
-  for (const asteroid of minedThisTick) {
-    const ref = bodyRefs.get(asteroid.id);
-    if (!ref) continue;
-    const collider = phys.world.getCollider(ref.colliderHandle);
-    const radius = asteroidRadius(asteroid.radius, asteroid.hp, asteroid.maxHp);
-    if (Math.abs(collider.radius() - radius) >= ASTEROID_RESIZE_STEP) collider.setRadius(radius);
-  }
-}
-
-function mineWithUnits(state: ArenaState) {
-  for (const unit of state.units.values()) {
-    if (unit.hp <= 0) continue;
-    if (isInert(unit)) continue;
-    if (!unit.targetId) continue;
-    const meta = UNIT_KIND_META[unit.kind];
-    const dps = meta?.miningDps ?? 0;
-    if (dps <= 0) continue;
-    const asteroid = state.asteroids.get(unit.targetId);
-    if (!asteroid || asteroid.hp <= 0) continue;
-    const reach =
-      meta!.contactRadius +
-      asteroidRadius(asteroid.radius, asteroid.hp, asteroid.maxHp) +
-      (meta!.miningReach ?? 0);
-    const dx = asteroid.x - unit.x;
-    const dy = asteroid.y - unit.y;
-    if (dx * dx + dy * dy > reach * reach) continue;
-    // Only as much as still fits aboard. A full one goes home (carrier.ts).
-    const room = ((meta!.cargo ?? 0) - unit.hold) / CREDITS_PER_ASTEROID_HP;
-    const damage = Math.min(asteroid.hp, dps * (asteroid.salvage ? SALVAGE_LOADING : 1) * TICK_DT, room);
-    if (damage <= 0) continue;
-    asteroid.hp = Math.max(0, asteroid.hp - damage);
-    asteroid.lastHitBy = unit.ownerId;
-    minedThisTick.add(asteroid);
-    load(unit, unit.hold + damage * CREDITS_PER_ASTEROID_HP);
-  }
-}
-
-/** A ship mines with any part of its hull that touches a rock. */
-function mineWithShips(state: ArenaState, ctx: SimContext) {
-  const { creditAccrual, grids } = ctx;
-  if (PLAYER_MINING_DPS <= 0) return;
-  for (const [sessionId, player] of state.players) {
-    if (player.hp <= 0) continue;
-    const hull = hullOf(ctx, sessionId);
-    const query = hull.radius + MAX_ASTEROID_RADIUS + PLAYER_MINING_REACH;
-    grids.asteroids.forEachInRadius(player.x, player.y, query, (asteroid) => {
-      if (asteroid.hp <= 0 || asteroid.salvage) return;
-      const reach = asteroidRadius(asteroid.radius, asteroid.hp, asteroid.maxHp) + PLAYER_MINING_REACH;
-      if (!hullReaches(player, hull.modules, asteroid.x, asteroid.y, reach)) return;
-      const damage = Math.min(asteroid.hp, PLAYER_MINING_DPS * TICK_DT);
-      asteroid.hp = Math.max(0, asteroid.hp - damage);
-      asteroid.lastHitBy = sessionId;
-      minedThisTick.add(asteroid);
-      const prev = creditAccrual.get(sessionId) ?? 0;
-      creditAccrual.set(sessionId, prev + damage * CREDITS_PER_ASTEROID_HP * (1 + coreBonus(hull.modules, "harvest")));
-    });
-  }
-}
-
-/**
- * Remove dead units + asteroids (and their bodies). Asteroid kills award
- * `resourceValue` credits to the lastHitBy player. Respawn dead players:
- * teleport their body to a fresh spawn, reset HP/shield, increment
- * deathCount (so clients fire FX), and drop all of their owned units.
- *
- * Returns the IDs of asteroids culled this tick so the room can schedule
- * replacements.
- */
-/**
- * Per-tick wreckage claim + expiry. Any live player whose ship overlaps a
- * wreckage instantly inherits everything: credits added, every orphan unit
- * (i.e. unit.wreckageId === wid) ownership transfers and AI resumes
- * normally. Past `expiresAt`, an unclaimed wreckage despawns and its
- * orphan units are removed (with their bodies).
- */
-function claimWreckages(
-  state: ArenaState,
-  bodyRefs: Map<string, BodyRef>,
-  phys: PhysicsWorld,
-  ctx: SimContext,
-) {
-  if (state.wreckages.size === 0) return;
-  const now = state.serverTime;
-  const removed: string[] = [];
-
-  for (const [wid, w] of state.wreckages) {
-    if (now >= w.expiresAt) {
-      for (const [uid, u] of state.units) {
-        if (u.wreckageId !== wid) continue;
-        const ref = bodyRefs.get(uid);
-        if (ref) removeBody(phys, ref);
-        bodyRefs.delete(uid);
-        state.units.delete(uid);
-        forgetUnit(ctx, uid);
-      }
-      removed.push(wid);
-      continue;
-    }
-
-    if (now < w.claimableAt) continue;
-
-    let claimerId = "";
-    let claimer: Player | null = null;
-    for (const [pid, p] of state.players) {
-      if (p.hp <= 0 || isDerelict(pid)) continue;
-      if (hullReaches(p, hullOf(ctx, pid).modules, w.x, w.y, w.halfSize)) {
-        claimer = p;
-        claimerId = pid;
-        break;
-      }
-    }
-    if (!claimer) continue;
-
-    // Someone with a core aboard already can't take another: it stays, and
-    // everything else goes with them.
-    const leaveCore = w.core && claimer.hasCore;
-    if (w.core && !leaveCore) claimer.hasCore = true;
-    claimer.credits += w.credits;
-    w.credits = 0;
-    const claimerBit = ctx.ownerBitOf?.(claimerId);
-    const takenSlots = ownerSlotIndexes(state, claimerId);
-    for (const u of state.units.values()) {
-      if (u.wreckageId !== wid) continue;
-      u.ownerId = claimerId;
-      u.wreckageId = "";
-      // Renumber into the claimer's sequence; the old owner's indexes
-      // would collide with the claimer's own units.
-      u.slotIndex = takeLowestFreeSlot(takenSlots);
-      const meta = UNIT_KIND_META[u.kind];
-      if (meta) claimer.supplyUsed += meta.supplyCost;
-      claimer.ownedUnitCount++;
-      // Refresh the unit's collision group so it passes through its new ship.
-      if (claimerBit !== undefined) {
-        const ref = bodyRefs.get(u.id);
-        if (ref) setColliderOwnerBit(phys, ref.colliderHandle, claimerBit);
-      }
-    }
-    if (!leaveCore) removed.push(wid);
-  }
-
-  for (const wid of removed) state.wreckages.delete(wid);
-}
-
 /** Drop every per-unit side-table entry for a unit leaving the world. */
 export function forgetUnit(ctx: SimContext, id: string) {
   ctx.unitCooldownById.delete(id);
@@ -2011,93 +1568,6 @@ export function openSpawnPoint(state: ArenaState): { x: number; y: number } {
   return best;
 }
 
-function dropWreckage(
-  state: ArenaState,
-  ctx: SimContext,
-  from: Player,
-  x: number,
-  y: number,
-  credits: number,
-  lockMs: number,
-  core = false,
-): Wreckage {
-  const w = new Wreckage();
-  w.id = ctx.allocWreckageId();
-  w.x = x;
-  w.y = y;
-  w.color = from.color;
-  w.ownerId = from.id;
-  w.ownerName = from.name;
-  w.credits = credits;
-  w.core = core;
-  w.halfSize = Math.max(core ? CORE_WRECK_HALF_SIZE : 0, wreckageHalfSize(credits));
-  w.claimableAt = state.serverTime + lockMs;
-  w.expiresAt = state.serverTime + WRECKAGE_LIFETIME_MS;
-  state.wreckages.set(w.id, w);
-  return w;
-}
-
-/**
- * Shed every module that lost its connection to the core, or the last core in
- * reach of it. The pieces are
- * gone for good; part of their cost stays behind as one salvage wreck. A
- * ship that died this tick is left alone: its whole hull goes in its wreck.
- */
-function breakOff(
-  state: ArenaState,
-  ownerId: string,
-  bodyRefs: Map<string, BodyRef>,
-  phys: PhysicsWorld,
-  ctx: SimContext,
-) {
-  const ship = state.players.get(ownerId);
-  if (!ship || ship.hp <= 0) return;
-  const dead = isDerelict(ownerId);
-  const attached = hullOf(ctx, ownerId).modules.filter((m) => state.modules.has(m.id));
-  const loose = dead ? severedModules(attached) : looseModules(attached);
-  if (loose.length === 0) return;
-  let x = 0;
-  let y = 0;
-  for (const m of loose) {
-    x += m.x / loose.length;
-    y += m.y / loose.length;
-    removeModule(state, m, bodyRefs, phys, ctx);
-    if (!dead) continue;
-    ctx.lostParts.push({ kind: m.kind, x: m.x, y: m.y });
-    keepOrders(state, m.id, ownerId, ctx);
-  }
-  if (dead) return;
-  dropWreckage(state, ctx, ship, x, y, salvageValue(loose), SALVAGE_LOCK_MS, loose.some(isUpgraded));
-}
-
-/** Whoever was ordered onto part `lostId` of the derelict goes on to the part
- *  nearest to them, so taking it apart isn't a click for every piece. */
-function keepOrders(state: ArenaState, lostId: string, derelictId: string, ctx: SimContext) {
-  for (const p of state.players.values()) {
-    if (p.focusTargetId === lostId) p.focusTargetId = nearestPart(state, ctx, derelictId, p);
-  }
-}
-
-/** The part of a ship nearest to a point: its core's id with nothing left. */
-export function nearestPart(state: ArenaState, ctx: SimContext, shipId: string, to: { x: number; y: number }): string {
-  let best = shipId;
-  let bestDistance = Infinity;
-  for (const m of hullOf(ctx, shipId).modules) {
-    if (m.hp <= 0 || !state.modules.has(m.id)) continue;
-    const d = Math.hypot(m.x - to.x, m.y - to.y);
-    if (d >= bestDistance) continue;
-    bestDistance = d;
-    best = m.id;
-  }
-  return best;
-}
-
-/** Losing one of these leaves a broken core for whoever gets there first, which
- *  makes a much-upgraded ship worth sniping at. */
-function isUpgraded(m: Module): boolean {
-  return m.kind === "subcore" && m.level >= 2;
-}
-
 /** Drop the broken core `id` has aboard onto one of their sub cores. */
 export function upgradeCore(state: ArenaState, id: string, moduleId: string): boolean {
   const ship = state.players.get(id);
@@ -2137,6 +1607,15 @@ function blowSubCore(core: Module, attackerId: string | undefined, state: ArenaS
   }
 }
 
+/**
+ * Remove dead units + asteroids (and their bodies). Asteroid kills award
+ * `resourceValue` credits to the lastHitBy player. Respawn dead players:
+ * teleport their body to a fresh spawn, reset HP/shield, increment
+ * deathCount (so clients fire FX), and drop all of their owned units.
+ *
+ * Returns the IDs of asteroids culled this tick so the room can schedule
+ * replacements.
+ */
 function cullAndRespawn(
   state: ArenaState,
   bodyRefs: Map<string, BodyRef>,
@@ -2336,4 +1815,3 @@ function cullAndRespawn(
 
   return { respawnedIds, culledAsteroidIds, events: ctx.pendingEvents };
 }
-
