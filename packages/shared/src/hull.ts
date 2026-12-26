@@ -247,6 +247,51 @@ export interface CircleObstacle {
  *  alive: exactly touching, it would break and re-form (and deal impact
  *  damage) every tick. */
 const CONTACT_SKIN = 0.25;
+interface HullCircle {
+  dx: number;
+  dy: number;
+  r: number;
+}
+
+/** A hull's contact circles around its core, turned to `rotation`. */
+function hullCircles(modules: readonly HullCell[], rotation: number): HullCircle[] {
+  const circles = [{ dx: 0, dy: 0, r: PLAYER_CONTACT_RADIUS }];
+  for (const m of modules) {
+    const p = cellToWorld({ x: 0, y: 0, rotation }, m.gx, m.gy);
+    circles.push({ dx: p.x, dy: p.y, r: MODULE_RADIUS });
+  }
+  return circles;
+}
+
+/**
+ * Ask of any number of places whether a hull turned to `rotation` fits there,
+ * which is to say `resolveHull` would leave it alone. Far cheaper than calling
+ * that for each.
+ */
+export function hullFitter(
+  modules: readonly HullCell[],
+  rotation: number,
+  obstacles: readonly CircleObstacle[],
+): (x: number, y: number) => boolean {
+  const circles = hullCircles(modules, rotation);
+  const reach = hullRadius(modules);
+  return (x, y) => {
+    for (const o of obstacles) {
+      const ox = o.x - x;
+      const oy = o.y - y;
+      const far = reach + o.radius;
+      if (ox * ox + oy * oy > far * far) continue;
+      for (const c of circles) {
+        const touch = c.r + o.radius - CONTACT_SKIN;
+        const dx = c.dx - ox;
+        const dy = c.dy - oy;
+        if (dx * dx + dy * dy < touch * touch) return false;
+      }
+    }
+    return true;
+  };
+}
+
 /** Gap (units) within which a cell and an obstacle are checked against each
  *  other for the whole of one call. */
 const PAIR_SLACK = 2 * MODULE_CELL;
@@ -273,14 +318,10 @@ export function resolveHull(
   }
   if (near.length === 0) return { x, y };
 
-  const circles = [{ dx: 0, dy: 0, r: PLAYER_CONTACT_RADIUS }];
-  for (const m of modules) {
-    const p = cellToWorld({ x: 0, y: 0, rotation: pose.rotation }, m.gx, m.gy);
-    circles.push({ dx: p.x, dy: p.y, r: MODULE_RADIUS });
-  }
+  const circles = hullCircles(modules, pose.rotation);
   // Only pairs near touching can matter, unless the pushes add up to more than
   // the slack, in which case the rest get their turn on the next tick.
-  const pairs: { o: CircleObstacle; c: { dx: number; dy: number; r: number } }[] = [];
+  const pairs: { o: CircleObstacle; c: HullCircle }[] = [];
   for (const o of near) {
     for (const c of circles) {
       const reach = c.r + o.radius + PAIR_SLACK;
