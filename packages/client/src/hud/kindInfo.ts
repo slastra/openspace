@@ -11,14 +11,14 @@ const BLURBS: Record<string, string> = {
   armor: "Tough and heavy. Put it between your core and the enemy.",
   turret: "Fires a laser at the nearest enemy it can see. Your own ship blocks it, so mount it on the outside.",
   bay: "Launches drones, twice as fast as your core. Every bay adds to that, so more bays put your swarm out sooner.",
-  medbay: "Heals your ship's modules and nearby drones. Docked drones heal faster too. Works slowly while the hull is under fire. Two per ship.",
+  medbay: "Heals your ship's modules, which costs minerals, and nearby drones, which doesn't. Works slowly while the hull is under fire. Two per ship.",
   engine: "Moves your ship. A bigger ship needs more of them, and a hurt one pushes less. With none left you limp, and can't jump.",
   cannon: "Heavy shells straight ahead. Turn your ship to aim it, and keep the cells in front of it clear.",
   rammer: "Cheap kamikaze. Launches at nearby enemies and explodes on contact.",
   miner: "Launches near asteroids and mines them for minerals. Ignores fights.",
   gunner: "Launches at enemies and circles them, firing shots that can be dodged.",
   laser: "Escort. Holds position around your ship in a fight and fires a long-range beam.",
-  repair: "Launches when a module or drone is damaged and heals it with a beam.",
+  repair: "Launches when a module or drone is damaged and heals it with a beam. Mending modules costs minerals.",
   shielder: "Escort. Shields your ship and drones around it during a fight.",
 };
 
@@ -55,5 +55,5 @@ export function kindInfo(kind: string): KindInfo {
   if (s.abilityRange) stats.push(["Range", fmt(s.abilityRange)]);
   if (s.healHps) stats.push(["Heal/s", fmt(s.healHps)]);
   if (s.maxPerPlayer) stats.push(["Max", fmt(s.maxPerPlayer)]);
-  return { blurb, stats };
+  return { blurb: s.upgradable ? `${blurb} Click one you have to upgrade it.` : blurb, stats };
 }

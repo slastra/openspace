@@ -33,6 +33,8 @@ export interface ModuleKindMeta {
   abilityDamage?: number;
   /** Cooldown between shots in seconds (weapon modules only). */
   abilityCooldownSeconds?: number;
+  /** Can be raised to MAX_MODULE_LEVEL for minerals (upgradeCost). */
+  upgradable?: boolean;
   /** Takes a broken core as well as minerals. */
   captured?: boolean;
   /** Its shot at a drone also hurts the drones within this distance. */
@@ -75,6 +77,7 @@ export const ARMOR: ModuleKindMeta = {
 /** Turret: fires a hitscan laser at the nearest enemy in range that its own
  *  ship isn't in the way of (19 DPS). */
 export const TURRET: ModuleKindMeta = {
+  upgradable: true,
   cost: 20,
   hp: 120,
   weight: 3,
@@ -90,6 +93,7 @@ export const TURRET: ModuleKindMeta = {
 /** Cannon: heavy shells straight ahead, from beyond a turret's reach. The pilot aims it by turning the
  *  ship, and armor or anything else in the way takes the hit (28 DPS). */
 export const CANNON: ModuleKindMeta = {
+  upgradable: true,
   cost: 20,
   hp: 150,
   weight: 5,
@@ -106,6 +110,7 @@ export const CANNON: ModuleKindMeta = {
 /** Engine: a ship limps along without one, and a bigger one needs more to
  *  keep its speed and its turning (hullWeight). Every ship starts with one. */
 export const ENGINE: ModuleKindMeta = {
+  upgradable: true,
   cost: 10,
   hp: 110,
   weight: 3,
@@ -117,6 +122,7 @@ export const ENGINE: ModuleKindMeta = {
 /** Bay: launches drones, twice as fast as the core does. Adds no room for
  *  them; that is what hull is for. */
 export const BAY: ModuleKindMeta = {
+  upgradable: true,
   cost: 12,
   hp: 80,
   weight: 3,
@@ -129,6 +135,7 @@ export const BAY: ModuleKindMeta = {
 /** Medbay: heals every friendly thing in range, the ship's own modules
  *  included. Two per ship, so healing can't outpace a focused attack. */
 export const MEDBAY: ModuleKindMeta = {
+  upgradable: true,
   cost: 16,
   hp: 80,
   weight: 3,
@@ -177,6 +184,63 @@ export function isKnownModuleKind(kind: string): kind is ModuleKindName {
   return Object.prototype.hasOwnProperty.call(MODULE_KIND_META, kind);
 }
 
+export const MAX_MODULE_LEVEL = 3;
+/** By level: what a module does (damage, healing, launches, thrust), and its HP. */
+const LEVEL_POWER = [1, 1.5, 2.25] as const;
+const LEVEL_HP = [1, 1.5, 2] as const;
+/** Price of levels 2 and 3, in times the kind's cost. Far more than building
+ *  another one: what it buys is room, and less to carry. */
+const LEVEL_PRICE = [2, 5] as const;
+
+/** A module as far as upgrades go. `level` is 0 or missing until the first. */
+export interface LeveledPart {
+  kind: string;
+  level?: number;
+  /** Server time the next level is done, 0 or missing with none on the way. */
+  upgradesAt?: number;
+}
+
+/** 1 to MAX_MODULE_LEVEL. Always 1 for kinds that minerals can't upgrade. */
+export function moduleLevel(m: LeveledPart): number {
+  if (!MODULE_KIND_META[m.kind]?.upgradable) return 1;
+  return Math.min(MAX_MODULE_LEVEL, Math.max(1, m.level ?? 1));
+}
+
+export function modulePower(m: LeveledPart): number {
+  return LEVEL_POWER[moduleLevel(m) - 1]!;
+}
+
+export function moduleMaxHp(kind: string, level: number): number {
+  return Math.round((MODULE_KIND_META[kind]?.hp ?? 0) * LEVEL_HP[moduleLevel({ kind, level }) - 1]!);
+}
+
+/** Minerals for the next level, or null if there isn't one. */
+export function upgradeCost(m: LeveledPart): number | null {
+  const meta = MODULE_KIND_META[m.kind];
+  const times = LEVEL_PRICE[moduleLevel(m) - 1];
+  return meta?.upgradable && times ? meta.cost * times : null;
+}
+
+/** How long the next level takes. The module works on meanwhile. */
+export function upgradeSeconds(m: LeveledPart): number {
+  return (MODULE_KIND_META[m.kind]?.buildSeconds ?? 0) * (moduleLevel(m) + 1);
+}
+
+/** Minerals put into a module, an upgrade under way included. */
+export function moduleWorth(m: LeveledPart): number {
+  const cost = MODULE_KIND_META[m.kind]?.cost ?? 0;
+  const paid = moduleLevel(m) - 1 + ((m.upgradesAt ?? 0) > 0 ? 1 : 0);
+  return LEVEL_PRICE.slice(0, paid).reduce((sum, times) => sum + cost * times, cost);
+}
+
+/** Mending a wrecked module costs this share of what was put into it. */
+const REPAIR_SHARE = 0.5;
+
+/** Minerals for giving a module back `hp`. */
+export function repairCost(m: LeveledPart & { maxHp: number }, hp: number): number {
+  return m.maxHp > 0 ? (moduleWorth(m) * REPAIR_SHARE * hp) / m.maxHp : 0;
+}
+
 /** Maximum fraction of cost refunded when recycling a module at full HP.
  *  Scales linearly down to 0% at 0 HP. */
 export const MODULE_RECYCLE_MAX_REFUND = 0.75;
@@ -216,8 +280,8 @@ export function moduleBuildProgress(
 const SALVAGE_FRAC = 0.5;
 
 /** Credits a wreck gets for the modules that went down with it. */
-export function salvageValue(modules: Iterable<{ kind: string }>): number {
+export function salvageValue(modules: Iterable<LeveledPart>): number {
   let cost = 0;
-  for (const m of modules) cost += MODULE_KIND_META[m.kind]?.cost ?? 0;
+  for (const m of modules) cost += moduleWorth(m);
   return Math.floor(cost * SALVAGE_FRAC);
 }

@@ -174,7 +174,8 @@ describe("carrier drones", () => {
   });
 
   it("repair drones launch for a damaged module and mend it", async () => {
-    const { w } = await carrier("repair", 1);
+    const { w, ship } = await carrier("repair", 1);
+    ship.credits = 10;
     const m = w.addModule("a", "armor", 2, 0);
     m.hp = m.maxHp - 40;
     seconds(w, 5);
@@ -264,6 +265,7 @@ describe("carrier drones", () => {
   it.each(["miner", "repair"])("a %s launched at the edge of its ship's reach stays on the job", async (kind) => {
     const { w, ship, drones } = await carrier(kind, 1);
     ship.rotation = 2;
+    ship.credits = 10;
     for (let i = 1; i <= 4; i++) w.addModule("a", i === 4 ? "bay" : "hull", -i, 0);
     let done: () => boolean;
     if (kind === "repair") {

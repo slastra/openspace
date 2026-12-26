@@ -72,6 +72,7 @@ export async function createTestWorld(): Promise<TestWorld> {
   let tickCount = 0;
   const ctx: SimContext = {
     creditAccrual: new Map(),
+    repairDebt: new Map(),
     lastAttackerByVictim: new Map(),
     allocProjectileId: () => `p${++counter}`,
     allocWreckageId: () => `w${++counter}`,

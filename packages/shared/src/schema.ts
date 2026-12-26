@@ -203,9 +203,12 @@ export const Module = schema(
     gx: t.int8().default(0),
     gy: t.int8().default(0),
     /** Sub cores only: what it was repaired into (cores.ts), "" for a plain
-     *  one, and its level, 0 until it is built. */
+     *  one. */
     core: t.string().default(""),
+    /** Sub cores: 0 until built. Others: 0 until first upgraded (moduleLevel). */
     level: t.uint8().default(0),
+    /** Server time the upgrade under way is done, 0 with none. */
+    upgradesAt: t.number().default(0),
     /** Server-only world position (see above). */
     x: t.number().noSync().default(0),
     y: t.number().noSync().default(0),

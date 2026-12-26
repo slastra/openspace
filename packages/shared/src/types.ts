@@ -38,6 +38,11 @@ export interface UpgradeCoreMessage {
   id: string;
 }
 
+/** Pay for the next level of a module (upgradeCost). */
+export interface UpgradeModuleMessage {
+  id: string;
+}
+
 export interface RecycleModuleMessage {
   /** Schema id of the module being recycled. Server validates ownership. */
   id: string;

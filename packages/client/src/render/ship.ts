@@ -55,6 +55,9 @@ const TELEPORT_DIST = 55;
 /** How far out the charge ring starts. */
 const CHARGE_RING_START = 80;
 
+/** An upgraded engine burns bigger, but not by all it gains. */
+const flameSize = (thrust: number) => (thrust > 1 ? Math.sqrt(thrust) : thrust);
+
 /**
  * The core: a clipped plate around a reactor in the team color, the
  * brightest thing on the hull, with a notch toward the bow. The reactor
@@ -194,7 +197,7 @@ export function createShipView(): ShipView {
     // Full burn at the hull's own top speed.
     const burn = Math.min(1.7, speedSmoothed / (PLAYER_SPEED * hullDragFactor(hullWeight(hull))));
     const limping = !hull.some((m) => engineThrust(m) > 0);
-    const push = engines.map((e) => (e.kind === "core" ? (limping ? 0.35 : 0) : engineThrust(e)));
+    const push = engines.map((e) => (e.kind === "core" ? (limping ? 0.35 : 0) : flameSize(engineThrust(e))));
     flames.children.forEach((flame, i) => {
       const p = push[i]!;
       // A hurt engine cuts in and out.

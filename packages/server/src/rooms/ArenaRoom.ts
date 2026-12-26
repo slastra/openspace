@@ -27,10 +27,12 @@ import {
   asteroidRadius,
   cellProblem,
   hullUnder,
+  moduleWorth,
   cellToWorld,
   looseModules,
   hullReaches,
   RecycleModuleMessage,
+  UpgradeModuleMessage,
   UpgradeCoreMessage,
   isInert,
   lookupCombatant,
@@ -80,6 +82,8 @@ import {
   positionModule,
   removeModule,
   upgradeCore,
+  upgradeModule,
+  setModuleLevel,
   useCore,
   simulateTick,
   takeLowestFreeSlot,
@@ -144,6 +148,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   /** Mutable per-tick side tables threaded into `simulateTick`. */
   private simCtx: SimContext = {
     creditAccrual: new Map(),
+    repairDebt: new Map(),
     lastAttackerByVictim: new Map(),
     allocProjectileId: () => `r${++this.projectileCounter}`,
     allocWreckageId: () => `w${++this.wreckageCounter}`,
@@ -194,7 +199,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     addShip: (id, name, color, at) =>
       this.freeOwnerBits.length > 0 ? this.addShip(id, name, color, at) : null,
     removeShip: (id) => this.removeShip(id),
-    addModule: (ship, kind, gx, gy) => this.addBuiltModule(ship, kind, gx, gy),
+    addModule: (ship, kind, gx, gy, level) => this.addBuiltModule(ship, kind, gx, gy, level),
     addDrone: (ship, kind) => {
       ship.supplyUsed += UNIT_KIND_META[kind]?.supplyCost ?? 0;
       this.spawnUnit(ship.id, kind, ship.x, ship.y);
@@ -289,6 +294,11 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.onMessage<UpgradeCoreMessage>("upgrade-core", (client, payload) => {
       if (!payload || typeof payload.id !== "string") return;
       upgradeCore(this.state, client.sessionId, payload.id);
+    });
+
+    this.onMessage<UpgradeModuleMessage>("upgrade-module", (client, payload) => {
+      if (!payload || typeof payload.id !== "string") return;
+      upgradeModule(this.state, client.sessionId, payload.id);
     });
 
     this.onMessage<RecycleModuleMessage>("recycle-module", (client, payload) => {
@@ -505,6 +515,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       this.freeOwnerBits.push(leaverBit);
     }
     this.simCtx.creditAccrual.delete(id);
+    this.simCtx.repairDebt.delete(id);
     this.simCtx.lastAttackerByVictim.delete(id);
     this.simCtx.pendingRespawnSet.delete(id);
     this.simCtx.deathsHandled.delete(id);
@@ -740,9 +751,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.addBuiltModule(ship, "engine", -1, 0);
   }
 
-  private addBuiltModule(ship: Player, kind: string, gx: number, gy: number) {
+  private addBuiltModule(ship: Player, kind: string, gx: number, gy: number, level = 1) {
     const m = this.spawnModule(ship, kind, gx, gy);
     if (!m) return;
+    if (level > 1) setModuleLevel(m, level);
     m.hp = m.maxHp;
     // Due already: the next tick finishes it and adds its supply.
     m.completesAt = this.state.serverTime;
@@ -821,7 +833,7 @@ function isValidInput(p: unknown): p is PlayerInput {
 /** What a module pays back. Canceling an unfinished one refunds it in full; a
  *  finished one is scrap, scaled by its HP. */
 function refundFor(m: Module): number {
-  const cost = MODULE_KIND_META[m.kind]?.cost ?? 0;
+  const cost = moduleWorth(m);
   return m.completesAt > 0 ? cost : moduleRecycleRefund(cost, m.maxHp > 0 ? m.hp / m.maxHp : 0);
 }
 

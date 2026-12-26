@@ -1,5 +1,5 @@
 import { Container } from "pixi.js";
-import { HullPose, MODULE_BUILD_START_HP_FRAC, MODULE_KIND_META, cellToWorld, moduleBuildProgress } from "@openspace/shared";
+import { HullPose, MODULE_BUILD_START_HP_FRAC, MODULE_KIND_META, cellToWorld, moduleBuildProgress, moduleLevel, upgradeSeconds } from "@openspace/shared";
 import { Renderer } from "../render/renderer.js";
 import { ModuleView, createModuleView } from "../render/modules.js";
 import { ModuleSnapshot } from "../net/client.js";
@@ -30,6 +30,8 @@ export class Module {
   completesAt: number;
   core: string;
   level: number;
+  /** Server time the upgrade under way is done, 0 with none. */
+  upgradesAt: number;
 
   constructor(snap: ModuleSnapshot) {
     this.id = snap.id;
@@ -45,8 +47,10 @@ export class Module {
     this.completesAt = snap.completesAt;
     this.core = snap.core;
     this.level = snap.level;
+    this.upgradesAt = snap.upgradesAt;
     this.view = createModuleView(snap.kind, snap.color);
     this.view.setCore(snap.core, snap.level);
+    this.view.setLevel(moduleLevel(this));
     // The hull's own frame: its container carries the ship's pose.
     const at = cellToWorld({ x: 0, y: 0, rotation: 0 }, snap.gx, snap.gy);
     this.view.container.position.set(at.x, at.y);
@@ -59,11 +63,21 @@ export class Module {
     return this.completesAt <= 0;
   }
 
-  /** Per-frame while unfinished: advance the construction bar from the
+  /** Being built or upgraded. */
+  get busy(): boolean {
+    return !this.finished || this.upgradesAt > 0;
+  }
+
+  /** Per-frame while busy: advance the construction bar from the
    *  server clock, so it fills smoothly between snapshots. */
   tickConstruction(serverNow: number) {
     const meta = MODULE_KIND_META[this.kind];
     if (!meta) return;
+    if (this.finished && this.upgradesAt > 0) {
+      const left = (this.upgradesAt - serverNow) / (upgradeSeconds(this) * 1000);
+      this.view.setConstruction(Math.min(0.999, Math.max(0, 1 - left)), true);
+      return;
+    }
     // Hold just short of done until the server confirms completion.
     const progress = this.finished ? 1 : Math.min(0.999, moduleBuildProgress(meta, this.completesAt, serverNow));
     this.view.setConstruction(progress);
@@ -77,6 +91,7 @@ export class Module {
 
   applyServerUpdate(snap: ModuleSnapshot) {
     this.completesAt = snap.completesAt;
+    this.upgradesAt = snap.upgradesAt;
     this.hp = snap.hp;
     this.maxHp = snap.maxHp;
     this.targetId = snap.targetId;
@@ -84,6 +99,7 @@ export class Module {
       this.core = snap.core;
       this.level = snap.level;
       this.view.setCore(snap.core, snap.level);
+      this.view.setLevel(moduleLevel(this));
     }
     if (this.finished) this.view.setHp(snap.maxHp > 0 ? snap.hp / snap.maxHp : 0);
     this.view.setRotation(snap.rotation);

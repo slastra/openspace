@@ -13,6 +13,7 @@ import {
   hullWeight,
   hullDragFactor,
   LIMP_WEIGHT,
+  moduleWorth,
 } from "@openspace/shared";
 import { PIRATE_STYLES, Pirates, SUB_CORE_BUDGET, bossDesign, designPirate, rankOf, shipWorth } from "./pirates.js";
 import { provoke } from "./grudges.js";
@@ -57,7 +58,7 @@ describe("designPirate", () => {
           supply += MODULE_KIND_META[m.kind]!.supplyContribution;
         }
         const cost =
-          modules.reduce((s, m) => s + (m.kind === "subcore" ? SUB_CORE_BUDGET : MODULE_KIND_META[m.kind]!.cost), 0) +
+          modules.reduce((s, m) => s + (m.kind === "subcore" ? SUB_CORE_BUDGET : moduleWorth(m)), 0) +
           drones.reduce((s, k) => s + UNIT_KIND_META[k]!.cost, 0);
         // The first engine is on the house.
         expect(cost - MODULE_KIND_META.engine!.cost).toBeLessThanOrEqual(budget);
@@ -122,7 +123,7 @@ describe("Pirates", () => {
     expect(heard).toContain("a:hunted");
     // And now it fights back.
     const fired = () => [...w.state.modules.values()].some((m) => m.ownerId === id && m.fireCount > 0);
-    run(6, unhurt);
+    for (let i = 0; i < 20 && !fired(); i++) run(1, unhurt);
     expect(fired()).toBe(true);
   });
 

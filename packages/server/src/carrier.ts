@@ -11,6 +11,7 @@ import {
   isInert,
   lookupCombatant,
   MODULE_KIND_META,
+  modulePower,
   teamOf,
 } from "@openspace/shared";
 import {
@@ -90,7 +91,9 @@ function dockPoints(ship: Player, hull: Hull): DockPoint[] {
   const points: DockPoint[] = [];
   for (const m of hull.modules) {
     const intervalMs = MODULE_KIND_META[m.kind]?.launchIntervalMs;
-    if (intervalMs && m.hp > 0 && m.completesAt <= 0) points.push({ id: m.id, x: m.x, y: m.y, intervalMs });
+    if (intervalMs && m.hp > 0 && m.completesAt <= 0) {
+      points.push({ id: m.id, x: m.x, y: m.y, intervalMs: intervalMs / modulePower(m) });
+    }
   }
   points.push({ id: ship.id, x: ship.x, y: ship.y, intervalMs: CORE_LAUNCH_INTERVAL_MS });
   return points;
@@ -231,7 +234,7 @@ function groundExcess(ship: Player, fleet: Unit[]) {
 function healDocked(fleet: Unit[], hull: Hull) {
   let hps = DOCK_HEAL_HPS;
   for (const m of hull.modules) {
-    if (m.hp > 0 && m.completesAt <= 0) hps += MODULE_KIND_META[m.kind]?.healHps ?? 0;
+    if (m.hp > 0 && m.completesAt <= 0) hps += (MODULE_KIND_META[m.kind]?.healHps ?? 0) * modulePower(m);
   }
   for (const u of fleet) {
     if (u.docked && u.hp < u.maxHp) u.hp = Math.min(u.maxHp, u.hp + hps * TICK_DT);

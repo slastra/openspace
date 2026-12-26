@@ -8,6 +8,10 @@ import {
   PLAYER_CONTACT_RADIUS,
   cellProblem,
   hullUnder,
+  moduleLevel,
+  modulePower,
+  moduleWorth,
+  upgradeCost,
   withBuilt,
   cellToWorld,
   type HullPart,
@@ -678,6 +682,14 @@ export function startGame({ renderer, input, net }: GameDeps) {
     return placeBlock(kind, cell, own, local.credits - spent, local, remotes.values(), hulls, asteroids.values());
   };
   const isHullAt = (kind: string, c: HullCell) => hullUnder(hulls.of(net.sessionId), kind, c.gx, c.gy) !== undefined;
+  /** The module a click with `kind` in hand would upgrade: one of the same. */
+  const upgradeTarget = (kind: string, c: HullCell) =>
+    MODULE_KIND_META[kind]?.upgradable
+      ? hulls.of(net.sessionId).find((m) => m.kind === kind && m.gx === c.gx && m.gy === c.gy)
+      : undefined;
+  /** Where the button went down, if on one of those and it hasn't left: a drag
+   *  over the ship upgrades nothing. */
+  let pressedOn: Module | null = null;
   const cellAt = (sx: number, sy: number): HullCell => {
     const world = renderer.camera.screenToWorld(sx, sy);
     return worldToCell(local?.pose ?? { x: 0, y: 0, rotation: 0 }, world.x, world.y);
@@ -687,6 +699,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     if (!kind || !local || local.hp <= 0) return;
     const cell = cellAt(sx, sy);
     const onShip = (cell.gx === 0 && cell.gy === 0) || hulls.of(net.sessionId).some((m) => m.gx === cell.gx && m.gy === cell.gy);
+    pressedOn = upgradeTarget(kind, cell) ?? null;
     const aim = touch && !onShip && blockAt(kind, cell, []) !== null;
     // One that starts on some other part of the ship runs outward, over the hull.
     const outward = onShip && !isHullAt(kind, cell);
@@ -698,6 +711,12 @@ export function startGame({ renderer, input, net }: GameDeps) {
     if (!done || !placing || canceled) return;
     done.moveTo(cellAt(sx, sy));
     if (done.cells.length === 0) {
+      const m = pressedOn;
+      if (m && upgradeTarget(placing, cellAt(sx, sy)) === m && upgradeOffer(m, local?.credits ?? 0).ok) {
+        net.upgradeModule(m.id);
+        sfx.play("build");
+        return;
+      }
       placementGhost.reject();
       sfx.play("deny");
       return;
@@ -923,7 +942,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const added = new Module(snap);
       modules.set(snap.id, added);
       hulls.add(added);
-      if (!added.finished) unfinished.add(added);
+      if (added.busy) unfinished.add(added);
       if (snap.ownerId === net.sessionId) {
         sfx.play("build");
         localModuleCounts[snap.kind] = (localModuleCounts[snap.kind] ?? 0) + 1;
@@ -932,15 +951,18 @@ export function startGame({ renderer, input, net }: GameDeps) {
     onModuleUpdate(snap) {
       const s = modules.get(snap.id);
       if (!s) return;
-      if (snap.level > s.level && s.level > 0) {
+      if (snap.level > s.level && (s.level > 0 || snap.level > 1)) {
         effects.add(createRespawnPulse(s.worldX, s.worldY, s.color));
         sfx.play("claim", { x: s.worldX, y: s.worldY });
         if (s.ownerId === net.sessionId && isCoreType(s.core)) {
           hud.pushFeedEntry({ kind: "notice", text: `${CORE_TYPE_META[s.core].name} core upgraded to level ${snap.level}` });
+        } else if (s.ownerId === net.sessionId) {
+          const name = moduleName(s.kind);
+          hud.pushFeedEntry({ kind: "notice", text: `${name.charAt(0).toUpperCase()}${name.slice(1)} upgraded to level ${snap.level}` });
         }
       }
-      if (unfinished.has(s) && snap.completesAt <= 0) {
-        unfinished.delete(s);
+      if (snap.completesAt > 0 || snap.upgradesAt > 0) unfinished.add(s);
+      else if (unfinished.delete(s)) {
         s.view.setConstruction(1);
         if (s.ownerId === net.sessionId) sfx.play("build");
       }
@@ -949,7 +971,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // module's current position to the target's rendered spot.
       if (snap.fireCount !== s.lastFireCount && snap.targetId) {
         const meta = MODULE_KIND_META[s.kind];
-        const end = fireBeam({ x: s.worldX, y: s.worldY }, snap.targetId, meta?.abilityRange ?? 0, s.color, 1.3);
+        const end = fireBeam({ x: s.worldX, y: s.worldY }, snap.targetId, meta?.abilityRange ?? 0, s.color, 1.3 * modulePower(s));
         // Among drones the shot bursts: show how far it reaches.
         if (end && meta?.burstRadius && units.has(snap.targetId)) {
           effects.add(createBulletPop(end.x, end.y, s.color, meta.burstRadius));
@@ -1234,6 +1256,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
 
     if (local && local.credits !== lastCredits) {
       if (lastCredits >= 0 && local.credits > lastCredits) sfx.play("mineral");
+      if (local.credits === 0 && lastCredits > 0 && hulls.of(net.sessionId).some((m) => m.finished && m.hp < m.maxHp)) {
+        hud.pushFeedEntry({ kind: "notice", text: "Out of minerals, so repairs have stopped." });
+      }
       hud.setMinerals(local.credits);
       lastCredits = local.credits;
     }
@@ -1245,6 +1270,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const own = hulls.of(net.sessionId);
       if (input.active) drag?.moveTo(cell);
       const kind = placing;
+      const target = upgradeTarget(kind, cell);
+      if (target !== pressedOn) pressedOn = null;
       const run = drag?.cells ?? [];
       const planned = run.map((c) => ({ ...c, kind }));
       const inRun = run.some((c) => c.gx === cell.gx && c.gy === cell.gy);
@@ -1262,6 +1289,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
         block === null || run.length > 1,
         block && run.length <= 1 ? PLACE_BLOCK_TEXT[block] : blind ? "Your ship blocks its shots" : total,
       );
+      if (target && run.length === 0) {
+        const offer = upgradeOffer(target, local.credits);
+        placementGhost.setNote(offer.ok, offer.text);
+      }
     }
     if (recycling && local) {
       const own = hulls.of(net.sessionId);
@@ -1365,7 +1396,7 @@ function spawnRefusal(kind: string, reason: BlockReason | undefined): string {
 /** What the ship and its drones cost, in minerals. */
 function shipValue(hull: readonly Module[], drones: Record<string, number>): number {
   let value = 0;
-  for (const m of hull) value += MODULE_KIND_META[m.kind]?.cost ?? 0;
+  for (const m of hull) value += moduleWorth(m);
   for (const [kind, n] of Object.entries(drones)) value += n * (UNIT_KIND_META[kind]?.cost ?? 0);
   return value;
 }
@@ -1418,7 +1449,7 @@ function holdsOthers(m: Module, hull: readonly Module[]): boolean {
 
 /** Whether the broken core aboard could go onto this one. */
 function canUpgrade(m: Module): boolean {
-  return m.level > 0 && m.level < MAX_CORE_LEVEL;
+  return m.kind === "subcore" && m.level > 0 && m.level < MAX_CORE_LEVEL;
 }
 
 /** What the core aboard could be used for right now. */
@@ -1449,6 +1480,19 @@ function speedNote(own: readonly Module[], next: readonly HullPart[]): string {
   return now === then ? "" : `Speed ${now}% → ${then}%`;
 }
 
+/** What a click on `m` with its own kind in hand would do, for the cursor. */
+function upgradeOffer(m: Module, credits: number): { ok: boolean; text: string } {
+  if (!m.finished) return { ok: false, text: "Still being built" };
+  const next = moduleLevel(m) + 1;
+  if (m.upgradesAt > 0) return { ok: false, text: `Upgrading to level ${next}` };
+  const price = upgradeCost(m);
+  if (price === null) return { ok: false, text: "Highest level" };
+  if (credits < price) return { ok: false, text: `Level ${next} costs ${price} minerals` };
+  const gain = modulePower({ kind: m.kind, level: next }) / modulePower(m);
+  const what = { turret: "damage", cannon: "damage", engine: "thrust", bay: "launches", medbay: "healing" }[m.kind] ?? "output";
+  return { ok: true, text: `Level ${next} for ${price} · +${Math.round((gain - 1) * 100)}% ${what}` };
+}
+
 /** What recycling `m` would give back. A core just placed comes back as one. */
 function recycleNote(m: Module, hasCore: boolean): string {
   const pays = `+${recycleValue(m)}`;
@@ -1458,7 +1502,7 @@ function recycleNote(m: Module, hasCore: boolean): string {
 
 /** What recycling `m` pays, as the server works it out. */
 function recycleValue(m: Module): number {
-  const cost = MODULE_KIND_META[m.kind]?.cost ?? 0;
+  const cost = moduleWorth(m);
   return m.finished ? moduleRecycleRefund(cost, m.hp / m.maxHp) : cost;
 }
 

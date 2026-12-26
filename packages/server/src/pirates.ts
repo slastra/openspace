@@ -30,6 +30,10 @@ import {
   isPirate,
   jumpRange,
   openCells,
+  MAX_MODULE_LEVEL,
+  moduleLevel,
+  moduleWorth,
+  upgradeCost,
   openShare,
   shortestAngleDelta,
 } from "@openspace/shared";
@@ -51,7 +55,7 @@ export interface PirateHost {
   addShip(id: string, name: string, color: string, at: { x: number; y: number }): Player | null;
   removeShip(id: string): void;
   /** A finished module, free of charge. */
-  addModule(ship: Player, kind: string, gx: number, gy: number): void;
+  addModule(ship: Player, kind: string, gx: number, gy: number, level?: number): void;
   addDrone(ship: Player, kind: string): void;
   queueOf(id: string): PlayerInput[] | undefined;
   /** Ship slots nobody holds. */
@@ -277,7 +281,7 @@ interface Brain {
 export function shipWorth(state: ArenaState, ship: Player): number {
   let worth = 0;
   for (const m of state.modules.values()) {
-    if (m.ownerId === ship.id) worth += MODULE_KIND_META[m.kind]?.cost ?? 0;
+    if (m.ownerId === ship.id) worth += moduleWorth(m);
   }
   for (const u of state.units.values()) {
     if (u.ownerId === ship.id && !u.wreckageId) worth += UNIT_KIND_META[u.kind]?.cost ?? 0;
@@ -290,7 +294,7 @@ export function rankOf(budget: number): string {
 }
 
 export interface Design {
-  modules: { kind: ModuleKindName; gx: number; gy: number }[];
+  modules: { kind: ModuleKindName; gx: number; gy: number; level?: number }[];
   drones: string[];
 }
 
@@ -379,6 +383,16 @@ export function designPirate(style: Style, budget: number): Design {
     if (clear !== undefined && openShare(m, design.modules) < clear) m.kind = "armor";
   }
 
+  // One with all the modules it can hold puts the rest into its guns.
+  for (let level = 1; level < MAX_MODULE_LEVEL; level++) {
+    for (const m of design.modules) {
+      const price = isGun(MODULE_KIND_META[m.kind]) && moduleLevel(m) === level ? upgradeCost(m) : null;
+      if (price === null || price > left) continue;
+      m.level = level + 1;
+      left -= price;
+    }
+  }
+
   left += budget * (1 - style.hullShare);
   for (let skipped = 0, i = 0; skipped < style.drones.length; i++) {
     const kind = style.drones[i % style.drones.length]!;
@@ -403,7 +417,7 @@ export function bossDesign(): Design {
   BOSS_HULL.forEach((row, y) => {
     [...row].forEach((mark, x) => {
       const kind = BOSS_KEY[mark];
-      if (kind) modules.push({ kind, gx: x - coreCol, gy: y - coreRow });
+      if (kind) modules.push({ kind, gx: x - coreCol, gy: y - coreRow, level: kind === "cannon" ? 2 : 1 });
     });
   });
   return { modules, drones: [...BOSS_DRONES] };
@@ -588,7 +602,7 @@ export class Pirates {
     const id = `${PIRATE_ID_PREFIX}${++this.counter}`;
     const ship = this.host.addShip(id, name, PIRATE_COLOR, at);
     if (!ship) return null;
-    for (const m of design.modules) this.host.addModule(ship, m.kind, m.gx, m.gy);
+    for (const m of design.modules) this.host.addModule(ship, m.kind, m.gx, m.gy, m.level);
     for (const kind of design.drones) this.host.addDrone(ship, kind);
     ship.credits = Math.round(5 + budget * 0.25);
     ship.invulnerableUntil = 0;

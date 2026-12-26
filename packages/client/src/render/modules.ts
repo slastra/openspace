@@ -13,8 +13,11 @@ export interface ModuleView {
    *  stay upright, so both have to undo it. */
   setHullRotation: (radians: number) => void;
   /** Construction progress in [0, 1]: below 1 the module draws as a faded
-   *  blueprint inside brackets with a progress bar; 1 shows it finished. */
-  setConstruction: (progress: number) => void;
+   *  blueprint inside brackets with a progress bar; 1 shows it finished.
+   *  `working` is for an upgrade: the module keeps its looks meanwhile. */
+  setConstruction: (progress: number, working?: boolean) => void;
+  /** Two or three pips on an upgraded module. */
+  setLevel: (level: number) => void;
   /** Sub cores: the type's sign over the reactor, and a pip per level. */
   setCore: (type: string, level: number) => void;
 }
@@ -43,6 +46,8 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
   }
   const sign = new Graphics();
   if (kind === "subcore") body.addChildAt(sign, body.children.length - (alarm ? 1 : 0));
+  const pips = new Graphics();
+  body.addChild(pips);
   const site = createConstructionSite(tint);
 
   let aim = 0;
@@ -71,7 +76,15 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
       // A ring there, so the type still shows.
       if (isCoreType(type)) alarm?.clear().circle(0, 0, 13).stroke({ color: INK.danger, width: 2.5 });
     },
-    setConstruction(progress) {
+    setLevel(level) {
+      pips.clear();
+      if (level < 2) return;
+      for (let i = 0; i < level; i++) {
+        pips.circle((i - (level - 1) / 2) * 6.5, 11.5, 2.4);
+      }
+      pips.fill({ color: lighten(tint, 0.7) }).stroke({ color: VAGUE.bg, width: 1.5, alignment: 0 });
+    },
+    setConstruction(progress, working = false) {
       if (progress >= 1) {
         if (!building) return;
         building = false;
@@ -85,7 +98,7 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
         container.addChild(site.brackets);
         upright.addChild(site.bar);
       }
-      body.alpha = 0.25 + 0.45 * progress;
+      body.alpha = working ? 1 : 0.25 + 0.45 * progress;
       site.set(progress);
     },
   };

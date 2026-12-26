@@ -11,6 +11,7 @@ import {
   GameEvent,
   LeaderboardEntry,
   RecycleModuleMessage,
+  UpgradeModuleMessage,
   Player,
   PlayerInput,
   Projectile,
@@ -102,6 +103,7 @@ export interface ModuleSnapshot {
   /** Sub cores: type and level (shared/cores.ts). */
   core: string;
   level: number;
+  upgradesAt: number;
 }
 
 export interface AsteroidSnapshot {
@@ -211,6 +213,8 @@ export interface NetClient {
   buildModule(kind: string, gx: number, gy: number, core?: CoreType): void;
   /** Drop the broken core aboard onto one of your sub cores. */
   upgradeCore(id: string): void;
+  /** Pay for the next level of an owned module. */
+  upgradeModule(id: string): void;
   /** Reclaim an owned module. Server validates ownership and refunds
    *  credits scaled by the module's current HP fraction. */
   recycleModule(id: string): void;
@@ -370,6 +374,10 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
       const msg: UpgradeCoreMessage = { id };
       room.send("upgrade-core", msg);
     },
+    upgradeModule(id) {
+      const msg: UpgradeModuleMessage = { id };
+      room.send("upgrade-module", msg);
+    },
     recycleModule(id) {
       const msg: RecycleModuleMessage = { id };
       room.send("recycle-module", msg);
@@ -466,6 +474,7 @@ function toModuleSnapshot(s: Module, id: string): ModuleSnapshot {
     completesAt: s.completesAt,
     core: s.core,
     level: s.level,
+    upgradesAt: s.upgradesAt,
   };
 }
 

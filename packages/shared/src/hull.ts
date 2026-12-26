@@ -12,7 +12,7 @@ import {
   SUB_CORE_REACH,
 } from "./constants.js";
 import { clamp, clamp01, lerp } from "./math.js";
-import { MODULE_KIND_META } from "./modules.js";
+import { MODULE_KIND_META, type LeveledPart, modulePower } from "./modules.js";
 
 /**
  * Hull geometry. A ship is a core at cell (0, 0) with modules on the square
@@ -178,7 +178,7 @@ export function hullRadius(modules: Iterable<HullCell>): number {
 }
 
 /** A module as far as moving the ship goes. One without HP is whole. */
-export interface MassPart extends CorePart {
+export interface MassPart extends CorePart, LeveledPart {
   kind: string;
   hp?: number;
   maxHp?: number;
@@ -186,12 +186,12 @@ export interface MassPart extends CorePart {
   completesAt?: number;
 }
 
-/** What this module pushes: 1 for a sound engine, less for a hurt one, and
+/** What this module pushes: 1 for a sound engine, more for an upgraded one, less for a hurt one, and
  *  nothing for one still being built or anything else. */
 export function engineThrust(m: MassPart): number {
   if (m.kind !== "engine" || (m.completesAt ?? 0) > 0) return 0;
   const health = m.maxHp ? clamp01((m.hp ?? m.maxHp) / m.maxHp) : 1;
-  return health > 0 ? lerp(ENGINE_HURT_THRUST, 1, health) : 0;
+  return health > 0 ? lerp(ENGINE_HURT_THRUST, 1, health) * modulePower(m) : 0;
 }
 
 /**

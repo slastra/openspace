@@ -41,6 +41,13 @@ near an asteroid, and spend what they bring in on modules and drones.
 - **A placed core lets your ship grow.** Each opens a new circle to build in, and they
   can be chained, up to four. Lose one and everything only it reached breaks
   off, so overlap them or guard them.
+- **Upgrade instead of growing.** With turret, cannon, bay, medbay or engine in
+  hand, click one you already have. Level 2 costs twice its price and does 1.5
+  times as much, level 3 costs five times its price more and does 2.25 times as
+  much. It keeps working meanwhile. Another one is cheaper, if you have the room.
+- **Repairs cost minerals.** Medbays and repair drones charge half of what a
+  part is worth to mend it fully, so upgraded parts cost more to keep. The core
+  and drones heal free. With no minerals left, repairs stop.
 - **Armor blocks shots.** A shot stops at the first module in its way.
   Lose the core and the ship is gone.
 - **Engines move your ship.** You start with one, and it carries 12 weight

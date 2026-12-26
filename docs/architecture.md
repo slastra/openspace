@@ -194,6 +194,13 @@ with the hull.
   and server agree while engines are hurt or lost. No thrust gives
   `LIMP_WEIGHT`, which also stops a jump. Pilots get a free engine when they
   join and respawn (`addStarterEngine`), pirates in `designPirate`.
+- **Upgrades** (`shared/src/modules.ts`): `upgrade-module` pays `upgradeCost`
+  and sets `Module.upgradesAt`; `advanceConstruction` raises the level then.
+  `modulePower` scales damage, healing, launches and thrust, `moduleMaxHp` the HP.
+  `moduleWorth` counts upgrades in refunds, salvage, repairs and ship worth. Sub
+  cores use the same `level` field but take broken cores, not minerals.
+- **Repairs** go through `mend` in `simulation.ts`, which charges a pilot
+  `repairCost` for modules. Fractions wait in `SimContext.repairDebt`.
 - **Space jump** (`shared/src/jump.ts`): Space held sends `charge` on each
   input, letting go sends `jump`. 200u to 3200u by charge (0.1 to 2.5 s), at half
   speed meanwhile; 5 to 12 s cooldown by weight. Only the landing spot has to

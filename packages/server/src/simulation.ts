@@ -62,6 +62,12 @@ import {
   CircleObstacle,
   resolveHull,
   salvageValue,
+  moduleLevel,
+  moduleMaxHp,
+  modulePower,
+  repairCost,
+  upgradeCost,
+  upgradeSeconds,
   turnHull,
   moduleBuildProgress,
   moduleKillBounty,
@@ -220,6 +226,8 @@ export interface SimContext {
   /** Per-player fractional credit accumulator. Mining drips into this and
    *  the room flushes integer parts into player.credits each tick. */
   creditAccrual: Map<string, number>;
+  /** Per-pilot minerals owed for repairs, under one (see `mend`). */
+  repairDebt: Map<string, number>;
   /** victim sessionId → sessionId of the player credited with most recent
    *  damage. Used to award bounty on death. Wall instakills clear the entry. */
   lastAttackerByVictim: Map<string, string>;
@@ -1242,7 +1250,9 @@ const FIRE_ALIGNMENT_TOLERANCE = 0.15;
 function advanceConstruction(state: ArenaState) {
   const now = state.serverTime;
   for (const s of state.modules.values()) {
-    if (s.completesAt <= 0 || s.hp <= 0) continue;
+    if (s.hp <= 0) continue;
+    if (s.upgradesAt > 0 && now >= s.upgradesAt) setModuleLevel(s, moduleLevel(s) + 1);
+    if (s.completesAt <= 0) continue;
     const meta = MODULE_KIND_META[s.kind];
     if (meta && meta.buildSeconds > 0) {
       const perTick = (s.maxHp * (1 - MODULE_BUILD_START_HP_FRAC) * TICK_DT) / meta.buildSeconds;
@@ -1252,6 +1262,28 @@ function advanceConstruction(state: ArenaState) {
     }
     if (!meta || meta.buildSeconds <= 0 || now >= s.completesAt) completeModule(state, s);
   }
+}
+
+/** Raise a module to `level`: the HP it gains comes on top of what it has. */
+export function setModuleLevel(m: Module, level: number) {
+  const maxHp = moduleMaxHp(m.kind, level);
+  m.hp += maxHp - m.maxHp;
+  m.maxHp = maxHp;
+  m.level = level;
+  m.upgradesAt = 0;
+}
+
+/** Pay for the next level of one of `id`'s modules. */
+export function upgradeModule(state: ArenaState, id: string, moduleId: string): boolean {
+  const ship = state.players.get(id);
+  const m = state.modules.get(moduleId);
+  if (!ship || ship.hp <= 0 || !m || m.ownerId !== id || m.hp <= 0) return false;
+  const price = upgradeCost(m);
+  if (price === null || m.completesAt > 0 || m.upgradesAt > 0 || ship.credits < price) return false;
+  ship.credits -= price;
+  ship.invested += price;
+  m.upgradesAt = state.serverTime + upgradeSeconds(m) * 1000;
+  return true;
 }
 
 function completeModule(state: ArenaState, s: Module) {
@@ -1281,7 +1313,7 @@ function runModuleAbilities(state: ArenaState, ctx: SimContext) {
     if (s.hp <= 0 || s.completesAt > 0) continue;
     const meta = MODULE_KIND_META[s.kind];
     if (!meta) continue;
-    const dmg = meta.abilityDamage ?? 0;
+    const dmg = (meta.abilityDamage ?? 0) * modulePower(s);
     const range = meta.abilityRange ?? 0;
     const cd = (meta.abilityCooldownSeconds ?? 0) / (1 + coreBonus(hullOf(ctx, s.ownerId).modules, "fury", s));
     if (dmg <= 0 || range <= 0 || cd <= 0) continue;
@@ -1596,6 +1628,26 @@ function healingShare(c: Combatant, ctx: SimContext): number {
   return ctx.tickIndex < (ctx.underFireUntil.get(teamOf(c)) ?? 0) ? UNDER_FIRE_HEALING : 1;
 }
 
+/** Heal something by up to `amount`. Work on a pilot's modules is paid for as
+ *  it goes, and stops when the minerals run out. The core and drones are free,
+ *  so nobody is stuck for lack of them, and so are pirates. */
+function mend(state: ArenaState, ctx: SimContext, c: Combatant, amount: number) {
+  const hp = Math.min(c.maxHp - c.hp, amount * healingShare(c, ctx));
+  if (hp <= 0) return;
+  if (isModule(c) && c.completesAt <= 0 && !isPirate(c.ownerId)) {
+    const owner = state.players.get(c.ownerId);
+    if (!owner || owner.credits < 1) return;
+    let owed = (ctx.repairDebt.get(owner.id) ?? 0) + repairCost(c, hp);
+    if (owed >= 1) {
+      const due = Math.min(owner.credits, Math.floor(owed));
+      owner.credits -= due;
+      owed -= due;
+    }
+    ctx.repairDebt.set(owner.id, owed);
+  }
+  c.hp += hp;
+}
+
 /**
  * Per-tick medbay heal aura. For every module with `healHps + healRange`
  * set, restore that HPS to every friendly Combatant (player ship, unit,
@@ -1611,7 +1663,7 @@ function runMedbays(state: ArenaState, ctx: SimContext) {
     const hps = meta?.healHps ?? 0;
     const range = meta?.healRange ?? 0;
     if (hps <= 0 || range <= 0) continue;
-    const heal = hps * TICK_DT;
+    const heal = hps * modulePower(s) * TICK_DT;
     const team = s.ownerId;
     const radSq = range * range;
     ctx.grids.combatants.forEachSameTeamInRadius(team, s.x, s.y, range, (c) => {
@@ -1621,7 +1673,7 @@ function runMedbays(state: ArenaState, ctx: SimContext) {
       const dx = c.x - s.x;
       const dy = c.y - s.y;
       if (dx * dx + dy * dy > radSq) return;
-      c.hp = Math.min(c.maxHp, c.hp + heal * healingShare(c, ctx));
+      mend(state, ctx, c, heal);
     });
   }
 }
@@ -1650,7 +1702,7 @@ function runRepairs(state: ArenaState, ctx: SimContext) {
     const dx = target.x - unit.x;
     const dy = target.y - unit.y;
     if (dx * dx + dy * dy > range * range) continue;
-    target.hp = Math.min(target.maxHp, target.hp + hps * TICK_DT * healingShare(target, ctx));
+    mend(state, ctx, target, hps * TICK_DT);
   }
 }
 
@@ -1957,7 +2009,7 @@ function breakOff(
 /** Losing one of these leaves a broken core for whoever gets there first, which
  *  makes a much-upgraded ship worth sniping at. */
 function isUpgraded(m: Module): boolean {
-  return m.level >= 2;
+  return m.kind === "subcore" && m.level >= 2;
 }
 
 /** Drop the broken core `id` has aboard onto one of their sub cores. */
@@ -1965,7 +2017,7 @@ export function upgradeCore(state: ArenaState, id: string, moduleId: string): bo
   const ship = state.players.get(id);
   const m = state.modules.get(moduleId);
   if (!ship || ship.hp <= 0 || !ship.hasCore || !m || m.ownerId !== id || m.hp <= 0) return false;
-  if (m.level < 1 || m.level >= MAX_CORE_LEVEL) return false;
+  if (m.kind !== "subcore" || m.level < 1 || m.level >= MAX_CORE_LEVEL) return false;
   ship.hasCore = false;
   m.level++;
   m.maxHp += CORE_LEVEL_HP;
@@ -2038,7 +2090,7 @@ function cullAndRespawn(
     const attacker = attackerId ? state.players.get(attackerId) : undefined;
     if (attacker && meta && attacker.id !== s.ownerId) {
       const progress = moduleBuildProgress(meta, s.completesAt, state.serverTime);
-      const reward = moduleKillBounty(meta, progress);
+      const reward = Math.floor(moduleKillBounty(meta, progress) * modulePower(s));
       if (reward > 0) {
         attacker.credits += reward;
         const owner = state.players.get(s.ownerId);
