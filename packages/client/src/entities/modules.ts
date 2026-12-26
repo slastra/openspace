@@ -51,6 +51,7 @@ export class Module {
     this.view = createModuleView(snap.kind, snap.color);
     this.view.setCore(snap.core, snap.level);
     this.view.setLevel(moduleLevel(this));
+    this.view.setShield(snap.maxShield > 0 ? snap.shield / snap.maxShield : 0);
     // The hull's own frame: its container carries the ship's pose.
     const at = cellToWorld({ x: 0, y: 0, rotation: 0 }, snap.gx, snap.gy);
     this.view.container.position.set(at.x, at.y);
@@ -101,6 +102,7 @@ export class Module {
       this.view.setCore(snap.core, snap.level);
       this.view.setLevel(moduleLevel(this));
     }
+    this.view.setShield(snap.maxShield > 0 ? snap.shield / snap.maxShield : 0);
     if (this.finished) this.view.setHp(snap.maxHp > 0 ? snap.hp / snap.maxHp : 0);
     this.view.setRotation(snap.rotation);
   }

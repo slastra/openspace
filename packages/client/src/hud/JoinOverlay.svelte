@@ -63,6 +63,7 @@
     ["T", "Medbay"],
     ["Y", "Engine"],
     ["U", "Cannon"],
+    ["O", "Shield generator"],
   ];
 </script>
 

@@ -10,6 +10,7 @@ import {
   hullUnder,
   moduleLevel,
   modulePower,
+  SHIELD_REACH,
   moduleWorth,
   upgradeCost,
   withBuilt,
@@ -258,6 +259,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     ["KeyT", "medbay"],
     ["KeyY", "engine"],
     ["KeyU", "cannon"],
+    ["KeyO", "shield"],
   ];
   const refuse = (text: string) => {
     hud.pushFeedEntry({ kind: "notice", text });
@@ -1284,7 +1286,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const count = run.length > 1 ? `${run.length} for ${run.length * costOf(kind)}` : "";
       const swaps = next.filter((c) => isHullAt(kind, c)).length;
       const swapNote = swaps ? `Replaces hull, −${swaps * MODULE_KIND_META.hull!.supplyContribution} supply` : "";
-      const total = [count, swapNote, block ? "" : speedNote(own, next)].filter(Boolean).join(" · ");
+      const total = [count, swapNote, block ? "" : coverNote(own, next), block ? "" : speedNote(own, next)].filter(Boolean).join(" · ");
       placementGhost.setNote(
         block === null || run.length > 1,
         block && run.length <= 1 ? PLACE_BLOCK_TEXT[block] : blind ? "Your ship blocks its shots" : total,
@@ -1489,8 +1491,19 @@ function upgradeOffer(m: Module, credits: number): { ok: boolean; text: string }
   if (price === null) return { ok: false, text: "Highest level" };
   if (credits < price) return { ok: false, text: `Level ${next} costs ${price} minerals` };
   const gain = modulePower({ kind: m.kind, level: next }) / modulePower(m);
-  const what = { turret: "damage", cannon: "damage", engine: "thrust", bay: "launches", medbay: "healing" }[m.kind] ?? "output";
+  const what = { turret: "damage", cannon: "damage", engine: "thrust", bay: "launches", medbay: "healing", shield: "shield" }[m.kind] ?? "output";
   return { ok: true, text: `Level ${next} for ${price} · +${Math.round((gain - 1) * 100)}% ${what}` };
+}
+
+/** How many parts the shield generator being placed would cover, the core
+ *  included and the generator not. */
+function coverNote(own: readonly Module[], next: readonly HullPart[]): string {
+  const s = next.at(-1);
+  if (!s || !MODULE_KIND_META[s.kind]?.shieldCapacity) return "";
+  const covered = [{ gx: 0, gy: 0 }, ...withBuilt(own, next)].filter(
+    (m) => (m.gx !== s.gx || m.gy !== s.gy) && Math.hypot(m.gx - s.gx, m.gy - s.gy) <= SHIELD_REACH,
+  );
+  return `Shields ${covered.length} ${covered.length === 1 ? "part" : "parts"}`;
 }
 
 /** What recycling `m` would give back. A core just placed comes back as one. */

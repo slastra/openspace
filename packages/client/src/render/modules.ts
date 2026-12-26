@@ -1,6 +1,6 @@
 import { Container, Graphics, Text } from "pixi.js";
 import { isCoreType, HullCell, HullCore, HullPart, HullPose, MODULE_CELL, openCells } from "@openspace/shared";
-import { lighten, parseHexColor } from "./colors.js";
+import { lighten, parseHexColor, shieldTint } from "./colors.js";
 import { CANVAS_FONT, CORE_COLOR, INK, VAGUE, meterColor } from "./palette.js";
 
 export interface ModuleView {
@@ -16,6 +16,8 @@ export interface ModuleView {
    *  blueprint inside brackets with a progress bar; 1 shows it finished.
    *  `working` is for an upgrade: the module keeps its looks meanwhile. */
   setConstruction: (progress: number, working?: boolean) => void;
+  /** How much of its shield a part has left, drawn as a film over it. */
+  setShield: (frac: number) => void;
   /** Two or three pips on an upgraded module. */
   setLevel: (level: number) => void;
   /** Sub cores: the type's sign over the reactor, and a pip per level. */
@@ -48,6 +50,12 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
   if (kind === "subcore") body.addChildAt(sign, body.children.length - (alarm ? 1 : 0));
   const pips = new Graphics();
   body.addChild(pips);
+  const film = new Graphics()
+    .roundRect(-HALF + 0.5, -HALF + 0.5, SIZE - 1, SIZE - 1, 6)
+    .fill({ color: shieldTint(tint), alpha: 0.16 })
+    .stroke({ color: shieldTint(tint), width: 1.5, alpha: 0.75 });
+  film.visible = false;
+  container.addChildAt(film, 1);
   const site = createConstructionSite(tint);
 
   let aim = 0;
@@ -75,6 +83,10 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
       drawCoreSign(sign, type, level);
       // A ring there, so the type still shows.
       if (isCoreType(type)) alarm?.clear().circle(0, 0, 13).stroke({ color: INK.danger, width: 2.5 });
+    },
+    setShield(frac) {
+      film.visible = frac > 0.02;
+      film.alpha = 0.25 + 0.75 * frac;
     },
     setLevel(level) {
       pips.clear();
@@ -260,6 +272,16 @@ function drawModule(kind: string, body: Container, tint: number): Container | nu
     case "medbay": {
       body.addChild(plate(tint), g);
       g.rect(-2.75, -9, 5.5, 18).rect(-9, -2.75, 18, 5.5).fill({ color: VAGUE.fg, alpha: 0.95 });
+      return null;
+    }
+    case "shield": {
+      // An emitter with its field opening around it.
+      body.addChild(plate(tint), g);
+      g.circle(0, 0, 3.5).fill({ color: lighten(tint, 0.7) });
+      for (const r of [7, 11]) {
+        for (const from of [-2.6, -0.54, 1.52]) g.moveTo(Math.cos(from) * r, Math.sin(from) * r).arc(0, 0, r, from, from + 1.5);
+      }
+      g.stroke({ color: line, width: 1.75 });
       return null;
     }
     case "hull":

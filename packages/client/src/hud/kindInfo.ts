@@ -12,6 +12,7 @@ const BLURBS: Record<string, string> = {
   turret: "Fires a laser at the nearest enemy it can see. Your own ship blocks it, so mount it on the outside.",
   bay: "Launches drones, twice as fast as your core. Every bay adds to that, so more bays put your swarm out sooner.",
   medbay: "Heals your ship's modules, which costs minerals, and nearby drones, which doesn't. Works slowly while the hull is under fire. Two per ship.",
+  shield: "Shields itself and the eight cells around it. Refills for free a few seconds after the last hit. Two over the same part don't add up.",
   engine: "Moves your ship. A bigger ship needs more of them, and a hurt one pushes less. With none left you limp, and can't jump.",
   cannon: "Heavy shells straight ahead. Turn your ship to aim it, and keep the cells in front of it clear.",
   rammer: "Cheap kamikaze. Launches at nearby enemies and explodes on contact.",
@@ -54,6 +55,7 @@ export function kindInfo(kind: string): KindInfo {
   }
   if (s.abilityRange) stats.push(["Range", fmt(s.abilityRange)]);
   if (s.healHps) stats.push(["Heal/s", fmt(s.healHps)]);
+  if (s.shieldCapacity) stats.push(["Shield", fmt(s.shieldCapacity)]);
   if (s.maxPerPlayer) stats.push(["Max", fmt(s.maxPerPlayer)]);
   return { blurb: s.upgradable ? `${blurb} Click one you have to upgrade it.` : blurb, stats };
 }

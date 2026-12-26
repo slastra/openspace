@@ -115,3 +115,24 @@ describe("paying for repairs", () => {
     expect(MODULE_KIND_META.medbay!.upgradable).toBe(true);
   });
 });
+
+describe("a shield generator", () => {
+  it("covers what is around it, and refills once the shooting stops", async () => {
+    const w = await createTestWorld();
+    const me = w.addPlayer("a", 3000, 3000);
+    const gen = w.addModule("a", "shield", 1, 0);
+    const near = w.addModule("a", "armor", 2, 1);
+    const far = w.addModule("a", "armor", 3, 0);
+    seconds(w, 5);
+    expect([me.shield, gen.shield, near.shield, far.shield]).toEqual([60, 60, 60, 0]);
+    near.shield = 0;
+    w.ctx.underFireUntil.set("a", w.ctx.tickIndex + 60);
+    seconds(w, 1.5);
+    expect(near.shield).toBe(0);
+    seconds(w, 5);
+    expect(near.shield).toBe(60);
+    setModuleLevel(gen, 3);
+    seconds(w, 5);
+    expect(near.shield).toBe(135);
+  });
+});

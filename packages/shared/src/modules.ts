@@ -49,6 +49,8 @@ export interface ModuleKindMeta {
   /** HP/sec restored to every friendly Combatant in `healRange`. Stacks with
    *  repair-drone heals on the same target up to maxHp. */
   healHps?: number;
+  /** Shield it keeps on each part of the ship within SHIELD_REACH. */
+  shieldCapacity?: number;
   /** Aura radius (world units) over which `healHps` is applied. */
   healRange?: number;
 }
@@ -147,6 +149,25 @@ export const MEDBAY: ModuleKindMeta = {
   healRange: 200,
 };
 
+/** Cells from a shield generator to the parts it covers: itself and the eight
+ *  around it. */
+export const SHIELD_REACH = 1.5;
+/** Seconds an empty shield takes to fill, once nothing hits the ship. */
+export const SHIELD_FILL_SECONDS = 4;
+
+/** Shield generator: a layer over the parts around it that comes back by itself
+ *  between fights, for free. Two over the same part don't add up. */
+export const SHIELD: ModuleKindMeta = {
+  upgradable: true,
+  cost: 16,
+  hp: 90,
+  weight: 3,
+  supplyContribution: 0,
+  buildSeconds: 12,
+  killBounty: 16,
+  shieldCapacity: 60,
+};
+
 /** Sub core: modules can be built around it as they can around the core, so it
  *  is how a ship outgrows its first circle. Whatever only it reaches comes
  *  off when it goes. A pilot's takes a broken core
@@ -168,6 +189,7 @@ export const MODULE_KIND_META: Record<string, ModuleKindMeta> = {
   turret: TURRET,
   bay: BAY,
   medbay: MEDBAY,
+  shield: SHIELD,
   engine: ENGINE,
   cannon: CANNON,
   subcore: SUB_CORE,
@@ -177,7 +199,7 @@ export type ModuleKindName = keyof typeof MODULE_KIND_META;
 
 /** What to call a kind in a sentence. */
 export function moduleName(kind: string): string {
-  return kind === "subcore" ? "sub core" : kind;
+  return kind === "subcore" ? "sub core" : kind === "shield" ? "shield generator" : kind;
 }
 
 export function isKnownModuleKind(kind: string): kind is ModuleKindName {
@@ -185,7 +207,7 @@ export function isKnownModuleKind(kind: string): kind is ModuleKindName {
 }
 
 export const MAX_MODULE_LEVEL = 3;
-/** By level: what a module does (damage, healing, launches, thrust), and its HP. */
+/** By level: what a module does (damage, healing, shield, launches, thrust), and its HP. */
 const LEVEL_POWER = [1, 1.5, 2.25] as const;
 const LEVEL_HP = [1, 1.5, 2] as const;
 /** Price of levels 2 and 3, in times the kind's cost. Far more than building

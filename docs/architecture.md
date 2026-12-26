@@ -10,7 +10,7 @@ packages/shared/      cross-process source of truth
   constants.ts        world dims, tick rate, gameplay tunables
   kinds.ts            UNIT_KIND_META — rammer / miner / gunner / laser / repair / shielder
   cores.ts            the four core types, their levels and bonuses
-  modules.ts          MODULE_KIND_META: hull / armor / turret / bay / medbay / engine / cannon / subcore, recycle and salvage math
+  modules.ts          MODULE_KIND_META: hull / armor / turret / bay / medbay / shield / engine / cannon / subcore, recycle and salvage math
   hull.ts             hull grid: cell transforms, placement, break-off, line of fire, push-out, does-it-fit
   combat.ts           Combatant union; type guards; targeting helpers
   formation.ts        sunflower-disc formation slot layout
@@ -199,6 +199,8 @@ with the hull.
   `modulePower` scales damage, healing, launches and thrust, `moduleMaxHp` the HP.
   `moduleWorth` counts upgrades in refunds, salvage, repairs and ship worth. Sub
   cores use the same `level` field but take broken cores, not minerals.
+- **Shield generators**: `runShieldGenerators` fills parts within `SHIELD_REACH`
+  unless the ship is under fire (`underFireUntil`, as for healing).
 - **Repairs** go through `mend` in `simulation.ts`, which charges a pilot
   `repairCost` for modules. Fractions wait in `SimContext.repairDebt`.
 - **Space jump** (`shared/src/jump.ts`): Space held sends `charge` on each

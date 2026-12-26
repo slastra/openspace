@@ -65,6 +65,8 @@ import {
   moduleLevel,
   moduleMaxHp,
   modulePower,
+  SHIELD_FILL_SECONDS,
+  SHIELD_REACH,
   repairCost,
   upgradeCost,
   upgradeSeconds,
@@ -315,6 +317,7 @@ export function simulateTick(
   runRepairs(state, ctx);
   runMedbays(state, ctx);
   runShieldAuras(state, ctx);
+  runShieldGenerators(state, ctx);
   stepProjectiles(state, ctx);
   runExplosions(state, ctx);
   claimWreckages(state, bodyRefs, phys, ctx);
@@ -1619,6 +1622,25 @@ function runShieldAuras(state: ArenaState, ctx: SimContext) {
         c.shield = Math.min(c.maxShield, c.shield + regen * TICK_DT * AURA_PERIOD_TICKS);
       }
     });
+  }
+}
+
+/** Fill the shields around every generator on a ship that isn't being hit. */
+function runShieldGenerators(state: ArenaState, ctx: SimContext) {
+  for (const s of state.modules.values()) {
+    const capacity = (MODULE_KIND_META[s.kind]?.shieldCapacity ?? 0) * modulePower(s);
+    if (capacity <= 0 || s.hp <= 0 || s.completesAt > 0) continue;
+    if (ctx.tickIndex < (ctx.underFireUntil.get(s.ownerId) ?? 0)) continue;
+    const ship = state.players.get(s.ownerId);
+    if (!ship || ship.hp <= 0) continue;
+    const fill = (c: Combatant) => {
+      if (c.maxShield < capacity) c.maxShield = capacity;
+      if (c.shield < capacity) c.shield = Math.min(capacity, c.shield + (capacity / SHIELD_FILL_SECONDS) * TICK_DT);
+    };
+    if (Math.hypot(s.gx, s.gy) <= SHIELD_REACH) fill(ship);
+    for (const m of hullOf(ctx, s.ownerId).modules) {
+      if (m.hp > 0 && m.completesAt <= 0 && Math.hypot(m.gx - s.gx, m.gy - s.gy) <= SHIELD_REACH) fill(m);
+    }
   }
 }
 
