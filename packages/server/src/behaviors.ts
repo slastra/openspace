@@ -7,6 +7,7 @@ import {
   Unit,
   UnitKindMeta,
   areAllies,
+  isDerelict,
   isInert,
   lookupCombatant,
   teamOf,
@@ -98,6 +99,11 @@ export function defaultAcquireTarget(
   // aggro/release radii. Falls through to sticky-nearest when the
   // owner has no focus or the focus is invalid for this unit's team.
   const focus = focusTargetFor(unit, state);
+  if (focus && isDerelict(teamOf(focus))) {
+    // Taking the derelict apart can wait while there is an enemy about.
+    const notDerelict = (c: Combatant) => !isDerelict(teamOf(c));
+    return gridNearestEnemy(state, grids.combatants, teamOf(unit), unit.x, unit.y, meta.aggroRadius, notDerelict) ?? focus;
+  }
   if (focus) return focus;
 
   if (unit.targetId) {

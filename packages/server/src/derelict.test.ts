@@ -135,6 +135,43 @@ describe("the derelict", () => {
     expect(partsOf(wreck).some((m) => m.hp < m.maxHp) || partsOf(wreck).length < DERELICT_PARTS.length).toBe(true);
   });
 
+  it("takes no wrecks, and no credit for who dies against it", async () => {
+    const { w, derelict, run } = await setUp();
+    const wreck = derelict.appear({ x: 6000, y: 6000 });
+    const me = w.addPilot("a", 6000, 6700);
+    w.addPlayer("b", 9000, 9000);
+    me.credits = 500;
+    me.hp = 2;
+    w.ctx.lastAttackerByVictim.set("a", "b");
+    for (let i = 0; i < 120 && me.hp > 0; i++) {
+      w.pushInput("a", 6000, 5000);
+      run(1 / 30);
+      if (me.hp > 2) me.hp = 2;
+    }
+    run(1);
+    expect(me.hp).toBe(0);
+    expect([...w.state.wreckages.values()][0]!.credits).toBeGreaterThanOrEqual(500);
+    expect([wreck.credits, wreck.hasCore]).toEqual([0, false]);
+    expect([...w.ctx.killsByPlayer.keys()]).toEqual(["b"]);
+  });
+
+  it("can wait while there is an enemy about", async () => {
+    const { w, derelict, run, partsOf } = await setUp();
+    const wreck = derelict.appear({ x: 6000, y: 6000 });
+    const me = w.addPlayer("a", 6000, 6000 + DERELICT_RADIUS - 60);
+    for (const x of [-1, 1]) w.addModule("a", "turret", x, 0);
+    me.focusTargetId = partsOf(wreck).sort((p, q) => Math.hypot(p.x - me.x, p.y - me.y) - Math.hypot(q.x - me.x, q.y - me.y))[0]!.id;
+    const foe = w.addPlayer("b", 6000, me.y + 250);
+    foe.hp = foe.maxHp = 1000;
+    run(3);
+    expect(foe.hp).toBeLessThan(1000);
+    expect(partsOf(wreck).every((m) => m.hp === m.maxHp)).toBe(true);
+    foe.x = 20000;
+    w.bodyRefs.get("b")!.body.setTranslation({ x: 20000, y: 6000 }, true);
+    run(3);
+    expect(partsOf(wreck).some((m) => m.hp < m.maxHp)).toBe(true);
+  });
+
   it("doesn't budge when a ship flies into it", async () => {
     const { w, derelict, run } = await setUp();
     const wreck = derelict.appear({ x: 6000, y: 6000 });

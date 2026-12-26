@@ -544,7 +544,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
   function pointToWreck(from: { x: number; y: number }, serverNow: number): WreckPointer | null {
     let wreck: Wreckage | null = null;
     for (const w of wreckages.values()) {
-      if (w.ownerId === net.sessionId && w.expiresAt > serverNow && w.credits > (wreck?.credits ?? MINER_LOAD)) wreck = w;
+      if (w.ownerId === net.sessionId && w.expiresAt > serverNow && (w.core || w.credits > MINER_LOAD) && w.credits > (wreck?.credits ?? -1)) wreck = w;
     }
     if (!wreck) return null;
     const way = wayTo(from, wreck.view.container);

@@ -850,7 +850,8 @@ function crashShips(
     const aStarted = intoB > closing / 2;
     const forA = onA.damage * ramming(partsHitB);
     const forB = onB.damage * ramming(partsHitA);
-    crush(partsHitA, forA, b.player.id, !aStarted, state, ctx);
+    // Flying into the derelict is an accident, as with a rock.
+    crush(partsHitA, forA, isDerelict(b.player.id) ? undefined : b.player.id, !aStarted, state, ctx);
     crush(partsHitB, forB, a.player.id, aStarted, state, ctx);
   }
 
@@ -1378,7 +1379,12 @@ function runModuleAbilities(state: ArenaState, ctx: SimContext) {
     // whatever of the ship is nearest.
     const ordered = ship.focusTargetId ? lookupCombatant(state, ship.focusTargetId) : undefined;
     let target: Combatant | null = null;
-    if (ordered && !areAllies(teamOf(ordered), s.ownerId)) {
+    // Taking the derelict apart can wait while there is an enemy about.
+    const salvaging = ordered !== null && ordered !== undefined && isDerelict(teamOf(ordered));
+    if (salvaging) {
+      target = gridNearestEnemy(state, ctx.grids.combatants, s.ownerId, s.x, s.y, range, (c) => !isDerelict(teamOf(c)) && inView(c));
+    }
+    if (!target && ordered && !areAllies(teamOf(ordered), s.ownerId)) {
       const near = ordered.hp > 0 && !isInert(ordered) && Math.hypot(ordered.x - s.x, ordered.y - s.y) <= range;
       if (near && inView(ordered)) target = ordered;
       else {
@@ -1457,7 +1463,8 @@ function targetAhead(
     const angle = Math.atan2(y - gun.y, x - gun.x);
     const offBow = shortestAngleDelta(ship.rotation, angle);
     if (Math.abs(offBow) > arc || isShadowed(shadows, offBow)) return;
-    const score = d + (team ? 0 : range) - (teamOf(c) === orderedTeam ? range * 2 : 0);
+    // The derelict comes last even when ordered: it doesn't shoot back.
+    const score = isDerelict(teamOf(c)) ? d + range * 3 : d + (team ? 0 : range) - (teamOf(c) === orderedTeam ? range * 2 : 0);
     if (score >= bestScore) return;
     bestScore = score;
     best = { x, y, angle };
@@ -1890,7 +1897,7 @@ function claimWreckages(
     let claimerId = "";
     let claimer: Player | null = null;
     for (const [pid, p] of state.players) {
-      if (p.hp <= 0) continue;
+      if (p.hp <= 0 || isDerelict(pid)) continue;
       if (hullReaches(p, hullOf(ctx, pid).modules, w.x, w.y, w.halfSize)) {
         claimer = p;
         claimerId = pid;

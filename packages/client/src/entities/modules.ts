@@ -121,6 +121,8 @@ function burnt(gx: number, gy: number): number {
 interface HullEntry {
   container: Container;
   modules: Module[];
+  /** The pose its modules were last placed for; "" after one was added. */
+  posedAt: string;
 }
 
 const NO_MODULES: readonly Module[] = [];
@@ -144,11 +146,12 @@ export class Hulls {
     let hull = this.byOwner.get(m.ownerId);
     if (!hull) {
       // zIndex under the ships (10+), so the core and engines draw on top.
-      hull = { container: new Container({ zIndex: 5, visible: false }), modules: [] };
+      hull = { container: new Container({ zIndex: 5, visible: false }), modules: [], posedAt: "" };
       this.renderer.entities.addChild(hull.container);
       this.byOwner.set(m.ownerId, hull);
     }
     hull.modules.push(m);
+    hull.posedAt = "";
     hull.container.addChild(m.view.container);
   }
 
@@ -170,6 +173,10 @@ export class Hulls {
     hull.container.rotation = pose.rotation;
     hull.container.alpha = alpha;
     hull.container.visible = visible;
+    // Most of the time most ships in view don't move, the derelict never.
+    const at = `${pose.x} ${pose.y} ${pose.rotation}`;
+    if (at === hull.posedAt) return;
+    hull.posedAt = at;
     for (const m of hull.modules) {
       const p = cellToWorld(pose, m.gx, m.gy);
       m.worldX = p.x;
