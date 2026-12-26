@@ -1,5 +1,6 @@
 import { Container, Graphics } from "pixi.js";
-import { lighten, parseHexColor } from "../render/colors.js";
+import { lighten, mix, parseHexColor } from "../render/colors.js";
+import { VAGUE } from "../render/palette.js";
 import type { Fx } from "../render/fx.js";
 import type { Effect } from "./manager.js";
 
@@ -50,11 +51,22 @@ export function createCoreBlast(fx: Fx, x: number, y: number, color: string): Ef
   fx.emit({ x, y, life: 0.7, size: 260, endSize: 120, color: tint, alpha: 0.6 });
   fx.sparks(x, y, 34, lighten(tint, 0.3), 620);
   fx.smoke(x, y, 10, 42, 70);
+  fx.chips(x, y, 16, mix(tint, VAGUE.visual, 0.3), 330, 6);
+  // What is left of the reactor goes off piece by piece.
+  const after = [0.16, 0.3, 0.47].map((at) => {
+    const a = Math.random() * Math.PI * 2;
+    const d = 26 + 40 * Math.random();
+    return { at, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d };
+  });
   let elapsed = 0;
   return {
     container,
     update(dt: number) {
       elapsed += dt;
+      while (after[0] && elapsed >= after[0].at) {
+        const next = after.shift()!;
+        fx.blast(next.x, next.y, 34, tint);
+      }
       const t = elapsed / 0.9;
       if (t >= 1) return false;
       rings.clear();

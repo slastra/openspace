@@ -2,49 +2,108 @@ import type { Graphics } from "pixi.js";
 import { mix } from "./colors.js";
 import { INK, VAGUE } from "./palette.js";
 
-/** The faces of a crystal, from the light to the shade. */
-const SHINE = 0xfff1de;
-const LIT = INK.mineralBright;
-const FACE = INK.mineral;
-const SHADE = mix(INK.mineral, 0x7a4326, 0.55);
-const EDGE = mix(0x7a4326, VAGUE.bg, 0.5);
+type Vec = readonly [x: number, y: number, z: number];
 
-/**
- * One crystal of raw mineral: a cut column with a point, `size` from its middle
- * to its tip, leaning `lean` radians from upright. Light comes from the top
- * left, as it does on rocks.
- */
-export function drawCrystal(g: Graphics, x: number, y: number, size: number, lean = 0) {
-  const cos = Math.cos(lean);
-  const sin = Math.sin(lean);
-  const at = (px: number, py: number) => [x + (px * cos - py * sin) * size, y + (px * sin + py * cos) * size] as const;
-  const tip = at(0.04, -1);
-  const foot = at(0, 0.86);
-  const left = [at(-0.44, -0.42), at(-0.36, 0.62)] as const;
-  const right = [at(0.46, -0.36), at(0.36, 0.62)] as const;
-  const ridge = [at(-0.12, -0.3), at(-0.09, 0.78)] as const;
-  const fold = [at(0.2, -0.28), at(0.16, 0.76)] as const;
-  const width = Math.max(0.75, size * 0.09);
-  g.poly([...tip, ...right[0], ...right[1], ...foot, ...left[1], ...left[0]])
-    .fill({ color: FACE })
-    .stroke({ color: EDGE, width, join: "round" });
-  // Which side is lit depends on which way it leans.
-  const turned = Math.sin(lean) > 0.6;
-  g.poly([...tip, ...ridge[0], ...ridge[1], ...left[1], ...left[0]]).fill({ color: turned ? FACE : LIT });
-  g.poly([...tip, ...right[0], ...right[1], ...fold[1], ...fold[0]]).fill({ color: turned ? LIT : SHADE });
-  g.poly([...tip, ...ridge[0], ...fold[0]]).fill({ color: SHINE, alpha: 0.85 });
+/** A face by how squarely it meets the light, from none to full. */
+const TONES = [0x6d3f2b, 0xa96f4b, INK.mineral, INK.mineralBright, 0xfff4e4] as const;
+const EDGE = mix(0x6d3f2b, VAGUE.bg, 0.6);
+/** Toward the light: top left, as on rocks, and well in front. */
+const LIGHT = unit([-0.55, -0.62, 0.56]);
+/** Where the points of a crystal start, along its axis, and how thick it is. */
+const SHOULDER = 0.36;
+const GIRTH = 0.42;
+
+function unit([x, y, z]: Vec): Vec {
+  const l = Math.hypot(x, y, z) || 1;
+  return [x / l, y / l, z / l];
 }
 
-/** A few of them grown from one spot, the tallest in the middle. */
-export function drawCluster(g: Graphics, x: number, y: number, size: number, rng: () => number, count = 5) {
-  const sides = count - 1;
-  // Outermost first, so they stand behind the ones nearer the middle.
-  for (let i = 0; i < sides; i++) {
-    const side = i % 2 ? 1 : -1;
-    const out = 1 - Math.floor(i / 2) / Math.max(1, Math.ceil(sides / 2));
-    const lean = side * (0.35 + 0.6 * out + 0.15 * rng());
-    const s = size * (0.66 - 0.2 * out + 0.12 * rng());
-    drawCrystal(g, x + Math.sin(lean) * size * 0.55, y + size * (0.34 - 0.3 * Math.cos(lean)), s, lean);
+const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const minus = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+
+function tone(light: number): number {
+  const at = Math.max(0, Math.min(1, light)) * (TONES.length - 1);
+  const i = Math.min(TONES.length - 2, Math.floor(at));
+  return mix(TONES[i]!, TONES[i + 1]!, at - i);
+}
+
+/** Any way at all: nothing in space has an up. */
+function anyDirection(rng: () => number): Vec {
+  const z = rng() * 1.5 - 0.75;
+  const a = rng() * Math.PI * 2;
+  const r = Math.sqrt(1 - z * z);
+  return [Math.cos(a) * r, Math.sin(a) * r, z];
+}
+
+/**
+ * One crystal of raw mineral: a rough column with a point at each end, `size`
+ * from its middle to a point. It is a solid turned along `axis` (z is toward
+ * the viewer) and lit face by face, so any two look alike but never the same.
+ */
+export function drawGem(g: Graphics, x: number, y: number, size: number, rng: () => number, axis: Vec = anyDirection(rng)) {
+  const up = unit(axis);
+  const side = unit(cross(up, Math.abs(up[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
+  const other = cross(up, side);
+  const place = (along: number, out: number, turn: number): Vec => {
+    const s = Math.cos(turn) * out;
+    const o = Math.sin(turn) * out;
+    return [0, 1, 2].map((i) => (up[i]! * along + side[i]! * s + other[i]! * o) * size) as unknown as Vec;
+  };
+  const n = 5 + Math.floor(rng() * 2);
+  const spin = rng() * Math.PI * 2;
+  const ribs = Array.from({ length: n }, (_, i) => ({
+    turn: spin + ((i + 0.35 * (rng() - 0.5)) / n) * Math.PI * 2,
+    out: GIRTH * (0.85 + 0.3 * rng()),
+    top: SHOULDER + 0.16 * (rng() - 0.5),
+    bottom: -SHOULDER + 0.16 * (rng() - 0.5),
+  }));
+  const head = place(1, 0.1 * rng(), spin);
+  const tail = place(-0.95, 0.1 * rng(), spin);
+  const top = ribs.map((r) => place(r.top, r.out, r.turn));
+  const bottom = ribs.map((r) => place(r.bottom, r.out, r.turn));
+
+  const faces: Vec[][] = [];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    faces.push([head, top[i]!, top[j]!], [top[i]!, bottom[i]!, bottom[j]!, top[j]!], [tail, bottom[j]!, bottom[i]!]);
   }
-  drawCrystal(g, x, y - size * 0.12, size * 0.86, (rng() - 0.5) * 0.2);
+  const seen = faces
+    .map((f) => ({ f, normal: unit(cross(minus(f[1]!, f[0]!), minus(f[f.length - 1]!, f[0]!))) }))
+    .filter((s) => s.normal[2] > 0);
+  const path = (f: Vec[]) => g.poly(f.flatMap((p) => [x + p[0], y + p[1]]));
+  for (const { f } of seen) path(f).stroke({ color: EDGE, width: Math.max(1.5, size * 0.2), join: "round" });
+  for (const { f, normal } of seen) {
+    const lit = normal[0] * LIGHT[0] + normal[1] * LIGHT[1] + normal[2] * LIGHT[2];
+    const color = tone(0.2 + 0.84 * Math.max(0, lit) ** 1.1);
+    // The hairline closes the gap between two faces.
+    path(f).fill({ color }).stroke({ color, width: 0.4, join: "round" });
+  }
+}
+
+/**
+ * A vein of crystal breaking through a surface: a jagged crack about `size`
+ * from middle to end, with crystals of every size strewn along it, no two
+ * turned the same way.
+ */
+export function drawVein(g: Graphics, x: number, y: number, size: number, rng: () => number, count = 6) {
+  const run = rng() * Math.PI * 2;
+  const bend = (rng() - 0.5) * 1.6;
+  const spots = Array.from({ length: count }, (_, i) => {
+    const t = (i / (count - 1)) * 2 - 1;
+    const a = run + bend * t;
+    const off = (rng() - 0.5) * 0.45;
+    return {
+      x: x + (Math.cos(a) * t - Math.sin(a) * off) * size * 0.85,
+      y: y + (Math.sin(a) * t + Math.cos(a) * off) * size * 0.85,
+      // Biggest in the middle, tapering out to chips.
+      size: size * (0.62 - 0.36 * Math.abs(t)) * (0.75 + 0.5 * rng()),
+    };
+  });
+  // The crack itself, wider where there is more in it.
+  const edge = (side: 1 | -1) =>
+    spots.map((s) => [s.x - Math.sin(run) * side * s.size * 0.8, s.y + Math.cos(run) * side * s.size * 0.8] as const);
+  const ends = [-1.25, 1.25].map((t) => [x + Math.cos(run + bend * t) * t * size, y + Math.sin(run + bend * t) * t * size] as const);
+  g.poly([...ends[0]!, ...edge(1).flat(), ...ends[1]!, ...edge(-1).reverse().flat()]).fill({ color: VAGUE.bg, alpha: 0.55 });
+  // Small ones first, so the big ones stand in front.
+  for (const s of spots.sort((a, b) => a.size - b.size)) drawGem(g, s.x, s.y, s.size, rng);
 }

@@ -312,11 +312,11 @@
   .cost::before {
     content: "";
     display: inline-block;
-    width: 5px;
+    width: 6px;
     height: 6px;
     margin-right: 2px;
     background: currentColor;
-    clip-path: polygon(50% 0, 100% 28%, 88% 84%, 50% 100%, 12% 84%, 0 28%);
+    clip-path: polygon(100% 0, 45% 12%, 4% 52%, 0 100%, 57% 90%, 96% 50%);
   }
   .cost.short {
     color: var(--danger);

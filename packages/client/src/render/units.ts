@@ -2,7 +2,7 @@ import { Container, Graphics } from "pixi.js";
 import { UNIT_KIND_META, UNIT_SIZE } from "@openspace/shared";
 import { lighten, parseHexColor, shieldTint } from "./colors.js";
 import { INK, VAGUE, meterColor } from "./palette.js";
-import { drawCrystal } from "./minerals.js";
+import { drawGem } from "./minerals.js";
 import { bakedSprite } from "./bake.js";
 import { metal } from "./module-art.js";
 
@@ -83,9 +83,7 @@ export function createUnitSpriteView(kind: string, color: string): UnitView {
   let nugget: Graphics | null = null;
   if (UNIT_KIND_META[kind]?.cargo) {
     nugget = new Graphics();
-    drawCrystal(nugget, -3, 1.5, 6, -0.7);
-    drawCrystal(nugget, 3.2, 1.5, 6, 0.75);
-    drawCrystal(nugget, 0, -0.5, 8, 0.05);
+    drawGem(nugget, 0, 0, 9.5, Math.random);
     nugget.visible = false;
     container.addChild(nugget);
   }

@@ -66,6 +66,7 @@ import { EffectManager } from "./effects/manager.js";
 import { createRespawnPulse } from "./effects/respawn.js";
 import { createBeam } from "./effects/beam.js";
 import { createJumpEffect } from "./effects/jump.js";
+import { createHaul } from "./effects/haul.js";
 import { createCrashEffect } from "./effects/crash.js";
 import type { PlayerSnapshot } from "./net/client.js";
 import type { MovingShip } from "./prediction.js";
@@ -99,6 +100,8 @@ export interface GameDeps {
 
 /** How far off a blast still shakes the view. */
 const RUMBLE_REACH = 900;
+/** A ship this near to a wreck that goes (from its hull) is who took it. */
+const CLAIM_REACH = 90;
 
 /** Share of its HP below which the pilot's core counts as about to go. */
 const LOW_CORE = 0.35;
@@ -879,6 +882,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         if (snap.docked && u.cargo > snap.cargo) {
           const landed = u.cargo * (1 + coreBonus(hulls.of(net.sessionId), "harvest"));
           effects.add(createCreditPopup(u.view.container.x, u.view.container.y, Math.round(landed), 0.6));
+          effects.add(createHaul(fx, u.view.container.x, u.view.container.y, 5, 12, () => local?.pose ?? snap));
         }
       }
       // fireCount increase = the server just fired this unit's ability.
@@ -1037,7 +1041,13 @@ export function startGame({ renderer, input, net }: GameDeps) {
       if (!w) return;
       // Small pop on claim/expiry — clear visual feedback that it's gone.
       effects.add(createBulletPop(w.view.container.x, w.view.container.y, "#e8b589"));
-      if (!w.core) fx.chips(w.view.container.x, w.view.container.y, 12, INK.mineral, 170, 5);
+      const { x, y } = w.view.container;
+      if (!w.core) {
+        // Whoever claimed it is right there; one that ran out just scatters.
+        const claimer = [local, ...remotes.values()].find((s) => s && s.hp > 0 && Math.hypot(s.pose.x - x, s.pose.y - y) < hullRadius(hulls.of(s.id)) + CLAIM_REACH);
+        if (claimer) effects.add(createHaul(fx, x, y, 14, 34, () => claimer.pose));
+        else fx.chips(x, y, 12, INK.mineral, 170, 5);
+      }
       w.destroy(renderer);
       wreckages.delete(id);
     },

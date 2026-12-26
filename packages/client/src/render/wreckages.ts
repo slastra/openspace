@@ -3,7 +3,7 @@ import { lighten, parseHexColor } from "./colors.js";
 import type { Fx } from "./fx.js";
 import { metal } from "./module-art.js";
 import { CANVAS_FONT, INK, VAGUE } from "./palette.js";
-import { drawCluster, drawCrystal } from "./minerals.js";
+import { drawGem } from "./minerals.js";
 import { mulberry32 } from "./random.js";
 
 export interface WreckageView {
@@ -33,11 +33,12 @@ function drawLoot(g: Graphics, half: number, seed: number) {
       .fill({ color: VAGUE.visual })
       .stroke({ color: VAGUE.comment, width: 1 });
   }
-  for (let i = 0; i < 4; i++) {
-    const a = 0.5 + (i / 4) * Math.PI * 2 + 0.5 * rng();
-    drawCrystal(g, Math.cos(a) * half * 0.78, Math.sin(a) * half * 0.7, half * (0.26 + 0.1 * rng()), rng() * Math.PI * 2);
+  // A loose heap of crystals, the big ones near the middle and on top.
+  for (let i = 9; i >= 0; i--) {
+    const a = i * 2.4 + rng();
+    const d = half * 0.27 * Math.sqrt(i) * (0.85 + 0.3 * rng());
+    drawGem(g, Math.cos(a) * d, Math.sin(a) * d, half * (0.58 - 0.035 * i), rng);
   }
-  drawCluster(g, 0, 0, half * 0.85, rng);
 }
 
 /** A broken core: its plate cracked, a piece of it gone, still burning. */

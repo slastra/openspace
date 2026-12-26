@@ -12,16 +12,14 @@ const DURATION = 0.45;
 export function createCrashEffect(fx: Fx, x: number, y: number, force: number): Effect {
   fx.emit({ x, y, life: 0.3, size: 30 + 60 * force, endSize: 20, color: VAGUE.amber, alpha: 0.85 });
   fx.sparks(x, y, Math.round(8 + 20 * force), VAGUE.amber, 200 + 320 * force);
+  fx.sparks(x, y, Math.round(5 + 9 * force), VAGUE.fg, 120 + 160 * force);
+  // Plating torn off both.
+  fx.chips(x, y, Math.round(3 + 9 * force), VAGUE.comment, 90 + 170 * force, 4.5);
   fx.smoke(x, y, Math.round(2 + 4 * force), 22, 50);
   const container = new Container();
   container.position.set(x, y);
-  const g = new Graphics();
+  const g = new Graphics({ blendMode: "add" });
   container.addChild(g);
-  const sparks = Array.from({ length: Math.round(14 + 22 * force) }, () => ({
-    angle: Math.random() * Math.PI * 2,
-    speed: (90 + 260 * Math.random()) * (0.5 + force),
-    life: 0.5 + 0.5 * Math.random(),
-  }));
   let elapsed = 0;
   return {
     container,
@@ -35,20 +33,7 @@ export function createCrashEffect(fx: Fx, x: number, y: number, force: number): 
       // A ring running out from it, so a hit reads even among sparks and hulls.
       const out = 1 - (1 - t) ** 3;
       g.circle(0, 0, (14 + 70 * force) * out + 6).stroke({ color: VAGUE.fg, width: 2.5 * (1 - t), alpha: 0.6 * (1 - t) });
-      for (const s of sparks) {
-        const age = t / s.life;
-        if (age >= 1) continue;
-        const r = s.speed * DURATION * s.life * (1 - (1 - age) ** 2);
-        const tail = 5 + 18 * (1 - age) * (0.5 + force);
-        const c = Math.cos(s.angle);
-        const n = Math.sin(s.angle);
-        g.moveTo(c * Math.max(0, r - tail), n * Math.max(0, r - tail))
-          .lineTo(c * r, n * r)
-          .stroke({ color: SPARK, width: 2.5, alpha: 1 - age });
-      }
       return true;
     },
   };
 }
-
-const SPARK = "#f3be7c";

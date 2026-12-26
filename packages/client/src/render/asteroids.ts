@@ -3,7 +3,7 @@ import { DERELICT_COLOR, asteroidRadius } from "@openspace/shared";
 import { lighten, mix, parseHexColor } from "./colors.js";
 import type { Fx } from "./fx.js";
 import { INK, VAGUE } from "./palette.js";
-import { drawCluster } from "./minerals.js";
+import { drawVein } from "./minerals.js";
 import { mulberry32 } from "./random.js";
 
 export interface AsteroidView {
@@ -132,20 +132,17 @@ function drawRock(rock: Graphics, rng: () => number, radius: number): Crater[] {
   return drawSeams(rock, rng, radius, placed);
 }
 
-/** Clusters of crystal poking through the surface, clear of the craters. */
+/** Veins of crystal breaking through the surface, clear of the craters. */
 function drawSeams(g: Graphics, rng: () => number, radius: number, craters: Crater[]): Crater[] {
   const seams: Crater[] = [];
   const wanted = Math.max(2, Math.min(5, Math.round(radius / 22)));
   for (let tries = 0; tries < 60 && seams.length < wanted; tries++) {
     const a = rng() * Math.PI * 2;
     const d = radius * (0.2 + 0.55 * rng());
-    const spot = { x: Math.cos(a) * d, y: Math.sin(a) * d, r: Math.max(5.5, Math.min(15, radius * 0.17)) };
+    const spot = { x: Math.cos(a) * d, y: Math.sin(a) * d, r: Math.max(6.5, Math.min(19, radius * 0.2)) };
     if ([...craters, ...seams].some((c) => Math.hypot(c.x - spot.x, c.y - spot.y) < c.r + spot.r * 1.3)) continue;
     seams.push(spot);
-    // The hollow it grew in, and its warmth on the rock around it.
-    g.ellipse(spot.x, spot.y + spot.r * 0.35, spot.r * 1.35, spot.r * 0.85).fill({ color: INK.mineral, alpha: 0.12 });
-    g.ellipse(spot.x, spot.y + spot.r * 0.4, spot.r * 1.05, spot.r * 0.55).fill({ color: VAGUE.bg, alpha: 0.5 });
-    drawCluster(g, spot.x, spot.y, spot.r, rng, 3 + Math.floor(rng() * 3));
+    drawVein(g, spot.x, spot.y, spot.r, rng, 5 + Math.floor(rng() * 3));
   }
   return seams;
 }
@@ -161,7 +158,7 @@ function drawSalvage(g: Graphics, rng: () => number, radius: number) {
     outline.push(Math.cos(a) * r, Math.sin(a) * r);
   }
   g.poly(outline).fill({ color: VAGUE.visual }).stroke({ color: SCRAP_EDGE, width: 1.75 });
-  drawCluster(g, 0, radius * 0.08, radius * 0.62, rng, 4);
+  drawVein(g, 0, 0, radius * 0.66, rng, 6);
 }
 
 function pickPalette(roll: number): RockPalette {

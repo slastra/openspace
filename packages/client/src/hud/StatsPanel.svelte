@@ -81,18 +81,13 @@
   </button>
 
   <div class="minerals">
-    <!-- The crystal of render/minerals.ts, two of them. -->
-    <svg class="crystal" viewBox="0 0 16 16" aria-hidden="true">
-      <g transform="translate(11.2 9.6) rotate(28) scale(5.6)">
-        <path d="M.04-1 .46-.36.36.62 0 .86-.36.62-.44-.42Z" />
-        <path class="shade" d="M.04-1 .46-.36.36.62.16.76.2-.28Z" />
-      </g>
-      <g transform="translate(6.2 8.4) rotate(-6) scale(8)">
-        <path d="M.04-1 .46-.36.36.62 0 .86-.36.62-.44-.42Z" />
-        <path class="lit" d="M.04-1-.12-.3-.09.78-.36.62-.44-.42Z" />
-        <path class="shade" d="M.04-1 .46-.36.36.62.16.76.2-.28Z" />
-        <path class="shine" d="M.04-1-.12-.3.2-.28Z" />
-      </g>
+    <!-- One gem of render/minerals.ts. -->
+    <svg class="crystal" viewBox="1 1 14 14" aria-hidden="true">
+      <path fill="#45291e" stroke="#45291e" stroke-width="1.2" stroke-linejoin="round" d="M13.1 1.8 7.4 3.4 3.1 8.6 2.8 14.1 8.8 12.9 12.7 8.1Z" />
+      <path fill="#fae6cf" d="M13.1 1.8 8.7 6.9 7.4 3.4ZM8.7 6.9 5.3 11 3.1 8.6 7.4 3.4Z" />
+      <path fill="#efc7a2" d="M2.8 14.1 3.1 8.6 5.3 11Z" />
+      <path fill="#c98a60" d="M13.1 1.8 11.1 8 8.7 6.9ZM11.1 8 7.2 12.7 5.3 11 8.7 6.9Z" />
+      <path fill="#8a553a" d="M2.8 14.1 5.3 11 7.2 12.7ZM13.1 1.8 12.7 8.1 8.8 12.9 2.8 14.1 7.2 12.7 11.1 8Z" />
     </svg>
     <span class="mineral-value" bind:this={mineralEl}>{Math.round(shown.current).toLocaleString("en-US")}</span>
   </div>
@@ -238,16 +233,6 @@
   .crystal {
     width: 18px;
     height: 18px;
-    fill: var(--mineral);
-  }
-  .crystal .lit {
-    fill: #f3d3b3;
-  }
-  .crystal .shade {
-    fill: #ac7752;
-  }
-  .crystal .shine {
-    fill: #fff1de;
   }
   .mineral-value {
     font-family: var(--font-num);

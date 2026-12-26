@@ -1,5 +1,5 @@
 import { type Container, Particle, ParticleContainer, Rectangle, Texture } from "pixi.js";
-import { lighten } from "./colors.js";
+import { lighten, mix } from "./colors.js";
 import { VAGUE } from "./palette.js";
 
 /** One thing thrown off by an effect: it drifts, slows, fades and is gone. */
@@ -164,7 +164,7 @@ export class Fx {
     return this.motes.length < MAX_MOTES * 0.4;
   }
 
-  /** Chips of crystal knocked loose. */
+  /** Chips knocked loose: crystal, or plating in a ship's color. */
   chips(x: number, y: number, count: number, color: number, speed: number, size = 4, towards?: number, spread = Math.PI) {
     for (let i = 0; i < count; i++) {
       const a = towards === undefined ? Math.random() * Math.PI * 2 : towards + (Math.random() * 2 - 1) * spread;
@@ -271,6 +271,8 @@ export class Fx {
         drag: 1.2,
       });
     }
+    // Bits of what it was.
+    this.chips(x, y, Math.min(9, Math.round(3 + r * 0.08)), mix(color, VAGUE.visual, 0.35), 60 + r * 2.4, Math.min(5, 2.6 + r * 0.03));
     if (r > 20) this.smoke(x, y, Math.min(9, Math.round(r / 9)), Math.min(34, r * 0.55), r * 0.7);
   }
 
