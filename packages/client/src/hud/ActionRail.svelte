@@ -1,6 +1,7 @@
 <script lang="ts">
   import { isTouch } from "./device.js";
   import Key from "./Key.svelte";
+  import { ICONS } from "./icons.js";
   import { hud } from "./hudState.svelte.js";
 
   let { onPress, onRelease }: { onPress: (code: string) => void; onRelease: (code: string) => void } =
@@ -44,9 +45,9 @@
     {#if name === "cancel"}
       <path d="M6 6l12 12M18 6L6 18" />
     {:else if name === "jump"}
-      <path d="M5 12h9M10 7l5 5-5 5M17 7l5 5-5 5" />
+      <path d={ICONS.Jump!.paths[0]} />
     {:else if name === "recycle"}
-      <path d="M4 12a8 8 0 0 1 14-5M20 12a8 8 0 0 1-14 5M18 3v4h-4M6 21v-4h4" />
+      <path d={ICONS.Recycle!.paths[0]} />
     {:else}
       <circle cx="12" cy="12" r="8" /><path d="M9 14.5a4 4 0 0 0 6 0M9 10h.01M15 10h.01" />
     {/if}

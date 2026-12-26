@@ -1,6 +1,7 @@
 <script lang="ts">
   import { WRECKAGE_LIFETIME_MS } from "@openspace/shared";
   import Key from "./Key.svelte";
+  import { isTouch } from "./device.js";
   import { hud } from "./hudState.svelte.js";
 
   let { onRespawn }: { onRespawn: () => void } = $props();
@@ -78,7 +79,7 @@
         You'll respawn near the center of the arena with a bare core.
       </p>
       <button type="button" class="btn btn-primary" onclick={onRespawn}>
-        Respawn <Key k="Enter" />
+        Respawn{#if !isTouch}<Key k="Enter" />{/if}
       </button>
     </div>
   </div>

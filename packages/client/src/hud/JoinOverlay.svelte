@@ -13,6 +13,8 @@
   let inputEl: HTMLInputElement;
 
   $effect(() => {
+    // Not on touch: the keyboard would cover how to play.
+    if (isTouch) return;
     inputEl?.focus();
     inputEl?.select();
   });
@@ -52,10 +54,11 @@
     ["Hold", "Steer toward your finger"],
     ["Tap", "Attack a ship or mine a rock"],
     ["Pinch", "Zoom"],
-    ["Cards", "Pick one, then tap your ship"],
-    ["Jump", "Hold to charge, release to go"],
-    ["Core", "Won in fights. Repair to place"],
-    ["Rank", "See the other pilots"],
+    ["Build", "Pick a card, tap your ship"],
+    ["Jump", "Hold to charge, then let go"],
+    ["Recycle", "Turn a part into minerals"],
+    ["Core", "Win one, repair it, place it"],
+    ["Rank", "Tap to see other pilots"],
   ];
   const BUILD_KEYS: ReadonlyArray<readonly [string, string]> = [
     ["Q", "Hull"],
@@ -89,14 +92,15 @@
         bind:value={name}
         bind:this={inputEl}
       />
-      <button type="submit" class="btn btn-primary">Launch <Key k="Enter" /></button>
+      <button type="submit" class="btn btn-primary">Launch{#if !isTouch}<Key k="Enter" />{/if}</button>
     </div>
 
     {#if isTouch}
       <div class="touch-help">
         {#each TOUCH_CONTROLS as [k, label] (k)}
           <div class="touch-row">
-            <span class="gesture">{k}</span>
+            <Key {k} />
+            <span class="gesture" aria-hidden="true">{k}</span>
             <span class="label">{label}</span>
           </div>
         {/each}
@@ -155,9 +159,10 @@
     }
   }
   .touch-help {
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
+    --key: 20px;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 11px 24px;
     margin: 22px -36px 0;
     padding: 18px 36px 0;
     border-top: 1px solid var(--line);
@@ -311,6 +316,35 @@
     }
     .tagline {
       font-size: 11px;
+    }
+  }
+  /* Landscape phones: all of it on one screen, the help in two columns. */
+  @media (--short) {
+    .panel {
+      padding-top: 16px;
+    }
+    .brand {
+      margin-bottom: 12px;
+    }
+    .wordmark {
+      font-size: 28px;
+    }
+    .tagline {
+      margin-top: 6px;
+    }
+    .touch-help {
+      grid-template-columns: 1fr 1fr;
+      gap: 9px 20px;
+      margin-top: 16px;
+      padding-top: 14px;
+    }
+    .touch-row {
+      gap: 9px;
+    }
+    .hint {
+      margin-top: 14px;
+      padding-top: 10px;
+      padding-bottom: 10px;
     }
   }
 </style>
