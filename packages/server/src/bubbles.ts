@@ -1,4 +1,5 @@
 import { type ArenaState, type Combatant, type Unit, TICK_DT, TICK_RATE_HZ, UNIT_KIND_META, alliesOf, isInert, teamOf } from "@openspace/shared";
+import { mayAttack, provoke } from "./grudges.js";
 import type { SimContext } from "./simulation.js";
 
 /**
@@ -9,6 +10,9 @@ import type { SimContext } from "./simulation.js";
  * Bubbles over the same target share a hit by what each has left, so they
  * drain together and burst together. A burst one is gone for a while and
  * comes back whole; one left alone fills up again.
+ *
+ * A beam is stopped by the bubbles over what it was aimed at (`shelter`, from
+ * `damage`), a shot by the first bubble it flies into (`stopShot`).
  */
 
 /** Ticks without a hit before a bubble fills again. */
@@ -49,6 +53,25 @@ export function shelter(state: ArenaState, ctx: SimContext, victim: Combatant, a
   if (ctx.bubbles.size > (ctx.bubbles.has(team) ? 1 : 0)) {
     for (const ally of alliesOf(state, team)) gather(ctx.bubbles.get(ally), victim);
   }
+  return drain(ctx, amount);
+}
+
+/** What is left of a shot that is flying through the bubbles of those it may
+ *  hit: they stop it at the dome, before it gets to anything inside. */
+export function stopShot(state: ArenaState, ctx: SimContext, shot: { team: string; ownerId: string; x: number; y: number; damage: number }): number {
+  over.length = 0;
+  for (const [side, bubbles] of ctx.bubbles) {
+    if (side === shot.team || !mayAttack(state, shot.team, side)) continue;
+    const before = over.length;
+    gather(bubbles, shot);
+    if (over.length > before) provoke(state, ctx, side, shot.ownerId);
+  }
+  return drain(ctx, shot.damage);
+}
+
+/** Take `amount` out of the bubbles gathered in `over`, each by what it has
+ *  left, and return what they could not take. */
+function drain(ctx: SimContext, amount: number): number {
   if (over.length === 0) return amount;
   let held = 0;
   for (const b of over) held += b.shield;
@@ -60,7 +83,7 @@ export function shelter(state: ArenaState, ctx: SimContext, victim: Combatant, a
   return Math.max(0, amount - held);
 }
 
-function gather(bubbles: Unit[] | undefined, victim: Combatant) {
+function gather(bubbles: Unit[] | undefined, victim: { x: number; y: number }) {
   if (!bubbles) return;
   for (const b of bubbles) {
     if (b.hp <= 0 || b.shield <= 0) continue;

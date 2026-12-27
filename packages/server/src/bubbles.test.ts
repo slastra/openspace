@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TICK_RATE_HZ, UNIT_KIND_META } from "@openspace/shared";
+import { Projectile, TICK_RATE_HZ, UNIT_KIND_META } from "@openspace/shared";
 import { BUBBLE_DOWN_TICKS, runBubbles } from "./bubbles.js";
 import { damage } from "./simulation.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
@@ -18,6 +18,13 @@ async function scene(count = 1) {
   w.tick();
   const hit = (victim: Parameters<typeof damage>[0], amount: number) => damage(victim, amount, "b", w.ctx, w.state);
   return { w, me, shielders, hit };
+}
+/** A shot of `team`'s, under way. */
+function fire(w: TestWorld, team: string, x: number, y: number, vx: number, vy: number, damage: number): Projectile {
+  const p = new Projectile();
+  Object.assign(p, { id: `shot${w.state.projectiles.size}`, ownerId: team, team, x, y, vx, vy, damage, expiresAt: Infinity });
+  w.state.projectiles.set(p.id, p);
+  return p;
 }
 const run = (w: TestWorld, ticks: number) => {
   for (let i = 0; i < ticks; i++) w.tick();
@@ -89,5 +96,36 @@ describe("a shielder's bubble", () => {
     runBubbles(w.state, w.ctx);
     hit(me, 20);
     expect(me.hp).toBe(me.maxHp - 20);
+  });
+});
+
+describe("a shot", () => {
+  it("is stopped at the dome, before it gets to what is inside", async () => {
+    const { w, me, shielders } = await scene();
+    const shot = fire(w, "b", shielders[0]!.x + REACH + 40, 3000, -900, 0, 15);
+    run(w, 3);
+    expect(w.state.projectiles.has(shot.id)).toBe(false);
+    expect(shielders[0]!.shield).toBeCloseTo(HOLDS - 15);
+    expect(me.hp).toBe(me.maxHp);
+    // It was still outside when it went: at the dome, not at the ship.
+    expect(Math.hypot(shot.x - shielders[0]!.x, shot.y - shielders[0]!.y)).toBeGreaterThan(REACH - 40);
+  });
+
+  it("goes on with what the bubble couldn't take, and its own side's fly through", async () => {
+    const { w, me, shielders } = await scene();
+    shielders[0]!.shield = 5;
+    w.ctx.bubbleHitAt.set(shielders[0]!.id, w.ctx.tickIndex); // just hit, so it isn't filling
+    const shot = fire(w, "b", shielders[0]!.x + REACH + 40, 3000, -900, 0, 15);
+    run(w, 2);
+    expect(shielders[0]!.shield).toBe(0);
+    expect(w.state.projectiles.get(shot.id)?.damage).toBe(10);
+    w.state.projectiles.delete(shot.id);
+    shielders[0]!.shield = HOLDS;
+    w.ctx.bubbleHitAt.clear();
+    const own = fire(w, "a", 3000, 3200, 0, -30, 15);
+    run(w, 3);
+    expect(w.state.projectiles.has(own.id)).toBe(true);
+    expect(shielders[0]!.shield).toBe(HOLDS);
+    expect(me.hp).toBeLessThanOrEqual(me.maxHp);
   });
 });

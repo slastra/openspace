@@ -1,4 +1,4 @@
-import { runBubbles, shelter } from "./bubbles.js";
+import { runBubbles, shelter, stopShot } from "./bubbles.js";
 import {
   ASTEROID_MIN_SPACING,
   asteroidRadius,
@@ -1405,6 +1405,15 @@ function stepProjectiles(state: ArenaState, ctx: SimContext) {
     if (p.x < 0 || p.x > WORLD_WIDTH || p.y < 0 || p.y > WORLD_HEIGHT) {
       removed.push(id);
       continue;
+    }
+    // A bubble in its way stops it at the dome, as far as it can.
+    if (ctx.bubbles.size > 0) {
+      const left = stopShot(state, ctx, p);
+      if (left <= 0) {
+        removed.push(id);
+        continue;
+      }
+      if (left < p.damage) p.damage = left;
     }
     // Several cells of one hull can be in reach: hit the one nearest to where
     // the shot came from, not whichever the grid lists first.

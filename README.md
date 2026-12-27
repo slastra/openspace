@@ -100,7 +100,7 @@ near an asteroid, and spend what they bring in on modules and drones.
   yours inside it: 120 damage, then it bursts and is back 7 seconds later. Left
   alone for 3 seconds it fills up again. Bubbles over the same spot share the
   hits, so more of them last longer, and they spread around the ship as you add
-  them. Beams stop at the dome, where you can see it take them.
+  them. Beams and shots stop at the dome, where you can see it take them.
 - **Turrets fire over your own ship**, but not over armor or other guns. Wall one
   in and it is safe but blind on that side. Placing one shows what it can hit.
   Turret shots burst among drones, so a few turrets can thin out a swarm.
