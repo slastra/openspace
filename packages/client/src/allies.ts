@@ -1,7 +1,6 @@
 import { type AllyInvitedEvent, type AllyNewsEvent, type AllyWhereEvent, INVITE_MS, MAX_ALLIANCE, TRUCE_MS, lerp } from "@openspace/shared";
-import { sfx } from "./audio.js";
 import type { RemotePlayer } from "./entities/players.js";
-import { type AllyPointer, hud } from "./hud/hudState.svelte.js";
+import type { AllyPointer, hud as Hud } from "./hud/hudState.svelte.js";
 import type { InputState } from "./input.js";
 import type { NetClient } from "./net/client.js";
 import type { Minimap } from "./render/minimap.js";
@@ -11,11 +10,15 @@ const ALLY_LEAP = 500;
 
 type Point = { x: number; y: number };
 
+/** Everything it touches is handed in, so it runs without a page. */
 export interface AlliesDeps {
-  net: NetClient;
-  input: InputState;
-  remotes: ReadonlyMap<string, RemotePlayer>;
-  minimap: Minimap;
+  hud: Pick<typeof Hud, "players" | "invites" | "asked" | "allyHealth" | "allyPointers" | "ally" | "pushFeedEntry">;
+  net: Pick<NetClient, "sessionId" | "inviteAlly" | "answerAlly" | "leaveAlliance">;
+  input: Pick<InputState, "onKeyTap">;
+  remotes: ReadonlyMap<string, Pick<RemotePlayer, "sideWith" | "renderedX" | "renderedY">>;
+  minimap: Pick<Minimap, "allies">;
+  /** Play one of the two sounds it makes. */
+  play(sound: "core" | "claim"): void;
   /** Direction and distance to a point off the screen; null when it's on it. */
   wayTo(from: Point, to: Point): { angle: number; distance: number } | null;
 }
@@ -25,7 +28,7 @@ export interface AlliesDeps {
  * one ends, and where allies are, on the map and as pointers at the edge of
  * the screen. Who is in an alliance comes with the list of pilots.
  */
-export function createAllies({ net, input, remotes, minimap, wayTo }: AlliesDeps) {
+export function createAllies({ hud, net, input, remotes, minimap, play, wayTo }: AlliesDeps) {
   /** Former allies, and until when neither side can hurt the other. */
   const truces = new Map<string, number>();
   /** Where the server last said each ally was. */
@@ -60,7 +63,7 @@ export function createAllies({ net, input, remotes, minimap, wayTo }: AlliesDeps
       const until = performance.now() + INVITE_MS;
       met.delete(event.id);
       hud.invites = [...hud.invites.filter((i) => i.id !== event.id), { id: event.id, name: event.name, color: event.color, until }];
-      sfx.play("claim");
+      play("claim");
     },
 
     hearNews({ news, id, name }: AllyNewsEvent) {
@@ -70,7 +73,7 @@ export function createAllies({ net, input, remotes, minimap, wayTo }: AlliesDeps
         truces.delete(id);
         hud.invites = [];
         say(`You and ${name} are allies`, true);
-        sfx.play("core");
+        play("core");
       } else if (news === "left" || news === "over") {
         const seconds = TRUCE_MS / 1000;
         if (id === net.sessionId) {

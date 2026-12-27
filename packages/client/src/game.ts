@@ -662,7 +662,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     return nearest && wayTo(from, nearest);
   }
 
-  const allies = createAllies({ net, input, remotes, minimap, wayTo });
+  const allies = createAllies({ hud, net, input, remotes, minimap, wayTo, play: (sound) => sfx.play(sound) });
 
   /** Direction and distance to a point off the screen; null when it's on it. */
   function wayTo(from: { x: number; y: number }, { x, y }: { x: number; y: number }) {
