@@ -1696,11 +1696,15 @@ function costOf(kind: string): number {
   return MODULE_KIND_META[kind]?.cost ?? 0;
 }
 
+/** Top speed of a ship like this, in percent of a bare core's. */
+function speedPercent(hull: readonly MassPart[]): number {
+  return Math.round(hullDragFactor(hullWeight(hull)) * 100);
+}
+
 /** How building these changes the ship's top speed, once they are done. */
 function speedNote(own: readonly Module[], next: readonly HullPart[]): string {
-  const percent = (hull: readonly MassPart[]) => Math.round(hullDragFactor(hullWeight(hull)) * 100);
-  const now = percent(own);
-  const then = percent(withBuilt(own, next));
+  const now = speedPercent(own);
+  const then = speedPercent(withBuilt(own, next));
   return now === then ? "" : `Speed ${now}% → ${then}%`;
 }
 
@@ -1750,8 +1754,10 @@ function browserStorage(): TipStorage | null {
   }
 }
 
-/** Below this speed (percent of full) a tip suggests another engine. */
+/** Below this speed (percent of full) a tip suggests another engine, */
 const SLOW_PERCENT = 70;
+/** if one would add this much. It does little for a ship slowed by its mass. */
+const WORTH_AN_ENGINE = 4;
 /** A part this hurt is worth a word about repairs. */
 const HURT_BELOW = 0.6;
 /** This many times an upgrade's price is minerals to spare. */
@@ -1787,7 +1793,7 @@ function pilotState(
     parts,
     arms,
     jumped: hud.jumpCooldown > 0,
-    slow: hud.speed.percent < SLOW_PERCENT,
+    slow: hud.speed.percent < SLOW_PERCENT && speedPercent([...hull, { kind: "engine" }]) >= hud.speed.percent + WORTH_AN_ENGINE,
     hurt: hurt && !mends,
     rich: !upgraded && local.credits >= cheapest * RICH_TIMES,
   };

@@ -85,12 +85,14 @@ export const JUMP_RANGE_MIN = 200;
 export const JUMP_RANGE_MAX = 3200;
 /** Speed factor on a ship that is charging. */
 export const JUMP_CHARGE_SPEED = 0.5;
+/** for a ship at JUMP_COOLDOWN_FULL_WEIGHT; one without weight keeps this. */
+export const JUMP_CHARGE_SPEED_LIGHT = 0.85;
 /** Seconds between jumps for a bare core, rising with hull weight */
 export const JUMP_COOLDOWN_BASE_S = 5;
 /** to this many */
 export const JUMP_COOLDOWN_MAX_S = 12;
 /** at this weight and up. */
-export const JUMP_COOLDOWN_FULL_WEIGHT = 70;
+export const JUMP_COOLDOWN_FULL_WEIGHT = 110;
 /** Clear space a landing hull keeps to the deadly edge of the world. */
 export const JUMP_EDGE_MARGIN = 60;
 /** Enemy drones this near to a landing hull are thrown back, */
@@ -101,9 +103,18 @@ export const JUMP_SHOCK_SPEED = 700;
 export const JUMP_SHOCK_MS = 400;
 
 /** Module weight one engine carries before the ship slows down. */
-export const ENGINE_CARRIES = 12;
+export const ENGINE_CARRIES = 16;
 /** What each unit past that, per engine, counts for in `hullWeight`. */
-export const OVERLOAD_WEIGHT = 2.5;
+export const OVERLOAD_WEIGHT = 4;
+/** A ship heavier than this is slowed by its sheer mass, */
+export const BULK_FREE = 60;
+/** by this much `hullWeight` per unit past it, however many engines it has. */
+export const BULK_WEIGHT = 0.25;
+/** A ship lighter than this flies faster than normal, so it can get away from
+ *  bigger ones, */
+export const LIGHT_MASS = 60;
+/** down to this `hullWeight` with next to nothing on it: 125% speed. */
+export const LIGHTEST_WEIGHT = -20;
 /** `hullWeight` at its worst while an engine still runs: 30% speed. */
 export const MAX_ENGINE_WEIGHT = 233;
 /** `hullWeight` with no engine running: the core's own thrusters push the
@@ -120,7 +131,7 @@ export const HULL_DRAG_FLOOR = 0.25;
 /** Turn rate (radians/s) of a bare core; weight slows it like it slows flight. */
 export const HULL_TURN_RATE = 14;
 /** Hull weight at which the ship turns at half that rate. */
-export const HULL_HALF_TURN_WEIGHT = 15;
+export const HULL_HALF_TURN_WEIGHT = 25;
 /** Slowest turn rate (radians/s) hull weight can reach. */
 export const HULL_TURN_RATE_FLOOR = 1.2;
 

@@ -143,7 +143,7 @@
         <span class="num" class:limping={hud.speed.limping}>{hud.speed.percent}<span class="dim">%</span></span>
       </div>
       <div class="track">
-        <div class="fill supply" class:high={hud.speed.percent < 60} class:full={hud.speed.limping} style:width="{hud.speed.percent}%"></div>
+        <div class="fill supply" class:high={hud.speed.percent < 60} class:full={hud.speed.limping} style:width="{Math.min(100, hud.speed.percent)}%"></div>
       </div>
     </div>
   </div>

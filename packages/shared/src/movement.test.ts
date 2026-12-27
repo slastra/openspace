@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   HULL_DRAG_FLOOR,
+  LIGHTEST_WEIGHT,
   HULL_HALF_SPEED_WEIGHT,
   PLAYER_FULL_SPEED_DIST,
   PLAYER_INPUT_DEADZONE,
@@ -14,9 +15,10 @@ import { playerDesiredVelocity, hullDragFactor, stepPlayer, turnHull } from "./m
 const start = () => ({ x: 100, y: 100, rotation: 0 });
 
 describe("hullDragFactor", () => {
-  it("leaves a bare core at full speed", () => {
+  it("leaves weight 0 at full speed and speeds a light ship up, to a limit", () => {
     expect(hullDragFactor(0)).toBe(1);
-    expect(hullDragFactor(-5)).toBe(1);
+    expect(hullDragFactor(LIGHTEST_WEIGHT)).toBeCloseTo(1.25);
+    expect(hullDragFactor(-1000)).toBeCloseTo(1.25);
   });
   it("halves speed at HULL_HALF_SPEED_WEIGHT and bottoms out at the floor", () => {
     expect(hullDragFactor(HULL_HALF_SPEED_WEIGHT)).toBeCloseTo(0.5, 6);

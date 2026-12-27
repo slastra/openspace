@@ -224,7 +224,7 @@ export class LocalPrediction {
       this.kick = { kickVx: 0, kickVy: 0 };
       return { ...landing, rotation: from.rotation, jumped: true };
     }
-    const next = stepPlayer(from, input, TICK_DT, jumpChargeDrag(jump), this.kick);
+    const next = stepPlayer(from, input, TICK_DT, jumpChargeDrag(jump, input.weight), this.kick);
     decayKick(this.kick);
     const at = this.passShips(from, next, hull);
     return { ...turnClear(at, from.rotation, next.rotation, hull, obstacles), jumped: false };

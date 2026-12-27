@@ -1,11 +1,15 @@
 import { type CorePart, coreBonus, subCoreReach } from "./cores.js";
 import {
+  BULK_FREE,
+  BULK_WEIGHT,
   CONTACT_STEPS_MAX,
   CONTACT_STEPS_MIN,
   CONTACT_STEP_REACH,
   CORE_REACH,
   ENGINE_CARRIES,
   ENGINE_HURT_THRUST,
+  LIGHTEST_WEIGHT,
+  LIGHT_MASS,
   LIMP_WEIGHT,
   MAX_ENGINE_WEIGHT,
   MODULE_CELL,
@@ -207,8 +211,9 @@ export function engineThrust(m: MassPart): number {
 /**
  * How heavy the ship is to its engines, which is what slows its flight, its
  * turning (movement.ts) and its jump drive: the weight each engine carries
- * past ENGINE_CARRIES. So a ship twice the size needs twice the engines. A
- * Rift core takes a share of the weight off.
+ * past ENGINE_CARRIES, and on top of that the mass of a big ship, which no
+ * number of engines makes up for. A light ship comes out below zero, which is
+ * faster than normal. A Rift core takes a share of the weight off.
  */
 export function hullWeight(modules: readonly MassPart[]): number {
   let mass = 0;
@@ -218,8 +223,11 @@ export function hullWeight(modules: readonly MassPart[]): number {
     thrust += engineThrust(m);
   }
   if (thrust === 0) return LIMP_WEIGHT;
-  const each = (mass * (1 - coreBonus(modules, "rift"))) / thrust;
-  return clamp((each - ENGINE_CARRIES) * OVERLOAD_WEIGHT, 0, MAX_ENGINE_WEIGHT);
+  mass *= 1 - coreBonus(modules, "rift");
+  const overload = Math.max(0, mass / thrust - ENGINE_CARRIES) * OVERLOAD_WEIGHT;
+  const bulk = Math.max(0, mass - BULK_FREE) * BULK_WEIGHT;
+  const light = clamp01(1 - mass / LIGHT_MASS) * LIGHTEST_WEIGHT;
+  return Math.min(overload + bulk + light, MAX_ENGINE_WEIGHT);
 }
 
 /** Whether any part of the hull comes within `reach` of a point. */

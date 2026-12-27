@@ -1,6 +1,6 @@
 import { upgradeCore, useCore } from "./simulation.js";
 import { describe, expect, it } from "vitest";
-import { ENGINE_CARRIES, OVERLOAD_WEIGHT, CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld, CREDITS_PER_ASTEROID_HP } from "@openspace/shared";
+import { ENGINE_CARRIES, LIGHTEST_WEIGHT, LIGHT_MASS, OVERLOAD_WEIGHT, CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld, CREDITS_PER_ASTEROID_HP } from "@openspace/shared";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
 const ARM = [1, 2, 3];
@@ -130,7 +130,7 @@ describe("ships crashing", () => {
     const before = [health(w, ram), health(w, soft)];
     for (let t = 0; t < 45; t++) {
       w.pushInput("a", 12_000, 6000);
-      w.pushInput("b", 0, 6000);
+      w.pushInput("b", soft.x, soft.y); // parked: head-on, its hull breaks and hides the rest
       w.tick();
     }
     const [took, dealt] = [before[0]! - health(w, ram), before[1]! - health(w, soft)];
@@ -366,9 +366,10 @@ describe("core types", () => {
     w.addModule("a", "engine", -1, 0);
     const built = [...w.state.modules.values()];
     const mass = built.reduce((sum, m) => sum + MODULE_KIND_META[m.kind]!.weight, 0);
-    expect(hullWeight(built)).toBeCloseTo((mass * 0.65 - ENGINE_CARRIES) * OVERLOAD_WEIGHT);
+    const light = (m: number) => Math.max(0, 1 - m / LIGHT_MASS) * LIGHTEST_WEIGHT;
+    expect(hullWeight(built)).toBeCloseTo((mass * 0.65 - ENGINE_CARRIES) * OVERLOAD_WEIGHT + light(mass * 0.65));
     core.level = 0;
-    expect(hullWeight(built)).toBeCloseTo((mass - ENGINE_CARRIES) * OVERLOAD_WEIGHT);
+    expect(hullWeight(built)).toBeCloseTo((mass - ENGINE_CARRIES) * OVERLOAD_WEIGHT + light(mass));
   });
 
   it("Harvest gets more out of the same rock", async () => {

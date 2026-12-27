@@ -1,5 +1,6 @@
 import {
   JUMP_CHARGE_SPEED,
+  JUMP_CHARGE_SPEED_LIGHT,
   JUMP_COOLDOWN_BASE_S,
   JUMP_COOLDOWN_FULL_WEIGHT,
   JUMP_COOLDOWN_MAX_S,
@@ -51,9 +52,10 @@ export function jumpCooldownTicks(weight: number): number {
   return Math.round(s * TICK_RATE_HZ);
 }
 
-/** Speed factor on the ship while it charges. */
-export function jumpChargeDrag(state: JumpState): number {
-  return state.chargeSeq > 0 ? JUMP_CHARGE_SPEED : 1;
+/** Speed factor on a ship of this weight while it charges. */
+export function jumpChargeDrag(state: JumpState, weight: number): number {
+  if (state.chargeSeq === 0) return 1;
+  return lerp(JUMP_CHARGE_SPEED_LIGHT, JUMP_CHARGE_SPEED, clamp01(weight / JUMP_COOLDOWN_FULL_WEIGHT));
 }
 
 /** How far the landing spot moves back at a time while something is in the way. */

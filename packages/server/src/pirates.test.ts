@@ -468,12 +468,17 @@ describe("engines", () => {
   const some = (kind: string, n: number, extra = {}) => Array.from({ length: n }, () => ({ kind, ...extra }));
 
   it("carry a small ship at full speed, and a big one needs more of them", () => {
-    expect(hullWeight([...some("engine", 1), ...some("hull", 6)])).toBe(0);
+    expect(hullDragFactor(hullWeight([...some("engine", 1), ...some("hull", 6)]))).toBeGreaterThan(1.1);
     const big = some("armor", 12);
     const by = [1, 2, 3, 4].map((n) => hullWeight([...big, ...some("engine", n)]));
     expect(by).toEqual([...by].sort((a, b) => b - a));
-    // Twice the ship on twice the engines flies the same.
-    expect(hullWeight([...big, ...big, ...some("engine", 4)])).toBe(by[1]);
+    // Twice the ship on twice the engines is still slower: mass counts too.
+    expect(hullWeight([...big, ...big, ...some("engine", 4)])).toBeGreaterThan(by[1]! + 10);
+    // And no number of engines gets a giant back to full speed.
+    const giant = some("armor", 60);
+    for (const n of [10, 20, 40]) {
+      expect(hullDragFactor(hullWeight([...giant, ...some("engine", n)]))).toBeLessThan(0.65);
+    }
   });
 
   it("leave the ship limping when they are all gone, but never slower with one than without", () => {
@@ -481,6 +486,21 @@ describe("engines", () => {
     expect(hullWeight(some("engine", 1, { completesAt: 5 }))).toBe(LIMP_WEIGHT);
     expect(hullDragFactor(LIMP_WEIGHT)).toBeCloseTo(0.25);
     expect(hullDragFactor(hullWeight([...some("armor", 200), ...some("engine", 1)]))).toBeGreaterThan(0.29);
+  });
+
+  it("have every kind of part weigh something else, a core the most", () => {
+    const weights = Object.values(MODULE_KIND_META).map((m) => m.weight);
+    expect(new Set(weights).size).toBe(weights.length);
+    expect(MODULE_KIND_META.subcore!.weight).toBe(Math.max(...weights));
+  });
+
+  it("leave every Dreadnought slower than half a small ship, but not limping", () => {
+    const small = hullDragFactor(hullWeight([...some("engine", 1), ...some("hull", 3), ...some("turret", 1)]));
+    for (const tier of [1, 2, 3, 4]) {
+      const speed = hullDragFactor(hullWeight(bossDesign(tier).modules));
+      expect(speed).toBeLessThan(small / 2);
+      expect(speed).toBeGreaterThan(0.33);
+    }
   });
 
   it("push less when hurt", () => {
@@ -493,7 +513,7 @@ describe("engines", () => {
     for (const style of PIRATE_STYLES) {
       for (const budget of [16, 40, 90, 180, 420]) {
         const { modules } = designPirate(style, budget);
-        expect(hullDragFactor(hullWeight(modules))).toBeGreaterThan(0.7);
+        expect(hullDragFactor(hullWeight(modules))).toBeGreaterThan(0.65);
       }
     }
   });

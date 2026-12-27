@@ -62,11 +62,14 @@ near an asteroid, and spend what they bring in on modules and drones.
   and drones heal free. With no minerals left, repairs stop.
 - **Armor blocks shots.** A shot stops at the first module in its way.
   Lose the core and the ship is gone.
-- **Engines move your ship.** You start with one, and it carries 12 weight
-  before you slow down. Ships fly by weight per engine, so twice the ship needs
-  twice the engines. A hurt engine pushes less. With none left you limp at a
-  quarter speed and can't jump. The placement note shows what a module does to
-  your speed.
+- **Engines move your ship.** You start with one, and it carries 16 weight
+  before you slow down. Twice the ship needs twice the engines, and past 60
+  weight sheer mass slows you however many you have. A ship under 60 is faster
+  than normal, up to 125%, so a small one can outrun a giant. A hurt engine
+  pushes less. With none left you limp at a quarter speed and can't jump. The
+  placement note shows what a module does to your speed.
+- **Every part has its own weight.** Hull 1, engine 2, turret 3, armor 4,
+  shield 5, medbay 6, bay 7, cannon 8, and a placed core 15.
 - **Cannons are aimed by flying.** They only fire at what the bow points
   at, but outrange everything a ship can carry.
 - **Fly together.** Ask another pilot with the button beside their name in the

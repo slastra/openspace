@@ -65,6 +65,7 @@ import {
   isKnownKind,
   isKnownModuleKind,
   isCoreType,
+  LIGHTEST_WEIGHT,
 } from "@openspace/shared";
 import {
   addAsteroidBody,
@@ -878,7 +879,7 @@ function isValidInput(p: unknown): p is PlayerInput {
     typeof o.charge === "boolean" &&
     typeof o.jump === "boolean" &&
     Number.isFinite(o.weight) &&
-    (o.weight as number) >= 0
+    (o.weight as number) >= LIGHTEST_WEIGHT
   );
 }
 

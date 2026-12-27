@@ -4,6 +4,7 @@ import {
   HULL_HALF_TURN_WEIGHT,
   HULL_TURN_RATE,
   HULL_TURN_RATE_FLOOR,
+  LIGHTEST_WEIGHT,
   PLAYER_FULL_SPEED_DIST,
   PLAYER_INPUT_DEADZONE,
   PLAYER_SPEED,
@@ -16,9 +17,10 @@ import { clamp, shortestAngleDelta } from "./math.js";
 import type { PlayerInput } from "./types.js";
 
 /** Speed factor the ship takes from its hull's weight:
- *  1 / (1 + weight / HULL_HALF_SPEED_WEIGHT), never below HULL_DRAG_FLOOR. */
+ *  1 / (1 + weight / HULL_HALF_SPEED_WEIGHT), never below HULL_DRAG_FLOOR.
+ *  Over 1 for a light ship, whose weight is negative. */
 export function hullDragFactor(weight: number): number {
-  return Math.max(HULL_DRAG_FLOOR, 1 / (1 + Math.max(0, weight) / HULL_HALF_SPEED_WEIGHT));
+  return Math.max(HULL_DRAG_FLOOR, 1 / (1 + Math.max(LIGHTEST_WEIGHT, weight) / HULL_HALF_SPEED_WEIGHT));
 }
 
 /** How fast (radians/s) a ship of this weight turns. */

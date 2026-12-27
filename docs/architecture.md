@@ -186,7 +186,7 @@ with the hull.
   the core. Whatever it can't reach is removed and leaves one salvage wreck
   worth half its cost, unclaimable for 3 s. The client infers the breakup
   animation from what is left of the ship.
-- **Weight**: speed is 1 / (1 + weight / 100), floored at 0.35, and turn
+- **Weight**: speed is 1 / (1 + weight / 100), floored at 0.25, and turn
   rate falls faster.
 - **Reach** (`shared/src/hull.ts`): there is no module cap. A cell can be built
   on when a live core reaches it: 3 cells from the ship's own, 2.5 / 3.5 / 4.5
@@ -213,8 +213,10 @@ with the hull.
   `hullWeight`, which prediction shares. Losing a level 2 or 3 core drops a
   broken one.
 - **Engines** (`hullWeight` in `shared/src/hull.ts`): the ship's weight over its
-  engines' thrust, past `ENGINE_CARRIES`, is the one number behind speed, turn
-  rate and jump cooldown. It rides on every input as `weight`, so prediction
+  engines' thrust, past `ENGINE_CARRIES`, plus its bulk past `BULK_FREE`, which
+  engines don't help with, less up to 20 for a ship under `LIGHT_MASS` (so it can
+  be negative, faster than normal), is the one number behind speed, turn rate and jump
+  cooldown. It rides on every input as `weight`, so prediction
   and server agree while engines are hurt or lost. No thrust gives
   `LIMP_WEIGHT`, which also stops a jump. Pilots get a free engine when they
   join and respawn (`addStarterEngine`), pirates in `designPirate`.
@@ -238,7 +240,7 @@ with the hull.
   `helpBuild` brings `completesAt` or `upgradesAt` nearer every fifth tick.
 - **Space jump** (`shared/src/jump.ts`): Space held sends `charge` on each
   input, letting go sends `jump`. 200u to 3200u by charge (0.1 to 2.5 s), at half
-  speed meanwhile; 5 to 12 s cooldown by weight. Only the landing spot has to
+  speed meanwhile for a heavy ship, 85% for a light one; 5 to 12 s cooldown by weight. Only the landing spot has to
   be clear, and it slides back along the line until it is.
   - Server and predictor both run `stepJump` per input. Progress is stored as
     input sequence numbers (`chargeSeq`, `jumpReadySeq`), so nothing is sent

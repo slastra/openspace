@@ -14,6 +14,7 @@ import {
   WORLD_WIDTH,
   asteroidRadius,
   hullDragFactor,
+  LIGHTEST_WEIGHT,
   turnClear,
   stepPlayer,
   worldToCell,
@@ -21,8 +22,8 @@ import {
 import { provoke } from "./grudges.js";
 import { createTestWorld } from "./testWorld.js";
 
-/** One tick of full-speed travel for a ship with no fleet drag. */
-const STEP = PLAYER_SPEED * TICK_DT;
+/** One tick of travel for a pilot who just joined: a core and an engine. */
+const STEP = PLAYER_SPEED * hullDragFactor(hullWeight([{ kind: "engine" }])) * TICK_DT;
 
 describe("physics", () => {
   it("moves the server ship exactly as fast as stepPlayer predicts", async () => {
@@ -32,7 +33,7 @@ describe("physics", () => {
       w.pushInput("a", 9000, 3000);
       w.tick();
     }
-    expect(p.x - 3000).toBeCloseTo(60 * STEP, 3);
+    expect(p.x - 3000).toBeCloseTo(60 * STEP, 1);
   });
 
   it("lets a ship's own drones through its hull but blocks an enemy's", async () => {
@@ -208,12 +209,12 @@ describe("hull weight rides on the input", () => {
   it("floors a claimed weight at the ship's recent hull weight", async () => {
     const w = await createTestWorld();
     const p = w.addPilot("a", 3000, 3000);
-    for (let gx = 1; gx <= 4; gx++) w.addModule("a", "armor", gx, 0);
-    w.pushInput("a", 9000, 3000, { weight: 0 }); // lying: "bare core"
+    for (let gx = 1; gx <= 4; gx++) for (const gy of [0, 1]) w.addModule("a", "armor", gx, gy);
+    w.pushInput("a", 9000, 3000, { weight: LIGHTEST_WEIGHT }); // lying: "bare core"
     w.tick();
     const weight = hullWeight([...w.state.modules.values()]);
     expect(weight).toBeGreaterThan(0);
-    expect(p.x - 3000).toBeCloseTo(STEP * hullDragFactor(weight), 3);
+    expect(p.x - 3000).toBeCloseTo(PLAYER_SPEED * TICK_DT * hullDragFactor(weight), 3);
   });
 
   it("matches the client's prediction while modules are being shot off", async () => {

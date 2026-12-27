@@ -427,7 +427,7 @@ function applyPlayerInputs(
       player.y,
       input.targetX,
       input.targetY,
-      hullDragFactor(weight) * jumpChargeDrag(player),
+      hullDragFactor(weight) * jumpChargeDrag(player, weight),
     );
     const v = kickedVelocity(desired.vx, desired.vy, player);
     decayKick(player);
