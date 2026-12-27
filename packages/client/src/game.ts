@@ -17,7 +17,6 @@ import {
   withBuilt,
   cellToWorld,
   type HullPart,
-  inReach,
   liveCores,
   looseModules,
   moduleName,
@@ -60,6 +59,7 @@ import {
 import { Renderer } from "./render/renderer.js";
 import { InputState } from "./input.js";
 import { createAllies } from "./allies.js";
+import { createModuleRemovals } from "./module-removals.js";
 import { NetClient } from "./net/client.js";
 import { LocalPlayer, RemotePlayer, spawnInvulnAlpha } from "./entities/players.js";
 import { Unit, renderUnits } from "./entities/units.js";
@@ -81,7 +81,6 @@ import { createCrashEffect } from "./effects/crash.js";
 import type { PlayerSnapshot } from "./net/client.js";
 import type { MovingShip } from "./prediction.js";
 import { JUMP_SIGHT, createJumpMarker } from "./render/jump-marker.js";
-import { createDelayedBlast, createDriftingModule } from "./effects/hull-breakup.js";
 import { createBulletPop } from "./effects/bullet-pop.js";
 import { EDGE_DEATH, createEdgeWatch, edgeDistance } from "./arena-edge.js";
 import { bubbleStop } from "./bubble-stop.js";
@@ -611,75 +610,13 @@ export function startGame({ renderer, input, net }: GameDeps) {
     removals.length = 0;
   }
 
-  /** Modules removed since the last frame. How each one goes depends on what
-   *  is left of its ship, known once the whole patch is in. */
-  const removedModules: Module[] = [];
-  /** Modules this player asked to recycle, which come off without a bang, and
-   *  when to give up on each: the server may refuse one it knows more about. */
-  const recycled = new Map<string, number>();
-
-  function showRemovedModules() {
-    if (removedModules.length === 0) return;
-    const byShip = new Map<string, Module[]>();
-    for (const m of removedModules) {
-      const list = byShip.get(m.ownerId);
-      if (list) list.push(m);
-      else byShip.set(m.ownerId, [m]);
-    }
-    removedModules.length = 0;
-    for (const [shipId, gone] of byShip) {
-      const ship = shipId === net.sessionId ? local : remotes.get(shipId);
-      if (!ship) continue; // the whole ship left view, or its pilot left
-      const { rotation, x: sx, y: sy } = ship.pose;
-      const attached = new Set(["0,0", ...hulls.of(shipId).map((m) => `${m.gx},${m.gy}`)]);
-      const cores = liveCores(hulls.of(shipId));
-      const lostSubCore =
-        shipId === net.sessionId && ship.hp > 0 && gone.some((m) => m.kind === "subcore" && !recycled.has(m.id));
-      if (lostSubCore) {
-        const others = gone.length - 1;
-        hud.pushFeedEntry({
-          kind: "notice",
-          text: others > 0 ? `Sub core lost, and ${others} ${others === 1 ? "module" : "modules"} with it.` : "Sub core lost.",
-        });
-        sfx.play("alarm");
-      }
-      let adrift = 0;
-      for (const m of gone) {
-        const at = { x: m.worldX, y: m.worldY, rotation };
-        const boom = () => sfx.play("explode", { x: at.x, y: at.y, volume: 1.5 });
-        const swapped = m.kind === "hull" && hulls.of(shipId).some((o) => o.gx === m.gx && o.gy === m.gy);
-        if (recycled.delete(m.id) || swapped) {
-          if (!swapped && shipId === net.sessionId) sfx.play("recycle", at);
-          effects.add(createBulletPop(at.x, at.y, "#e8b589"));
-        } else if (ship.hp <= 0) {
-          // The blast travels outward from the core.
-          const delay = Math.hypot(m.gx, m.gy) * 0.11 + Math.random() * 0.08;
-          effects.add(createDelayedBlast(fx, at, m.kind, m.color, moduleLevel(m), m.facing, delay, MODULE_BLAST_RADIUS, boom));
-        } else if (
-          // Shot off: it was touching the hull that remains. Anything else
-          // came away because the piece holding it did, or the sub core.
-          (m.kind === "subcore" || isDerelict(shipId) || inReach(cores, m.gx, m.gy)) &&
-          [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => attached.has(`${m.gx + dx!},${m.gy + dy!}`))
-        ) {
-          effects.add(createExplosion(fx, at.x, at.y, MODULE_BLAST_RADIUS, m.color));
-          boom();
-        } else {
-          effects.add(createDriftingModule(fx, at, m.kind, m.color, moduleLevel(m), m.facing, { x: sx, y: sy }));
-          adrift++;
-        }
-      }
-      if (adrift > 0 && shipId === net.sessionId) {
-        if (!lostSubCore) {
-          hud.pushFeedEntry({
-            kind: "notice",
-            text: adrift === 1 ? "A module broke away." : `${adrift} modules broke away.`,
-          });
-          sfx.play("alarm");
-        }
-        renderer.camera.shake(8);
-      }
-    }
-  }
+  const leaving = createModuleRemovals({
+    net,
+    renderer,
+    effects,
+    hulls,
+    shipOf: (id) => (id === net.sessionId ? local : remotes.get(id)),
+  });
 
   /** Which way the pilot's own richest wreck lies, while it is off screen. */
   function pointToWreck(from: { x: number; y: number }, serverNow: number): WreckPointer | null {
@@ -813,7 +750,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const cell = worldToCell(local.pose, world.x, world.y);
       // Leaves out what is already on its way off, so a branch can be taken
       // apart faster than the server answers.
-      const own = hulls.of(net.sessionId).filter((m) => !recycled.has(m.id));
+      const own = hulls.of(net.sessionId).filter((m) => !leaving.isRecycled(m.id));
       const target = own.find((m) => m.gx === cell.gx && m.gy === cell.gy);
       if (!target) return;
       // The server refuses this too; say why instead of doing nothing.
@@ -825,7 +762,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       }
       // Stays in recycle mode, so taking a branch apart is a run of clicks.
       net.recycleModule(target.id);
-      recycled.set(target.id, performance.now() + RECYCLE_WAIT_MS);
+      leaving.recycle(target.id, performance.now());
       return;
     }
     if (upgrading) {
@@ -1222,7 +1159,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     onModuleRemove(id) {
       const s = modules.get(id);
       if (!s) return;
-      removedModules.push(s);
+      leaving.removed(s);
       if (s.ownerId === net.sessionId) {
         const next = (localModuleCounts[s.kind] ?? 0) - 1;
         if (next > 0) localModuleCounts[s.kind] = next;
@@ -1453,7 +1390,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       hulls.setPose(r.id, r.pose, spawnInvulnAlpha(r.invulnerableUntil, serverNow), r.hp > 0);
     }
     showRemovals();
-    showRemovedModules();
+    leaving.show();
     for (let i = ordered.length - 1; i >= 0; i--) {
       const o = ordered[i]!;
       const built = hulls.of(net.sessionId).some((m) => m.kind === o.kind && m.gx === o.gx && m.gy === o.gy);
@@ -1461,7 +1398,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     }
     if (!local || local.hp <= 0) drag = null;
     renderer.camera.setHull(hullRadius(hulls.of(net.sessionId)));
-    for (const [id, giveUpAt] of recycled) if (now > giveUpAt) recycled.delete(id);
+    leaving.forget(now);
     renderUnits(units, renderTime, lastSeenServerTime, dt, fx);
     renderProjectiles(projectiles, serverNow, fx);
     hulls.tick(dt, fx);
@@ -1706,9 +1643,6 @@ export function startGame({ renderer, input, net }: GameDeps) {
   });
 }
 
-/** How long a recycled module may take to come off before it is treated as
- *  refused. Well past a slow round trip. */
-const RECYCLE_WAIT_MS = 2000;
 /** The same for a module that was asked for and hasn't shown up. */
 const ORDER_WAIT_MS = 1500;
 
@@ -2021,7 +1955,6 @@ const BLIND_BELOW = 0.08;
 
 /** Told how to take the derelict apart this far from its ends. */
 const NEAR_DERELICT = 350;
-const MODULE_BLAST_RADIUS = MODULE_RADIUS * 1.75;
 /** Removals this close to the streaming range count as leaving view. It is
  *  more than anything moves between two patches, and well off screen. */
 const VIEW_EDGE_MARGIN = 80;

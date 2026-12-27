@@ -50,6 +50,7 @@ packages/client/
   bubble-stop.ts      where a beam meets a shielder's dome
   arena-edge.ts       how near the lethal edge a hull is, and the one warning per approach
   allies.ts           the player's side of alliances: invitations, truces, where allies are
+  module-removals.ts  how a part leaves its ship: recycled, blown off, set adrift, or with the whole ship
   run-score.ts        one life's score for the death screen, and this browser's best
   net/client.ts       Colyseus wrapper exposing typed snapshots + emote send + onEvent
   prediction.ts       client-side prediction for the local ship
