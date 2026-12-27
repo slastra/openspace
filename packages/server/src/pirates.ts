@@ -304,11 +304,12 @@ const POLITE_SPACING = 220;
 /** A pirate with nothing left to shoot rams. After a hit it backs off this
  *  long for another run-up. */
 const RUN_UP_SECONDS = 1.6;
-/** So does one that only leans on its prey for this many ticks: hulls this
- *  near each other, closing no faster than this. */
+/** So does one that only leans on its prey: hulls this near each other, for
+ *  this many ticks. */
 const LEANING_TICKS = 15;
 const LEANING_GAP = 25;
-const LEANING_SPEED = 40;
+/** Room a ramming pirate leaves between itself and its prey when it jumps. */
+const RAM_RUN_UP = 220;
 /** One that gets no farther than this in STUCK_SECONDS is wedged, between its
  *  prey and a rock say, and pulls back before coming in again. */
 const STUCK_DISTANCE = 14;
@@ -359,6 +360,10 @@ interface Brain {
   spinUntil: number;
   /** Ticks until the jump it is charging goes off; 0 when it isn't. */
   jumpTicks: number;
+  /** Ticks it has charged the jump it is making. */
+  jumpCharged: number;
+  /** How far from its prey that jump is meant to land. */
+  jumpShortBy: number;
   jumpAway: boolean;
   /** On a run: still closing in, or breaking away. */
   closing: boolean;
@@ -371,8 +376,6 @@ interface Brain {
   crashesSeen: number;
   /** Ticks it has leaned on its prey without hitting it. */
   leaning: number;
-  /** How far off its prey was a tick ago. */
-  apart: number;
   aimUntil: number;
   /** Where it was when it last got anywhere, and when. */
   anchor: Point;
@@ -783,6 +786,8 @@ export class Pirates {
       blockedTicks: 0,
       spinUntil: 0,
       jumpTicks: 0,
+      jumpCharged: 0,
+      jumpShortBy: 0,
       jumpAway: false,
       closing: true,
       fleeUntil: 0,
@@ -791,7 +796,6 @@ export class Pirates {
       runUpUntil: 0,
       crashesSeen: 0,
       leaning: 0,
-      apart: 0,
       aimUntil: 0,
       anchor: { ...at },
       anchoredAt: 0,
@@ -1011,11 +1015,10 @@ export class Pirates {
         brain.runUpUntil = now + RUN_UP_SECONDS * 1000;
       }
       if (brain.desperate && now >= brain.runUpUntil) {
-        // By the distance itself: a ship being pushed along has no speed of its own.
+        // A crash sends it off on a run-up, so one that stays this near had none.
         const apart = Math.hypot(target.x - ship.x, target.y - ship.y);
         const near = apart < this.host.hullOf(ship.id).radius + this.host.hullOf(target.id).radius + LEANING_GAP;
-        brain.leaning = near && (brain.apart - apart) / TICK_DT < LEANING_SPEED ? brain.leaning + 1 : 0;
-        brain.apart = apart;
+        brain.leaning = near ? brain.leaning + 1 : 0;
         if (brain.leaning > LEANING_TICKS) brain.runUpUntil = now + RUN_UP_SECONDS * 1000;
       } else brain.leaning = 0;
       if (wedged) pull = -1;
@@ -1168,25 +1171,44 @@ export class Pirates {
     if (brain.jumpTicks === 0) {
       if (!prey || brain.post || brain.budget < JUMPER_BUDGET || seq < ship.jumpReadySeq) return null;
       if ((this.tick + brain.phase) % RETHINK_TICKS !== 0) return null;
-      const range = this.jumpWish(brain, Math.hypot(prey.x - ship.x, prey.y - ship.y), now);
+      const distance = Math.hypot(prey.x - ship.x, prey.y - ship.y);
+      const range = this.jumpWish(brain, ship, distance, now);
       if (range === 0 || this.random() > JUMP_CHANCE) return null;
       brain.jumpAway = range < 0;
       brain.jumpTicks = chargeForRange(Math.abs(range));
+      brain.jumpCharged = 0;
+      brain.jumpShortBy = distance - range;
     }
     if (!prey) {
       brain.jumpTicks = 0; // it died or got away: let the charge go
       return null;
     }
     const angle = Math.atan2(prey.y - ship.y, prey.x - ship.x) + (brain.jumpAway ? Math.PI : 0);
+    // It flies on as it charges, and its prey moves too, so the jump it
+    // planned may by now carry it too far: let go as soon as it has enough.
+    const charged = brain.jumpCharged++;
+    if (!brain.jumpAway && charged >= JUMP_MIN_CHARGE_TICKS) {
+      const left = Math.hypot(prey.x - ship.x, prey.y - ship.y) - brain.jumpShortBy;
+      if (left < JUMP_RANGE_MIN / 2) {
+        brain.jumpTicks = 0; // near enough to fly the rest
+        return null;
+      }
+      if (jumpRange(charged) >= left) brain.jumpTicks = 1;
+    }
     const go = --brain.jumpTicks === 0;
     if (go) brain.heading = angle;
     return { angle, go };
   }
 
   /** How far it would like to jump: toward its prey, away if negative. */
-  private jumpWish(brain: Brain, distance: number, now: number): number {
+  private jumpWish(brain: Brain, ship: Player, distance: number, now: number): number {
     if (now < brain.fleeUntil) return distance < 900 ? -PIRATE_JUMP_MAX : 0;
-    if (brain.desperate) return now >= brain.runUpUntil && distance > 500 ? Math.min(distance - 250, PIRATE_JUMP_MAX) : 0;
+    if (brain.desperate) {
+      // Short of its prey by a run-up: a jump is not speed, and a ship that
+      // lands touching another only leans on it.
+      const gap = distance - this.host.hullOf(ship.id).radius - this.host.hullOf(brain.preyId).radius - RAM_RUN_UP;
+      return now >= brain.runUpUntil && gap > JUMP_RANGE_MIN ? Math.min(gap, PIRATE_JUMP_MAX) : 0;
+    }
     const { tactic, range } = brain.style;
     // Kept at arm's length by design, so it backs off when crowded.
     if (tactic === "orbit" && range > 400 && distance < range * 0.55) return -Math.max(JUMP_RANGE_MIN, range - distance);

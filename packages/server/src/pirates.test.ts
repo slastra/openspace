@@ -193,10 +193,31 @@ describe("Pirates", () => {
     run(8);
     expect(foe.crashCount).toBe(0); // disarmed, but nobody has touched it
     provoke(w.state, w.ctx, id, "a");
-    run(24); // time for another go: now and then a hit counts for nothing
+    run(12);
     expect(heard.filter((h) => h === "a:hunted").length).toBeGreaterThan(0);
     expect(foe.crashCount).toBeGreaterThan(1); // and it comes back for more
     expect([...w.state.modules.values()].some((m) => m.ownerId === "a" && m.hp < m.maxHp) || me.hp < me.maxHp).toBe(true);
+  });
+});
+
+describe("a ramming pirate's jump", () => {
+  it("lands a run-up short of its prey, however far it flew while charging", async () => {
+    let jumped = 0;
+    for (let n = 0; n < 12; n++) {
+      const w = await createTestWorld();
+      const { pirates, run } = hire(w);
+      const me = w.addPlayer("a", 6000, 6000);
+      const id = pirates.spawn(60, PIRATE_STYLES[0]!, { x: 6900 + n * 40, y: 6000 })!;
+      const foe = w.state.players.get(id)!;
+      for (const m of w.state.modules.values()) if (m.ownerId === id && m.kind === "turret") m.hp = 0;
+      provoke(w.state, w.ctx, id, "a");
+      for (let i = 0; i < 300 && foe.jumpCount === 0 && foe.crashCount === 0; i++) run(1 / 30);
+      if (foe.jumpCount === 0) continue; // it flew all the way
+      jumped++;
+      const gap = Math.hypot(foe.x - me.x, foe.y - me.y) - hullOf(w.ctx, id).radius - hullOf(w.ctx, "a").radius;
+      expect(gap).toBeGreaterThan(120);
+    }
+    expect(jumped).toBeGreaterThan(5);
   });
 });
 
