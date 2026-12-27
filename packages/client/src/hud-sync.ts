@@ -1,10 +1,10 @@
-import { isGun, isPirate, MODULE_KIND_META, ModuleKindName, moduleLevel, UNIT_KIND_META, upgradeCost } from "@openspace/shared";
+import { isGun, isPirate, MODULE_KIND_META, type ModuleKindName, moduleLevel, UNIT_KIND_META, upgradeCost } from "@openspace/shared";
 import { speedPercent } from "./build-notes.js";
-import { Module } from "./entities/modules.js";
-import { LocalPlayer } from "./entities/players.js";
+import type { Module } from "./entities/modules.js";
+import type { LocalPlayer } from "./entities/players.js";
 import { type BlockReason, hud, type LeaderboardEntry, SCORE_PER_KILL } from "./hud/hudState.svelte.js";
-import { NetClient } from "./net/client.js";
-import { type PilotState } from "./onboarding.js";
+import type { NetClient } from "./net/client.js";
+import type { PilotState } from "./onboarding.js";
 
 /** Below this speed (percent of full) a tip suggests another engine, */
 const SLOW_PERCENT = 70;

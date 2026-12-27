@@ -1,8 +1,8 @@
-import { CellProblem, cellProblem, cellToWorld, CircleObstacle, HullCell, type HullPart, hullUnder, MODULE_KIND_META, MODULE_RADIUS, ModuleKindName, PLAYER_CONTACT_RADIUS } from "@openspace/shared";
+import { type CellProblem, cellProblem, cellToWorld, type CircleObstacle, type HullCell, type HullPart, hullUnder, MODULE_KIND_META, MODULE_RADIUS, type ModuleKindName, PLAYER_CONTACT_RADIUS } from "@openspace/shared";
 import { recycleValue } from "./build-notes.js";
-import { Asteroid } from "./entities/asteroids.js";
-import { Hulls, Module } from "./entities/modules.js";
-import { LocalPlayer, RemotePlayer } from "./entities/players.js";
+import type { Asteroid } from "./entities/asteroids.js";
+import { type Hulls, Module } from "./entities/modules.js";
+import type { LocalPlayer, RemotePlayer } from "./entities/players.js";
 
 /** Why the server would refuse a module here (see `build-module` in
  *  ArenaRoom); checking first lets the ghost show the reason. */

@@ -1,5 +1,5 @@
-import { LocalPlayer } from "./entities/players.js";
-import { type DebugMetrics } from "./hud/hudState.svelte.js";
+import type { LocalPlayer } from "./entities/players.js";
+import type { DebugMetrics } from "./hud/hudState.svelte.js";
 
 export function pushBounded(arr: number[], v: number, max: number) {
   arr.push(v);

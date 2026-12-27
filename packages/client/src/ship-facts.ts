@@ -1,9 +1,9 @@
-import { CORE_HEAL, CORE_TYPE_META, CORE_TYPES, HullCell, isCoreType, looseModules, MAX_CORE_LEVEL, MAX_SUB_CORES, moduleWorth, UNIT_KIND_META } from "@openspace/shared";
+import { CORE_HEAL, CORE_TYPE_META, CORE_TYPES, type HullCell, isCoreType, looseModules, MAX_CORE_LEVEL, MAX_SUB_CORES, moduleWorth, UNIT_KIND_META } from "@openspace/shared";
 import { costOf } from "./build-notes.js";
 import { coreEffect } from "./core-notes.js";
-import { Module } from "./entities/modules.js";
-import { LocalPlayer } from "./entities/players.js";
-import { type CoreUses } from "./hud/hudState.svelte.js";
+import type { Module } from "./entities/modules.js";
+import type { LocalPlayer } from "./entities/players.js";
+import type { CoreUses } from "./hud/hudState.svelte.js";
 
 /** What the ship and its drones cost, in minerals. */
 export function shipValue(hull: readonly Module[], drones: Record<string, number>): number {
