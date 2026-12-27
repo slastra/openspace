@@ -146,7 +146,8 @@ near an asteroid, and spend what they bring in on modules and drones.
   does this to you.
 - **The edge of the arena is deadly.** Whatever touches the red line is
   destroyed: a drone, a part, or the whole ship if it is the core. You are
-  warned once as you come near.
+  warned once as you come near, and what you lose there lands a little way in,
+  where it can be fetched.
 - **Death** leaves a wreck with your minerals, half your modules' value and
   your drones. The first player to touch it within 30s takes everything.
   You respawn as a bare core with 20s of spawn protection.
