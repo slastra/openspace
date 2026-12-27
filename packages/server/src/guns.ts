@@ -64,25 +64,29 @@ function gunShadows(gun: Module, hull: Hull): Shadow[] {
  */
 export function runModuleAbilities(state: ArenaState, ctx: SimContext) {
   for (const s of state.modules.values()) {
+    // Most of a hull is no gun: those are done with here.
+    const meta = MODULE_KIND_META[s.kind];
+    const reload = meta?.abilityCooldownSeconds ?? 0;
+    if (!meta?.abilityDamage || reload <= 0) continue;
     let cooldown = ctx.moduleCooldownById.get(s.id) ?? 0;
     if (cooldown > 0) {
       cooldown = Math.max(0, cooldown - TICK_DT);
       ctx.moduleCooldownById.set(s.id, cooldown);
     }
     if (s.hp <= 0 || s.completesAt > 0 || isDerelict(s.ownerId)) continue;
-    const meta = MODULE_KIND_META[s.kind];
-    if (!meta) continue;
-    const dmg = (meta.abilityDamage ?? 0) * modulePower(s);
+    const dmg = meta.abilityDamage * modulePower(s);
     const range = meta.abilityRange ?? 0;
-    const cd = (meta.abilityCooldownSeconds ?? 0) / (1 + coreBonus(hullOf(ctx, s.ownerId).modules, "fury", s));
+    /** Loaded again after this long, sooner near a Fury core. Looked up when
+     *  it fires, not every tick. */
+    const fired = () => {
+      ctx.moduleCooldownById.set(s.id, reload / (1 + coreBonus(hullOf(ctx, s.ownerId).modules, "fury", s)));
+      s.fireCount = (s.fireCount + 1) & 0xffff;
+    };
     if (meta.bladeReach) {
-      if (cooldown <= 0 && dmg > 0 && runSaw(state, ctx, s, meta.bladeReach, dmg)) {
-        ctx.moduleCooldownById.set(s.id, cd);
-        s.fireCount = (s.fireCount + 1) & 0xffff;
-      }
+      if (cooldown <= 0 && runSaw(state, ctx, s, meta.bladeReach, dmg)) fired();
       continue;
     }
-    if (dmg <= 0 || range <= 0 || cd <= 0) continue;
+    if (range <= 0) continue;
     if (meta.shellSpeed) {
       if (cooldown > 0) continue;
       const aim = targetAhead(state, ctx, s, range, meta.fireArc ?? 0, meta.shellSpeed);
@@ -94,8 +98,7 @@ export function runModuleAbilities(state: ArenaState, ctx: SimContext) {
         color: s.color,
       };
       spawnProjectile(state, ctx, muzzle, aim.x, aim.y, meta.shellSpeed, dmg, range);
-      ctx.moduleCooldownById.set(s.id, cd);
-      s.fireCount = (s.fireCount + 1) & 0xffff;
+      fired();
       continue;
     }
 
@@ -136,7 +139,9 @@ export function runModuleAbilities(state: ArenaState, ctx: SimContext) {
         target = held;
       }
     }
-    if (!target) {
+    // With nothing to shoot at it looks around every third tick, in turns with
+    // the other guns, as drones do.
+    if (!target && (ctx.tickIndex + s.gx + s.gy) % 3 === 0) {
       target = gridNearestEnemy(state, ctx.grids.combatants, s.ownerId, s.x, s.y, range, inView);
     }
     s.targetId = target ? target.id : "";
@@ -153,8 +158,7 @@ export function runModuleAbilities(state: ArenaState, ctx: SimContext) {
     const hit = lineOfFire(s, target, state, ctx);
     damage(hit, dmg, s.ownerId, ctx, state);
     if (isUnit(hit) && meta.burstRadius) burst(hit, meta.burstRadius, dmg * BURST_SHARE, s.ownerId, state, ctx);
-    ctx.moduleCooldownById.set(s.id, cd);
-    s.fireCount = (s.fireCount + 1) & 0xffff;
+    fired();
   }
 }
 

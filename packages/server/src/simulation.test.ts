@@ -614,6 +614,26 @@ describe("hull combat", () => {
     expect(foe.hp).toBe(foe.maxHp);
   });
 
+  it("an idle turret is on its target within three ticks, and stays on it", async () => {
+    const w = await createTestWorld();
+    w.addPlayer("a", 3000, 3000);
+    const turrets = [w.addModule("a", "turret", 1, 0), w.addModule("a", "turret", 1, 1), w.addModule("a", "turret", 1, -1)];
+    w.tick();
+    expect(turrets.map((t) => t.targetId)).toEqual(["", "", ""]);
+    const foe = w.addPlayer("b", 3300, 3000);
+    foe.invulnerableUntil = 0;
+    // They look around in turns, not all on the same tick.
+    w.tick();
+    expect(turrets.filter((t) => t.targetId === "b").length).toBeLessThan(3);
+    w.tick();
+    w.tick();
+    expect(turrets.map((t) => t.targetId)).toEqual(["b", "b", "b"]);
+    for (let i = 0; i < 6; i++) {
+      w.tick();
+      expect(turrets.map((t) => t.targetId)).toEqual(["b", "b", "b"]);
+    }
+  });
+
   it("a turret's shot bursts among drones, and leaves its own and far ones alone", async () => {
     const w = await createTestWorld();
     w.addPlayer("a", 3000, 3000);

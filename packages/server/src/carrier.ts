@@ -81,7 +81,14 @@ export interface CarrierState {
   escortUntil: number;
   /** What its escorts face: the ordered target, or else the nearest enemy. */
   threat?: { x: number; y: number } | null;
+  /** What it saw when it last looked around, and the tick it does so again. */
+  contacts?: Contacts;
+  looksAt?: number;
 }
+
+/** Ticks between two looks around a ship. Looking covers a wide circle, and
+ *  what is there changes little in a tenth of a second. */
+const LOOK_TICKS = 3;
 
 /** A place drones leave from and return to. */
 interface DockPoint {
@@ -128,7 +135,11 @@ export function runCarriers(
     if (!carrier) ctx.carriers.set(ownerId, (carrier = { readyAt: new Map(), escortUntil: 0 }));
     const hull = hullOf(ownerId);
     const docks = dockPoints(ship, hull);
-    const contacts = scan(state, ship, hull, fleet, ctx);
+    if (!carrier.contacts || ctx.tickIndex >= (carrier.looksAt ?? 0)) {
+      carrier.contacts = scan(state, ship, hull, fleet, ctx);
+      carrier.looksAt = ctx.tickIndex + LOOK_TICKS;
+    }
+    const contacts = fresh(carrier.contacts);
     if (contacts.focus || contacts.enemyDistance <= ESCORT_RANGE) {
       carrier.escortUntil = Math.max(carrier.escortUntil, state.serverTime + ESCORT_LINGER_MS);
     }
@@ -229,6 +240,18 @@ function scan(state: ArenaState, ship: Player, hull: Hull, fleet: Unit[], ctx: S
       ? nearestWork(state, ctx.grids.combatants, ship.id, "", x, y, repairRange + hull.radius)
       : null,
   };
+}
+
+/** Contacts from a tick or two ago, without what died or went aboard since. */
+function fresh(seen: Contacts): Contacts {
+  const gone = (c: Combatant | null) => c !== null && (c.hp <= 0 || isInert(c));
+  if (gone(seen.focus)) seen.focus = null;
+  if (gone(seen.enemy)) {
+    seen.enemy = null;
+    seen.enemyDistance = Infinity;
+  }
+  if (gone(seen.toRepair)) seen.toRepair = null;
+  return seen;
 }
 
 export function inControlRange(ship: { x: number; y: number }, p: { x: number; y: number }): boolean {
