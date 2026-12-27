@@ -173,6 +173,7 @@ describe("hull flight", () => {
       w.tick();
     }
     expect(ship.hp).toBe(0);
+    expect(w.ctx.pendingEvents.find((e) => e.event.kind === "kill")?.event).toMatchObject({ killerId: "", byEdge: true });
     const [wreck] = [...w.state.wreckages.values()];
     expect(wreck!.x).toBe(WORLD_WIDTH - WRECK_EDGE_MARGIN);
     expect(wreck!.y).toBeCloseTo(3000, -1);

@@ -1358,6 +1358,9 @@ function cullAndRespawn(
   return { respawnedIds, culledAsteroidIds, events: ctx.pendingEvents };
 }
 
+/** A ship that died with its core this near the edge of the arena, and nobody's doing, flew into it. */
+const EDGE_KILL_REACH = 80;
+
 /** Drones that were destroyed this tick. */
 function cullUnits(state: ArenaState, bodyRefs: Map<string, BodyRef>, phys: PhysicsWorld, ctx: SimContext) {
   const deadUnitIds: string[] = [];
@@ -1468,6 +1471,8 @@ function shipDestroyed(
       victimId: id,
       victimName: player.name,
       victimColor: player.color,
+      // Nothing else kills without a killer this close to the edge: rocks keep away from it.
+      ...(!attacker && Math.min(player.x, player.y, WORLD_WIDTH - player.x, WORLD_HEIGHT - player.y) < EDGE_KILL_REACH ? { byEdge: true } : {}),
     },
   });
   lastAttackerByVictim.delete(id);

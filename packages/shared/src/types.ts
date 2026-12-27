@@ -93,6 +93,8 @@ export interface KillEvent {
   victimId: string;
   victimName: string;
   victimColor: string;
+  /** Nobody did it: the ship flew into the edge of the arena. */
+  byEdge?: boolean;
 }
 
 /** A core is about to go up, hurting everybody within `radius` who isn't on
