@@ -7,6 +7,8 @@ import {
   severedModules,
   SALVAGE_LOCK_MS,
   salvageValue,
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
   WRECKAGE_LIFETIME_MS,
   Wreckage,
   wreckageHalfSize,
@@ -24,6 +26,8 @@ import {
   takeLowestFreeSlot,
 } from "./simulation.js";
 
+/** A wreck comes no nearer to the edge of the world than this. */
+export const WRECK_EDGE_MARGIN = 220;
 /** How far out a Dreadnought's extra cores land, and how much longer they stay. */
 const CORE_SCATTER = 170;
 const EXTRA_CORE_MS = 45_000;
@@ -117,8 +121,9 @@ export function dropWreckage(
 ): Wreckage {
   const w = new Wreckage();
   w.id = ctx.allocWreckageId();
-  w.x = x;
-  w.y = y;
+  // What is lost at the deadly edge can still be fetched: it lands a little way in.
+  w.x = Math.min(WORLD_WIDTH - WRECK_EDGE_MARGIN, Math.max(WRECK_EDGE_MARGIN, x));
+  w.y = Math.min(WORLD_HEIGHT - WRECK_EDGE_MARGIN, Math.max(WRECK_EDGE_MARGIN, y));
   w.color = from.color;
   w.ownerId = from.id;
   w.ownerName = from.name;

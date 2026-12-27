@@ -1,3 +1,4 @@
+import { WRECK_EDGE_MARGIN } from "./wreckage.js";
 import { turnGun } from "./simulation.js";
 import { hullWeight } from "@openspace/shared";
 import { describe, expect, it } from "vitest";
@@ -162,6 +163,19 @@ describe("hull flight", () => {
     expect(w.state.modules.has(tip.id)).toBe(false);
     expect(w.state.modules.has(near.id)).toBe(true);
     expect(ship.hp).toBeGreaterThan(0);
+  });
+
+  it("leaves the wreck of a ship that flew into the edge where it can be fetched", async () => {
+    const w = await createTestWorld();
+    const ship = w.addPilot("a", WORLD_WIDTH - 60, 3000);
+    for (let i = 0; i < 60 && ship.hp > 0; i++) {
+      w.pushInput("a", WORLD_WIDTH + 200, 3000);
+      w.tick();
+    }
+    expect(ship.hp).toBe(0);
+    const [wreck] = [...w.state.wreckages.values()];
+    expect(wreck!.x).toBe(WORLD_WIDTH - WRECK_EDGE_MARGIN);
+    expect(wreck!.y).toBeCloseTo(3000, -1);
   });
 });
 
