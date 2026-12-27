@@ -12,6 +12,12 @@ import {
   CRASH_ARMOR_TAKES,
   CRASH_CELLS,
   CRASH_MIN_SPEED,
+  JUMP_CRASH_CORE_TOUGHNESS,
+  JUMP_CRASH_SPEED,
+  JUMP_CRASH_WIDTH,
+  isInvulnerable,
+  isPlayer,
+  isPirate,
   ROCK_DAMAGE_PER_SPEED,
   lerp,
   crashEffect,
@@ -28,7 +34,7 @@ import {
   type Player,
 } from "@openspace/shared";
 import { BodyRef, bodyPosition, setBodyPosition } from "./physics.js";
-import { type SimContext, type Hull, hullOf, damage } from "./simulation.js";
+import { type SimContext, type Hull, hullOf, damage, armorBonus } from "./simulation.js";
 
 /** Farthest two ships are pushed apart in one tick, so a hull wedged into a
  *  pileup slides out instead of jumping. */
@@ -192,6 +198,89 @@ function crashShips(
     ship.kickVy = normal.y * kick * sign;
     reportCrash(ship, at, closing);
   }
+}
+
+/** Whether a ship coming out of a jump would crash into this one rather than
+ *  have to land clear of it. Allies and ships under spawn protection are in
+ *  the way like a rock, and so is every ship to a pirate that isn't ramming. */
+export function crashesInto(state: ArenaState, ctx: SimContext, jumper: Player, other: Player): boolean {
+  if (other === jumper || other.hp <= 0 || isSpared(state, jumper.id, other.id)) return false;
+  // A pirate goes into the ship it means to ram, and no other.
+  if (isPirate(jumper.id) && ctx.rams.get(jumper.id) !== other.id) return false;
+  return !isInvulnerable(jumper, state.serverTime) && !isInvulnerable(other, state.serverTime);
+}
+
+/**
+ * A ship jumped from `from` to where it is now. Where it landed inside other
+ * ships, it came in from the side it jumped from: each of its parts trades HP
+ * with every part it meets on its way in, in the order it meets them, and the
+ * weaker of the two is destroyed. A ship it passed clean through is not
+ * touched: a jump goes around what lies between. True when anything was hit.
+ */
+export function jumpCrash(state: ArenaState, ctx: SimContext, jumper: Player, from: { x: number; y: number }): boolean {
+  const length = Math.hypot(jumper.x - from.x, jumper.y - from.y);
+  if (length === 0) return false;
+  const ux = (jumper.x - from.x) / length;
+  const uy = (jumper.y - from.y) / length;
+  const own: Combatant[] = [jumper, ...hullOf(ctx, jumper.id).modules];
+  const reach = hullOf(ctx, jumper.id).radius;
+  const meetings: { at: number; mine: Combatant; theirs: Combatant; ship: Player }[] = [];
+  for (const ship of state.players.values()) {
+    if (!crashesInto(state, ctx, jumper, ship)) continue;
+    const hull = hullOf(ctx, ship.id);
+    if (Math.hypot(ship.x - jumper.x, ship.y - jumper.y) >= reach + hull.radius) continue;
+    const found: typeof meetings = [];
+    let inside = false;
+    for (const theirs of [ship, ...hull.modules] as Combatant[]) {
+      if (theirs.hp <= 0) continue;
+      for (const mine of own) {
+        if (mine.hp <= 0) continue;
+        const touch = (contactRadiusOf(mine) + contactRadiusOf(theirs)) * JUMP_CRASH_WIDTH;
+        const dx = theirs.x - mine.x;
+        const dy = theirs.y - mine.y;
+        const aside = Math.abs(dx * uy - dy * ux);
+        if (aside >= touch) continue;
+        // How far short of its landing this part first met that one.
+        const at = dx * ux + dy * uy - Math.sqrt(touch * touch - aside * aside);
+        if (at >= 0 || at < -length) continue;
+        found.push({ at, mine, theirs, ship });
+        if (dx * dx + dy * dy < touch * touch) inside = true;
+      }
+    }
+    if (inside) meetings.push(...found);
+  }
+  if (meetings.length === 0) return false;
+  meetings.sort((a, b) => a.at - b.at);
+  const hit = new Set<Player>();
+  let at: { x: number; y: number } = jumper;
+  for (const { mine, theirs, ship } of meetings) {
+    if (jumper.hp <= 0) break;
+    if (mine.hp <= 0 || theirs.hp <= 0 || ship.hp <= 0) continue;
+    const a = crashToughness(mine, 1, ctx);
+    const b = crashToughness(theirs, isPlayer(theirs) ? JUMP_CRASH_CORE_TOUGHNESS : 1, ctx);
+    const traded = Math.min(a.hp, b.hp);
+    // Flying into the derelict is an accident, as with a rock.
+    damage(mine, traded / a.per, isDerelict(ship.id) ? undefined : ship.id, ctx, state, false);
+    damage(theirs, traded / b.per, jumper.id, ctx, state);
+    // Rounding must not leave the loser a sliver of HP.
+    if (a.hp <= b.hp) mine.hp = 0;
+    if (b.hp <= a.hp) theirs.hp = 0;
+    hit.add(ship);
+    at = { x: (mine.x + theirs.x) / 2, y: (mine.y + theirs.y) / 2 };
+  }
+  for (const ship of [jumper, ...hit]) reportCrash(ship, at, JUMP_CRASH_SPEED);
+  // They are in each other now: no second crash as they are pushed apart.
+  for (const ship of hit) {
+    const pair = jumper.id < ship.id ? `${jumper.id} ${ship.id}` : `${ship.id} ${jumper.id}`;
+    ctx.crashedUntil.set(pair, ctx.tickIndex + CRASH_AGAIN_TICKS);
+  }
+  return true;
+}
+
+/** What a part can take in a jump crash when it holds out as if it had `per`
+ *  times its HP. A Bastion core nearby counts as it does against any hit. */
+function crashToughness(part: Combatant, per: number, ctx: SimContext): { hp: number; per: number } {
+  return { hp: ((part.hp + part.shield) * per) / (1 - armorBonus(part, ctx)), per };
 }
 
 /** How much harder these cells hit what they run into. */

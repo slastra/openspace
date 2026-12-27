@@ -186,6 +186,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     hulls: new Map(),
     carriers: new Map(),
     crashedUntil: new Map(),
+    rams: new Map(),
     grudges: new Map(),
     coreBlasts: [],
     underFireUntil: new Map(),
@@ -231,6 +232,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     nearestPart: (shipId, to) => nearestPart(this.state, this.simCtx, shipId, to),
     wanted: () => this.bounty.wanted,
     provoke: (pirateId, pilotId) => provoke(this.state, this.simCtx, pirateId, pilotId),
+    ram: (pirateId, preyId) => void (preyId ? this.simCtx.rams.set(pirateId, preyId) : this.simCtx.rams.delete(pirateId)),
     tell: (playerId, event) => this.clients.find((c) => c.sessionId === playerId)?.send("event", event),
   });
 

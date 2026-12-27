@@ -264,6 +264,12 @@ with the hull.
     fits. Solving the push-out at each spot stalled the server for up to 0.4 s.
   - Clients tell a jump from flight by `jumpCount` and restart interpolation.
   - Enemy drones near the landing are thrown back and can't steer for 0.4 s.
+  - A landing inside another ship is a crash (`jumpCrash` in `server/src/crashes.ts`):
+    such ships are left out of the landing obstacles (`crashesInto`), and every
+    pair of parts that meet on the way in, in the order they meet, trades HP.
+    A pirate only crashes into the ship it is out to ram (`SimContext.rams`).
+    The client predicts the landing with rocks alone, so nothing changes there;
+    it only colors the marker (`landsInShip` in `game.ts`).
 - **Derelict** (`shared/derelict.ts` has the plan, `server/src/derelict.ts` runs
   it): a `Player` with an id starting `derelict:`, nobody at the controls, no
   player slot, and about 200 ordinary modules at half HP. `makeWreck` fixes it in

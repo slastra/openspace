@@ -5,6 +5,7 @@ import {
   HullCell,
   MODULE_CELL,
   MODULE_RADIUS,
+  JUMP_CRASH_WIDTH,
   PLAYER_CONTACT_RADIUS,
   cellProblem,
   hullUnder,
@@ -460,6 +461,26 @@ export function startGame({ renderer, input, net }: GameDeps) {
     sfx.play("jump", { x: to.x, y: to.y });
   };
 
+  /** Whether your hull, landing at `spot`, would come down inside a ship it
+   *  can crash into (the server's `jumpCrash`). */
+  const landsInShip = (ship: LocalPlayer, hull: readonly HullCell[], spot: { x: number; y: number }): boolean => {
+    if (ship.invulnerableUntil > lastSeenServerTime) return false;
+    const at = { ...spot, rotation: ship.pose.rotation };
+    const own = [{ gx: 0, gy: 0 }, ...hull].map((c) => cellToWorld(at, c.gx, c.gy));
+    const reach = hullRadius(hull);
+    const touch = 2 * MODULE_RADIUS * JUMP_CRASH_WIDTH;
+    for (const r of remotes.values()) {
+      if (r.hp <= 0 || r.ally || r.invulnerableUntil > lastSeenServerTime || (truces.get(r.id) ?? 0) > performance.now()) continue;
+      const theirs = hulls.of(r.id);
+      if (Math.hypot(r.pose.x - spot.x, r.pose.y - spot.y) >= reach + hullRadius(theirs)) continue;
+      for (const cell of [{ gx: 0, gy: 0 }, ...theirs]) {
+        const p = cellToWorld(r.pose, cell.gx, cell.gy);
+        if (own.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < touch)) return true;
+      }
+    }
+    return false;
+  };
+
   /** Your own jump's charge, landing marker and cooldown. */
   const showCharge = (ship: LocalPlayer, target: { x: number; y: number }) => {
     const { prediction } = ship;
@@ -477,7 +498,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // it is aimed at.
       const spot = preview.landing;
       const blind = preview.range > JUMP_SIGHT || (spot !== null && !renderer.camera.sees(spot.x, spot.y));
-      jumpMarker.show(ship.pose, hull, preview, heading, blind);
+      jumpMarker.show(ship.pose, hull, preview, heading, blind, !blind && spot !== null && landsInShip(ship, hull, spot));
       const landing = blind
         ? {
             x: Math.min(WORLD_WIDTH, Math.max(0, ship.pose.x + Math.cos(heading) * preview.range)),

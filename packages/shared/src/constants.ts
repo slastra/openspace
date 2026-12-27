@@ -96,6 +96,17 @@ export const JUMP_COOLDOWN_FULL_WEIGHT = 110;
 /** Clear space a landing hull keeps to the deadly edge of the world. */
 export const JUMP_EDGE_MARGIN = 60;
 /** Enemy drones this near to a landing hull are thrown back, */
+/** A ship that lands inside another plows into it: parts trade HP with what
+ *  they meet. How much of two parts' touching distance counts as meeting, so
+ *  one that only brushes past is left alone. */
+export const JUMP_CRASH_WIDTH = 0.75;
+/** A reactor is the hardest thing aboard: against a part that jumped into
+ *  it, a ship's core holds out as if it had this many times its HP. The core
+ *  of the ship that jumped gets no such help, so ramming takes armor up front
+ *  and a ship with nothing but its core gains little by throwing itself away. */
+export const JUMP_CRASH_CORE_TOUGHNESS = 5;
+/** How hard the landing looks and sounds (a crash at this speed). */
+export const JUMP_CRASH_SPEED = 900;
 export const JUMP_SHOCK_REACH = 220;
 /** at up to this speed (units/s), */
 export const JUMP_SHOCK_SPEED = 700;

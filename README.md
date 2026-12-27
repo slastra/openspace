@@ -123,6 +123,14 @@ near an asteroid, and spend what they bring in on modules and drones.
   way. Drones aboard come along, any still out are left behind, and
   enemy drones where you land are thrown back. Heavy ships take longer to
   recharge.
+- **Land a jump inside an enemy and you crash into it.** The landing outline
+  turns amber when you would. Your ship plows in from the side it came from,
+  and each of your parts trades HP with every part it meets: the weaker one is
+  destroyed, the stronger keeps the difference. Armor up front goes a long way.
+  A reactor holds out as if it had five times its HP, but not the reactor of the
+  ship that jumped, so a bare core gains little by throwing itself in. Allies
+  and freshly spawned ships can't be landed on. A pirate with no guns left
+  does this to you.
 - **Death** leaves a wreck with your minerals, half your modules' value and
   your drones. The first player to touch it within 30s takes everything.
   You respawn as a bare core with 20s of spawn protection.

@@ -17,7 +17,8 @@ export const JUMP_SIGHT = 900;
 /**
  * Where your ship would land if you let go now: the outline of your hull at
  * the spot, and a dashed line out to it. Red while the jump is cooling down
- * or nothing along the way has room. A blind jump gets only the line, fading
+ * or nothing along the way has room, amber when it would come down inside
+ * another ship and crash into it. A blind jump gets only the line, fading
  * out, with an arrowhead.
  */
 export function createJumpMarker(): {
@@ -25,7 +26,7 @@ export function createJumpMarker(): {
   hide(): void;
   /** `heading` is the way it is aimed (radians), `blind` whether that is all
    *  the pilot gets to see. */
-  show(pose: HullPose, hull: readonly HullCell[], preview: JumpPreview, heading: number, blind: boolean): void;
+  show(pose: HullPose, hull: readonly HullCell[], preview: JumpPreview, heading: number, blind: boolean, crash?: boolean): void;
 } {
   const g = new Graphics({ zIndex: 9 });
   return {
@@ -33,10 +34,10 @@ export function createJumpMarker(): {
     hide() {
       g.visible = false;
     },
-    show(pose, hull, preview, heading, blind) {
+    show(pose, hull, preview, heading, blind, crash = false) {
       g.visible = true;
       g.clear();
-      const color = preview.ready && preview.landing ? VAGUE.fg : INK.danger;
+      const color = !(preview.ready && preview.landing) ? INK.danger : crash ? INK.warn : VAGUE.fg;
       if (!preview.landing) {
         g.circle(pose.x, pose.y, MODULE_CELL).stroke({ color, width: 2, alpha: 0.7 });
         return;
@@ -78,7 +79,7 @@ export function createJumpMarker(): {
           c.x - cos - sin, c.y - sin + cos,
         ]);
       }
-      g.fill({ color, alpha: 0.05 + 0.12 * preview.charge }).stroke({ color, width: 1.5, alpha: 0.75 });
+      g.fill({ color, alpha: (crash ? 0.2 : 0.05) + 0.12 * preview.charge }).stroke({ color, width: crash ? 2 : 1.5, alpha: crash ? 0.95 : 0.75 });
     },
   };
 }

@@ -76,10 +76,14 @@ export function createCamera(
 
   // Read from the canvas's actual rendered CSS rect — Pixi's renderer.width
   // can drift from this when DPR doesn't match what was set at init.
-  const screen = () => {
+  // Measured when it changes, not each frame: reading it forces a layout.
+  const measure = () => {
     const r = app.canvas.getBoundingClientRect();
     return { w: r.width, h: r.height };
   };
+  let size = measure();
+  new ResizeObserver(() => (size = measure())).observe(app.canvas);
+  const screen = () => size;
 
   const zoomLimits = (w: number, h: number) => {
     const min = Math.max(w, h) / 2 / MAX_VIEW_HALF_EXTENT;

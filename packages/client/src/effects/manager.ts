@@ -23,7 +23,9 @@ export class EffectManager {
   private active: Effect[] = [];
 
   constructor(parent: Container) {
-    this.layer = new PixiContainer({ label: "effects" });
+    // Its own render group: effects come and go every frame in a fight, and
+    // each change would otherwise have Pixi list every ship part again.
+    this.layer = new PixiContainer({ label: "effects", isRenderGroup: true });
     parent.addChild(this.layer);
   }
 

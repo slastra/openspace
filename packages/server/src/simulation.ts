@@ -114,7 +114,7 @@ import { FormationState, holdFormation, planFormations, detourVelocity, type Sol
 import { TickGrids, gridNearestEnemy, rebuildTickGrids, reindexMovers } from "./spatial.js";
 import { type CoreBlast, burstPlacedCore, lightFuse, runCoreBlasts, shipWorth } from "./core-blast.js";
 import { coolGrudges, mayAttack, provoke } from "./grudges.js";
-import { separateShips, hitRock } from "./crashes.js";
+import { separateShips, hitRock, crashesInto, jumpCrash } from "./crashes.js";
 import { mineAsteroids, MAX_ASTEROID_RADIUS } from "./mining.js";
 import { claimWreckages, dropWreckage, breakOff, keepOrders, isUpgraded, scatterCores } from "./wreckage.js";
 
@@ -252,6 +252,8 @@ export interface SimContext {
    *  every `simulateTick`. */
   /** Pairs of ships that crashed lately, and the tick they can again. */
   crashedUntil: Map<string, number>;
+  /** Pirates out to ram, and whom: the one ship each will land a jump in. */
+  rams: Map<string, string>;
   /** What each pirate holds against whom, and until when (grudges.ts). */
   grudges: Map<string, Map<string, number>>;
   /** Cores about to go up (core-blast.ts). */
@@ -475,23 +477,26 @@ function runJump(
   player.jumpCount = (player.jumpCount + 1) & 0xffff;
   // Move the ship itself along with its body: `moveShips` takes its speed
   // from how far it got this tick, and a jump isn't speed.
+  const from = { x: player.x, y: player.y };
   player.x = at.x;
   player.y = at.y;
   setBodyPosition(ref.body, at.x, at.y);
   for (const m of hull.modules) positionModule(m, player);
+  jumpCrash(state, ctx, player, from);
   shockwave(state, player, hull.radius + JUMP_SHOCK_REACH, bodyRefs);
   return true;
 }
 
-/** What a landing hull has to fit between: rocks and other ships. A client
- *  predicts with the rocks alone, and is corrected if a ship was in the way. */
+/** What a landing hull has to fit between: rocks, and the ships it can't
+ *  crash into (`jumpCrash`). A client predicts with the rocks alone, and is
+ *  corrected if such a ship was in the way. */
 function landingObstacles(state: ArenaState, jumper: Player, ctx: SimContext): CircleObstacle[] {
   const out: CircleObstacle[] = [];
   for (const a of state.asteroids.values()) {
     if (a.hp > 0 && !a.salvage) out.push({ x: a.x, y: a.y, radius: asteroidRadius(a.radius, a.hp, a.maxHp) });
   }
   for (const p of state.players.values()) {
-    if (p === jumper || p.hp <= 0) continue;
+    if (p === jumper || p.hp <= 0 || crashesInto(state, ctx, jumper, p)) continue;
     out.push({ x: p.x, y: p.y, radius: PLAYER_CONTACT_RADIUS });
     for (const m of hullOf(ctx, p.id).modules) out.push({ x: m.x, y: m.y, radius: MODULE_RADIUS });
   }
@@ -870,7 +875,7 @@ export function damage(
 }
 
 /** The share of a hit that a Bastion core near this part of the ship takes. */
-function armorBonus(victim: Combatant, ctx: SimContext): number {
+export function armorBonus(victim: Combatant, ctx: SimContext): number {
   if (isUnit(victim)) return 0;
   const at = isModule(victim) ? victim : { gx: 0, gy: 0 };
   return coreBonus(hullOf(ctx, teamOf(victim)).modules, "bastion", at);

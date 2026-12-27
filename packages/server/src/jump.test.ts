@@ -4,6 +4,7 @@ import {
   JUMP_MIN_CHARGE_TICKS,
   JUMP_RANGE_MAX,
   JUMP_RANGE_MIN,
+  JUMP_CRASH_CORE_TOUGHNESS,
   PLAYER_SPEED,
   jumpCooldownTicks,
 } from "@openspace/shared";
@@ -12,10 +13,18 @@ import { createTestWorld, type TestWorld } from "./testWorld.js";
 const FAR = 20_000;
 /** Charge for `ticks`, then let go, toward (FAR, y). */
 function jump(w: TestWorld, id: string, ticks: number, y = 3000) {
+  charge(w, id, ticks, y);
+  release(w, id, y);
+}
+
+function charge(w: TestWorld, id: string, ticks: number, y = 3000) {
   for (let i = 0; i < ticks; i++) {
     w.pushInput(id, FAR, y, { charge: true });
     w.tick();
   }
+}
+
+function release(w: TestWorld, id: string, y = 3000) {
   w.pushInput(id, FAR, y, { jump: true });
   w.tick();
 }
@@ -82,15 +91,90 @@ describe("space jump", () => {
     expect(far.x).toBeLessThanOrEqual(farX);
   });
 
-  it("doesn't land on another ship", async () => {
-    const w = await createTestWorld();
-    const ship = w.addPilot("a", 3000, 3000);
-    const other = w.addPilot("b", 3000 + JUMP_RANGE_MAX + 200, 3000);
-    for (let gx = 1; gx <= 3; gx++) w.addModule("b", "armor", -gx, 0);
-    jump(w, "a", JUMP_FULL_CHARGE_TICKS + 8);
-    expect(ship.jumpCount).toBe(1);
-    expect(other.x).toBeCloseTo(3000 + JUMP_RANGE_MAX + 200, 0);
-    expect(ship.hp).toBe(ship.maxHp);
+  it("lands clear of an ally, and of a ship that has only just spawned", async () => {
+    for (const how of ["ally", "fresh"] as const) {
+      const w = await createTestWorld();
+      const ship = w.addPilot("a", 3000, 3000);
+      const other = w.addPilot("b", 3000 + JUMP_RANGE_MIN + 20, 3000);
+      const hull = w.addModule("b", "hull", 0, 1);
+      if (how === "ally") ship.alliance = other.alliance = "x";
+      else other.invulnerableUntil = Infinity;
+      jump(w, "a", JUMP_MIN_CHARGE_TICKS);
+      expect(ship.jumpCount).toBe(1);
+      expect(ship.x).toBeLessThan(other.x - 60);
+      expect([ship.hp, other.hp, hull.hp]).toEqual([ship.maxHp, other.maxHp, hull.maxHp]);
+      expect(other.crashCount).toBe(0);
+    }
+  });
+
+  describe("into another ship", () => {
+    /** "a" with armor on its bow, and "b" with a row of hull toward it, set
+     *  so that the armor lands `cells` deep into that row. */
+    async function crash(cells: number) {
+      const w = await createTestWorld();
+      const ship = w.addPilot("a", 3000, 3000);
+      const armor = w.addModule("a", "armor", 1, 0);
+      charge(w, "a", JUMP_MIN_CHARGE_TICKS);
+      const other = w.addPlayer("b", ship.x + JUMP_RANGE_MIN + 32 * (5 - cells), 3000);
+      const row = [1, 2, 3].map((n) => w.addModule("b", "hull", -n, 0));
+      release(w, "a");
+      return { w, ship, armor, other, row };
+    }
+
+    it("trades HP with the part it lands on, and the weaker one is destroyed", async () => {
+      const { ship, armor, other, row } = await crash(1);
+      expect(row.map((m) => m.hp > 0)).toEqual([true, true, false]);
+      expect(armor.hp).toBeCloseTo(armor.maxHp - row[2]!.maxHp, 0);
+      expect([ship.hp, other.hp]).toEqual([ship.maxHp, other.maxHp]);
+      expect([ship.crashCount, other.crashCount]).toEqual([1, 1]);
+    });
+
+    it("plows through everything on its way in, until it has nothing left", async () => {
+      const { armor, row, other } = await crash(3);
+      // Three hulls of 70, then 70 left for the core behind them.
+      expect(row.every((m) => m.hp <= 0)).toBe(true);
+      expect(armor.hp).toBeGreaterThan(0);
+      expect(other.hp).toBe(other.maxHp);
+      const deeper = await crash(4);
+      expect(deeper.armor.hp).toBe(0);
+      expect(deeper.other.hp).toBeCloseTo(deeper.other.maxHp - 70 / JUMP_CRASH_CORE_TOUGHNESS, 0);
+      expect(deeper.ship.hp).toBe(deeper.ship.maxHp);
+    });
+
+    it("gives the reactor of the ship that jumped no extra toughness", async () => {
+      const w = await createTestWorld();
+      const ship = w.addPilot("a", 3000, 3000);
+      charge(w, "a", JUMP_MIN_CHARGE_TICKS);
+      const other = w.addPlayer("b", ship.x + JUMP_RANGE_MIN, 3000);
+      release(w, "a");
+      expect(ship.hp).toBe(0);
+      expect(other.hp).toBeCloseTo(other.maxHp - ship.maxHp / JUMP_CRASH_CORE_TOUGHNESS, 0);
+    });
+
+    it("leaves alone a ship it jumps clean through", async () => {
+      const w = await createTestWorld();
+      const ship = w.addPilot("a", 3000, 3000);
+      const other = w.addPilot("b", 3000 + JUMP_RANGE_MAX / 2, 3000);
+      const parts = [-1, 1, 2].map((gx) => w.addModule("b", "hull", gx, 0));
+      jump(w, "a", JUMP_FULL_CHARGE_TICKS);
+      expect(ship.x).toBeGreaterThan(other.x + 1000);
+      expect(parts.every((m) => m.hp === m.maxHp)).toBe(true);
+      expect(other.crashCount).toBe(0);
+    });
+
+    it("kills the pilot whose reactor gives out, and credits the other", async () => {
+      const w = await createTestWorld();
+      const ship = w.addPilot("a", 3000, 3000);
+      const armor = w.addModule("a", "armor", 1, 0);
+      charge(w, "a", JUMP_MIN_CHARGE_TICKS);
+      const other = w.addPlayer("b", ship.x + JUMP_RANGE_MIN + 32, 3000);
+      other.hp = 40;
+      release(w, "a");
+      expect(other.hp).toBe(0);
+      expect(armor.hp).toBeCloseTo(armor.maxHp - 40 * JUMP_CRASH_CORE_TOUGHNESS, 0);
+      expect(ship.hp).toBe(ship.maxHp);
+      expect(w.ctx.killsByPlayer.get("a")).toBe(1);
+    });
   });
 
   it("starts fresh after a death", async () => {

@@ -72,6 +72,9 @@ export interface PirateHost {
   wanted(): Player | null;
   /** Set a pirate on a pilot, as if they had hurt it. */
   provoke(pirateId: string, pilotId: string): void;
+  /** Name the one ship a pirate will land its jump inside (`jumpCrash`), or
+   *  null for none. */
+  ram(pirateId: string, preyId: string | null): void;
 }
 
 /** How a design likes to fight. */
@@ -308,8 +311,10 @@ const RUN_UP_SECONDS = 1.6;
  *  this many ticks. */
 const LEANING_TICKS = 15;
 const LEANING_GAP = 25;
-/** Room a ramming pirate leaves between itself and its prey when it jumps. */
-const RAM_RUN_UP = 220;
+/** How far into its prey a ramming pirate means to land when it jumps. */
+const RAM_DEPTH = 64;
+/** From within this distance it flies up to where its jump reaches its prey. */
+const RAM_FLY_WITHIN = 1600;
 /** One that gets no farther than this in STUCK_SECONDS is wedged, between its
  *  prey and a rock say, and pulls back before coming in again. */
 const STUCK_DISTANCE = 14;
@@ -608,6 +613,7 @@ export class Pirates {
       const ship = state.players.get(brain.id);
       if (!ship) {
         this.brains.delete(brain.id);
+        this.host.ram(brain.id, null);
         continue;
       }
       if (ship.hp <= 0) {
@@ -692,6 +698,7 @@ export class Pirates {
 
   private remove(id: string) {
     this.brains.delete(id);
+    this.host.ram(id, null);
     this.host.removeShip(id);
   }
 
@@ -841,6 +848,7 @@ export class Pirates {
     brain.desperate = foes.length > 0 && this.disarmed(brain.id);
     if (brain.post) this.guard(brain, ship, foes, brain.post);
     else this.roam(brain, ship, pilots, foes, now);
+    this.host.ram(brain.id, brain.desperate && brain.preyId ? brain.preyId : null);
     const prey = state.players.get(brain.preyId);
     this.takeAim(brain, ship, prey, now);
     if (prey && (brain.preyId !== before || brain.desperate !== wasDesperate)) {
@@ -1204,10 +1212,12 @@ export class Pirates {
   private jumpWish(brain: Brain, ship: Player, distance: number, now: number): number {
     if (now < brain.fleeUntil) return distance < 900 ? -PIRATE_JUMP_MAX : 0;
     if (brain.desperate) {
-      // Short of its prey by a run-up: a jump is not speed, and a ship that
-      // lands touching another only leans on it.
-      const gap = distance - this.host.hullOf(ship.id).radius - this.host.hullOf(brain.preyId).radius - RAM_RUN_UP;
-      return now >= brain.runUpUntil && gap > JUMP_RANGE_MIN ? Math.min(gap, PIRATE_JUMP_MAX) : 0;
+      // Into its prey: what it lands on, it trades HP with (`jumpCrash`).
+      const range = distance - this.host.hullOf(ship.id).radius - this.host.hullOf(brain.preyId).radius + RAM_DEPTH;
+      if (now < brain.runUpUntil || range < JUMP_RANGE_MIN) return 0;
+      // Too far to land on it: it flies nearer first, unless that is a long way.
+      if (range > PIRATE_JUMP_MAX) return distance > RAM_FLY_WITHIN ? PIRATE_JUMP_MAX : 0;
+      return range;
     }
     const { tactic, range } = brain.style;
     // Kept at arm's length by design, so it backs off when crowded.

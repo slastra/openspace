@@ -41,6 +41,7 @@ function hire(w: TestWorld, derelict: Player | null = null, wanted: () => Player
     tell: (id, e) => heard.push(`${id}:${e.kind}`),
     wanted,
     provoke: (pirateId, pilotId) => provoke(w.state, w.ctx, pirateId, pilotId),
+    ram: (pirateId, preyId) => void (preyId ? w.ctx.rams.set(pirateId, preyId) : w.ctx.rams.delete(pirateId)),
   });
   const run = (seconds: number) => {
     for (let i = 0; i < seconds * 30; i++) {
@@ -201,12 +202,14 @@ describe("Pirates", () => {
 });
 
 describe("a ramming pirate's jump", () => {
-  it("lands a run-up short of its prey, however far it flew while charging", async () => {
+  it("lands in its prey and smashes what it lands on, however far it flew while charging", async () => {
     let jumped = 0;
     for (let n = 0; n < 12; n++) {
       const w = await createTestWorld();
       const { pirates, run } = hire(w);
       const me = w.addPlayer("a", 6000, 6000);
+      me.maxHp = me.hp = 5000;
+      const mine = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].map(([gx, gy]) => w.addModule("a", "hull", gx!, gy!));
       const id = pirates.spawn(60, PIRATE_STYLES[0]!, { x: 6900 + n * 40, y: 6000 })!;
       const foe = w.state.players.get(id)!;
       for (const m of w.state.modules.values()) if (m.ownerId === id && m.kind === "turret") m.hp = 0;
@@ -214,8 +217,9 @@ describe("a ramming pirate's jump", () => {
       for (let i = 0; i < 300 && foe.jumpCount === 0 && foe.crashCount === 0; i++) run(1 / 30);
       if (foe.jumpCount === 0) continue; // it flew all the way
       jumped++;
-      const gap = Math.hypot(foe.x - me.x, foe.y - me.y) - hullOf(w.ctx, id).radius - hullOf(w.ctx, "a").radius;
-      expect(gap).toBeGreaterThan(120);
+      expect(Math.hypot(foe.x - me.x, foe.y - me.y)).toBeLessThan(hullOf(w.ctx, id).radius + hullOf(w.ctx, "a").radius);
+      expect(mine.some((m) => m.hp < m.maxHp) || me.hp < me.maxHp).toBe(true);
+      expect(foe.crashCount).toBe(1);
     }
     expect(jumped).toBeGreaterThan(5);
   });
