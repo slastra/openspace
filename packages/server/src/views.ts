@@ -1,4 +1,4 @@
-import { AOI_HYSTERESIS_U, AOI_RADIUS_U, ArenaState, type Player, isModule, jumpRange } from "@openspace/shared";
+import { AOI_HYSTERESIS_U, AOI_RADIUS_U, ArenaState, type Player, type Projectile, jumpRange } from "@openspace/shared";
 import type { StateView } from "@colyseus/schema";
 import type { TickGrids } from "./spatial.js";
 
@@ -41,6 +41,19 @@ export function recomputeViews(
   const unitsByOwner = groupByOwner(state.units.values());
   const modulesByOwner = groupByOwner(state.modules.values());
 
+  // Every client looks at every shot, so their positions are read once here
+  // rather than once per client.
+  const shots: Projectile[] = [];
+  const shotIds: string[] = [];
+  const shotXs: number[] = [];
+  const shotYs: number[] = [];
+  for (const [id, p] of state.projectiles) {
+    shots.push(p);
+    shotIds.push(id);
+    shotXs.push(p.x);
+    shotYs.push(p.y);
+  }
+
   for (const client of clients) {
     const view = client.view;
     if (!view) continue;
@@ -48,6 +61,8 @@ export function recomputeViews(
     const player = state.players.get(sessionId);
     if (!player) continue;
 
+    const px = player.x;
+    const py = player.y;
     const prev = visibleByClient.get(sessionId) ?? new Set<string>();
     const next = new Set<string>();
 
@@ -61,27 +76,32 @@ export function recomputeViews(
     // Other entities — gated on AOI radius. Hysteresis: an entity that
     // was visible last tick stays visible until it crosses the outer
     // band. We query at outer radius and re-check below.
-    grids.combatants.forEachInRadius(player.x, player.y, radius + AOI_HYSTERESIS_U, (c) => {
-      // Entities killed after the grid rebuild are already culled from
+    //
+    // Ships are few, so they are walked rather than looked up: the grid of
+    // combatants is mostly ship parts, which come along with their ship. A
+    // ship that dies in view stays there as a wreck in progress, since
+    // clients need it to show the hull coming apart.
+    for (const [id, p] of state.players) {
+      if (next.has(id)) continue;
+      const d2 = (p.x - px) ** 2 + (p.y - py) ** 2;
+      const wasVisible = prev.has(id);
+      if (wasVisible ? d2 > outerSq : p.hp <= 0 || d2 > radiusSq) continue;
+      if (!wasVisible) view.add(p);
+      next.add(id);
+    }
+    grids.units.forEachInRadius(px, py, radius + AOI_HYSTERESIS_U, (u) => {
+      // Drones killed after the grid rebuild are already culled from
       // state; don't add them to a view.
-      if (c.hp <= 0 || next.has(c.id) || isModule(c)) return;
-      const dx = c.x - player.x;
-      const dy = c.y - player.y;
+      if (u.hp <= 0 || next.has(u.id)) return;
+      const dx = u.x - px;
+      const dy = u.y - py;
       const d2 = dx * dx + dy * dy;
-      const wasVisible = prev.has(c.id);
+      const wasVisible = prev.has(u.id);
       const visible = wasVisible ? d2 <= outerSq : d2 <= radiusSq;
       if (!visible) return;
-      if (!wasVisible) view.add(c);
-      next.add(c.id);
+      if (!wasVisible) view.add(u);
+      next.add(u.id);
     });
-
-    // A ship that dies in view stays there as a wreck in progress: clients
-    // need it to show the hull coming apart. One that respawned this tick
-    // isn't in the grid yet either.
-    for (const [id, p] of state.players) {
-      if (next.has(id) || !prev.has(id)) continue;
-      if ((p.x - player.x) ** 2 + (p.y - player.y) ** 2 <= outerSq) next.add(id);
-    }
 
     // Modules, with whichever ships made it into view.
     for (const [ownerId, modules] of modulesByOwner) {
@@ -103,10 +123,10 @@ export function recomputeViews(
     }
 
     // Asteroids: same AOI gate, simpler (no team filter).
-    grids.asteroids.forEachInRadius(player.x, player.y, radius + AOI_HYSTERESIS_U, (a) => {
+    grids.asteroids.forEachInRadius(px, py, radius + AOI_HYSTERESIS_U, (a) => {
       if (next.has(a.id)) return;
-      const dx = a.x - player.x;
-      const dy = a.y - player.y;
+      const dx = a.x - px;
+      const dy = a.y - py;
       const d2 = dx * dx + dy * dy;
       const wasVisible = prev.has(a.id);
       const visible = wasVisible ? d2 <= outerSq : d2 <= radiusSq;
@@ -128,23 +148,23 @@ export function recomputeViews(
     }
 
     // Projectiles + wreckages aren't in the spatial grid (transient /
-    // sparse). Linear walk — projectile cap is small (~600) so this stays
-    // cheap; a dedicated grid is overkill at this scale.
-    for (const [id, p] of state.projectiles) {
-      if (next.has(id)) continue;
-      const dx = p.x - player.x;
-      const dy = p.y - player.y;
+    // sparse). Linear walk over the positions read above: the cap is small
+    // (~600), so a dedicated grid is overkill at this scale.
+    for (let i = 0; i < shots.length; i++) {
+      const id = shotIds[i]!;
+      const dx = shotXs[i]! - px;
+      const dy = shotYs[i]! - py;
       const d2 = dx * dx + dy * dy;
+      if (d2 > outerSq) continue;
       const wasVisible = prev.has(id);
-      const visible = wasVisible ? d2 <= outerSq : d2 <= radiusSq;
-      if (!visible) continue;
-      if (!wasVisible) view.add(p);
+      if (!wasVisible && d2 > radiusSq) continue;
+      if (!wasVisible) view.add(shots[i]!);
       next.add(id);
     }
     for (const [id, w] of state.wreckages) {
       if (next.has(id)) continue;
-      const dx = w.x - player.x;
-      const dy = w.y - player.y;
+      const dx = w.x - px;
+      const dy = w.y - py;
       const d2 = dx * dx + dy * dy;
       const wasVisible = prev.has(id);
       // Your own stays in view at any distance, so you can find it again.
