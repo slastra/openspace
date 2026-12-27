@@ -27,7 +27,9 @@ import {
   shortestAngleDelta,
   stepJump,
   stepPlayer,
+  turnBeside,
   turnClear,
+  turnGive,
 } from "@openspace/shared";
 
 /** Decay rate (per second) for the reconcile error vector. Half-life = ln2 / rate ≈ 87ms. */
@@ -50,11 +52,15 @@ export interface MovingShip {
   dx: number;
   dy: number;
   turn: number;
+  /** The derelict: nothing turns it or shoves it aside. */
+  fixed?: boolean;
 }
 
 /** Other ships are carried forward at most this many ticks: a guess any
  *  older than that is worth less than leaving them where they were. */
 const MAX_CARRY_TICKS = 12;
+/** Cells this far past the hull's reach still count for its turn, as on the server. */
+const TURN_LOOKOUT = 8;
 
 /** A jump the predictor just made. */
 export interface PredictedJump {
@@ -226,8 +232,31 @@ export class LocalPrediction {
     }
     const next = stepPlayer(from, input, TICK_DT, jumpChargeDrag(jump, input.weight), this.kick);
     decayKick(this.kick);
-    const at = this.passShips(from, next, hull);
-    return { ...turnClear(at, from.rotation, next.rotation, hull, obstacles), jumped: false };
+    const rotation = this.turnBesideShips(from, next.rotation, hull);
+    const at = this.passShips(from, { ...next, rotation }, hull);
+    return { ...turnClear(at, from.rotation, rotation, hull, obstacles), jumped: false };
+  }
+
+  /** How far the turn to `to` gets with other ships lying against the hull,
+   *  as the server holds it back (`turnBeside`). */
+  private turnBesideShips(from: HullPose, to: number, hull: readonly HullCell[]): number {
+    const ships = this.world.ships?.() ?? [];
+    if (ships.length === 0 || to === from.rotation) return to;
+    const reach = hullRadius(hull);
+    const t = Math.min(this.stepsAhead - 1, MAX_CARRY_TICKS);
+    const cells: CircleObstacle[] = [];
+    let give = Infinity;
+    for (const s of ships) {
+      const pose = { x: s.pose.x + s.dx * t, y: s.pose.y + s.dy * t, rotation: s.pose.rotation + s.turn * t };
+      const before = cells.length;
+      const consider = (at: { x: number; y: number }, radius: number) => {
+        if (Math.hypot(at.x - from.x, at.y - from.y) < reach + radius + TURN_LOOKOUT) cells.push({ x: at.x, y: at.y, radius });
+      };
+      consider(pose, PLAYER_CONTACT_RADIUS);
+      for (const m of s.hull) consider(cellToWorld(pose, m.gx, m.gy), MODULE_RADIUS);
+      if (cells.length > before) give = Math.min(give, s.fixed ? 0 : turnGive(hull.length, s.hull.length));
+    }
+    return turnBeside(from, from.rotation, to, hull, cells, give);
   }
 
   /** Fly from one pose to the next around any ships in the way, in the same

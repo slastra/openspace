@@ -324,6 +324,7 @@ export class RemotePlayer {
       dx: still ? 0 : this.stepX,
       dy: still ? 0 : this.stepY,
       turn: still ? 0 : this.stepTurn,
+      fixed: isDerelict(this.id),
     };
   }
 

@@ -25,6 +25,8 @@ import {
   crashEffect,
   contactSteps,
   shortestAngleDelta,
+  turnBeside,
+  turnGive,
   CircleObstacle,
   resolveHull,
   WORLD_HEIGHT,
@@ -35,7 +37,7 @@ import {
   isModule,
   type Player,
 } from "@openspace/shared";
-import { BodyRef, bodyPosition, setBodyPosition } from "./physics.js";
+import { BodyRef, bodyPosition, setBodyPosition, setBodyRotation } from "./physics.js";
 import { type SimContext, type Hull, hullOf, damage, armorBonus } from "./simulation.js";
 
 /** Farthest two ships are pushed apart in one tick, so a hull wedged into a
@@ -76,6 +78,7 @@ export function separateShips(state: ArenaState, bodyRefs: Map<string, BodyRef>,
     }
   });
   if (pairs.length === 0) return;
+  for (const s of new Set(pairs.flat())) besideOthers(s, pairs);
   // Fly this tick again in small steps, parting them after each. Letting them
   // sink in a whole tick's worth first made two interlocked hulls hop from
   // one side of a notch to the other, tick after tick.
@@ -97,6 +100,38 @@ export function separateShips(state: ArenaState, bodyRefs: Map<string, BodyRef>,
   }
   for (const s of close) setBodyPosition(s.body, s.pose.x, s.pose.y);
 }
+
+/** Hold a ship's turn back where it would swing its hull into a neighbor
+ *  (`turnBeside`). The derelict gives nothing; it doesn't turn either. */
+function besideOthers(s: MovingShip, pairs: [MovingShip, MovingShip][]) {
+  if (s.turn === 0 || isDerelict(s.player.id)) return;
+  const at = { x: s.player.x, y: s.player.y };
+  const cells: CircleObstacle[] = [];
+  let give = Infinity;
+  for (const pair of pairs) {
+    if (pair[0] !== s && pair[1] !== s) continue;
+    const other = pair[0] === s ? pair[1] : pair[0];
+    const pose = { x: other.player.x, y: other.player.y, rotation: other.player.lastRotation };
+    const before = cells.length;
+    const consider = (c: { x: number; y: number }, radius: number) => {
+      if (Math.hypot(c.x - at.x, c.y - at.y) < s.hull.radius + radius + TURN_LOOKOUT) cells.push({ x: c.x, y: c.y, radius });
+    };
+    consider(pose, PLAYER_CONTACT_RADIUS);
+    for (const m of other.hull.modules) consider(cellToWorld(pose, m.gx, m.gy), MODULE_RADIUS);
+    if (cells.length === before) continue;
+    give = Math.min(give, isDerelict(other.player.id) ? 0 : turnGive(s.hull.modules.length, other.hull.modules.length));
+  }
+  if (cells.length === 0) return;
+  const rotation = turnBeside(at, s.player.lastRotation, s.player.rotation, s.hull.modules, cells, give);
+  if (rotation === s.player.rotation) return;
+  s.player.rotation = rotation;
+  setBodyRotation(s.body, rotation);
+  s.to.rotation = rotation;
+  s.turn = shortestAngleDelta(s.player.lastRotation, rotation);
+}
+
+/** Cells this far past a hull's reach still count for its turn. */
+const TURN_LOOKOUT = 8;
 
 /** Push two ships out of each other, if they overlap. */
 function partShips(a: MovingShip, b: MovingShip, steps: number, state: ArenaState, ctx: SimContext) {

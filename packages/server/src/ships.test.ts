@@ -1,11 +1,39 @@
 import { upgradeCore, useCore } from "./simulation.js";
 import { describe, expect, it } from "vitest";
-import { ENGINE_CARRIES, LIGHTEST_WEIGHT, LIGHT_MASS, OVERLOAD_WEIGHT, CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld, CREDITS_PER_ASTEROID_HP } from "@openspace/shared";
+import { shortestAngleDelta, ENGINE_CARRIES, LIGHTEST_WEIGHT, LIGHT_MASS, OVERLOAD_WEIGHT, CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld, CREDITS_PER_ASTEROID_HP } from "@openspace/shared";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
 const ARM = [1, 2, 3];
 
 describe("ships in contact", () => {
+  it("don't twitch back and forth while they push on each other and steer", async () => {
+    const w = await createTestWorld();
+    const a = w.addPilot("a", 6000, 6000);
+    const b = w.addPilot("b", 6000, 6150);
+    for (const p of [a, b]) {
+      p.invulnerableUntil = 1e12;
+      for (const gx of [-1, 0, 1, 2]) for (const gy of [-1, 0, 1]) if (gx || gy) w.addModule(p.id, "armor", gx, gy);
+    }
+    // How often a ship's turn changes direction: steady steering does not, a shoved one does.
+    const flips = { a: 0, b: 0 };
+    const way = { a: 0, b: 0 };
+    const was = { a: a.rotation, b: b.rotation };
+    for (let t = 0; t < 360; t++) {
+      // Each steers at a point that circles the other, straight through it.
+      w.pushInput("a", b.x + Math.cos(t / 40) * 300, b.y + Math.sin(t / 40) * 300);
+      w.pushInput("b", a.x + Math.cos(-t / 40) * 200, a.y + Math.sin(-t / 40) * 200);
+      w.tick();
+      for (const [k, p] of [["a", a], ["b", b]] as const) {
+        const now = Math.sign(shortestAngleDelta(was[k], p.rotation));
+        if (now && way[k] && now !== way[k]) flips[k]++;
+        if (now) way[k] = now;
+        was[k] = p.rotation;
+      }
+    }
+    // It was 12 when a ship turned freely through its neighbor and was shoved back out.
+    expect(flips.a + flips.b).toBeLessThanOrEqual(5);
+  });
+
   it("don't stay inside each other when they turn", async () => {
     const w = await createTestWorld();
     const a = w.addPilot("a", 6000, 6000);

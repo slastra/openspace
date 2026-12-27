@@ -424,6 +424,58 @@ export function resolveHull(
 const MAX_TURN_SHOVE = 10;
 
 /**
+ * How far a hull lying against other ships gets with a turn from one rotation
+ * to another: as far as doesn't swing it more than `give` deeper into them
+ * than it already is. Without this a ship turned freely through its neighbor
+ * and was shoved back out, every tick. Turning away is always free. Shared, so
+ * the server and the predictor agree.
+ */
+export function turnBeside(
+  at: { x: number; y: number },
+  from: number,
+  to: number,
+  modules: readonly HullCell[],
+  cells: readonly CircleObstacle[],
+  give: number,
+): number {
+  const turn = shortestAngleDelta(from, to);
+  if (turn === 0 || cells.length === 0) return to;
+  const sunk = (rotation: number) => {
+    const clear = resolveHull({ x: at.x, y: at.y, rotation }, modules, cells);
+    return Math.hypot(clear.x - at.x, clear.y - at.y);
+  };
+  const most = sunk(from) + give + TURN_SLACK;
+  if (sunk(to) <= most) return to;
+  // The most of the turn that fits, to an eighth of it at first and then finer:
+  // a turn held in coarse steps is a twitch of its own.
+  let fits = 0;
+  for (const part of [0.5, 0.25, 0.125]) {
+    if (sunk(from + turn * part) > most) continue;
+    fits = part;
+    break;
+  }
+  let over = fits === 0 ? 0.125 : fits * 2;
+  for (let i = 0; i < 3; i++) {
+    const mid = (fits + over) / 2;
+    if (sunk(from + turn * mid) <= most) fits = mid;
+    else over = mid;
+  }
+  return fits === 0 ? from : from + turn * fits;
+}
+
+/** A turn may swing a hull this much deeper in for nothing: less is noise. */
+const TURN_SLACK = 0.25;
+/** The deepest a turn may swing the heavier of two ships into the other, per tick. */
+const TURN_SWEEP = 3;
+
+/** How deep a turn may swing a ship of `own` parts into one of `other` parts
+ *  (`turnBeside`). Nothing, unless it is the heavier: then it sweeps the other
+ *  aside, the more slowly the nearer they are in size. */
+export function turnGive(own: number, other: number): number {
+  return (TURN_SWEEP * Math.max(0, own - other)) / (own + other + 2);
+}
+
+/**
  * Clear a hull at (`at.x`, `at.y`) of rocks as it turns from one rotation to
  * another, and return where it ends up. A wide ship swings its wings faster
  * than it flies, so against a rock it turns only as far as doesn't fling it

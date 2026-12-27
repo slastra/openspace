@@ -115,6 +115,12 @@ packages/client/
   1.5 s, only shove. Rocks work the same way without the kick (`hitRock`).
 - **A wide ship turning against a rock turns only as far as it can** without
   being flung off it (`turnClear`), on the server and in the predictor.
+- **A ship lying against another turns only as far as doesn't swing it in
+  deeper** (`turnBeside`, called from `besideOthers` and the predictor's
+  `turnBesideShips`). Steering used to be absolute: two ships in contact each
+  turned straight through the other and were shoved back out every tick,
+  which shook both. Turning away is free, the heavier of the two still
+  sweeps the other aside slowly (`turnGive`), and the derelict gives nothing.
 - **Remote ships and units interpolate** server snapshots an adaptive
   delay behind server time (`InterpolationDelay`: one tick plus the
   recent peak of snapshot lateness, floor two ticks, ~67 ms on a steady

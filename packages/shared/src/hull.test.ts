@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CORE_REACH, MAX_HULL_RADIUS, MAX_SUB_CORES, MODULE_CELL, MODULE_RADIUS } from "./constants.js";
-import { cellProblem, hullUnder, withBuilt, cellToWorld, looseModules, firstCellHit, hullRadius, hullReaches, openCells, resolveHull, turnClear, worldToCell, liveCores, type HullPart } from "./hull.js";
+import { cellProblem, hullUnder, withBuilt, cellToWorld, looseModules, firstCellHit, hullRadius, hullReaches, openCells, resolveHull, turnBeside, turnClear, turnGive, worldToCell, liveCores, type HullPart } from "./hull.js";
 
 const spot = (gx: number, gy: number) => ({ gx, gy });
 const cell = (gx: number, gy: number, kind = "hull") => ({ gx, gy, kind });
@@ -180,5 +180,43 @@ describe("turnClear", () => {
     expect(shove(free)).toBeGreaterThan(12);
     expect(shove(held)).toBeLessThanOrEqual(10);
     expect(held.rotation).toBeGreaterThan(0);
+  });
+});
+
+describe("turnBeside", () => {
+  const wings = [1, 2, 3, 4, 5].flatMap((i) => [{ gx: 0, gy: i }, { gx: 0, gy: -i }]);
+  // A part of another ship, just ahead of the wing's tip as it comes around.
+  const part = { x: -45, y: 5 * MODULE_CELL, radius: 20 };
+  const at = { x: 0, y: 0 };
+
+  it("turns freely with no ship beside it", () => {
+    expect(turnBeside(at, 0, 0.3, wings, [], 0)).toBe(0.3);
+  });
+
+  it("stops a turn that would swing the hull into the other ship", () => {
+    const held = turnBeside(at, 0, 0.3, wings, [part], 0);
+    expect(held).toBeLessThan(0.3);
+    expect(held).toBeGreaterThanOrEqual(0);
+    const clear = resolveHull({ ...at, rotation: held }, wings, [part]);
+    expect(Math.hypot(clear.x, clear.y)).toBe(0);
+  });
+
+  it("lets it turn away", () => {
+    expect(turnBeside(at, 0, -0.3, wings, [part], 0)).toBe(-0.3);
+  });
+
+  it("lets a ship that is already sunk in turn back out", () => {
+    const deep = resolveHull({ ...at, rotation: 0.3 }, wings, [part]);
+    expect(Math.hypot(deep.x, deep.y)).toBeGreaterThan(0);
+    expect(turnBeside(at, 0.3, 0, wings, [part], 0)).toBe(0);
+  });
+
+  it("gives the heavier ship some sweep, and an equal or lighter one none", () => {
+    expect(turnGive(10, 10)).toBe(0);
+    expect(turnGive(4, 30)).toBe(0);
+    expect(turnGive(30, 4)).toBeGreaterThan(turnGive(12, 8));
+    expect(turnGive(12, 8)).toBeGreaterThan(0);
+    const swept = turnBeside(at, 0, 0.3, wings, [part], 100);
+    expect(swept).toBe(0.3);
   });
 });
