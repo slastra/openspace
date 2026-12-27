@@ -5,6 +5,8 @@ import { WORLD_HEIGHT, WORLD_WIDTH } from "@openspace/shared";
 export const EDGE_WARNING = 600;
 /** Out past this it is told again the next time. */
 const EDGE_CLEAR = EDGE_WARNING * 1.6;
+/** A ship that nobody destroyed, this near the edge, was destroyed by it. */
+export const EDGE_DEATH = 150;
 
 /** How far a point is inside the arena. Negative outside it. */
 export function edgeDistance(at: { x: number; y: number }): number {

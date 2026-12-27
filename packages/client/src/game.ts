@@ -83,7 +83,7 @@ import type { MovingShip } from "./prediction.js";
 import { JUMP_SIGHT, createJumpMarker } from "./render/jump-marker.js";
 import { createDelayedBlast, createDriftingModule } from "./effects/hull-breakup.js";
 import { createBulletPop } from "./effects/bullet-pop.js";
-import { createEdgeWatch } from "./arena-edge.js";
+import { EDGE_DEATH, createEdgeWatch, edgeDistance } from "./arena-edge.js";
 import { bubbleStop } from "./bubble-stop.js";
 import { createRun } from "./run-score.js";
 import { FACING_NAMES, blockedNote, costOf, coverNote, gunFields, recycleNote, recycleValue, speedNote, speedPercent, upgradeOffer } from "./build-notes.js";
@@ -1290,8 +1290,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
             event.killerId === net.sessionId ||
             event.victimId === net.sessionId,
         });
-        if (event.victimId === net.sessionId && event.killerName) {
-          hud.killedBy = { name: event.killerName, color: event.killerColor };
+        if (event.victimId === net.sessionId) {
+          if (event.killerName) hud.killedBy = { name: event.killerName, color: event.killerColor };
+          // Nobody did it, and it happened at the edge: say what did.
+          else if (local && edgeDistance(local.pose) < EDGE_DEATH) hud.killedBy = { name: "the edge of the arena", color: "var(--danger)" };
         }
       } else if (event.kind === "core-blast") {
         hearCoreBlast(event);
