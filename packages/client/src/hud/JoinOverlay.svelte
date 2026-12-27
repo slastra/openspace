@@ -356,8 +356,6 @@
     color: var(--text);
   }
   .all {
-    /* The longest column ends on the footer's line. */
-    margin-bottom: -1px;
     --key: 20px;
     grid-template-columns: 1.2fr 1fr 1fr;
   }
@@ -382,6 +380,8 @@
   .left-over {
     flex: 1;
     border-top: 1px solid var(--line);
+    /* In the longest column this is just a line: it lies under the footer's. */
+    margin-bottom: -1px;
   }
   .heading {
     padding-bottom: 4px;
