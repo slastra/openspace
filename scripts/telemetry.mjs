@@ -53,7 +53,9 @@ function pull() {
   const remote = process.env.TELEMETRY_REMOTE;
   if (!host || !remote) throw new Error("set TELEMETRY_SSH (user@host) and TELEMETRY_REMOTE (the folder on it)");
   mkdirSync(DIR, { recursive: true });
-  execFileSync("rsync", ["-az", "--include=*.jsonl", "--exclude=*", `${host}:${remote.replace(/\/?$/, "/")}`, `${DIR}/`], { stdio: "inherit" });
+  // tar over ssh: the server needs nothing installed for it.
+  const packed = execFileSync("ssh", [host, `cd '${remote}' && tar -czf - *.jsonl`], { maxBuffer: 1 << 30 });
+  execFileSync("tar", ["-xzf", "-", "-C", DIR], { input: packed });
   console.log(`${days().length} day(s) in ./${DIR}: ${days().map((d) => d.slice(0, 10)).join(" ")}`);
 }
 
