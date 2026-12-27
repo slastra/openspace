@@ -1328,7 +1328,38 @@ function cullAndRespawn(
   phys: PhysicsWorld,
   ctx: SimContext,
 ): TickResult {
-  const { lastAttackerByVictim, pendingRespawnSet } = ctx;
+  cullUnits(state, bodyRefs, phys, ctx);
+  cullModules(state, bodyRefs, phys, ctx);
+  const culledAsteroidIds = cullAsteroids(state, bodyRefs, phys);
+
+  // Dead players: on the first dead tick, break up the ship and spawn a
+  // wreckage holding its credits and part of its modules' cost, and orphan
+  // every owned unit (they orbit the wreckage in formation, see runUnitAI).
+  // Anyone touching the wreckage claims everything (see claimWreckages).
+  // Until respawn requested via `"respawn"`, the player stays dead and the
+  // client shows the RESPAWN button.
+  const respawnedIds: string[] = [];
+  for (const [id, player] of state.players) {
+    if (player.hp > 0 || isDerelict(id)) continue;
+    const ref = bodyRefs.get(id);
+    if (!ref) continue;
+    if (!ctx.deathsHandled.has(id)) {
+      ctx.deathsHandled.add(id);
+      shipDestroyed(state, player, bodyRefs, phys, ctx);
+    }
+    if (!ctx.pendingRespawnSet.has(id)) continue;
+    ctx.pendingRespawnSet.delete(id);
+    ctx.deathsHandled.delete(id);
+    respawn(state, player, ref, ctx);
+    respawnedIds.push(id);
+  }
+
+  dropStaleFocus(state);
+  return { respawnedIds, culledAsteroidIds, events: ctx.pendingEvents };
+}
+
+/** Drones that were destroyed this tick. */
+function cullUnits(state: ArenaState, bodyRefs: Map<string, BodyRef>, phys: PhysicsWorld, ctx: SimContext) {
   const deadUnitIds: string[] = [];
   for (const [id, unit] of state.units) {
     if (unit.hp <= 0) deadUnitIds.push(id);
@@ -1336,7 +1367,12 @@ function cullAndRespawn(
   for (const id of deadUnitIds) {
     removeUnit(state, state.units.get(id)!, bodyRefs, phys, ctx);
   }
+}
 
+/** Parts that were destroyed this tick: whoever did it is paid, a core goes
+ *  off, and what the part held on to breaks away. */
+function cullModules(state: ArenaState, bodyRefs: Map<string, BodyRef>, phys: PhysicsWorld, ctx: SimContext) {
+  const { lastAttackerByVictim } = ctx;
   const brokenShips = new Set<string>();
   const deadModules: string[] = [];
   for (const [id, s] of state.modules) {
@@ -1385,10 +1421,12 @@ function cullAndRespawn(
     brokenShips.add(s.ownerId);
   }
   for (const id of brokenShips) breakOff(state, id, bodyRefs, phys, ctx);
+}
 
-  // Mined-out asteroids → removed. Credit reward already streamed during
-  // mining (see mineAsteroids); destruction itself awards nothing extra.
-  const respawnedIds: string[] = [];
+/** Mined-out asteroids → removed. Credit reward already streamed during
+ *  mining (see mineAsteroids); destruction itself awards nothing extra. The
+ *  ids are those to grow back. */
+function cullAsteroids(state: ArenaState, bodyRefs: Map<string, BodyRef>, phys: PhysicsWorld): string[] {
   const culledAsteroidIds: string[] = [];
   for (const [id, asteroid] of state.asteroids) {
     if (asteroid.hp > 0) continue;
@@ -1398,115 +1436,113 @@ function cullAndRespawn(
     bodyRefs.delete(id);
     state.asteroids.delete(id);
   }
+  return culledAsteroidIds;
+}
 
-  // Dead players: on the first dead tick, break up the ship and spawn a
-  // wreckage holding its credits and part of its modules' cost, and orphan
-  // every owned unit (they orbit the wreckage in formation, see runUnitAI).
-  // Anyone touching the wreckage claims everything (see claimWreckages).
-  // Until respawn requested via `"respawn"`, the player stays dead and the
-  // client shows the RESPAWN button.
-  for (const [id, player] of state.players) {
-    if (player.hp > 0 || isDerelict(id)) continue;
-    const ref = bodyRefs.get(id);
-    if (!ref) continue;
-
-    if (!ctx.deathsHandled.has(id)) {
-      ctx.deathsHandled.add(id);
-      // Kill event for the toast feed and the victim's death screen.
-      // Empty killerId/Name/Color = environmental death (perimeter wall,
-      // asteroid impact): the client renders it without a
-      // killer name.
-      const attackerId = lastAttackerByVictim.get(id) ?? "";
-      const attacker = attackerId && attackerId !== id ? state.players.get(attackerId) : null;
-      if (attacker) {
-        ctx.killsByPlayer.set(attackerId, (ctx.killsByPlayer.get(attackerId) ?? 0) + 1);
-      }
-      ctx.pendingEvents.push({
-        event: {
-          kind: "kill",
-          killerId: attacker ? attackerId : "",
-          killerName: attacker?.name ?? "",
-          killerColor: attacker?.color ?? "",
-          victimId: id,
-          victimName: player.name,
-          victimColor: player.color,
-        },
-      });
-      lastAttackerByVictim.delete(id);
-
-      let hasFleet = false;
-      for (const u of state.units.values()) {
-        if (u.ownerId === id && !u.wreckageId) {
-          hasFleet = true;
-          break;
-        }
-      }
-      lightFuse(state, ctx, player, shipWorth(state, id));
-      const lost = [...state.modules.values()].filter((m) => m.ownerId === id);
-      const loot = player.credits + salvageValue(lost);
-      for (const m of lost) removeModule(state, m, bodyRefs, phys, ctx);
-      // A pilot's own core is the prize for killing them, if there was a ship
-      // around it; crashing into a rock gives nothing away. One they had captured is always lost with the ship.
-      const core = player.hasCore || (!!attacker && !isPirate(id) && player.invested >= CORE_DROP_WORTH);
-      player.hasCore = false;
-      if (loot > 0 || hasFleet || core) {
-        const wid = dropWreckage(state, ctx, player, player.x, player.y, loot, 0, core).id;
-        player.credits = 0;
-        for (const u of state.units.values()) {
-          if (u.ownerId === id && !u.wreckageId) {
-            u.wreckageId = wid;
-            // Drones that were inside spill out around the wreck.
-            if (u.docked) {
-              const angle = Math.random() * Math.PI * 2;
-              undock(u, player.x + Math.cos(angle) * SPILL_RADIUS, player.y + Math.sin(angle) * SPILL_RADIUS, bodyRefs);
-            } else if (isLateHome(u)) {
-              const ref = bodyRefs.get(u.id);
-              if (ref) setSolid(ref.body, true);
-              u.returnSeconds = 0;
-            }
-            u.returning = false;
-            u.targetId = "";
-          }
-        }
-      }
-      scatterCores(state, ctx, player);
-      player.supplyUsed = 0;
-      player.ownedUnitCount = 0;
-      // Clear designated focus so respawn starts on auto-acquire — the
-      // target the player chose pre-death is almost certainly no longer
-      // relevant (and even if alive, units freshly orphaned have no
-      // owner to read focus from until the player respawns).
-      player.focusTargetId = "";
-    }
-
-    if (!pendingRespawnSet.has(id)) continue;
-    pendingRespawnSet.delete(id);
-    ctx.deathsHandled.delete(id);
-
-    const { x: sx, y: sy } = openSpawnPoint(state);
-    ref.body.setTranslation({ x: sx, y: sy }, true);
-    ref.body.setLinvel({ x: 0, y: 0 }, true);
-    player.x = sx;
-    player.y = sy;
-    player.rotation = player.lastRotation = 0;
-    setBodyRotation(ref.body, 0);
-    player.hp = PLAYER_MAX_HP;
-    player.shield = 0;
-    player.maxShield = 0;
-    player.deathCount++;
-    // Reset spawn invuln on each respawn so the player has time to fly
-    // build before taking hits.
-    player.invulnerableUntil = state.serverTime + SPAWN_INVULN_MS;
-    player.credits = STARTING_CREDITS + (ctx.owed.get(id) ?? 0);
-    ctx.owed.delete(id);
-    player.invested = 0;
-    respawnedIds.push(id);
+/** The first tick of a ship being dead: the kill is told, its parts and
+ *  minerals go into a wreck, and its drones are left around it. */
+function shipDestroyed(
+  state: ArenaState,
+  player: Player,
+  bodyRefs: Map<string, BodyRef>,
+  phys: PhysicsWorld,
+  ctx: SimContext,
+) {
+  const { lastAttackerByVictim } = ctx;
+  const id = player.id;
+  // Kill event for the toast feed and the victim's death screen.
+  // Empty killerId/Name/Color = environmental death (perimeter wall,
+  // asteroid impact): the client renders it without a
+  // killer name.
+  const attackerId = lastAttackerByVictim.get(id) ?? "";
+  const attacker = attackerId && attackerId !== id ? state.players.get(attackerId) : null;
+  if (attacker) {
+    ctx.killsByPlayer.set(attackerId, (ctx.killsByPlayer.get(attackerId) ?? 0) + 1);
   }
+  ctx.pendingEvents.push({
+    event: {
+      kind: "kill",
+      killerId: attacker ? attackerId : "",
+      killerName: attacker?.name ?? "",
+      killerColor: attacker?.color ?? "",
+      victimId: id,
+      victimName: player.name,
+      victimColor: player.color,
+    },
+  });
+  lastAttackerByVictim.delete(id);
 
-  // Stale-focus sweep: a designated target may have died, been
-  // recycled, or mined out this tick. Once its id no longer resolves to
-  // anything, drop the focus so client UI and behavior fall back to
-  // auto-acquire on the next AI pass. Cheap — N players × O(1) lookup.
+  let hasFleet = false;
+  for (const u of state.units.values()) {
+    if (u.ownerId === id && !u.wreckageId) {
+      hasFleet = true;
+      break;
+    }
+  }
+  lightFuse(state, ctx, player, shipWorth(state, id));
+  const lost = [...state.modules.values()].filter((m) => m.ownerId === id);
+  const loot = player.credits + salvageValue(lost);
+  for (const m of lost) removeModule(state, m, bodyRefs, phys, ctx);
+  // A pilot's own core is the prize for killing them, if there was a ship
+  // around it; crashing into a rock gives nothing away. One they had captured is always lost with the ship.
+  const core = player.hasCore || (!!attacker && !isPirate(id) && player.invested >= CORE_DROP_WORTH);
+  player.hasCore = false;
+  if (loot > 0 || hasFleet || core) {
+    const wid = dropWreckage(state, ctx, player, player.x, player.y, loot, 0, core).id;
+    player.credits = 0;
+    for (const u of state.units.values()) {
+      if (u.ownerId === id && !u.wreckageId) {
+        u.wreckageId = wid;
+        // Drones that were inside spill out around the wreck.
+        if (u.docked) {
+          const angle = Math.random() * Math.PI * 2;
+          undock(u, player.x + Math.cos(angle) * SPILL_RADIUS, player.y + Math.sin(angle) * SPILL_RADIUS, bodyRefs);
+        } else if (isLateHome(u)) {
+          const ref = bodyRefs.get(u.id);
+          if (ref) setSolid(ref.body, true);
+          u.returnSeconds = 0;
+        }
+        u.returning = false;
+        u.targetId = "";
+      }
+    }
+  }
+  scatterCores(state, ctx, player);
+  player.supplyUsed = 0;
+  player.ownedUnitCount = 0;
+  // Clear designated focus so respawn starts on auto-acquire — the
+  // target the player chose pre-death is almost certainly no longer
+  // relevant (and even if alive, units freshly orphaned have no
+  // owner to read focus from until the player respawns).
+  player.focusTargetId = "";
+}
+
+/** Put a dead pilot back in a starting ship, somewhere open. */
+function respawn(state: ArenaState, player: Player, ref: BodyRef, ctx: SimContext) {
+  const { x: sx, y: sy } = openSpawnPoint(state);
+  ref.body.setTranslation({ x: sx, y: sy }, true);
+  ref.body.setLinvel({ x: 0, y: 0 }, true);
+  player.x = sx;
+  player.y = sy;
+  player.rotation = player.lastRotation = 0;
+  setBodyRotation(ref.body, 0);
+  player.hp = PLAYER_MAX_HP;
+  player.shield = 0;
+  player.maxShield = 0;
+  player.deathCount++;
+  // Reset spawn invuln on each respawn so the player has time to fly
+  // build before taking hits.
+  player.invulnerableUntil = state.serverTime + SPAWN_INVULN_MS;
+  player.credits = STARTING_CREDITS + (ctx.owed.get(player.id) ?? 0);
+  ctx.owed.delete(player.id);
+  player.invested = 0;
+}
+
+/** Stale-focus sweep: a designated target may have died, been recycled, or
+ *  mined out this tick. Once its id no longer resolves to anything, drop the
+ *  focus so client UI and behavior fall back to auto-acquire on the next AI
+ *  pass. Cheap — N players × O(1) lookup. */
+function dropStaleFocus(state: ArenaState) {
   for (const player of state.players.values()) {
     if (!player.focusTargetId) continue;
     const combatant = lookupCombatant(state, player.focusTargetId);
@@ -1515,6 +1551,4 @@ function cullAndRespawn(
     if (asteroid && asteroid.hp > 0) continue;
     player.focusTargetId = "";
   }
-
-  return { respawnedIds, culledAsteroidIds, events: ctx.pendingEvents };
 }
