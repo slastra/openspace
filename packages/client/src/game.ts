@@ -60,6 +60,7 @@ import { Renderer } from "./render/renderer.js";
 import { InputState } from "./input.js";
 import { createAllies } from "./allies.js";
 import { createModuleRemovals } from "./module-removals.js";
+import { type Reward, mergeRewards } from "./rewards.js";
 import { NetClient } from "./net/client.js";
 import { LocalPlayer, RemotePlayer, spawnInvulnAlpha } from "./entities/players.js";
 import { Unit, renderUnits } from "./entities/units.js";
@@ -609,6 +610,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
     for (const r of removals) if (!leftView(r.x, r.y)) r.show();
     removals.length = 0;
   }
+
+  /** What destroyed parts paid since the last frame. */
+  const partRewards: Reward[] = [];
 
   const leaving = createModuleRemovals({
     net,
@@ -1274,7 +1278,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
           victimColor: event.victimColor,
           reward: event.reward,
         });
-        effects.add(createCreditPopup(event.x, event.y, event.reward));
+        partRewards.push({ x: event.x, y: event.y, amount: event.reward });
       } else if (event.kind === "core-used") {
         const own = event.playerId === net.sessionId;
         const r = remotes.get(event.playerId);
@@ -1392,6 +1396,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
     }
     showRemovals();
     leaving.show();
+    // One sum for the parts that went together, in a crash or a blast.
+    for (const sum of mergeRewards(partRewards, REWARD_MERGE)) {
+      effects.add(createCreditPopup(sum.x, sum.y, sum.amount, sum.count > 1 ? 1.25 : 1));
+    }
+    partRewards.length = 0;
     for (let i = ordered.length - 1; i >= 0; i--) {
       const o = ordered[i]!;
       const built = hulls.of(net.sessionId).some((m) => m.kind === o.kind && m.gx === o.gx && m.gy === o.gy);
@@ -1953,6 +1962,9 @@ const CRASH_LOOKOUT = 250;
 const CRASH_HARDEST = 500;
 /** A gun that can use less of its field than this is as good as walled in. */
 const BLIND_BELOW = 0.08;
+
+/** Rewards for parts destroyed this close together are shown as one sum. */
+const REWARD_MERGE = 110;
 
 /** Told how to take the derelict apart this far from its ends. */
 const NEAR_DERELICT = 350;
