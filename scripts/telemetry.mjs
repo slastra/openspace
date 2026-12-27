@@ -66,6 +66,11 @@ function report(which) {
   const leaves = of(lines, "leave");
   console.log(`VISITS  ${of(lines, "join").length} joined, ${leaves.length} left, longest ${Math.round(max(leaves.map((l) => l.secs)) / 60)} min`);
   console.log(table(leaves.map((l) => [clock(l.t), l.name ?? l.id, `${Math.round(l.secs / 60)} min`, `${l.parts} parts`, `${l.minerals ?? "-"} minerals`])));
+  // Whoever joined and has no leave on record: still playing, or the server stopped under them.
+  const gone = new Set(leaves.map((l) => l.id));
+  const last = lines.at(-1)?.t;
+  const here = of(lines, "join").filter((l) => !gone.has(l.id));
+  if (here.length > 0) console.log(table(here.map((l) => [clock(l.t), l.name ?? l.id, `${Math.round((Date.parse(last) - Date.parse(l.t)) / 60000)} min so far`, "no leave on record"])));
 
   const hellos = of(lines, "client-hello");
   console.log(`\nDEVICES`);
@@ -91,12 +96,15 @@ function report(which) {
   const kills = of(lines, "kill");
   console.log(`\nKILLS  ${kills.length}, ${kills.filter((k) => k.edge).length} by the edge`);
 
+  const jumps = of(lines, "jump");
+  console.log(`\nJUMPS  ${jumps.length}, ${jumps.filter((j) => j.hit).length} into another ship`);
+
   const contacts = of(lines, "contact");
   const secs = contacts.reduce((s, c) => s + c.touch, 0) / 30;
   console.log(`\nCONTACTS  ${contacts.length}, ${Math.round(secs)} s touching in all`);
   const rate = (c) => ((c.a.flips + c.b.flips) * 30) / Math.max(30, c.touch);
-  console.log(table([["when", "ships (parts)", "touch s", "turn flips a/b", "held a/b", "worst jolt a/b", "lurch deg a/b", "flips per s"],
-    ...contacts.slice().sort((x, y) => rate(y) - rate(x)).slice(0, 12).map((c) => [clock(c.t), `${c.a.name} (${c.a.parts}) / ${c.b.name} (${c.b.parts})`, num(c.touch / 30), `${c.a.flips}/${c.b.flips}`, `${c.a.held}/${c.b.held}`, `${num(c.a.hop)}/${num(c.b.hop)}`, `${num(c.a.lurch ?? 0)}/${num(c.b.lurch ?? 0)}`, num(rate(c), 2)])]));
+  console.log(table([["when", "ships (parts)", "touch s", "turn flips a/b", "held a/b", "worst jolt a/b", "lurch deg a/b", "jumps a/b", "flips per s"],
+    ...contacts.slice().sort((x, y) => rate(y) - rate(x)).slice(0, 12).map((c) => [clock(c.t), `${c.a.name} (${c.a.parts}) / ${c.b.name} (${c.b.parts})`, num(c.touch / 30), `${c.a.flips}/${c.b.flips}`, `${c.a.held}/${c.b.held}`, `${num(c.a.hop)}/${num(c.b.hop)}`, `${num(c.a.lurch ?? 0)}/${num(c.b.lurch ?? 0)}`, `${c.a.jumps ?? 0}/${c.b.jumps ?? 0}`, num(rate(c), 2)])]));
 
   const marks = of(lines, "mark");
   console.log(`\nMARKS  ${marks.length} (a pilot pressed F2)`);

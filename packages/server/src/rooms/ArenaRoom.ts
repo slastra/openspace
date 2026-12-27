@@ -727,6 +727,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
 
   override onDispose() {
     this.disposed = true;
+    this.simCtx.probe?.close();
     if (this.loopTimer) clearTimeout(this.loopTimer);
     this.loopTimer = null;
     if (this.physics) disposePhysicsWorld(this.physics);

@@ -136,4 +136,63 @@ describe("the contact probe", () => {
     expect(contact.a.parts).toBeGreaterThanOrEqual(2);
     expect(contact.a.pushed).toBeGreaterThan(0);
   });
+
+  it("tells a jump apart from a jolt", async () => {
+    const { lines, telemetry } = record();
+    const w = await createTestWorld();
+    w.ctx.probe = new ContactProbe(telemetry, (id) => ({ name: id, hull: hullOf(w.ctx, id).modules }));
+    const a = w.addPilot("a", 6000, 6000);
+    const b = w.addPilot("b", 6170, 6000);
+    for (const p of [a, b]) {
+      p.invulnerableUntil = 1e12;
+      for (const gx of [-1, 1]) w.addModule(p.id, "armor", gx, 0);
+    }
+    const run = (t: number, more = {}) => {
+      w.pushInput("a", b.x + 2000, b.y, more);
+      w.pushInput("b", b.x, b.y);
+      w.tick();
+      w.ctx.probe!.endTick(w.ctx.tickIndex);
+      return t;
+    };
+    // Against it for a while, then a jump past it, and on until they have parted.
+    for (let t = 0; t < 60; t++) run(t);
+    for (let t = 0; t < 20; t++) run(t, { charge: true });
+    const before = a.x;
+    run(0, { jump: true });
+    expect(a.x - before).toBeGreaterThan(40);
+    for (let t = 0; t < 90; t++) run(t);
+    const jump = lines.find((l) => l.kind === "jump") as unknown as { id: string; far: number };
+    expect(jump.id).toBe("a");
+    expect(jump.far).toBeGreaterThan(40);
+    const contacts = lines.filter((l) => l.kind === "contact") as unknown as { a: { jumps: number; hop: number } }[];
+    expect(contacts.reduce((n, c) => n + c.a.jumps, 0)).toBe(1);
+    // The jump itself is far more than this: it used to be told as the worst jolt.
+    expect(Math.max(...contacts.map((c) => c.a.hop))).toBeLessThan(30);
+  });
+
+  it("doesn't take the ticks a pair went unsampled for one sudden move", () => {
+    const { lines, telemetry } = record();
+    const probe = new ContactProbe(telemetry, facts);
+    // Steady at 5 a tick, with ten ticks in the middle when they were too far apart to be looked at.
+    for (let t = 0; t < 40; t++) {
+      if (t >= 15 && t < 25) continue;
+      probe.sample(t, ship("a", t * 5, 0), ship("b", 100 + t * 5, 0), true);
+      probe.endTick(t);
+    }
+    probe.close();
+    const contact = lines.find((l) => l.kind === "contact") as unknown as { a: { hop: number } };
+    expect(contact.a.hop).toBe(0);
+  });
+
+  it("writes up what is still going on when the arena closes, and a ship that died as it last was", () => {
+    const { lines, telemetry } = record();
+    let hull = [{ kind: "armor", gx: 1, gy: 0 }, { kind: "armor", gx: 2, gy: 0 }];
+    const probe = new ContactProbe(telemetry, (id) => ({ name: hull.length > 0 ? "Ann" : id, hull }));
+    for (let t = 0; t < 20; t++) probe.sample(t, ship("a", 0, 0), ship("b", 100, 0), true);
+    hull = [];
+    probe.close();
+    const contact = lines.find((l) => l.kind === "contact") as unknown as { over: boolean; a: { name: string; parts: number } };
+    expect(contact.over).toBe(false);
+    expect(contact.a).toMatchObject({ name: "Ann", parts: 2 });
+  });
 });

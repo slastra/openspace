@@ -492,7 +492,8 @@ function runJump(
   player.y = at.y;
   setBodyPosition(ref.body, at.x, at.y);
   for (const m of hull.modules) positionModule(m, player);
-  jumpCrash(state, ctx, player, from);
+  const hit = jumpCrash(state, ctx, player, from);
+  ctx.probe?.jumped(player.id, Math.hypot(at.x - from.x, at.y - from.y), hit);
   shockwave(state, player, hull.radius + JUMP_SHOCK_REACH, bodyRefs);
   return true;
 }

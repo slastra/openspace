@@ -417,7 +417,8 @@ Without it nothing is written. The kinds:
 | `client-perf` | every 15 s of play | fps, slow frames, how far the server corrected the predicted ship, late snapshots (`Reporter`, client `telemetry.ts`) |
 | `client-error` | as they happen, five a visit | what threw and where |
 | `kill`, `core-used` | as they happen | |
-| `contact` | when two ships part, or every 30 s | how long they touched, and for each: turns held back, changes of turn direction (past a degree), the worst jolt, the biggest turn right after one was held |
+| `contact` | when two ships part, every 30 s, or as the arena closes | how long they touched, and for each: turns held back, changes of turn direction (past a degree), the worst jolt, the biggest turn right after one was held, jumps made. A jump, and ticks the pair went unsampled, don't count as a jolt |
+| `jump` | a ship jumps | who, how far, whether it landed in another ship |
 | `contact-trace` | a ship shakes, or a pilot presses F2 | both hulls and every tick of the last five seconds: position, rotation, the rotation asked for, the shove, the steering target |
 | `mark` | a pilot presses F2 | who, where, and how their client was running |
 

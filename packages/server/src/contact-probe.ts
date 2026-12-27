@@ -51,6 +51,14 @@ interface Side {
   /** The biggest turn in one tick right after a turn was held back, still touching, in radians. */
   lurch: number;
   sinceHeld: number;
+  /** Jumps it made while in this contact. A jump isn't a jolt: `skip` keeps it out of `hop`. */
+  jumps: number;
+  skip: number;
+  /** The tick it was last sampled in. */
+  tick: number;
+  /** As last seen with a hull: a ship that died has neither name nor parts to ask for. */
+  name: string;
+  parts: number;
   hop: number;
   pushed: number;
   way: number;
@@ -70,7 +78,7 @@ interface Episode {
   tracedAt: number;
 }
 
-const side = (id: string): Side => ({ id, flips: 0, held: 0, hop: 0, lurch: 0, sinceHeld: Infinity, pushed: 0, way: 0, at: null, moved: null });
+const side = (id: string, name = id, parts = 0): Side => ({ id, name, parts, jumps: 0, skip: 0, tick: -1, flips: 0, held: 0, hop: 0, lurch: 0, sinceHeld: Infinity, pushed: 0, way: 0, at: null, moved: null });
 
 /**
  * Watches ships that are touching, to find out afterwards why contact looked
@@ -94,7 +102,7 @@ export class ContactProbe {
     let ep = this.episodes.get(key);
     if (!ep) {
       if (!touching) return;
-      ep = { a: side(a.id), b: side(b.id), from: tick, lastTouch: tick, touch: 0, ticks: 0, flipTicks: [], ring: [], tracedAt: -Infinity };
+      ep = { a: this.side(a.id), b: this.side(b.id), from: tick, lastTouch: tick, touch: 0, ticks: 0, flipTicks: [], ring: [], tracedAt: -Infinity };
       this.episodes.set(key, ep);
     }
     ep.ticks++;
@@ -102,8 +110,8 @@ export class ContactProbe {
       ep.touch++;
       ep.lastTouch = tick;
     }
-    if (this.step(ep.a, a, touching)) ep.flipTicks.push(tick);
-    if (this.step(ep.b, b, touching)) ep.flipTicks.push(tick);
+    if (this.step(ep.a, a, touching, tick)) ep.flipTicks.push(tick);
+    if (this.step(ep.b, b, touching, tick)) ep.flipTicks.push(tick);
     const row = [tick];
     for (const s of [a, b]) row.push(round(s.x), round(s.y), round(s.rotation, 3), round(s.wanted, 3), round(s.pushed, 2), round(s.targetX), round(s.targetY));
     ep.ring.push(row);
@@ -116,11 +124,14 @@ export class ContactProbe {
   }
 
   /** Take in one ship's tick. True if its turn changed direction. */
-  private step(s: Side, now: ProbedShip, touching: boolean): boolean {
+  private step(s: Side, now: ProbedShip, touching: boolean, tick: number): boolean {
     let flipped = false;
     const held = now.wanted !== now.rotation;
     if (held) s.held++;
     s.pushed = Math.max(s.pushed, now.pushed);
+    // Two that drift a little apart aren't sampled for a while: what it did meanwhile isn't one tick's move.
+    if (s.at && s.tick !== tick - 1) Object.assign(s, { at: null, moved: null });
+    s.tick = tick;
     if (s.at) {
       const turn = shortestAngleDelta(s.at.rotation, now.rotation);
       if (touching && s.sinceHeld <= LURCH_TICKS) s.lurch = Math.max(s.lurch, Math.abs(turn));
@@ -132,7 +143,8 @@ export class ContactProbe {
         s.way = way;
       }
       const moved = { x: now.x - s.at.x, y: now.y - s.at.y };
-      if (s.moved) s.hop = Math.max(s.hop, Math.hypot(moved.x - s.moved.x, moved.y - s.moved.y));
+      if (s.skip > 0) s.skip--;
+      else if (s.moved) s.hop = Math.max(s.hop, Math.hypot(moved.x - s.moved.x, moved.y - s.moved.y));
       s.moved = moved;
     }
     s.at = { x: now.x, y: now.y, rotation: now.rotation };
@@ -147,7 +159,7 @@ export class ContactProbe {
       if (!over && ep.ticks < SUMMARY_TICKS) continue;
       if (ep.touch >= MIN_TOUCH_TICKS) this.summary(ep, over);
       if (over) this.episodes.delete(key);
-      else Object.assign(ep, { a: { ...side(ep.a.id), at: ep.a.at, moved: ep.a.moved, way: ep.a.way }, b: { ...side(ep.b.id), at: ep.b.at, moved: ep.b.moved, way: ep.b.way }, touch: 0, ticks: 0 });
+      else Object.assign(ep, { a: this.again(ep.a), b: this.again(ep.b), touch: 0, ticks: 0 });
     }
   }
 
@@ -162,9 +174,47 @@ export class ContactProbe {
     return traced;
   }
 
+  /** A ship jumped `far`, into another ship or not. Its contacts don't count the jump as a jolt. */
+  jumped(id: string, far: number, hit: boolean) {
+    this.telemetry.log("jump", { id, name: this.facts(id).name, far: round(far), hit });
+    for (const ep of this.episodes.values()) {
+      for (const s of [ep.a, ep.b]) {
+        if (s.id !== id) continue;
+        s.jumps++;
+        // This tick's move and the next one's are both measured against the jump.
+        s.skip = 2;
+      }
+    }
+  }
+
+  /** The arena is closing: write up the contacts still going on. */
+  close() {
+    for (const ep of this.episodes.values()) if (ep.touch >= MIN_TOUCH_TICKS) this.summary(ep, false);
+    this.episodes.clear();
+  }
+
+  private side(id: string): Side {
+    const { name, hull } = this.facts(id);
+    return side(id, name, hull.length);
+  }
+
+  /** The same ship in the same contact, counted from nothing again. */
+  private again(s: Side): Side {
+    return { ...side(s.id, s.name, s.parts), at: s.at, moved: s.moved, way: s.way, skip: s.skip, tick: s.tick };
+  }
+
   private summary(ep: Episode, over: boolean) {
-    const tell = (s: Side) => ({ id: s.id, name: this.facts(s.id).name, parts: this.facts(s.id).hull.length, flips: s.flips, held: s.held, hop: round(s.hop), lurch: round((s.lurch * 180) / Math.PI), pushed: round(s.pushed) });
+    const tell = (s: Side) => {
+      const { name, hull } = this.facts(s.id);
+      // A ship that has died since is told as it last was.
+      if (hull.length > 0) Object.assign(s, { name, parts: hull.length });
+      return this.told(s);
+    };
     this.telemetry.log("contact", { ticks: ep.ticks, touch: ep.touch, over, a: tell(ep.a), b: tell(ep.b) });
+  }
+
+  private told(s: Side) {
+    return ({ id: s.id, name: s.name, parts: s.parts, jumps: s.jumps, flips: s.flips, held: s.held, hop: round(s.hop), lurch: round((s.lurch * 180) / Math.PI), pushed: round(s.pushed) });
   }
 
   private trace(ep: Episode, tick: number, why: string) {
