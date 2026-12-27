@@ -43,6 +43,23 @@
   const ALL: ReadonlyArray<ReadonlyArray<{ title: string; keys: Keys }>> = [
     [
       {
+        title: "Build",
+        keys: [
+          ["[Q]", "Hull"],
+          ["[W]", "Armor"],
+          ["[E]", "Turret"],
+          ["[R]", "Drone bay"],
+          ["[T]", "Medbay"],
+          ["[Y]", "Engine"],
+          ["[U]", "Cannon"],
+          ["[O]", "Shield"],
+          ["[X]", "Recycle"],
+          ["[Esc]", "Cancel"],
+        ],
+      },
+    ],
+    [
+      {
         title: "Fly",
         keys: [
           ["[Mouse]", "Steer"],
@@ -64,23 +81,6 @@
         keys: [
           ["[J]", "Join who asks"],
           ["[K]", "Decline"],
-        ],
-      },
-    ],
-    [
-      {
-        title: "Build",
-        keys: [
-          ["[Q]", "Hull"],
-          ["[W]", "Armor"],
-          ["[E]", "Turret"],
-          ["[R]", "Drone bay"],
-          ["[T]", "Medbay"],
-          ["[Y]", "Engine"],
-          ["[U]", "Cannon"],
-          ["[O]", "Shield"],
-          ["[X]", "Recycle"],
-          ["[Esc]", "Cancel"],
         ],
       },
     ],
@@ -357,7 +357,7 @@
   }
   .all {
     --key: 20px;
-    grid-template-columns: 1.2fr 1fr 1fr;
+    grid-template-columns: 1.1fr 1.1fr 1fr;
   }
   .col {
     display: flex;
@@ -399,9 +399,6 @@
     min-width: 32px;
     font-size: 11px;
     color: var(--text-dim);
-  }
-  .col:first-child .keys {
-    min-width: 30px;
   }
   .col:last-child .keys {
     min-width: 54px;
@@ -455,8 +452,13 @@
     .all {
       grid-template-columns: 1fr 1fr;
     }
-    .col:first-child {
+    /* Flying first, across both columns of keys to build and launch with. */
+    .col:nth-child(2) {
       grid-column: 1 / -1;
+      order: -1;
+    }
+    .col:nth-child(2) .group {
+      padding-left: var(--pad);
     }
   }
   /* Landscape phones: all of it on one screen, the help in two columns. */
