@@ -182,6 +182,10 @@ with the hull.
   turret, everything else is fired over. A cannon is blocked by every part but a
   shield generator. It fires to the side in `Module.facing`, set when it is built or
   later with `turn-gun`, which starts its cooldown over.
+- **Bounty** (`server/src/bounty.ts`): a `wanted` event goes to everyone when it
+  starts, every `BOUNTY_REPORT_TICKS` while it stands, and when it ends. `pirates.ts`
+  sends one hunter at a time (`pickHunter`).
+- **Scrapping drones**: `scrap-drone` names a kind, and `scrapDrone` picks which.
 - **Construction**: a new module does nothing until its `buildSeconds` are
   up, and its HP climbs from 10%. It does hold the hull together and count
   as weight. Recycling it before then refunds it in full. Destroying an

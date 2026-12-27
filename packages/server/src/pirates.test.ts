@@ -22,7 +22,7 @@ import { hullOf, setModuleLevel } from "./simulation.js";
 import { nearestPart } from "./wreckage.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
-function hire(w: TestWorld, derelict: Player | null = null) {
+function hire(w: TestWorld, derelict: Player | null = null, wanted: () => Player | null = () => null) {
   const heard: string[] = [];
   const pirates = new Pirates({
     state: w.state,
@@ -39,6 +39,8 @@ function hire(w: TestWorld, derelict: Player | null = null) {
     derelict: () => derelict,
     nearestPart: (shipId, to) => nearestPart(w.state, w.ctx, shipId, to),
     tell: (id, e) => heard.push(`${id}:${e.kind}`),
+    wanted,
+    provoke: (pirateId, pilotId) => provoke(w.state, w.ctx, pirateId, pilotId),
   });
   const run = (seconds: number) => {
     for (let i = 0; i < seconds * 30; i++) {
@@ -48,6 +50,27 @@ function hire(w: TestWorld, derelict: Player | null = null) {
   };
   return { pirates, heard, run };
 }
+
+describe("a bounty hunter", () => {
+  it("goes for the pilot with the bounty after a while, though nobody provoked it", async () => {
+    const w = await createTestWorld();
+    const mark = w.addPlayer("a", 6000, 6000);
+    mark.maxHp = mark.hp = 60_000;
+    let wanted: Player | null = null;
+    const { pirates, heard, run } = hire(w, null, () => wanted);
+    pirates.spawn(90, PIRATE_STYLES[0]!, { x: 9500, y: 6000 });
+    run(50);
+    expect(heard).toEqual([]);
+    wanted = mark;
+    run(40);
+    expect(heard).toEqual([]);
+    run(35);
+    expect(heard).toContain("a:hunted");
+    // One at a time, whichever was nearest.
+    expect([...w.state.players.values()].filter((p) => p.foes === "a")).toHaveLength(1);
+    expect(mark.hp).toBeLessThan(mark.maxHp);
+  });
+});
 
 describe("designPirate", () => {
   it("builds a legal ship within budget at every size", () => {
@@ -170,7 +193,7 @@ describe("Pirates", () => {
     run(8);
     expect(foe.crashCount).toBe(0); // disarmed, but nobody has touched it
     provoke(w.state, w.ctx, id, "a");
-    run(12);
+    run(24); // time for another go: now and then a hit counts for nothing
     expect(heard.filter((h) => h === "a:hunted").length).toBeGreaterThan(0);
     expect(foe.crashCount).toBeGreaterThan(1); // and it comes back for more
     expect([...w.state.modules.values()].some((m) => m.ownerId === "a" && m.hp < m.maxHp) || me.hp < me.maxHp).toBe(true);

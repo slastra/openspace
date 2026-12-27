@@ -122,6 +122,9 @@ export const MINER: UnitKindMeta = {
   formationTier: 2,
 };
 
+/** Share of its cost a drone pays back when its pilot scraps it unhurt. */
+export const DRONE_SCRAP_SHARE = 0.5;
+
 /**
  * Laser drone — expensive glass cannon. Stands off at `abilityRange` and
  * fires a beam every `abilityCooldownSeconds` for `abilityDamage`. Fragile

@@ -43,7 +43,7 @@ export function kindInfo(kind: string): KindInfo {
     if (u.cargo) stats.push(["Carries", fmt(u.cargo)]);
     if (u.repairHps) stats.push(["Heal/s", fmt(u.repairHps)]);
     if (u.shieldGrant) stats.push(["Shield", fmt(u.shieldGrant)]);
-    return { blurb, stats };
+    return { blurb: `${blurb} Shift and its key scraps one for up to half its cost.`, stats };
   }
   const s = MODULE_KIND_META[kind];
   if (!s) return { blurb, stats: [] };

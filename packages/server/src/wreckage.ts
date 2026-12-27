@@ -84,6 +84,7 @@ export function claimWreckages(
     const takenSlots = ownerSlotIndexes(state, claimerId);
     for (const u of state.units.values()) {
       if (u.wreckageId !== wid) continue;
+      if (u.ownerId !== claimerId) u.captured = true;
       u.ownerId = claimerId;
       u.wreckageId = "";
       // Renumber into the claimer's sequence; the old owner's indexes

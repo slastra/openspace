@@ -37,6 +37,7 @@ import {
   hullReaches,
   RecycleModuleMessage,
   TurnGunMessage,
+  ScrapDroneMessage,
   isFixedGun,
   UpgradeModuleMessage,
   UpgradeCoreMessage,
@@ -95,6 +96,7 @@ import {
   upgradeCore,
   upgradeModule,
   turnGun,
+  scrapDrone,
   isFacing,
   setModuleLevel,
   useCore,
@@ -103,6 +105,8 @@ import {
 } from "../simulation.js";
 import { dropWreckage, nearestPart } from "../wreckage.js";
 import { createTickGrids } from "../spatial.js";
+import { provoke } from "../grudges.js";
+import { Bounty } from "../bounty.js";
 import { Alliances } from "../alliances.js";
 import { Derelict } from "../derelict.js";
 import { Pirates } from "../pirates.js";
@@ -204,6 +208,11 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     announce: (event) => this.broadcast("event", event),
   });
 
+  private bounty = new Bounty({
+    state: this.state,
+    announce: (event) => this.broadcast("event", event),
+  });
+
   private pirates = new Pirates({
     state: this.state,
     hullOf: (id) => hullOf(this.simCtx, id),
@@ -220,6 +229,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     stowCores: (id, count) => void this.simCtx.extraCores.set(id, count),
     derelict: () => this.derelict.ship,
     nearestPart: (shipId, to) => nearestPart(this.state, this.simCtx, shipId, to),
+    wanted: () => this.bounty.wanted,
+    provoke: (pirateId, pilotId) => provoke(this.state, this.simCtx, pirateId, pilotId),
     tell: (playerId, event) => this.clients.find((c) => c.sessionId === playerId)?.send("event", event),
   });
 
@@ -273,6 +284,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       player.invested += meta.cost;
       player.supplyUsed += meta.supplyCost;
       this.spawnUnit(client.sessionId, kind, player.x, player.y);
+    });
+
+    this.onMessage<ScrapDroneMessage>("scrap-drone", (client, payload) => {
+      if (!payload || !isKnownKind(payload.kind)) return;
+      const refund = scrapDrone(this.state, this.bodyRefs, this.physics, this.simCtx, client.sessionId, payload.kind);
+      if (refund !== null) client.send("event", { kind: "scrapped" as const, unitKind: payload.kind, refund });
     });
 
     this.onMessage<BuildModuleMessage>("build-module", (client, payload) => {
@@ -707,6 +724,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         }
       }
     }
+    this.bounty.update(result.events.map((e) => e.event));
   }
 
   /**

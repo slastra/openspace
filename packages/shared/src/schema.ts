@@ -150,6 +150,8 @@ export const Unit = schema(
     idleSeconds: t.number().noSync().default(0),
     /** Server-only. Over the supply cap: stays docked until there is room. */
     grounded: t.boolean().noSync().default(false),
+    /** Server-only. Claimed from a wreck rather than paid for. */
+    captured: t.boolean().noSync().default(false),
   },
   "Unit",
 );

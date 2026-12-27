@@ -10,6 +10,7 @@ interface Icon {
  *  license), but for Jump and Recycle, which are the game's own. */
 export const ICONS: Record<string, Icon> = {
   Space: { name: "Space", key: true, paths: ["M22 17v1c0 .5-.5 1-1 1H3c-.5 0-1-.5-1-1v-1"] },
+  Shift: { name: "Shift", key: true, paths: ["M9 18v-6H5l7-7 7 7h-4v6H9z"] },
   Enter: { name: "Enter", key: true, paths: ["M20 4v7a4 4 0 0 1-4 4H4", "m9 10-5 5 5 5"] },
   Mouse: {
     name: "Mouse",

@@ -95,6 +95,7 @@
           ["[F]", "Laser"],
           ["[G]", "Repair"],
           ["[H]", "Shielder"],
+          ["[Shift]", "+ key: scrap"],
         ],
       },
       {

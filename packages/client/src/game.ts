@@ -51,6 +51,7 @@ import {
   type CoreBlastEvent,
   type AllyWhereEvent,
   type DerelictEvent,
+  type WantedEvent,
   INVITE_MS,
   MAX_ALLIANCE,
   TRUCE_MS,
@@ -269,6 +270,19 @@ export function startGame({ renderer, input, net }: GameDeps) {
     ["KeyG", "repair"],
     ["KeyH", "shielder"],
   ];
+  /** Keys whose current press scrapped a drone, so holding them buys none. */
+  const scrapKeys = new Set<string>();
+  // Shift and its key scraps one, and so does the key alone while recycling.
+  for (const [key, kind] of SPAWN_BINDINGS) {
+    input.onKeyTap(key, () => {
+      scrapKeys.delete(key);
+      if (!recycling && !input.isKeyDown("ShiftLeft") && !input.isKeyDown("ShiftRight")) return;
+      scrapKeys.add(key);
+      if (!local || local.hp <= 0) return;
+      if (!hud.unitCounts[kind]) return refuse(`You have no ${kind} drones to scrap.`);
+      net.scrapDrone(kind);
+    });
+  }
   const lastSpawnSentAt = new Map<string, number>();
   /** Spawn keys whose current press has already explained why it's refused. */
   const spawnNoticed = new Set<string>();
@@ -762,6 +776,21 @@ export function startGame({ renderer, input, net }: GameDeps) {
       angle: Math.atan2(y - from.y, x - from.x),
       distance: Math.round(Math.hypot(x - from.x, y - from.y) / 10) * 10,
     };
+  }
+
+  /** The bounty: say when it starts and ends, and keep the map up to date. */
+  function hearWanted(event: WantedEvent) {
+    const { phase, id, name, color, reward, by } = event;
+    const own = id === net.sessionId;
+    const standing = phase === "on" || phase === "here";
+    minimap.wanted = standing ? { x: event.x, y: event.y, own, at: performance.now() } : null;
+    const known = hud.wanted?.id === id;
+    if (!standing) hud.wanted = null;
+    else if (!known || hud.wanted?.reward !== reward) hud.wanted = { id, reward };
+    if (phase === "here") return;
+    hud.pushFeedEntry({ kind: "wanted", phase, own, name, color, reward, by: by && { name: by.id === net.sessionId ? "You" : by.name, color: by.color } });
+    if (phase === "on") sfx.play("alarm");
+    if (phase === "claimed" && by?.id === net.sessionId) effects.add(createCreditPopup(event.x, event.y, reward));
   }
 
   /** Say when the derelict comes and goes, and pass the report on. */
@@ -1326,8 +1355,13 @@ export function startGame({ renderer, input, net }: GameDeps) {
           sfx.play("respawn", at);
         }
       } else if (event.kind === "hunted") {
-        hud.pushFeedEntry({ kind: "hunted", name: event.name, color: event.color, ramming: event.ramming });
+        hud.pushFeedEntry({ kind: "hunted", name: event.name, color: event.color, ramming: event.ramming, bounty: event.bounty });
         sfx.play("alarm");
+      } else if (event.kind === "scrapped") {
+        const name = `${capitalized(event.unitKind)} drone`;
+        hud.pushFeedEntry({ kind: "notice", good: true, text: event.refund > 0 ? `${name} scrapped, +${event.refund} mineral${event.refund === 1 ? "" : "s"}` : `${name} scrapped` });
+      } else if (event.kind === "wanted") {
+        hearWanted(event);
       } else if (event.kind === "boss") {
         minimap.markBoss(event.x, event.y, event.cores);
         if (event.arrived) {
@@ -1369,6 +1403,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         spawnNoticed.delete(key);
         continue;
       }
+      if (scrapKeys.has(key)) continue;
       const last = lastSpawnSentAt.get(key) ?? 0;
       if (now - last < UNIT_SPAWN_COOLDOWN_MS) continue;
       const refusal = spawnRefusal(kind, hud.blocked[kind]);
@@ -1626,8 +1661,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
     const raises = hulls.of(net.sessionId).some((m) => m.kind === placing && m.finished && m.upgradesAt <= 0 && upgradeCost(m) !== null);
     hud.modeHint = recycling
       ? isTouch
-        ? "Recycle · tap a part"
-        : "Recycle · [Click] a part · [Esc] done"
+        ? "Recycle · tap a part or a drone card"
+        : "Recycle · [Click] a part or press a drone's key · [Esc] done"
       : turning
         ? isTouch
           ? "Turn · tap a cannon"

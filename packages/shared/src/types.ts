@@ -35,6 +35,11 @@ export interface BuildModuleMessage {
   facing?: number;
 }
 
+/** Scrap one of your drones of this kind. */
+export interface ScrapDroneMessage {
+  kind: string;
+}
+
 /** Point a cannon to another side of the ship. */
 export interface TurnGunMessage {
   id: string;
@@ -75,7 +80,7 @@ export interface DesignateTargetMessage {
  * Discriminated union on `kind`. Add new event kinds here as features
  * land (killstreaks, etc.).
  */
-export type GameEvent = KillEvent | CoreBlastEvent | EmoteEvent | ModuleKillEvent | CoreUsedEvent | HuntedEvent | BossEvent | DerelictEvent | AllyInvitedEvent | AllyNewsEvent | AllyWhereEvent;
+export type GameEvent = KillEvent | CoreBlastEvent | EmoteEvent | ModuleKillEvent | CoreUsedEvent | HuntedEvent | ScrappedEvent | WantedEvent | BossEvent | DerelictEvent | AllyInvitedEvent | AllyNewsEvent | AllyWhereEvent;
 
 export interface KillEvent {
   kind: "kill";
@@ -138,6 +143,32 @@ export interface HuntedEvent {
   name: string;
   color: string;
   ramming: boolean;
+  /** Nobody provoked it: it wants the bounty on you. */
+  bounty: boolean;
+}
+
+/** Routed PRIVATELY: a drone you asked to scrap is gone. */
+export interface ScrappedEvent {
+  kind: "scrapped";
+  unitKind: string;
+  refund: number;
+}
+
+/** The bounty on the pilot who is far ahead. Sent to everyone when it starts
+ *  and ends, and every few seconds in between with where they are by then. */
+export interface WantedEvent {
+  kind: "wanted";
+  /** "on" is only the first report. "over": they fell back, left or crashed. */
+  phase: "on" | "here" | "claimed" | "over";
+  id: string;
+  name: string;
+  color: string;
+  x: number;
+  y: number;
+  /** Minerals for whoever destroys them. */
+  reward: number;
+  /** Who did, once claimed. */
+  by: { id: string; name: string; color: string } | null;
 }
 
 /** Where the Dreadnought is. Sent to every pilot when it arrives and every

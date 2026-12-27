@@ -85,6 +85,10 @@
         {#if entry.ramming}
           <span class="name" style="color: {entry.color}">{entry.name}</span>
           <span>has no weapons left and is going to ram you</span>
+        {:else if entry.bounty}
+          <span>A</span>
+          <span class="name" style="color: {entry.color}">{entry.name}</span>
+          <span>is after your bounty</span>
         {:else}
           <span>You provoked a</span>
           <span class="name" style="color: {entry.color}">{entry.name}</span>
@@ -93,6 +97,26 @@
         <span>A</span>
         <span class="name" style="color: {entry.color}">{entry.name}</span>
         <span>has arrived with {entry.cores === 1 ? "a core" : `${entry.cores} cores`} aboard. It's marked on your map</span>
+      {:else if entry.kind === "wanted"}
+        {#if entry.phase === "claimed" && entry.by}
+          <span class="name" style="color: {entry.by.color}">{entry.by.name}</span>
+          <span>collected the bounty on</span>
+          {#if entry.own}<span>you</span>{:else}<span class="name" style="color: {entry.color}">{entry.name}</span>{/if}
+          <span class="reward">+{entry.reward}</span>
+        {:else if entry.own}
+          <span>
+            {entry.phase === "on"
+              ? `Your ship is by far the biggest. There's a bounty of ${entry.reward} on you, and everyone can see you on the map`
+              : "The bounty on you is off"}
+          </span>
+        {:else if entry.phase === "on"}
+          <span class="name" style="color: {entry.color}">{entry.name}</span>
+          <span>has by far the biggest ship. Destroy it for {entry.reward} minerals. It's marked on your map</span>
+        {:else}
+          <span>The bounty on</span>
+          <span class="name" style="color: {entry.color}">{entry.name}</span>
+          <span>is off</span>
+        {/if}
       {:else if entry.kind === "notice"}
         <span>{entry.text}</span>
       {/if}

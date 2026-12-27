@@ -17,6 +17,7 @@ rendering, Colyseus state sync, Svelte 5 HUD.
 | **Left-click** | Focus a target: attack drones go after the picked enemy, miners the picked asteroid, within 900u of your ship. Click empty space to clear. |
 | **Space** (hold) | Charge a space jump toward the cursor and call your drones in. Release to jump |
 | **A / S / D / F / G / H** | Buy a rammer / miner / gunner / laser / repair / shielder drone |
+| **Shift + A / S / D / F / G / H** | Scrap one of those drones for up to half its cost, a grounded or hurt one first. Works without Shift in recycle mode. Captured ones pay nothing |
 | **Q / W / E / R / T / Y / U / O** | Toggle hull / armor / turret / bay / medbay / engine / cannon / shield generator placement (click a cell next to your ship, or drag across several; anything but hull also goes straight onto a hull piece and replaces it) |
 | **V** | Turn a cannon: the one you are placing, or click those you have |
 | **X** | Recycle mode: click a module for a partial refund (full refund while it's still being built) |
@@ -100,6 +101,11 @@ near an asteroid, and spend what they bring in on modules and drones.
 - **Cannons need a clear path**, past everything but a shield generator. They can
   face any side of the ship: press V while placing one, or V and click one you have.
   Turning it makes it load again.
+- **Being far ahead has a price.** A ship worth 600 minerals and half again as
+  much as any outside its alliance gets a bounty. Everyone's map shows where it was
+  every few seconds, and whoever destroys it collects: 100 minerals, and 40
+  more for each minute it has led, up to 400. Its allies can't collect. After a while a pirate comes for it
+  too.
 - **Ramming works.** Damage goes by speed, and the lighter ship takes more of
   it. An armored bow takes half and hits harder. Scraping past is harmless.
 - **Sections break off.** Destroy a connector and everything beyond it

@@ -24,6 +24,8 @@ const MIN_RENDER_INTERVAL_MS = 100;
 const STREAK_MS = 900;
 /** Without a fresh report for this long, the Dreadnought is gone. */
 const BOSS_STALE_MS = 5000;
+/** The same for the pilot with the bounty, reported every three seconds. */
+const WANTED_STALE_MS = 8000;
 
 /**
  * Bottom-right minimap, pinned to screen space (on app.stage, not the
@@ -83,6 +85,9 @@ export class Minimap {
 
   /** The living ones, wherever they are. */
   allies: readonly { x: number; y: number; color: string }[] = [];
+
+  /** Where the pilot with the bounty was last reported. */
+  wanted: { x: number; y: number; own: boolean; at: number } | null = null;
 
   /** Note where the Dreadnought was just reported. */
   markBoss(x: number, y: number, cores: number) {
@@ -168,6 +173,20 @@ export class Minimap {
       const size = 2 + this.boss.cores * 0.5;
       d.circle(bx, by, size + 2.5 + pulse * 2.5).stroke({ color: VAGUE.rose, width: 1.25, alpha: 0.9 - pulse * 0.4 });
       d.circle(bx, by, size).fill({ color: VAGUE.rose });
+    }
+
+    if (this.wanted && now - this.wanted.at < WANTED_STALE_MS) {
+      const own = this.wanted.own && local ? local.prediction.position : this.wanted;
+      const x = mx(own.x);
+      const y = my(own.y);
+      // Sights on them: it closes in with each report, and stays put between.
+      const r = 5.5 + 5 * Math.max(0, 1 - (now - this.wanted.at) / 350);
+      d.circle(x, y, r).stroke({ color: INK.mineral, width: 1.25 });
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        d.moveTo(x + dx * (r - 2), y + dy * (r - 2)).lineTo(x + dx * (r + 3), y + dy * (r + 3));
+      }
+      d.stroke({ color: INK.mineral, width: 1.25 });
+      if (!this.wanted.own) d.circle(x, y, 1.5).fill({ color: INK.mineral });
     }
 
     // Camera view rectangle.

@@ -68,6 +68,10 @@ export interface PirateHost {
   /** The part of that ship nearest to a point. */
   nearestPart(shipId: string, to: Point): string;
   tell(playerId: string, event: GameEvent): void;
+  /** The pilot with a bounty on them, if any (bounty.ts). */
+  wanted(): Player | null;
+  /** Set a pirate on a pilot, as if they had hurt it. */
+  provoke(pirateId: string, pilotId: string): void;
 }
 
 /** How a design likes to fight. */
@@ -253,6 +257,12 @@ const CLAIMANT_THROTTLE = 0.3;
 const LEAVE_SHARE = 0.6;
 /** A pirate this near the derelict may go for it. */
 const CLAIM_RANGE = 9000;
+/** A bounty stands this long before a pirate wants it, and after one has
+ *  failed it is this long until the next. */
+const HUNT_AFTER_SECONDS = 45;
+const HUNT_AGAIN_SECONDS = 90;
+/** The hunter opens fire from this far on. */
+const HUNT_SIGHT = 2200;
 /** Clear space pirates like to keep between each other's hulls, */
 const PACK_SPACING = 160;
 /** and between theirs and a rock. */
@@ -294,6 +304,11 @@ const POLITE_SPACING = 220;
 /** A pirate with nothing left to shoot rams. After a hit it backs off this
  *  long for another run-up. */
 const RUN_UP_SECONDS = 1.6;
+/** So does one that only leans on its prey for this many ticks: hulls this
+ *  near each other, closing no faster than this. */
+const LEANING_TICKS = 15;
+const LEANING_GAP = 25;
+const LEANING_SPEED = 40;
 /** One that gets no farther than this in STUCK_SECONDS is wedged, between its
  *  prey and a rock say, and pulls back before coming in again. */
 const STUCK_DISTANCE = 14;
@@ -354,6 +369,10 @@ interface Brain {
   /** Backing off for another run at its prey until then. */
   runUpUntil: number;
   crashesSeen: number;
+  /** Ticks it has leaned on its prey without hitting it. */
+  leaning: number;
+  /** How far off its prey was a tick ago. */
+  apart: number;
   aimUntil: number;
   /** Where it was when it last got anywhere, and when. */
   anchor: Point;
@@ -534,6 +553,10 @@ export class Pirates {
   private bossCores = 1;
   /** The one that has gone to take the derelict apart. */
   private claimantId = "";
+  /** The pilot with the bounty, the pirate after them, and when to send one. */
+  private hunted = "";
+  private hunterId = "";
+  private nextHuntAt = 0;
   private tick = 0;
 
   constructor(
@@ -576,6 +599,7 @@ export class Pirates {
 
     this.runBoss(pilots, now);
     this.pickClaimant();
+    this.pickHunter(now);
 
     for (const brain of [...this.brains.values()]) {
       const ship = state.players.get(brain.id);
@@ -590,7 +614,7 @@ export class Pirates {
         continue;
       }
       const near = nearest(ship, pilots);
-      if (near.distance > LEASH_RANGE && !brain.post && brain.id !== this.claimantId) {
+      if (near.distance > LEASH_RANGE && !brain.post && brain.id !== this.claimantId && brain.id !== this.hunterId) {
         brain.lonelySince ||= now;
         if (now - brain.lonelySince > LEASH_SECONDS * 1000) {
           this.remove(brain.id);
@@ -630,6 +654,33 @@ export class Pirates {
     brain.hasMiners = true;
     claimant.supplyCap += CLAIMANT_MINERS * (UNIT_KIND_META.miner?.supplyCost ?? 1);
     for (let i = 0; i < CLAIMANT_MINERS; i++) this.host.addDrone(claimant, "miner");
+  }
+
+  /** The nearest free pirate goes for the pilot with the bounty. */
+  private pickHunter(now: number) {
+    const mark = this.host.wanted();
+    if (mark?.id !== this.hunted) {
+      this.hunted = mark?.id ?? "";
+      this.hunterId = "";
+      this.nextHuntAt = now + HUNT_AFTER_SECONDS * 1000;
+    }
+    if (!mark) return;
+    if (this.hunterId) {
+      const hunter = this.host.state.players.get(this.hunterId);
+      if (this.brains.has(this.hunterId) && hunter && hunter.hp > 0) return;
+      this.hunterId = "";
+      this.nextHuntAt = now + HUNT_AGAIN_SECONDS * 1000;
+    }
+    if (now < this.nextHuntAt) return;
+    let closest = CLAIM_RANGE;
+    for (const brain of this.brains.values()) {
+      const ship = this.host.state.players.get(brain.id);
+      if (!ship || ship.hp <= 0 || brain.post || brain.sated || brain.preyId || brain.id === this.claimantId) continue;
+      const d = Math.hypot(ship.x - mark.x, ship.y - mark.y);
+      if (d >= closest) continue;
+      closest = d;
+      this.hunterId = brain.id;
+    }
   }
 
   private pilots(): Player[] {
@@ -739,6 +790,8 @@ export class Pirates {
       desperate: false,
       runUpUntil: 0,
       crashesSeen: 0,
+      leaning: 0,
+      apart: 0,
       aimUntil: 0,
       anchor: { ...at },
       anchoredAt: 0,
@@ -787,7 +840,7 @@ export class Pirates {
     const prey = state.players.get(brain.preyId);
     this.takeAim(brain, ship, prey, now);
     if (prey && (brain.preyId !== before || brain.desperate !== wasDesperate)) {
-      this.host.tell(brain.preyId, { kind: "hunted", name: ship.name, color: ship.color, ramming: brain.desperate });
+      this.host.tell(brain.preyId, { kind: "hunted", name: ship.name, color: ship.color, ramming: brain.desperate, bounty: brain.id === this.hunterId && prey.id === this.hunted });
     }
   }
 
@@ -868,6 +921,9 @@ export class Pirates {
       brain.goal = { x: ship.x + ((ship.x - from.x) / d) * 1500, y: ship.y + ((ship.y - from.y) / d) * 1500 };
       return;
     }
+    const mark = brain.id === this.hunterId ? this.host.wanted() : null;
+    // Again and again, or its grudge would cool.
+    if (mark && Math.hypot(mark.x - ship.x, mark.y - ship.y) < HUNT_SIGHT) this.host.provoke(brain.id, mark.id);
     // It stays with the one it is after while they are in reach.
     const inReach = (p: Player) => p.hp > 0 && Math.hypot(p.x - ship.x, p.y - ship.y) < LOSE_RANGE;
     const next = held && foes.includes(held) && inReach(held) ? held : foes.find(inReach);
@@ -878,6 +934,10 @@ export class Pirates {
     }
     brain.preyId = next?.id ?? "";
     if (next) return;
+    if (mark) {
+      brain.goal = { x: mark.x, y: mark.y };
+      return;
+    }
     const wreck = brain.id === this.claimantId ? this.host.derelict() : null;
     if (wreck) {
       // Round it, just clear of its ends.
@@ -938,7 +998,7 @@ export class Pirates {
     const wedged = now < brain.unstickUntil;
     let vx = brain.goal.x - ship.x;
     let vy = brain.goal.y - ship.y;
-    if (prey) {
+    if (prey && target) {
       const dx = prey.x - ship.x;
       const dy = prey.y - ship.y;
       const d = Math.hypot(dx, dy) || 1;
@@ -950,6 +1010,14 @@ export class Pirates {
         brain.crashesSeen = ship.crashCount;
         brain.runUpUntil = now + RUN_UP_SECONDS * 1000;
       }
+      if (brain.desperate && now >= brain.runUpUntil) {
+        // By the distance itself: a ship being pushed along has no speed of its own.
+        const apart = Math.hypot(target.x - ship.x, target.y - ship.y);
+        const near = apart < this.host.hullOf(ship.id).radius + this.host.hullOf(target.id).radius + LEANING_GAP;
+        brain.leaning = near && (brain.apart - apart) / TICK_DT < LEANING_SPEED ? brain.leaning + 1 : 0;
+        brain.apart = apart;
+        if (brain.leaning > LEANING_TICKS) brain.runUpUntil = now + RUN_UP_SECONDS * 1000;
+      } else brain.leaning = 0;
       if (wedged) pull = -1;
       else if (brain.desperate) pull = now < brain.runUpUntil ? -1 : 1;
       else if (now < brain.fleeUntil) pull = -1;
@@ -984,7 +1052,7 @@ export class Pirates {
 
     // A rammer eases off to turn onto its prey and to stay on it, where at
     // full speed it would sail past and have to come round again.
-    let throttle = prey || brain.sated ? 1 : CRUISE;
+    let throttle = prey || brain.sated || brain.id === this.hunterId ? 1 : CRUISE;
     const wreck = brain.id === this.claimantId && !prey ? this.host.derelict() : null;
     if (wreck) throttle = this.isAt(wreck, ship) ? CLAIMANT_THROTTLE : 1;
     if (prey && !wedged && !brain.desperate && brain.style.tactic === "ram" && now >= brain.fleeUntil) {

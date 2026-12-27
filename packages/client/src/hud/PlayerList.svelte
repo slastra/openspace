@@ -62,6 +62,9 @@
           <span class="health" class:low={health < 0.35} style:--at="{Math.round(health * 100)}%"></span>
         {/if}
       </span>
+      {#if hud.wanted?.id === p.id}
+        <span class="bounty" title="Bounty: destroy {p.isLocal ? 'you' : 'them'} for {hud.wanted.reward} minerals">{hud.wanted.reward}</span>
+      {/if}
       {#if p.isDead}
         <span class="dead-mark">✕</span>
       {/if}
@@ -246,6 +249,17 @@
     color: var(--text-strong);
     width: 39px;
     text-align: right;
+  }
+  /* What they are worth, in the color of the mark on the map. */
+  .bounty {
+    flex: none;
+    padding: 0 4px;
+    background: var(--mineral);
+    color: var(--bg);
+    font-family: var(--font-num);
+    font-size: 9px;
+    font-weight: 600;
+    line-height: 13px;
   }
   .dead-mark {
     font-size: 10px;

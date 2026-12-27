@@ -13,6 +13,7 @@ import {
   GameEvent,
   LeaderboardEntry,
   RecycleModuleMessage,
+  ScrapDroneMessage,
   TurnGunMessage,
   UpgradeModuleMessage,
   Player,
@@ -218,6 +219,8 @@ export interface NetClient {
   getLeaderboard(): LeaderboardSnapshot[];
   send(input: PlayerInput): void;
   spawnUnit(kind?: string): void;
+  /** Scrap one of your drones of this kind. */
+  scrapDrone(kind: string): void;
   /** `core`: what a sub core is repaired into. `facing`: where a cannon points. */
   buildModule(kind: string, gx: number, gy: number, core?: CoreType, facing?: number): void;
   /** Point one of your cannons to another side. */
@@ -381,6 +384,10 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
     spawnUnit(kind = "rammer") {
       const msg: SpawnUnitMessage = { kind };
       room.send("spawn-unit", msg);
+    },
+    scrapDrone(kind) {
+      const msg: ScrapDroneMessage = { kind };
+      room.send("scrap-drone", msg);
     },
     buildModule(kind, gx, gy, core, facing) {
       const msg: BuildModuleMessage = { kind, gx, gy, core, facing };

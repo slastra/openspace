@@ -176,6 +176,9 @@ class HudState {
    *  Populated only when `connectionState === "update-available"`. */
   serverBuildInfo = $state<BuildInfo | null>(null);
 
+  /** Who has a bounty on them, and what it pays by now. */
+  wanted = $state<{ id: string; reward: number } | null>(null);
+
   /** What the broken core aboard can be used for, or null without one. */
   core = $state<CoreUses | null>(null);
   /** The type being placed, or whether a core to upgrade is being picked. */
@@ -184,7 +187,9 @@ class HudState {
   pushFeedEntry(entry: FeedEntryInput) {
     // Cast keeps the discriminated union intact — Omit on the union
     // distributes oddly and TypeScript loses the kind narrowing.
-    const next = { ...entry, pushedAt: performance.now() } as FeedEntry;
+    // The feed tells entries apart by their time, and two can come in at once.
+    const pushedAt = Math.max(performance.now(), (this.events[0]?.pushedAt ?? 0) + 0.01);
+    const next = { ...entry, pushedAt } as FeedEntry;
     // Reassign (not mutate) so $state diffs properly.
     const arr = [next, ...this.events];
     if (arr.length > MAX_FEED_ENTRIES) arr.length = MAX_FEED_ENTRIES;
@@ -221,6 +226,7 @@ export type FeedEntry =
   | BountyFeedEntry
   | HuntedFeedEntry
   | BossFeedEntry
+  | WantedFeedEntry
   | NoticeFeedEntry;
 
 /** Input shape for `pushFeedEntry` — same union but without the
@@ -231,6 +237,7 @@ export type FeedEntryInput =
   | Omit<BountyFeedEntry, "pushedAt">
   | Omit<HuntedFeedEntry, "pushedAt">
   | Omit<BossFeedEntry, "pushedAt">
+  | Omit<WantedFeedEntry, "pushedAt">
   | Omit<NoticeFeedEntry, "pushedAt">;
 
 export interface KillFeedEntry {
@@ -271,6 +278,8 @@ export interface HuntedFeedEntry {
   color: string;
   /** Out of weapons, and coming to ram. */
   ramming: boolean;
+  /** It wants the bounty on you. */
+  bounty: boolean;
   pushedAt: number;
 }
 
@@ -280,6 +289,19 @@ export interface BossFeedEntry {
   name: string;
   color: string;
   cores: number;
+  pushedAt: number;
+}
+
+/** The bounty on the pilot who leads has started or ended. */
+export interface WantedFeedEntry {
+  kind: "wanted";
+  phase: "on" | "claimed" | "over";
+  /** It is on you. */
+  own: boolean;
+  name: string;
+  color: string;
+  reward: number;
+  by: { name: string; color: string } | null;
   pushedAt: number;
 }
 
