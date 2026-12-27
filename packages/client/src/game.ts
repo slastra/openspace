@@ -12,7 +12,6 @@ import {
   coreBonus,
   moduleLevel,
   modulePower,
-  SHIELD_REACH,
   moduleWorth,
   upgradeCost,
   withBuilt,
@@ -30,7 +29,6 @@ import {
   isCoreType,
   MAX_CORE_LEVEL,
   MAX_SUB_CORES,
-  moduleRecycleRefund,
   firstCellHit,
   AOI_RADIUS_U,
   salvageValue,
@@ -43,7 +41,6 @@ import {
   hullWeight,
   hullDragFactor,
   LIMP_WEIGHT,
-  type MassPart,
   jumpCooldownTicks,
   isGun,
   isFixedGun,
@@ -62,7 +59,6 @@ import {
   lerp,
   isDerelict,
   isPirate,
-  openField,
   openShare,
   WORLD_HEIGHT,
   WORLD_WIDTH,
@@ -92,6 +88,8 @@ import type { MovingShip } from "./prediction.js";
 import { JUMP_SIGHT, createJumpMarker } from "./render/jump-marker.js";
 import { createDelayedBlast, createDriftingModule } from "./effects/hull-breakup.js";
 import { createBulletPop } from "./effects/bullet-pop.js";
+import { bubbleStop } from "./bubble-stop.js";
+import { FACING_NAMES, blockedNote, costOf, coverNote, gunFields, recycleNote, recycleValue, speedNote, speedPercent, upgradeOffer } from "./build-notes.js";
 import { createEmoteBubble } from "./effects/emote-bubble.js";
 import { createCoreBlast, createCoreFuse, createExplosion } from "./effects/explosion.js";
 import { createBoardingTally, type BoardingTally } from "./effects/boarding-tally.js";
@@ -540,7 +538,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     const ship = shipId === net.sessionId ? local : remotes.get(shipId);
     let end = (ship && ship.hp > 0 && firstCellHit(ship.pose, hulls.of(shipId), from, target)) || target;
     // A bubble over the target stops it at the dome, where it shows.
-    const stop = bubbleStop(units.values(), shipId, from, end);
+    const stop = bubbleStop(domesOf(shipId), from, end);
     if (stop) {
       end = stop;
       const glare = shieldTint(parseHexColor(stop.color));
@@ -553,6 +551,13 @@ export function startGame({ renderer, input, net }: GameDeps) {
     effects.add(createBeam(fx, from.x, from.y, end.x, end.y, color, intensity, power));
     sfx.play("laser", { x: from.x, y: from.y, volume });
     return end;
+  }
+
+  /** The bubbles `side` has up, where they are drawn. */
+  function* domesOf(side: string) {
+    for (const u of units.values()) {
+      if (u.bubbleUp && u.ownerId === side) yield { x: u.view.container.x, y: u.view.container.y, reach: u.reach, color: u.color };
+    }
   }
 
   /** Whether something removed at (x, y) just went out of view: the server
@@ -1888,60 +1893,6 @@ function dependents(hull: readonly Module[], cell: HullCell): Module[] {
   return core ? looseModules(hull.filter((m) => m !== core)) : [];
 }
 
-function costOf(kind: string): number {
-  return MODULE_KIND_META[kind]?.cost ?? 0;
-}
-
-/** Top speed of a ship like this, in percent of a bare core's. */
-function speedPercent(hull: readonly MassPart[]): number {
-  return Math.round(hullDragFactor(hullWeight(hull)) * 100);
-}
-
-/** How building these changes the ship's top speed, once they are done. */
-function speedNote(own: readonly Module[], next: readonly HullPart[]): string {
-  const now = speedPercent(own);
-  const then = speedPercent(withBuilt(own, next));
-  return now === then ? "" : `Speed ${now}% → ${then}%`;
-}
-
-/** What a click on `m` with its own kind in hand would do, for the cursor.
- *  `busy`: nothing for now, and nothing is wrong. */
-function upgradeOffer(m: Module, credits: number): { ok: boolean; busy?: boolean; text: string } {
-  if (!m.finished) return { ok: false, busy: true, text: "Building" };
-  const next = moduleLevel(m) + 1;
-  if (m.upgradesAt > 0) return { ok: false, busy: true, text: `Upgrading to level ${next}` };
-  const price = upgradeCost(m);
-  if (price === null) return { ok: false, text: "Highest level" };
-  if (credits < price) return { ok: false, text: `Level ${next} costs ${price} minerals` };
-  const gain = modulePower({ kind: m.kind, level: next }) / modulePower(m);
-  const what = { turret: "damage", cannon: "damage", saw: "damage", engine: "thrust", bay: "launches", medbay: "healing", shield: "shield", armor: "HP" }[m.kind] ?? "output";
-  return { ok: true, text: `Level ${next} for ${price} · +${Math.round((gain - 1) * 100)}% ${what}` };
-}
-
-/** How many parts the shield generator being placed would cover, the core
- *  included and the generator not. */
-function coverNote(own: readonly Module[], next: readonly HullPart[]): string {
-  const s = next.at(-1);
-  if (!s || !MODULE_KIND_META[s.kind]?.shieldCapacity) return "";
-  const covered = [{ gx: 0, gy: 0 }, ...withBuilt(own, next)].filter(
-    (m) => (m.gx !== s.gx || m.gy !== s.gy) && Math.hypot(m.gx - s.gx, m.gy - s.gy) <= SHIELD_REACH,
-  );
-  return `Shields ${covered.length} ${covered.length === 1 ? "part" : "parts"}`;
-}
-
-/** What recycling `m` would give back. A core just placed comes back as one. */
-function recycleNote(m: Module, hasCore: boolean): string {
-  const pays = `+${recycleValue(m)}`;
-  if (m.kind !== "subcore" || m.finished) return pays;
-  return hasCore ? `${pays}, core lost` : `${pays}, core back`;
-}
-
-/** What recycling `m` pays, as the server works it out. */
-function recycleValue(m: Module): number {
-  const cost = moduleWorth(m);
-  return m.finished ? moduleRecycleRefund(cost, m.hp / m.maxHp) : cost;
-}
-
 function browserStorage(): TipStorage | null {
   try {
     return localStorage;
@@ -2181,63 +2132,6 @@ const CRASH_LOOKOUT = 250;
 const CRASH_HARDEST = 500;
 /** A gun that can use less of its field than this is as good as walled in. */
 const BLIND_BELOW = 0.08;
-
-/** What each gun on the ship can hit, with `added` in place. */
-function gunFields(modules: readonly HullPart[], added: readonly HullPart[], picked?: HullPart) {
-  const hull = withBuilt(modules, added);
-  return hull
-    .filter((m) => isGun(MODULE_KIND_META[m.kind]))
-    .map((m) => {
-      const reach = MODULE_KIND_META[m.kind]?.bladeReach;
-      const blade = reach ? { heading: gunHeading(m), reach } : undefined;
-      return { gx: m.gx, gy: m.gy, open: openField(m, hull), bright: added.includes(m) || m === picked, blade };
-    });
-}
-
-/** Where a shot from `from` at `end` meets the first bubble of `side` that is
- *  over `end`, the way out of the dome there, and whose it is. Null when
- *  nothing covers it, or the shot starts under the same dome. */
-function bubbleStop(
-  units: Iterable<Unit>,
-  side: string,
-  from: { x: number; y: number },
-  end: { x: number; y: number },
-): { x: number; y: number; out: number; color: string } | null {
-  const dx = end.x - from.x;
-  const dy = end.y - from.y;
-  const length2 = dx * dx + dy * dy;
-  if (length2 < 1) return null;
-  let first = Infinity;
-  let hit: { x: number; y: number; out: number; color: string } | null = null;
-  for (const u of units) {
-    if (!u.bubbleUp || u.ownerId !== side) continue;
-    const { x, y } = u.view.container;
-    if ((end.x - x) ** 2 + (end.y - y) ** 2 > u.reach ** 2) continue;
-    // Where the line from -> end enters the circle: the smaller root.
-    const fx = from.x - x;
-    const fy = from.y - y;
-    const c = fx * fx + fy * fy - u.reach ** 2;
-    if (c <= 0) continue;
-    const b = fx * dx + fy * dy;
-    const root = b * b - length2 * c;
-    if (root < 0) continue;
-    const t = (-b - Math.sqrt(root)) / length2;
-    if (t <= 0 || t >= first) continue;
-    first = t;
-    const px = from.x + dx * t;
-    const py = from.y + dy * t;
-    hit = { x: px, y: py, out: Math.atan2(py - y, px - x), color: u.color };
-  }
-  return hit;
-}
-
-/** What to say of a cannon or saw with its own ship in the way. */
-function blockedNote(kind: string): string {
-  return isSaw(kind) ? "Your ship is in its blade's way" : "Your ship blocks its shots";
-}
-
-/** Where a cannon points, by its facing. */
-const FACING_NAMES = ["ahead", "to the right", "behind you", "to the left"];
 
 /** Told how to take the derelict apart this far from its ends. */
 const NEAR_DERELICT = 350;

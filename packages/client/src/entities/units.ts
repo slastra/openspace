@@ -161,7 +161,7 @@ export class Unit {
     this.formed = Math.min(1, this.formed + dt * 3.5);
     // Nearly spent, it flickers.
     const weak = left < 0.3 ? 0.7 + 0.3 * Math.sin(renderTime / 45 + this.phase) : 1;
-    bubble.alpha = Math.min(1, (0.2 + 0.22 * left) * weak + 0.6 * this.flare);
+    bubble.alpha = Math.min(1, (0.16 + 0.2 * left) * weak + 0.6 * this.flare);
     bubble.position.copyFrom(container.position);
     bubble.scale.set(container.scale.x * (0.55 + 0.45 * easeOut(this.formed)) * (1 + 0.025 * this.flare));
   }
