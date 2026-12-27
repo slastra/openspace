@@ -56,23 +56,26 @@ export const SUB_CORE_BLAST_DAMAGE = 40;
  *  core takes this long (ms) to go, so there is time to get away. */
 export const CORE_BLAST_FUSE_MS = 1200;
 /** How far it reaches, from a bare core */
-export const CORE_BLAST_REACH_MIN = 150;
+export const CORE_BLAST_REACH_MIN = 220;
 /** to a ship worth CORE_BLAST_FULL_WORTH minerals or more. */
-export const CORE_BLAST_REACH_MAX = 420;
+export const CORE_BLAST_REACH_MAX = 600;
 export const CORE_BLAST_FULL_WORTH = 800;
 /** It reaches at least this far past the dead ship's hull. */
-export const CORE_BLAST_PAST_HULL = 80;
+export const CORE_BLAST_PAST_HULL = 160;
 /** The share of its full HP that anything right beside it loses, if it
  *  belongs to a ship worth as much as the one that died. */
-export const CORE_BLAST_SHARE = 0.25;
+export const CORE_BLAST_SHARE = 0.5;
 /** The bigger its ship is next to the dead one the more it loses, and the
  *  other way around, up to this many times. */
 export const CORE_BLAST_TILT_MAX = 2;
 /** What is left of that at the edge. */
-export const CORE_BLAST_EDGE = 0.4;
+export const CORE_BLAST_EDGE = 0.5;
+/** It takes no more than this share of anything's full HP, so what was whole
+ *  survives, just. */
+export const CORE_BLAST_MOST = 0.9;
 /** A placed core's blast, next to that of a ship's own, and its reach by level. */
 export const SUB_CORE_BLAST_POWER = 0.6;
-export const SUB_CORE_BLAST_RADIUS = [130, 165, 200] as const;
+export const SUB_CORE_BLAST_RADIUS = [180, 225, 270] as const;
 
 /** Space jump (see jump.ts). Input ticks of charge for the shortest jump, */
 export const JUMP_MIN_CHARGE_TICKS = 3;

@@ -498,8 +498,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
   function hearCoreBlast({ ownerId, x, y, radius, color, fuseMs }: CoreBlastEvent) {
     const blow = () => {
       effects.add(createCoreBlast(fx, x, y, color, radius));
-      rumble(x, y, 6 + radius / 25);
-      sfx.play("bigExplode", { x, y, volume: Math.min(1.3, 0.5 + radius / 400) });
+      rumble(x, y, 12 + radius / 18);
+      sfx.play("bigExplode", { x, y, volume: Math.min(1.5, 0.8 + radius / 500) });
     };
     if (fuseMs <= 0) return blow();
     const threat = ownerId !== net.sessionId && !remotes.get(ownerId)?.ally && (truces.get(ownerId) ?? 0) < performance.now();

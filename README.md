@@ -101,9 +101,8 @@ near an asteroid, and spend what they bring in on modules and drones.
   more of them (3 supply), and every bay gets them out faster.
 - **Cores blow up.** A ship's core goes off a second after the ship does, and
   hurts every enemy inside the ring. The more the ship was worth the wider it
-  reaches, and the bigger you are next to it the more you lose: up to half of
-  everything's HP right beside it, or as little as an eighth if you are the small
-  one. Finish off a ship from a distance, or jump. A placed core bursts too,
+  reaches, and the bigger you are next to it the more you lose: up to 90% of
+  everything's HP right beside it, or about a quarter if you are the small one. Finish off a ship from a distance, or jump. A placed core bursts too,
   smaller and with no warning. Allies are safe.
 - **Jump out of trouble, or into it.** The longer you charge, the farther
   you go. A short jump shows where you'll land; a long one only shows the

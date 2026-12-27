@@ -195,7 +195,7 @@ with the hull.
   the ship was worth (`shipWorth`). Everything in it that isn't spared loses a
   share of its *full* HP: `CORE_BLAST_SHARE` beside it, `CORE_BLAST_EDGE` of that
   at the rim, and up to `CORE_BLAST_TILT_MAX` times more or less for a ship worth
-  more or less than the dead one. Armor doesn't shelter anything. Kills count for
+  more or less than the dead one, but never over `CORE_BLAST_MOST`. Armor doesn't shelter anything. Kills count for
   the dead pilot, but no pirate takes offense. A placed core does the same at
   once, smaller. The `core-blast` event carries the reach and the fuse, so the
   client's ring is exactly what gets hurt.

@@ -4,6 +4,7 @@ import {
   type Module,
   type Player,
   CORE_BLAST_EDGE,
+  CORE_BLAST_MOST,
   CORE_BLAST_FULL_WORTH,
   CORE_BLAST_FUSE_MS,
   CORE_BLAST_REACH_MAX,
@@ -63,7 +64,7 @@ export function lightFuse(state: ArenaState, ctx: SimContext, ship: Player, wort
     // Always some way past its own hull, however big that was.
     radius: Math.round(Math.max(CORE_BLAST_REACH_MIN + (CORE_BLAST_REACH_MAX - CORE_BLAST_REACH_MIN) * size, hullRadius(hullOf(ctx, ship.id).modules) + CORE_BLAST_PAST_HULL)),
     // A bare core hardly pops, or dying over and over would be a weapon.
-    share: CORE_BLAST_SHARE * Math.min(1, 0.2 + worth / CORE_DROP_WORTH),
+    share: CORE_BLAST_SHARE * Math.min(1, 0.1 + (worth / CORE_DROP_WORTH) ** 2),
     worth,
     at: state.serverTime + CORE_BLAST_FUSE_MS,
   });
@@ -106,7 +107,7 @@ export function runCoreBlasts(state: ArenaState, ctx: SimContext, bodyRefs: Map<
       let worth = worths.get(team);
       if (worth === undefined) worths.set(team, (worth = shipWorth(state, team)));
       const fade = 1 - (1 - CORE_BLAST_EDGE) * (d / blast.radius);
-      caught.push({ c, d, amount: c.maxHp * blast.share * tilt(worth, blast.worth) * fade });
+      caught.push({ c, d, amount: c.maxHp * Math.min(CORE_BLAST_MOST, blast.share * tilt(worth, blast.worth) * fade) });
     });
     for (const { c, amount, d } of caught) {
       // Nobody aimed it, so no pirate holds it against the dead.

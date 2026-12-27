@@ -1,4 +1,4 @@
-import { CORE_BLAST_FUSE_MS, CORE_BLAST_SHARE, CORE_BLAST_TILT_MAX, TICK_RATE_HZ, UNIT_KIND_META } from "@openspace/shared";
+import { CORE_BLAST_FUSE_MS, CORE_BLAST_MOST, TICK_RATE_HZ, UNIT_KIND_META } from "@openspace/shared";
 import { describe, expect, it } from "vitest";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
@@ -53,7 +53,9 @@ describe("a dead ship's core", () => {
   });
 
   it("never takes more than its most from anything healthy", async () => {
-    expect((await toll(10, 19, 160)).armor).toBeLessThan(CORE_BLAST_SHARE * CORE_BLAST_TILT_MAX);
+    const { armor } = await toll(10, 19, 160);
+    expect(armor).toBeGreaterThan(0.4);
+    expect(armor).toBeLessThan(CORE_BLAST_MOST);
   });
 
   it("hardly pops when there was no ship around it", async () => {

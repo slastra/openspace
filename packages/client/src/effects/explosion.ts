@@ -83,8 +83,8 @@ export function createCoreFuse(
   };
 }
 
-/** A core going up: a flash that washes over the area, a lot of debris, and two
- *  shockwaves, the first out to `radius`, which is how far it hurts. */
+/** A core going up: a white flash, a fireball that fills the area, a lot of
+ *  debris, and three shockwaves, the first out to `radius`, which is how far it hurts. */
 export function createCoreBlast(fx: Fx, x: number, y: number, color: string, radius: number): Effect {
   const container = new Container();
   container.position.set(x, y);
@@ -94,15 +94,16 @@ export function createCoreBlast(fx: Fx, x: number, y: number, color: string, rad
   container.addChild(rings);
   // 1 at the size of a middling ship.
   const big = radius / 250;
-  fx.blast(x, y, 90 * big, tint);
-  fx.emit({ x, y, life: 0.7, size: radius * 1.15, endSize: radius * 0.5, color: tint, alpha: 0.6 });
-  fx.sparks(x, y, Math.round(34 * big), lighten(tint, 0.3), 620 * big);
-  fx.smoke(x, y, Math.round(10 * big), 42, 70 * big);
-  fx.chips(x, y, Math.round(16 * big), mix(tint, VAGUE.visual, 0.3), 330 * big, 6);
+  fx.blast(x, y, 120 * big, tint);
+  fx.emit({ x, y, life: 0.22, size: radius * 1.3, endSize: radius * 0.9, color: 0xffffff, alpha: 0.75 });
+  fx.emit({ x, y, life: 1.1, size: radius * 1.6, endSize: radius * 0.6, color: tint, alpha: 0.8 });
+  fx.sparks(x, y, Math.round(60 * big), lighten(tint, 0.3), 760 * big);
+  fx.smoke(x, y, Math.round(16 * big), 58, 110 * big);
+  fx.chips(x, y, Math.round(26 * big), mix(tint, VAGUE.visual, 0.3), 330 * big, 6);
   // What is left of the reactor goes off piece by piece.
-  const after = [0.16, 0.3, 0.47].map((at) => {
+  const after = [0.12, 0.22, 0.32, 0.44, 0.58, 0.75].map((at) => {
     const a = Math.random() * Math.PI * 2;
-    const d = (26 + 40 * Math.random()) * big;
+    const d = (30 + 90 * Math.random()) * big;
     return { at, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d };
   });
   let elapsed = 0;
@@ -112,12 +113,12 @@ export function createCoreBlast(fx: Fx, x: number, y: number, color: string, rad
       elapsed += dt;
       while (after[0] && elapsed >= after[0].at) {
         const next = after.shift()!;
-        fx.blast(next.x, next.y, 34 * big, tint);
+        fx.blast(next.x, next.y, 48 * big, tint);
       }
-      const t = elapsed / 0.9;
+      const t = elapsed / 1.2;
       if (t >= 1) return false;
       rings.clear();
-      for (const [delay, reach, width] of [[0, radius, 7], [0.14, radius * 0.62, 4]] as const) {
+      for (const [delay, reach, width] of [[0, radius, 14], [0.1, radius * 0.8, 7], [0.24, radius * 0.5, 4]] as const) {
         const u = (t - delay) / (1 - delay);
         if (u <= 0) continue;
         rings.circle(0, 0, reach * (1 - (1 - u) ** 5)).stroke({ color: lighten(tint, 0.5), width: width * (1 - u), alpha: 0.85 * (1 - u) });
