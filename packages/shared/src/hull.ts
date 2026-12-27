@@ -1,5 +1,8 @@
 import { type CorePart, coreBonus, subCoreReach } from "./cores.js";
 import {
+  CONTACT_STEPS_MAX,
+  CONTACT_STEPS_MIN,
+  CONTACT_STEP_REACH,
   CORE_REACH,
   ENGINE_CARRIES,
   ENGINE_HURT_THRUST,
@@ -10,7 +13,7 @@ import {
   OVERLOAD_WEIGHT,
   PLAYER_CONTACT_RADIUS,
 } from "./constants.js";
-import { clamp, clamp01, lerp } from "./math.js";
+import { clamp, clamp01, lerp, shortestAngleDelta } from "./math.js";
 import { MODULE_KIND_META, type LeveledPart, modulePower } from "./modules.js";
 
 /**
@@ -338,6 +341,14 @@ export function hullFitter(
   };
 }
 
+/** How many steps to cut a tick into for ships in contact, given how far the
+ *  fastest part of each travels in it. The tip of a turning Dreadnought's wing
+ *  covers more than a cell: in one go it would end up behind what it hits, and
+ *  be pushed out on the wrong side. */
+export function contactSteps(travel: number): number {
+  return clamp(Math.ceil(travel / CONTACT_STEP_REACH), CONTACT_STEPS_MIN, CONTACT_STEPS_MAX);
+}
+
 /** Gap (units) within which a cell and an obstacle are checked against each
  *  other for the whole of one call. */
 const PAIR_SLACK = 2 * MODULE_CELL;
@@ -397,4 +408,37 @@ export function resolveHull(
     y += ny * (depth - CONTACT_SKIN);
   }
   return { x, y };
+}
+
+/** Farthest a hull lets its own turning shove it off a rock in one tick. */
+const MAX_TURN_SHOVE = 10;
+
+/**
+ * Clear a hull at (`at.x`, `at.y`) of rocks as it turns from one rotation to
+ * another, and return where it ends up. A wide ship swings its wings faster
+ * than it flies, so against a rock it turns only as far as doesn't fling it
+ * away. Shared, so the server and the predictor agree.
+ */
+export function turnClear(
+  at: { x: number; y: number },
+  from: number,
+  to: number,
+  modules: readonly HullCell[],
+  obstacles: Iterable<CircleObstacle>,
+): HullPose {
+  const turn = shortestAngleDelta(from, to);
+  const rocks = [...obstacles];
+  let best: HullPose = { x: at.x, y: at.y, rotation: to };
+  let least = Infinity;
+  for (const part of [1, 0.5, 0.25, 0.125, 0]) {
+    const rotation = part === 1 ? to : from + turn * part;
+    const clear = resolveHull({ x: at.x, y: at.y, rotation }, modules, rocks);
+    const shove = Math.hypot(clear.x - at.x, clear.y - at.y);
+    if (shove < least - 1) {
+      least = shove;
+      best = { ...clear, rotation };
+    }
+    if (shove <= MAX_TURN_SHOVE || turn === 0) break;
+  }
+  return best;
 }

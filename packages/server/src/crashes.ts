@@ -15,7 +15,8 @@ import {
   ROCK_DAMAGE_PER_SPEED,
   lerp,
   crashEffect,
-  CONTACT_SUBSTEPS,
+  contactSteps,
+  shortestAngleDelta,
   CircleObstacle,
   resolveHull,
   WORLD_HEIGHT,
@@ -54,7 +55,7 @@ export function separateShips(state: ArenaState, bodyRefs: Map<string, BodyRef>,
       to: { ...to, rotation: player.rotation },
       pose: { ...to, rotation: player.rotation },
       hull: hullOf(ctx, id),
-      step: { x: 0, y: 0 },
+      turn: shortestAngleDelta(player.lastRotation, player.rotation),
     });
   }
   const pairs: [MovingShip, MovingShip][] = [];
@@ -71,23 +72,26 @@ export function separateShips(state: ArenaState, bodyRefs: Map<string, BodyRef>,
   // sink in a whole tick's worth first made two interlocked hulls hop from
   // one side of a notch to the other, tick after tick.
   const close = new Set(pairs.flat());
+  let travel = 0;
   for (const s of close) {
-    const { player, to } = s;
-    s.step = { x: (to.x - player.x) / CONTACT_SUBSTEPS, y: (to.y - player.y) / CONTACT_SUBSTEPS };
-    s.pose = { x: player.x, y: player.y, rotation: player.rotation };
+    const { player, to, hull, turn } = s;
+    travel = Math.max(travel, Math.hypot(to.x - player.x, to.y - player.y) + Math.abs(turn) * hull.radius);
+    s.pose = { x: player.x, y: player.y, rotation: player.lastRotation };
   }
-  for (let n = 0; n < CONTACT_SUBSTEPS; n++) {
+  const steps = contactSteps(travel);
+  for (let n = 1; n <= steps; n++) {
     for (const s of close) {
-      s.pose.x += s.step.x;
-      s.pose.y += s.step.y;
+      s.pose.x += (s.to.x - s.player.x) / steps;
+      s.pose.y += (s.to.y - s.player.y) / steps;
+      s.pose.rotation = s.player.lastRotation + (s.turn * n) / steps;
     }
-    for (const [a, b] of pairs) partShips(a, b, state, ctx);
+    for (const [a, b] of pairs) partShips(a, b, steps, state, ctx);
   }
   for (const s of close) setBodyPosition(s.body, s.pose.x, s.pose.y);
 }
 
 /** Push two ships out of each other, if they overlap. */
-function partShips(a: MovingShip, b: MovingShip, state: ArenaState, ctx: SimContext) {
+function partShips(a: MovingShip, b: MovingShip, steps: number, state: ArenaState, ctx: SimContext) {
   if (Math.hypot(a.pose.x - b.pose.x, a.pose.y - b.pose.y) >= a.hull.radius + b.hull.radius) return;
   // Only what of b is near enough to touch a: the derelict is mostly not.
   const cells: ShipCell[] = [];
@@ -105,7 +109,7 @@ function partShips(a: MovingShip, b: MovingShip, state: ArenaState, ctx: SimCont
   // The derelict doesn't budge.
   const share = isDerelict(b.player.id) ? 1 : (b.hull.modules.length + 1) / (a.hull.modules.length + b.hull.modules.length + 2);
   crashShips(a, b, { x: dx / depth, y: dy / depth }, share, cells, state, ctx);
-  const push = Math.min(depth, (MAX_SHIP_PUSH * 2) / CONTACT_SUBSTEPS) / depth;
+  const push = Math.min(depth, (MAX_SHIP_PUSH * 2) / steps) / depth;
   a.pose.x += dx * push * share;
   a.pose.y += dy * push * share;
   b.pose.x -= dx * push * (1 - share);
@@ -125,7 +129,8 @@ interface MovingShip {
   to: HullPose;
   /** Where it is, as contact is worked out. */
   pose: HullPose;
-  step: { x: number; y: number };
+  /** How far it turns this tick. */
+  turn: number;
 }
 
 /**

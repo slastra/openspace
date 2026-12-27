@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CORE_REACH, MAX_HULL_RADIUS, MAX_SUB_CORES, MODULE_CELL, MODULE_RADIUS } from "./constants.js";
-import { cellProblem, hullUnder, withBuilt, cellToWorld, looseModules, firstCellHit, hullRadius, hullReaches, openCells, resolveHull, worldToCell, liveCores, type HullPart } from "./hull.js";
+import { cellProblem, hullUnder, withBuilt, cellToWorld, looseModules, firstCellHit, hullRadius, hullReaches, openCells, resolveHull, turnClear, worldToCell, liveCores, type HullPart } from "./hull.js";
 
 const spot = (gx: number, gy: number) => ({ gx, gy });
 const cell = (gx: number, gy: number, kind = "hull") => ({ gx, gy, kind });
@@ -161,5 +161,24 @@ describe("firstCellHit", () => {
     const pose = { x: 1000, y: 1000, rotation: 0.3 };
     expect(firstCellHit(pose, wall, { x: 1300, y: 700 }, { x: 1400, y: 1300 })).toBeNull();
     expect(firstCellHit(pose, wall, { x: 1300, y: 1000 }, { x: 1200, y: 1000 })).toBeNull();
+  });
+});
+
+describe("turnClear", () => {
+  const wings = [1, 2, 3, 4, 5].flatMap((i) => [{ gx: 0, gy: i }, { gx: 0, gy: -i }]);
+
+  it("turns freely with nothing in the way", () => {
+    expect(turnClear({ x: 0, y: 0 }, 0, 0.3, wings, [])).toEqual({ x: 0, y: 0, rotation: 0.3 });
+  });
+
+  it("doesn't let a wide ship's own wing fling it off a rock", () => {
+    // Just ahead of the wing's tip as it comes around.
+    const rock = { x: -45, y: 5 * MODULE_CELL, radius: 20 };
+    const shove = (p: { x: number; y: number }) => Math.hypot(p.x, p.y);
+    const free = resolveHull({ x: 0, y: 0, rotation: 0.3 }, wings, [rock]);
+    const held = turnClear({ x: 0, y: 0 }, 0, 0.3, wings, [rock]);
+    expect(shove(free)).toBeGreaterThan(12);
+    expect(shove(held)).toBeLessThanOrEqual(10);
+    expect(held.rotation).toBeGreaterThan(0);
   });
 });

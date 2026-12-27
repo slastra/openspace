@@ -12,6 +12,7 @@ import {
   isPirate,
   jumpChargeFrac,
   resolveHull,
+  shortestAngleDelta,
 } from "@openspace/shared";
 import { Renderer } from "../render/renderer.js";
 import { ShipView, createShipView } from "../render/ship.js";
@@ -188,6 +189,7 @@ export class RemotePlayer {
   private newest: PlayerSnapshot;
   private stepX = 0;
   private stepY = 0;
+  private stepTurn = 0;
   /** Last position written to the view (used as the death-effect anchor). */
   renderedX: number;
   renderedY: number;
@@ -246,6 +248,7 @@ export class RemotePlayer {
     // Turning updates it too, so a ship that stopped reads as stopped.
     this.stepX = appeared ? 0 : (snap.x - this.newest.x) / ticks;
     this.stepY = appeared ? 0 : (snap.y - this.newest.y) / ticks;
+    this.stepTurn = appeared ? 0 : shortestAngleDelta(this.newest.rotation, snap.rotation) / ticks;
     this.newest = snap;
     this.crashCount = snap.crashCount;
     if (appeared) {
@@ -313,14 +316,15 @@ export class RemotePlayer {
 
   /** Where the newest snapshot has it, for the pilot's prediction to run into. */
   solid(latestSnapshotT: number): MovingShip {
-    const { x, y, rotation } = this.newest;
-    const cells = [{ x, y, radius: PLAYER_CONTACT_RADIUS }];
-    for (const m of this.hulls.of(this.id)) {
-      cells.push({ ...cellToWorld({ x, y, rotation }, m.gx, m.gy), radius: MODULE_RADIUS });
-    }
     // Missing from newer patches: it hasn't moved since.
     const still = latestSnapshotT - this.newest.serverTime > TICK_MS / 2;
-    return { cells, dx: still ? 0 : this.stepX, dy: still ? 0 : this.stepY };
+    return {
+      pose: this.newest,
+      hull: this.hulls.of(this.id),
+      dx: still ? 0 : this.stepX,
+      dy: still ? 0 : this.stepY,
+      turn: still ? 0 : this.stepTurn,
+    };
   }
 
   /** Draw it clear of the ship at `own`. The two are drawn from different

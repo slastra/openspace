@@ -226,8 +226,12 @@ export const GRID_SPACING = 100;
  *  Tuned for VPS RTT: at PLAYER_SPEED 300 u/s with ~30ms one-way latency,
  *  steady-state drift while moving is ~9u just from network lag — that's
  *  not a desync, it's the fundamental client-server gap. The snap branch
- *  is reserved for *real* desyncs (respawn teleport, hard collisions). */
+ *  is reserved for *real* desyncs (respawn teleport). */
 export const RECONCILE_SNAP_THRESHOLD = 60;
+/** The same while a crash is throwing the ship back. Its pilot hears of the
+ *  bounce a moment late, still flying forward, and should be swept into it
+ *  rather than jump. */
+export const RECONCILE_SNAP_THROWN = 240;
 
 /** Number of asteroids the room maintains in the field. */
 export const ASTEROID_COUNT = 432;
@@ -310,5 +314,8 @@ export const CRASH_KICK_DECAY = 0.86;
 export const CRASH_GRIP_SPEED = 220;
 /** The same two ships don't crash again for this long; they just shove. */
 export const CRASH_AGAIN_TICKS = 45;
-/** Steps a tick of flight is cut into while two ships are in contact. */
-export const CONTACT_SUBSTEPS = 4;
+/** Steps a tick of flight is cut into while two ships are close, at least and
+ *  at most. In between, no part of either moves farther than this in one. */
+export const CONTACT_STEPS_MIN = 4;
+export const CONTACT_STEPS_MAX = 14;
+export const CONTACT_STEP_REACH = 4;

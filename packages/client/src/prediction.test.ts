@@ -27,3 +27,23 @@ describe("LocalPrediction", () => {
     expect(p.lastReconcileDrift).toBeLessThan(0.01);
   });
 });
+
+describe("a crash the pilot hears of late", () => {
+  it("eases the screen into the bounce instead of jumping", () => {
+    const p = new LocalPrediction(0, 0);
+    for (let i = 0; i < 6; i++) p.step(TICK_DT, { x: 5000, y: 0 }, 0);
+    p.advanceDisplay(TICK_DT);
+    const before = p.position.x;
+    p.onServerUpdate(before - 80, 0, 0, 6, 0, { ...IDLE, kickVx: -300, kickVy: 0 });
+    let last = before;
+    let back = before;
+    for (let frame = 0; frame < 20; frame++) {
+      p.step(1 / 60, { x: 5000, y: 0 }, 0);
+      p.advanceDisplay(1 / 60);
+      expect(Math.abs(p.position.x - last)).toBeLessThan(20);
+      last = p.position.x;
+      back = Math.min(back, last);
+    }
+    expect(back).toBeLessThan(before - 30);
+  });
+});

@@ -87,14 +87,17 @@ packages/client/
   input is late the server flies on with the last one and skips one later;
   `Player.coastedSteps` tells the client how many not to replay. Enemy hulls
   are solid to the predictor, carried forward from the newest snapshot at
-  the speed they were moving.
+  the speed they were moving and turning.
 - **Ships push each other apart exactly** (`separateShips` in
-  `simulation.ts`), in 4 small steps per tick. Rapier's solver leaves
+  `crashes.ts`), moving and turning in small steps, more of them the faster
+  the wing tips travel (`contactSteps`). Rapier's solver leaves
   ship-to-ship contact alone. Bigger steps made interlocked hulls rattle.
 - **A crash is one event per pair of ships** (`crash.ts`, `crashShips`), by how
   fast they really closed: damage to the cells in front, and a kick both
   ships' predictors know about (`kickVx/Vy`). The pair can't crash again for
   1.5 s, only shove. Rocks work the same way without the kick (`hitRock`).
+- **A wide ship turning against a rock turns only as far as it can** without
+  being flung off it (`turnClear`), on the server and in the predictor.
 - **Remote ships and units interpolate** server snapshots an adaptive
   delay behind server time (`InterpolationDelay`: one tick plus the
   recent peak of snapshot lateness, floor two ticks, ~67 ms on a steady

@@ -477,7 +477,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     player.name = name;
     player.x = at.x;
     player.y = at.y;
-    player.rotation = 0;
+    player.rotation = player.lastRotation = 0;
     player.color = color;
     player.hp = PLAYER_MAX_HP;
     player.maxHp = PLAYER_MAX_HP;
@@ -524,7 +524,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     const ship = this.addShip(id, DERELICT_NAME, DERELICT_COLOR, at, false);
     ship.credits = 0;
     ship.invulnerableUntil = 0;
-    ship.rotation = rotation;
+    ship.rotation = ship.lastRotation = rotation;
     const { body } = this.bodyRefs.get(id)!;
     setBodyRotation(body, rotation);
     for (const part of DERELICT_PARTS) {

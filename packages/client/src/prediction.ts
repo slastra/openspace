@@ -1,5 +1,9 @@
 import {
-  CONTACT_SUBSTEPS,
+  cellToWorld,
+  contactSteps,
+  hullRadius,
+  MODULE_RADIUS,
+  PLAYER_CONTACT_RADIUS,
   CircleObstacle,
   HullCell,
   type HullPose,
@@ -8,6 +12,7 @@ import {
   type JumpState,
   PlayerInput,
   RECONCILE_SNAP_THRESHOLD,
+  RECONCILE_SNAP_THROWN,
   type Kick,
   TICK_DT,
   clamp01,
@@ -22,6 +27,7 @@ import {
   shortestAngleDelta,
   stepJump,
   stepPlayer,
+  turnClear,
 } from "@openspace/shared";
 
 /** Decay rate (per second) for the reconcile error vector. Half-life = ln2 / rate ≈ 87ms. */
@@ -39,9 +45,11 @@ export interface PredictionWorld {
 
 /** Another ship as of the newest snapshot, and how far it moves per tick. */
 export interface MovingShip {
-  cells: CircleObstacle[];
+  pose: HullPose;
+  hull: readonly HullCell[];
   dx: number;
   dy: number;
+  turn: number;
 }
 
 /** Other ships are carried forward at most this many ticks: a guess any
@@ -219,7 +227,7 @@ export class LocalPrediction {
     const next = stepPlayer(from, input, TICK_DT, jumpChargeDrag(jump), this.kick);
     decayKick(this.kick);
     const at = this.passShips(from, next, hull);
-    return { ...resolveHull({ ...at, rotation: next.rotation }, hull, obstacles), rotation: next.rotation, jumped: false };
+    return { ...turnClear(at, from.rotation, next.rotation, hull, obstacles), jumped: false };
   }
 
   /** Fly from one pose to the next around any ships in the way, in the same
@@ -230,14 +238,25 @@ export class LocalPrediction {
     const ships = this.world.ships?.() ?? [];
     if (ships.length === 0) return to;
     let { x, y } = from;
-    for (let n = 1; n <= CONTACT_SUBSTEPS; n++) {
-      const t = Math.min(this.stepsAhead - 1 + n / CONTACT_SUBSTEPS, MAX_CARRY_TICKS);
-      const cells = ships.flatMap((s) =>
-        s.cells.map((c) => ({ x: c.x + s.dx * t, y: c.y + s.dy * t, radius: c.radius })),
-      );
-      x += (to.x - from.x) / CONTACT_SUBSTEPS;
-      y += (to.y - from.y) / CONTACT_SUBSTEPS;
-      ({ x, y } = resolveHull({ x, y, rotation: to.rotation }, hull, cells));
+    const reach = hullRadius(hull);
+    const turn = shortestAngleDelta(from.rotation, to.rotation);
+    let travel = Math.hypot(to.x - from.x, to.y - from.y) + Math.abs(turn) * reach;
+    for (const s of ships) travel = Math.max(travel, Math.hypot(s.dx, s.dy) + Math.abs(s.turn) * hullRadius(s.hull));
+    const steps = contactSteps(travel);
+    for (let n = 1; n <= steps; n++) {
+      const t = Math.min(this.stepsAhead - 1 + n / steps, MAX_CARRY_TICKS);
+      x += (to.x - from.x) / steps;
+      y += (to.y - from.y) / steps;
+      const near: CircleObstacle[] = [];
+      for (const s of ships) {
+        const pose = { x: s.pose.x + s.dx * t, y: s.pose.y + s.dy * t, rotation: s.pose.rotation + s.turn * t };
+        const consider = (at: { x: number; y: number }, radius: number) => {
+          if (Math.hypot(at.x - x, at.y - y) < reach + radius) near.push({ x: at.x, y: at.y, radius });
+        };
+        consider(pose, PLAYER_CONTACT_RADIUS);
+        for (const m of s.hull) consider(cellToWorld(pose, m.gx, m.gy), MODULE_RADIUS);
+      }
+      if (near.length > 0) ({ x, y } = resolveHull({ x, y, rotation: from.rotation + (turn * n) / steps }, hull, near));
     }
     return { x, y };
   }
@@ -374,7 +393,8 @@ export class LocalPrediction {
     const drift = Math.hypot(state.x - this.curX, state.y - this.curY);
     this.lastReconcileDrift = drift;
 
-    if (drift > RECONCILE_SNAP_THRESHOLD) {
+    const thrown = Math.hypot(ship.kickVx ?? 0, ship.kickVy ?? 0) > 0;
+    if (drift > (thrown ? RECONCILE_SNAP_THROWN : RECONCILE_SNAP_THRESHOLD)) {
       // Large desync (respawn, teleport, big collision) — snap visibly and
       // zero the error so we don't leave a trail.
       this.errorX = 0;
@@ -387,31 +407,19 @@ export class LocalPrediction {
       this.displayY = state.y;
       this.displayRot = state.rotation;
     } else {
-      // Small drift — adjust cur to authority, leave prev alone. The in-
-      // progress prev→cur lerp segment continues to advance smoothly toward
-      // the corrected end, so motion never freezes between snapshot and the
-      // next tick (which it would if we collapsed prev=cur=state). Error
-      // absorbs the visual delta caused by cur changing under a fixed prev.
-      // When prediction matches authority exactly (state == cur), error
-      // stays at zero — the formula is self-cancelling for the no-drift
-      // case, so steady motion has no visible reconcile artifacts.
-      const alpha = clamp01(this.accumulator / TICK_DT);
-      const liveSimX = lerp(this.prevX, this.curX, alpha);
-      const liveSimY = lerp(this.prevY, this.curY, alpha);
-      const liveSimRot = lerpAngle(this.prevRot, this.curRot, alpha);
-      const liveDisplayX = liveSimX - this.errorX;
-      const liveDisplayY = liveSimY - this.errorY;
-      const liveDisplayRot = liveSimRot - this.errorRot;
-      this.curX = state.x;
-      this.curY = state.y;
-      this.curRot = state.rotation;
-      const newSimX = lerp(this.prevX, this.curX, alpha);
-      const newSimY = lerp(this.prevY, this.curY, alpha);
-      const newSimRot = lerpAngle(this.prevRot, this.curRot, alpha);
-      this.errorX = newSimX - liveDisplayX;
-      this.errorY = newSimY - liveDisplayY;
-      this.errorRot = shortestAngleDelta(liveDisplayRot, newSimRot);
-      return;
+      // Small drift: move the whole step under way over to authority, and let
+      // the error hold the display where it was and ease it across. Moving
+      // only the end of the step would play the correction out within what is
+      // left of one tick, which is a lurch.
+      const dx = state.x - this.curX;
+      const dy = state.y - this.curY;
+      const turn = shortestAngleDelta(this.curRot, state.rotation);
+      this.prevX += dx;
+      this.prevY += dy;
+      this.prevRot += turn;
+      this.errorX += dx;
+      this.errorY += dy;
+      this.errorRot += turn;
     }
     this.curX = state.x;
     this.curY = state.y;

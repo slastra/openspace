@@ -45,7 +45,7 @@ import {
   MAX_CELLS_PER_BLAST,
   SALVAGE_LOCK_MS,
   CircleObstacle,
-  resolveHull,
+  turnClear,
   salvageValue,
   moduleLevel,
   moduleMaxHp,
@@ -667,7 +667,11 @@ function moveShips(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
       ctx.grids.asteroids.forEachInRadius(pos.x, pos.y, query, (a) => {
         if (!a.salvage) rocks.push({ x: a.x, y: a.y, radius: asteroidRadius(a.radius, a.hp, a.maxHp) });
       });
-      const clear = resolveHull({ ...pos, rotation: player.rotation }, hull.modules, rocks);
+      const clear = turnClear(pos, player.lastRotation, player.rotation, hull.modules, rocks);
+      if (clear.rotation !== player.rotation) {
+        player.rotation = clear.rotation;
+        setBodyRotation(ref.body, clear.rotation);
+      }
       if (clear.x !== pos.x || clear.y !== pos.y) {
         hitRock(player, hull, pos, clear, rocks, state, ctx);
         setBodyPosition(ref.body, clear.x, clear.y);
@@ -683,6 +687,7 @@ function moveShips(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
     player.x = x;
     player.y = y;
     // Rotation was already set in applyPlayerInputs.
+    player.lastRotation = player.rotation;
     for (const m of hull.modules) positionModule(m, player);
   }
 }
@@ -1800,7 +1805,7 @@ function cullAndRespawn(
     ref.body.setLinvel({ x: 0, y: 0 }, true);
     player.x = sx;
     player.y = sy;
-    player.rotation = 0;
+    player.rotation = player.lastRotation = 0;
     setBodyRotation(ref.body, 0);
     player.hp = PLAYER_MAX_HP;
     player.shield = 0;
