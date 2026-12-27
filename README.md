@@ -87,6 +87,8 @@ near an asteroid, and spend what they bring in on modules and drones.
   few minutes a Dreadnought arrives and is marked on everyone's map. It comes
   in four tiers, each bigger than the last, with its parts upgraded further and one more core. A lone
   pilot meets tier 1, two can meet tier 2, and four or more can meet tier 4.
+  Its parts take half again what yours do and its core twice as much, so bring
+  about 2,000 minerals of ship to a tier 1 alone.
 - **A derelict drifts in now and then**, a huge dead ship marked on everyone's
   map, with about 1,000 minerals aboard. Click it and your guns take it apart
   piece by piece. What breaks off is salvage that only miners can carry home,

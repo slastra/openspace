@@ -304,6 +304,13 @@ export function designPirate(style: Style, budget: number): Design {
   return design;
 }
 
+/** How much more of each kind of drone a Dreadnought flies than its drawing
+ *  says, and how much more its parts and its core take than a pilot's. Together
+ *  they make it about twice the fight its drawing alone would be. */
+export const BOSS_DRONES = 1.4;
+export const BOSS_PART_HP = 1.3;
+export const BOSS_CORE_HP = 2;
+
 /** A Dreadnought as a design, from its drawing. Whatever can be upgraded is, to
  *  its tier or as far as it goes. */
 export function bossDesign(tier = 1): Design {
@@ -317,7 +324,9 @@ export function bossDesign(tier = 1): Design {
       if (kind) modules.push({ kind, gx: x - coreCol, gy: y - coreRow, level: levels[kind] ?? (MODULE_KIND_META[kind]!.upgradable ? Math.min(tier, MAX_MODULE_LEVEL) : 1) });
     });
   });
-  return { modules, drones: [...drones] };
+  const counts = new Map<string, number>();
+  for (const kind of drones) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  return { modules, drones: [...counts].flatMap(([kind, n]) => Array<string>(Math.round(n * BOSS_DRONES)).fill(kind)) };
 }
 
 /** Which tier comes for this many pilots: up to one each, the higher ones

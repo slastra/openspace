@@ -383,7 +383,9 @@ They use up player slots, because every ship needs an owner bit in physics.
 One slot always stays open, and a joining pilot evicts a pirate if the room
 is full. The leaderboard panel leaves them out. `BOSS_TIERS` has the four
 Dreadnoughts, and `bossTier` picks one: at most a tier per pilot, the highest
-likeliest. Cores past its first are in `SimContext.extraCores`, and
+likeliest. It flies `BOSS_DRONES` times the drones of its drawing, and its
+parts and core take `BOSS_PART_HP` and `BOSS_CORE_HP` times a pilot's, which
+together make it about twice the fight. Cores past its first are in `SimContext.extraCores`, and
 `scatterCores` leaves them round the wreck for 75 s. It is mostly
 outside everyone's view, so its position reaches the minimap as a `boss`
 event every couple of seconds. Start the server with `PIRATES=0` to turn

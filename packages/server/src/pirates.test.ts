@@ -15,7 +15,7 @@ import {
   LIMP_WEIGHT,
   moduleWorth,
 } from "@openspace/shared";
-import { PIRATE_STYLES, SUB_CORE_BUDGET, bossDesign, bossTier, designPirate, rankOf } from "./pirate-designs.js";
+import { BOSS_CORE_HP, BOSS_DRONES, BOSS_PART_HP, BOSS_TIERS, PIRATE_STYLES, SUB_CORE_BUDGET, bossDesign, bossTier, designPirate, rankOf } from "./pirate-designs.js";
 import { Pirates } from "./pirates.js";
 import { shipWorth } from "./core-blast.js";
 import { provoke } from "./grudges.js";
@@ -390,7 +390,8 @@ describe("the Dreadnought", () => {
     expect(modules.filter((m) => m.kind === "subcore").length).toBe([2, 2, 4, 6][tier - 1]);
     expect(looseModules(modules)).toEqual([]);
     const supply = modules.reduce((s, m) => s + MODULE_KIND_META[m.kind]!.supplyContribution, STARTING_SUPPLY_CAP);
-    expect(drones.reduce((s, k) => s + UNIT_KIND_META[k]!.supplyCost, 0)).toBeLessThanOrEqual(supply);
+    // It flies more than a pilot's hull of that size could, by this much and no more.
+    expect(drones.reduce((s, k) => s + UNIT_KIND_META[k]!.supplyCost, 0)).toBeLessThanOrEqual(supply * BOSS_DRONES);
   });
 
   it("comes in higher tiers the more pilots there are", () => {
@@ -401,6 +402,18 @@ describe("the Dreadnought", () => {
     expect(sizes).toEqual([...sizes].sort((a, b) => a - b));
     const armor = [1, 2, 3, 4].map((tier) => new Set(bossDesign(tier).modules.filter((m) => m.kind === "armor").map((m) => m.level)));
     expect(armor.map((levels) => [...levels])).toEqual([[1], [2], [3], [3]]);
+  });
+
+  it("is built tougher than a pilot's ship of the same parts", async () => {
+    const w = await createTestWorld();
+    const { pirates } = hire(w);
+    const boss = w.state.players.get(pirates.spawnBoss({ x: 6000, y: 6000 }, 1)!)!;
+    expect(boss.maxHp).toBe(BOSS_TIERS[0]!.hp * BOSS_CORE_HP);
+    const hull = [...w.state.modules.values()].find((m) => m.ownerId === boss.id && m.kind === "hull")!;
+    expect(hull.hp).toBe(Math.round(MODULE_KIND_META.hull!.hp * BOSS_PART_HP));
+    expect(hull.maxHp).toBe(hull.hp);
+    const drawn = BOSS_TIERS[0]!.drones.length;
+    expect(bossDesign(1).drones.length).toBe(Math.round(drawn * BOSS_DRONES));
   });
 
   it.each([1, 2, 3, 4])("drops a core for each tier (%i), one to a pilot at a time", async (tier) => {

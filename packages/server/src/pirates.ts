@@ -29,7 +29,7 @@ import {
   shortestAngleDelta,
 } from "@openspace/shared";
 import { shipWorth } from "./core-blast.js";
-import { BOSS_TIERS, type Design, PIRATE_STYLES, type Style, bossDesign, bossTier, designPirate, rankOf } from "./pirate-designs.js";
+import { BOSS_CORE_HP, BOSS_PART_HP, BOSS_TIERS, type Design, PIRATE_STYLES, type Style, bossDesign, bossTier, designPirate, rankOf } from "./pirate-designs.js";
 import type { Hull } from "./simulation.js";
 
 /**
@@ -438,7 +438,11 @@ export class Pirates {
     const id = this.enter(name, 0, style, bossDesign(tier), at, color);
     const ship = id ? this.host.state.players.get(id) : undefined;
     if (!id || !ship) return null;
-    ship.hp = ship.maxHp = hp;
+    ship.hp = ship.maxHp = hp * BOSS_CORE_HP;
+    // Not `hullOf`: that is as of the last tick, before it had these.
+    for (const m of this.host.state.modules.values()) {
+      if (m.ownerId === id) m.hp = m.maxHp = Math.round(m.maxHp * BOSS_PART_HP);
+    }
     ship.credits = credits;
     ship.hasCore = true; // the prize for sinking it
     this.host.stowCores(id, tier - 1);
