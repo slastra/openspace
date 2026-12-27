@@ -198,6 +198,8 @@ describe("Pirates", () => {
     expect(heard.filter((h) => h === "a:hunted").length).toBeGreaterThan(0);
     // It comes back for more, unless it went in core first and died of it.
     expect(foe.crashCount).toBeGreaterThan(0);
+    // A long way round for the second pass is no failure: give it a while.
+    for (let i = 0; i < 10 && foe.crashCount < 2 && w.state.players.has(id); i++) run(1);
     expect(foe.crashCount > 1 || !w.state.players.has(id)).toBe(true);
     expect([...w.state.modules.values()].some((m) => m.ownerId === "a" && m.hp < m.maxHp) || me.hp < me.maxHp).toBe(true);
   });

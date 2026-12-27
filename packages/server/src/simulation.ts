@@ -1,4 +1,7 @@
-import { runBubbles, shelter, stopShot } from "./bubbles.js";
+import { runBubbles, shelter } from "./bubbles.js";
+import { runModuleAbilities } from "./guns.js";
+import { spawnProjectile, stepProjectiles } from "./projectiles.js";
+import { runMedbays, runRepairs, runShieldGenerators } from "./upkeep.js";
 import {
   ASTEROID_MIN_SPACING,
   asteroidRadius,
@@ -6,21 +9,16 @@ import {
   COLLISION_DAMAGE_MAX,
   COLLISION_DAMAGE_MIN,
   COLLISION_DAMAGE_PER_SPEED,
-  BURST_SHARE,
   CORE_DROP_WORTH,
   CORE_HEAL,
   CORE_LEVEL_HP,
   MAX_CORE_LEVEL,
   coreBonus,
-  MAX_PROJECTILES_PER_ROOM,
   PLAYER_CONTACT_RADIUS,
   MODULE_CELL,
   PLAYER_MAX_HP,
   SPAWN_INVULN_MS,
-  PROJECTILE_LIFETIME_GRACE_MS,
-  PROJECTILE_RADIUS,
   PlayerInput,
-  Projectile,
   MODULE_RADIUS,
   SPAWN_AREA_HALF_EXTENT,
   STARTING_CREDITS,
@@ -33,22 +31,15 @@ import {
   SUB_CORE_BLAST_REACH,
   AOI_RADIUS_U,
   alliesOf,
-  areAllies,
   isSpared,
   isDerelict,
-  UNDER_FIRE_HEALING,
   UNDER_FIRE_TICKS,
-  type Shadow,
   decayKick,
   DRONE_SCRAP_SHARE,
   FACINGS,
   firstCellHit,
-  gunHeading,
-  SAW_OFFSET,
   isFixedGun,
-  isShadowed,
   kickedVelocity,
-  shadowsOn,
   MAX_CELLS_PER_BLAST,
   SALVAGE_LOCK_MS,
   CircleObstacle,
@@ -57,9 +48,6 @@ import {
   moduleLevel,
   moduleMaxHp,
   modulePower,
-  SHIELD_FILL_SECONDS,
-  SHIELD_REACH,
-  repairCost,
   upgradeCost,
   upgradeSeconds,
   turnHull,
@@ -75,7 +63,6 @@ import {
   Combatant,
   applyDamage,
   clamp,
-  contactRadiusOf,
   isInert,
   isPlayer,
   GameEvent,
@@ -110,11 +97,11 @@ import {
   setSolid,
   stepWorld,
 } from "./physics.js";
-import { buildHpPerSecond, canMend, helpBuild, isPaidRepair, isSite, reserveForEngine } from "./repairs.js";
+import { buildHpPerSecond, reserveForEngine } from "./repairs.js";
 import { CarrierState, homeTarget, isLateHome, runCarriers, undock } from "./carrier.js";
 import { KindBehavior, lookupKind } from "./behaviors.js";
 import { FormationState, holdFormation, planFormations, detourVelocity, type SolidShip } from "./formation.js";
-import { TickGrids, gridNearestEnemy, rebuildTickGrids, reindexMovers } from "./spatial.js";
+import { TickGrids, rebuildTickGrids, reindexMovers } from "./spatial.js";
 import { type CoreBlast, burstPlacedCore, lightFuse, runCoreBlasts, shipWorth } from "./core-blast.js";
 import { coolGrudges, mayAttack, provoke } from "./grudges.js";
 import { separateShips, hitRock, crashesInto, jumpCrash } from "./crashes.js";
@@ -136,25 +123,6 @@ export interface Hull {
 }
 
 const BARE_HULL: Hull = { modules: [], weight: LIMP_WEIGHT, radius: PLAYER_CONTACT_RADIUS };
-
-/** What the rest of its ship casts on each gun, kept until the hull changes. */
-const shadowCache = new WeakMap<Module, { hull: string; shadows: Shadow[] }>();
-/** What fills which cell of a hull, worked out once per rebuild. */
-const layouts = new WeakMap<Hull, string>();
-
-function gunShadows(gun: Module, hull: Hull): Shadow[] {
-  let layout = layouts.get(hull);
-  if (layout === undefined) {
-    layout = "";
-    for (const m of hull.modules) if (m.hp > 0) layout += `${m.kind}${m.gx},${m.gy} `;
-    layouts.set(hull, layout);
-  }
-  const kept = shadowCache.get(gun);
-  if (kept?.hull === layout) return kept.shadows;
-  const shadows = shadowsOn(gun, hull.modules.filter((m) => m.hp > 0));
-  shadowCache.set(gun, { hull: layout, shadows });
-  return shadows;
-}
 
 /** The hull `ownerId` flies this tick (a bare core if it has no modules). */
 export function hullOf(ctx: SimContext, ownerId: string): Hull {
@@ -1004,7 +972,7 @@ function runUnitAbilities(state: ArenaState, ctx: SimContext) {
 
 /** What an instant shot at `target` really hits: the first live cell of the
  *  target's ship that is in the way, or the target itself. */
-function lineOfFire(from: { x: number; y: number }, target: Combatant, state: ArenaState, ctx: SimContext): Combatant {
+export function lineOfFire(from: { x: number; y: number }, target: Combatant, state: ArenaState, ctx: SimContext): Combatant {
   const ship = state.players.get(teamOf(target));
   if (!ship || ship.hp <= 0) return target;
   const live = hullOf(ctx, ship.id).modules.filter((m) => m.hp > 0);
@@ -1013,7 +981,7 @@ function lineOfFire(from: { x: number; y: number }, target: Combatant, state: Ar
 }
 
 /** Where to aim a shot of this speed at something on a moving ship. */
-function leadPoint(
+export function leadPoint(
   from: { x: number; y: number },
   target: Combatant,
   speed: number,
@@ -1107,219 +1075,6 @@ function completeModule(state: ArenaState, s: Module) {
 }
 
 /**
- * Per-tick combat-module pass. Each module with `abilityRange +
- * abilityDamage + abilityCooldownSeconds` set acquires the nearest enemy
- * combatant in range that its own hull doesn't hide from it (sticky to a small over-range so it doesn't twitch
- * between targets), faces it, and fires when the cooldown clears. Same
- * cooldown-rising-edge wire signal as units — the client renders a beam
- * from the module's position to the target.
- */
-function runModuleAbilities(state: ArenaState, ctx: SimContext) {
-  for (const s of state.modules.values()) {
-    let cooldown = ctx.moduleCooldownById.get(s.id) ?? 0;
-    if (cooldown > 0) {
-      cooldown = Math.max(0, cooldown - TICK_DT);
-      ctx.moduleCooldownById.set(s.id, cooldown);
-    }
-    if (s.hp <= 0 || s.completesAt > 0 || isDerelict(s.ownerId)) continue;
-    const meta = MODULE_KIND_META[s.kind];
-    if (!meta) continue;
-    const dmg = (meta.abilityDamage ?? 0) * modulePower(s);
-    const range = meta.abilityRange ?? 0;
-    const cd = (meta.abilityCooldownSeconds ?? 0) / (1 + coreBonus(hullOf(ctx, s.ownerId).modules, "fury", s));
-    if (meta.bladeReach) {
-      if (cooldown <= 0 && dmg > 0 && runSaw(state, ctx, s, meta.bladeReach, dmg)) {
-        ctx.moduleCooldownById.set(s.id, cd);
-        s.fireCount = (s.fireCount + 1) & 0xffff;
-      }
-      continue;
-    }
-    if (dmg <= 0 || range <= 0 || cd <= 0) continue;
-    if (meta.shellSpeed) {
-      if (cooldown > 0) continue;
-      const aim = targetAhead(state, ctx, s, range, meta.fireArc ?? 0, meta.shellSpeed);
-      if (!aim) continue;
-      const muzzle = {
-        x: s.x + Math.cos(aim.angle) * MODULE_RADIUS,
-        y: s.y + Math.sin(aim.angle) * MODULE_RADIUS,
-        ownerId: s.ownerId,
-        color: s.color,
-      };
-      spawnProjectile(state, ctx, muzzle, aim.x, aim.y, meta.shellSpeed, dmg, range);
-      ctx.moduleCooldownById.set(s.id, cd);
-      s.fireCount = (s.fireCount + 1) & 0xffff;
-      continue;
-    }
-
-    const ship = state.players.get(s.ownerId);
-    if (!ship) continue;
-    let shadows: Shadow[] | null = null;
-    const inView = (c: Combatant) => {
-      shadows ??= gunShadows(s, hullOf(ctx, s.ownerId));
-      return !isShadowed(shadows, Math.atan2(c.y - s.y, c.x - s.x) - ship.rotation);
-    };
-    // The ship it was ordered onto comes first: the very part, or failing that
-    // whatever of the ship is nearest.
-    const ordered = ship.focusTargetId ? lookupCombatant(state, ship.focusTargetId) : undefined;
-    let target: Combatant | null = null;
-    // Taking the derelict apart can wait while there is an enemy about.
-    const salvaging = ordered !== null && ordered !== undefined && isDerelict(teamOf(ordered));
-    if (salvaging) {
-      target = gridNearestEnemy(state, ctx.grids.combatants, s.ownerId, s.x, s.y, range, (c) => !isDerelict(teamOf(c)) && inView(c));
-    }
-    if (!target && ordered && !isSpared(state, teamOf(ordered), s.ownerId)) {
-      const near = ordered.hp > 0 && !isInert(ordered) && Math.hypot(ordered.x - s.x, ordered.y - s.y) <= range;
-      if (near && inView(ordered)) target = ordered;
-      else {
-        const team = teamOf(ordered);
-        target = gridNearestEnemy(state, ctx.grids.combatants, s.ownerId, s.x, s.y, range, (c) => teamOf(c) === team && inView(c));
-      }
-    }
-    if (!target && s.targetId) {
-      const held = lookupCombatant(state, s.targetId);
-      if (
-        held &&
-        held.hp > 0 &&
-        !isInert(held) &&
-        mayAttack(state, s.ownerId, teamOf(held)) &&
-        Math.hypot(held.x - s.x, held.y - s.y) <= range * 1.1 &&
-        inView(held)
-      ) {
-        target = held;
-      }
-    }
-    if (!target) {
-      target = gridNearestEnemy(state, ctx.grids.combatants, s.ownerId, s.x, s.y, range, inView);
-    }
-    s.targetId = target ? target.id : "";
-
-    if (target) {
-      s.rotation = Math.atan2(target.y - s.y, target.x - s.x);
-    }
-
-    if (cooldown > 0) continue;
-    if (!target) continue;
-    const dx = target.x - s.x;
-    const dy = target.y - s.y;
-    if (dx * dx + dy * dy > range * range) continue;
-    const hit = lineOfFire(s, target, state, ctx);
-    damage(hit, dmg, s.ownerId, ctx, state);
-    if (isUnit(hit) && meta.burstRadius) burst(hit, meta.burstRadius, dmg * BURST_SHARE, s.ownerId, state, ctx);
-    ctx.moduleCooldownById.set(s.id, cd);
-    s.fireCount = (s.fireCount + 1) & 0xffff;
-  }
-}
-
-/** One bite of a saw: the enemy part nearest the middle of its blade, and every
- *  enemy drone in it. Nothing while its own ship is in the blade's way. True
- *  when it cut something. */
-function runSaw(state: ArenaState, ctx: SimContext, saw: Module, reach: number, amount: number): boolean {
-  const ship = state.players.get(saw.ownerId);
-  if (!ship) return false;
-  const heading = gunHeading(saw);
-  if (isShadowed(gunShadows(saw, hullOf(ctx, ship.id)), heading)) return false;
-  const x = saw.x + Math.cos(ship.rotation + heading) * SAW_OFFSET;
-  const y = saw.y + Math.sin(ship.rotation + heading) * SAW_OFFSET;
-  const bite: { part: Combatant | null; distance: number } = { part: null, distance: Infinity };
-  let cut = false;
-  ctx.grids.combatants.forEachOtherTeamInRadius(saw.ownerId, x, y, reach + MODULE_RADIUS, (c) => {
-    if (c.hp <= 0 || isInert(c) || !mayAttack(state, saw.ownerId, teamOf(c))) return;
-    const d = Math.hypot(c.x - x, c.y - y);
-    if (d >= reach + contactRadiusOf(c)) return;
-    if (isUnit(c)) {
-      damage(c, amount, saw.ownerId, ctx, state);
-      cut = true;
-    } else if (d < bite.distance) {
-      bite.distance = d;
-      bite.part = c;
-    }
-  });
-  if (bite.part) damage(bite.part, amount, saw.ownerId, ctx, state);
-  return cut || bite.part !== null;
-}
-
-/** A turret's shot goes off among drones: those close to the one it hit are
- *  hurt too. It is what a few guns have against a big swarm. */
-function burst(at: Unit, radius: number, amount: number, attackerId: string, state: ArenaState, ctx: SimContext) {
-  ctx.grids.combatants.forEachOtherTeamInRadius(attackerId, at.x, at.y, radius, (c) => {
-    if (c === at || !isUnit(c) || c.hp <= 0 || isInert(c) || !mayAttack(state, attackerId, c.ownerId)) return;
-    if (Math.hypot(c.x - at.x, c.y - at.y) <= radius) damage(c, amount, attackerId, ctx, state);
-  });
-}
-
-/** What a gun fixed to the hull should shoot at: the nearest enemy inside its
- *  arc to the side it faces with none of the hull in the way, ships before drones. */
-function targetAhead(
-  state: ArenaState,
-  ctx: SimContext,
-  gun: Module,
-  range: number,
-  arc: number,
-  shellSpeed: number,
-): { x: number; y: number; angle: number } | null {
-  const ship = state.players.get(gun.ownerId);
-  if (!ship) return null;
-  const shadows = gunShadows(gun, hullOf(ctx, ship.id));
-  let best: { x: number; y: number; angle: number } | null = null;
-  let bestScore = Infinity;
-  const ordered = ship.focusTargetId ? lookupCombatant(state, ship.focusTargetId) : undefined;
-  const orderedTeam = ordered ? teamOf(ordered) : "";
-  ctx.grids.combatants.forEachOtherTeamInRadius(gun.ownerId, gun.x, gun.y, range, (c) => {
-    if (c.hp <= 0 || isInert(c) || !mayAttack(state, gun.ownerId, teamOf(c))) return;
-    const d = Math.hypot(c.x - gun.x, c.y - gun.y);
-    if (d > range) return;
-    // Lead a moving ship: shells take most of a second to cross the range.
-    const team = isPlayer(c) || isModule(c) ? state.players.get(teamOf(c)) : undefined;
-    const { x, y } = leadPoint(gun, c, shellSpeed, state);
-    const angle = Math.atan2(y - gun.y, x - gun.x);
-    const offBow = shortestAngleDelta(ship.rotation, angle);
-    if (Math.abs(shortestAngleDelta(gunHeading(gun), offBow)) > arc || isShadowed(shadows, offBow)) return;
-    // The derelict comes last even when ordered: it doesn't shoot back.
-    const score = isDerelict(teamOf(c)) ? d + range * 3 : d + (team ? 0 : range) - (teamOf(c) === orderedTeam ? range * 2 : 0);
-    if (score >= bestScore) return;
-    bestScore = score;
-    best = { x, y, angle };
-  });
-  return best;
-}
-
-/** Build a projectile aimed from the unit's current position toward (tx, ty). */
-function spawnProjectile(
-  state: ArenaState,
-  ctx: SimContext,
-  unit: { x: number; y: number; ownerId: string; color: string },
-  tx: number,
-  ty: number,
-  speed: number,
-  damage: number,
-  range: number,
-) {
-  // Hard cap on simultaneous projectiles. Drops the shot under sustained
-  // gunner spam so the snapshot stream doesn't blow out — the firing unit's
-  // cooldown still resets in the caller, so the next attempt fires once a
-  // slot frees up.
-  if (state.projectiles.size >= MAX_PROJECTILES_PER_ROOM) return;
-  const dx = tx - unit.x;
-  const dy = ty - unit.y;
-  const dist = Math.hypot(dx, dy) || 1;
-  const inv = 1 / dist;
-  const p = new Projectile();
-  p.id = ctx.allocProjectileId();
-  p.ownerId = unit.ownerId;
-  p.team = unit.ownerId;
-  p.color = unit.color;
-  p.x = Math.round(unit.x);
-  p.y = Math.round(unit.y);
-  p.vx = Math.round(dx * inv * speed);
-  p.vy = Math.round(dy * inv * speed);
-  p.damage = damage;
-  // Lifetime = travel time at max range, plus a small grace so a shot fired
-  // exactly at max range still has time to land before expiring mid-flight.
-  p.expiresAt = state.serverTime + (range / speed) * 1000 + PROJECTILE_LIFETIME_GRACE_MS;
-  state.projectiles.set(p.id, p);
-}
-
-/**
  * Detonate any unit that hit 0 HP this tick, dealing AOE damage to enemies
  * within `meta.explodeRadius`. Chains: a kill from this pass that produces
  * a fresh dead unit triggers another sweep, so a stack of rammers can
@@ -1370,199 +1125,6 @@ function runExplosions(state: ArenaState, ctx: SimContext) {
       }
       progressed = true;
     }
-  }
-}
-
-/**
- * Per-tick projectile pass. Advance by velocity, check overlap with any
- * non-friendly Combatant, and remove on hit / expiry / out-of-bounds.
- * Damage attribution flows through `lastAttackerByVictim` so a projectile
- * kill awards bounty to the firing unit's owner.
- */
-/** Largest contact radius of any combatant, so a projectile's grid query
- *  (centered on the projectile) reaches every body it could overlap. */
-const MAX_CONTACT_RADIUS = Math.max(
-  PLAYER_CONTACT_RADIUS,
-  ...Object.values(UNIT_KIND_META).map((m) => m.contactRadius),
-  MODULE_RADIUS,
-);
-const PROJECTILE_HIT_QUERY_RADIUS = MAX_CONTACT_RADIUS + PROJECTILE_RADIUS;
-
-function stepProjectiles(state: ArenaState, ctx: SimContext) {
-  if (state.projectiles.size === 0) return;
-  const now = state.serverTime;
-  const removed: string[] = [];
-  for (const [id, p] of state.projectiles) {
-    if (now >= p.expiresAt) {
-      removed.push(id);
-      continue;
-    }
-    // Schema-bound x,y are int16 — round on update so projectiles only
-    // dirty the schema field when their position visibly moves (every tick
-    // for fast bullets, but no spurious sub-unit oscillation).
-    p.x = Math.round(p.x + p.vx * TICK_DT);
-    p.y = Math.round(p.y + p.vy * TICK_DT);
-    if (p.x < 0 || p.x > WORLD_WIDTH || p.y < 0 || p.y > WORLD_HEIGHT) {
-      removed.push(id);
-      continue;
-    }
-    // A bubble in its way stops it at the dome, as far as it can.
-    if (ctx.bubbles.size > 0) {
-      const left = stopShot(state, ctx, p);
-      if (left <= 0) {
-        removed.push(id);
-        continue;
-      }
-      if (left < p.damage) p.damage = left;
-    }
-    // Several cells of one hull can be in reach: hit the one nearest to where
-    // the shot came from, not whichever the grid lists first.
-    const fromX = p.x - p.vx * TICK_DT;
-    const fromY = p.y - p.vy * TICK_DT;
-    let victim = null as Combatant | null;
-    let victimD2 = Infinity;
-    ctx.grids.combatants.forEachOtherTeamInRadius(p.team, p.x, p.y, PROJECTILE_HIT_QUERY_RADIUS, (c) => {
-      if (c.hp <= 0) return;
-      if (!mayAttack(state, p.team, teamOf(c))) return;
-      if (isInert(c)) return;
-      const r = contactRadiusOf(c) + PROJECTILE_RADIUS;
-      const dx = c.x - p.x;
-      const dy = c.y - p.y;
-      if (dx * dx + dy * dy > r * r) return;
-      const d2 = (c.x - fromX) ** 2 + (c.y - fromY) ** 2;
-      if (d2 >= victimD2) return;
-      victimD2 = d2;
-      victim = c;
-    });
-    if (victim) {
-      damage(victim, p.damage, p.ownerId, ctx, state);
-      removed.push(id);
-    }
-  }
-  for (const id of removed) state.projectiles.delete(id);
-}
-
-/** Everything living of `team` and its allies within `radius`. */
-function forEachFriendInRadius(
-  state: ArenaState,
-  ctx: SimContext,
-  team: string,
-  x: number,
-  y: number,
-  radius: number,
-  cb: (c: Combatant) => void,
-) {
-  // One scan each: the grid passes over whole cells of any other team.
-  for (const side of [team, ...alliesOf(state, team)]) {
-    ctx.grids.combatants.forEachSameTeamInRadius(side, x, y, radius, (c) => {
-      if (c.hp > 0 && teamOf(c) === side && (c.x - x) ** 2 + (c.y - y) ** 2 <= radius * radius) cb(c);
-    });
-  }
-}
-
-/** Fill the shields around every generator on a ship that isn't being hit. */
-function runShieldGenerators(state: ArenaState, ctx: SimContext) {
-  for (const s of state.modules.values()) {
-    const capacity = (MODULE_KIND_META[s.kind]?.shieldCapacity ?? 0) * modulePower(s);
-    if (capacity <= 0 || s.hp <= 0 || s.completesAt > 0) continue;
-    if (ctx.tickIndex < (ctx.underFireUntil.get(s.ownerId) ?? 0)) continue;
-    const ship = state.players.get(s.ownerId);
-    if (!ship || ship.hp <= 0) continue;
-    const fill = (c: Combatant) => {
-      if (c.maxShield < capacity) c.maxShield = capacity;
-      if (c.shield < capacity) c.shield = Math.min(capacity, c.shield + (capacity / SHIELD_FILL_SECONDS) * TICK_DT);
-    };
-    if (Math.hypot(s.gx, s.gy) <= SHIELD_REACH) fill(ship);
-    for (const m of hullOf(ctx, s.ownerId).modules) {
-      if (m.hp > 0 && m.completesAt <= 0 && Math.hypot(m.gx - s.gx, m.gy - s.gy) <= SHIELD_REACH) fill(m);
-    }
-  }
-}
-
-/** How well something heals right now: badly, for a ship under fire. */
-function healingShare(c: Combatant, ctx: SimContext): number {
-  if (isUnit(c)) return 1;
-  return ctx.tickIndex < (ctx.underFireUntil.get(teamOf(c)) ?? 0) ? UNDER_FIRE_HEALING : 1;
-}
-
-/** Heal something by up to `amount`. Work on a pilot's modules is paid for as
- *  it goes, and stops when the minerals run out. The core and drones are free,
- *  so nobody is stuck for lack of them, and so are pirates. */
-function mend(state: ArenaState, ctx: SimContext, c: Combatant, amount: number) {
-  const hp = Math.min(c.maxHp - c.hp, amount * healingShare(c, ctx));
-  if (hp <= 0) return;
-  if (isPaidRepair(c)) {
-    const owner = state.players.get(teamOf(c));
-    if (!owner || !canMend(state, c)) return;
-    let owed = (ctx.repairDebt.get(owner.id) ?? 0) + repairCost(c, hp);
-    if (owed >= 1) {
-      const due = Math.min(owner.credits - owner.repairReserve, Math.floor(owed));
-      owner.credits -= due;
-      owed -= due;
-    }
-    ctx.repairDebt.set(owner.id, owed);
-  }
-  c.hp += hp;
-}
-
-/**
- * Per-tick medbay heal aura. For every module with `healHps + healRange`
- * set, restore that HPS to every friendly Combatant (player ship, unit,
- * module) within range. Uses the spatial grid for the candidate scan
- * so the inner cost is local-density × #medbays. Heals stack with repair
- * drones on the same target — both share the standard `c.hp += amount`
- * path with maxHp clamp.
- */
-function runMedbays(state: ArenaState, ctx: SimContext) {
-  for (const s of state.modules.values()) {
-    if (s.hp <= 0 || s.completesAt > 0) continue;
-    const meta = MODULE_KIND_META[s.kind];
-    const hps = meta?.healHps ?? 0;
-    const range = meta?.healRange ?? 0;
-    if (hps <= 0 || range <= 0) continue;
-    const heal = hps * modulePower(s) * TICK_DT;
-    forEachFriendInRadius(state, ctx, s.ownerId, s.x, s.y, range, (c) => {
-      if (c.hp < c.maxHp) mend(state, ctx, c, heal);
-    });
-  }
-}
-
-/** Help with building is added up this often: each time, clients are told the
- *  new end. */
-const BUILD_HELP_TICKS = 5;
-
-/**
- * Per-tick repair pass. For every unit with `repairHps + repairRange` set
- * and a friendly target in range, restore `repairHps * TICK_DT` HP capped
- * at maxHp. Multiple repair drones on one target stack linearly. Includes
- * modules — `lookupCombatant` walks players + units + modules so
- * walls damaged in a fight can be patched up by the same drone that heals
- * units. At a building site they also bring the end nearer.
- */
-function runRepairs(state: ArenaState, ctx: SimContext) {
-  const helping = ctx.tickIndex % BUILD_HELP_TICKS === 0;
-  const helpers = new Map<Module, number>();
-  for (const unit of state.units.values()) {
-    if (unit.hp <= 0) continue;
-    if (isInert(unit)) continue;
-    if (!unit.targetId) continue;
-    const meta = UNIT_KIND_META[unit.kind];
-    const hps = meta?.repairHps ?? 0;
-    const range = meta?.repairRange ?? 0;
-    if (hps <= 0 || range <= 0) continue;
-    const target = lookupCombatant(state, unit.targetId);
-    if (!target) continue;
-    if (target.hp <= 0 || !areAllies(state, teamOf(target), teamOf(unit))) continue;
-    const site = helping && isSite(target) ? target : null;
-    if (target.hp >= target.maxHp && !site) continue;
-    const dx = target.x - unit.x;
-    const dy = target.y - unit.y;
-    if (dx * dx + dy * dy > range * range) continue;
-    mend(state, ctx, target, hps * TICK_DT);
-    if (site) helpers.set(site, (helpers.get(site) ?? 0) + 1);
-  }
-  for (const [site, drones] of helpers) {
-    helpBuild(site, drones * healingShare(site, ctx), BUILD_HELP_TICKS * TICK_DT);
   }
 }
 

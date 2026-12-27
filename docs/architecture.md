@@ -25,6 +25,9 @@ packages/server/
                       mining → abilities → repairs → shields → projectiles →
                       core blasts → explosions → wreckage claim → cull/break-off,
                       with a transient event channel (kills, module bounties)
+  guns.ts             a ship's own weapons: turrets, cannons and saws, and what their hull hides from them
+  projectiles.ts      shots under way: gunners' rounds and cannon shells, stopped by bubbles
+  upkeep.ts           shield generators, medbays and repair drones (`mend` charges for the work)
   pirates.ts          ships without a pilot: designs, arrivals, hunting, the Dreadnought
   crashes.ts          ships pushing each other apart, and crash damage
   mining.ts           rocks and salvage: what miners and hulls dig out
@@ -34,7 +37,7 @@ packages/server/
   carrier.ts          drone launch, recall, docking and docked healing
   behaviors.ts        per-kind targeting registry: what each kind goes after
   core-blast.ts       what a dying core does to everyone around it
-  bubbles.ts          shielders' bubbles: `shelter` takes a hit's share in `damage`, `runBubbles` refills them
+  bubbles.ts          shielders' bubbles: `shelter` takes a hit's share in `damage`, `stopShot` a shot at the dome, `runBubbles` refills them
   fronts.ts           how every working drone moves: a place on an arc by its work (POSTS)
   formation.ts        one target per drone, the disc around a wreck, steering, detours
   spatial.ts          uniform-grid neighbor index for O(1) acquire / aura queries
@@ -42,6 +45,8 @@ packages/server/
 packages/client/
   main.ts             bootstrap: renderer, net, HUD, join overlay
   game.ts             frame loop, input, placement, FX wiring, event handler
+  build-notes.ts      what the cursor says while building: prices, speed, cover, why not
+  bubble-stop.ts      where a beam meets a shielder's dome
   net/client.ts       Colyseus wrapper exposing typed snapshots + emote send + onEvent
   prediction.ts       client-side prediction for the local ship
   interpolation.ts    snapshot interpolation for remote entities
@@ -244,7 +249,7 @@ with the hull.
   cores use the same `level` field but take broken cores, not minerals.
 - **Shield generators**: `runShieldGenerators` fills parts within `SHIELD_REACH`
   unless the ship is under fire (`underFireUntil`, as for healing).
-- **Repairs** go through `mend` in `simulation.ts`, which charges a pilot
+- **Repairs** go through `mend` in `upkeep.ts`, which charges a pilot
   `repairCost` for modules. Fractions wait in `SimContext.repairDebt`. What
   can be paid for is in `repairs.ts`: a ship without an engine keeps back the
   price of one, and repair drones skip what can't be paid for.
