@@ -427,8 +427,8 @@ const MAX_TURN_SHOVE = 10;
  * How far a hull lying against other ships gets with a turn from one rotation
  * to another: as far as doesn't swing it more than `give` deeper into them
  * than it already is. Without this a ship turned freely through its neighbor
- * and was shoved back out, every tick. Turning away is always free. Shared, so
- * the server and the predictor agree.
+ * and was shoved back out, every tick. Turning away is always free. `ahead` is
+ * where it flies to this tick. Shared, so the server and the predictor agree.
  */
 export function turnBeside(
   at: { x: number; y: number },
@@ -437,9 +437,23 @@ export function turnBeside(
   modules: readonly HullCell[],
   cells: readonly CircleObstacle[],
   give: number,
+  ahead: { x: number; y: number } = at,
 ): number {
-  const turn = shortestAngleDelta(from, to);
+  let turn = shortestAngleDelta(from, to);
   if (turn === 0 || cells.length === 0) return to;
+  // Ending up against them, it grinds around no faster than its rim may
+  // travel in a tick. A turn held for a while and then let go all at once,
+  // when a shove happened to open a gap, was a lurch.
+  const grind = TURN_GRIND / hullRadius(modules);
+  if (Math.abs(turn) > grind) {
+    const near = cells.map((c) => ({ ...c, radius: c.radius + TURN_NEAR }));
+    // Where it is flying to this tick, so it is already slow as it arrives.
+    const against = resolveHull({ x: ahead.x, y: ahead.y, rotation: to }, modules, near);
+    if (against.x !== ahead.x || against.y !== ahead.y) {
+      turn = Math.sign(turn) * grind;
+      to = from + turn;
+    }
+  }
   const sunk = (rotation: number) => {
     const clear = resolveHull({ x: at.x, y: at.y, rotation }, modules, cells);
     return Math.hypot(clear.x - at.x, clear.y - at.y);
@@ -463,6 +477,10 @@ export function turnBeside(
   return fits === 0 ? from : from + turn * fits;
 }
 
+/** A hull that would end a turn this near another ship's parts is against it. */
+const TURN_NEAR = 4;
+/** How far the rim of a hull against another ship may travel in a tick of turning. */
+const TURN_GRIND = 7;
 /** A turn may swing a hull this much deeper in for nothing: less is noise. */
 const TURN_SLACK = 0.25;
 /** The deepest a turn may swing the heavier of two ships into the other, per tick. */

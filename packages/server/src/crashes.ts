@@ -134,7 +134,7 @@ function besideOthers(s: MovingShip, pairs: [MovingShip, MovingShip][]) {
     give = Math.min(give, isDerelict(other.player.id) ? 0 : turnGive(s.hull.modules.length, other.hull.modules.length));
   }
   if (cells.length === 0) return;
-  const rotation = turnBeside(at, s.player.lastRotation, s.player.rotation, s.hull.modules, cells, give);
+  const rotation = turnBeside(at, s.player.lastRotation, s.player.rotation, s.hull.modules, cells, give, s.to);
   if (rotation === s.player.rotation) return;
   s.player.rotation = rotation;
   setBodyRotation(s.body, rotation);

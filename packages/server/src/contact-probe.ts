@@ -33,6 +33,10 @@ const SUMMARY_TICKS = 900;
 /** This many changes of turn direction inside `FLIP_WINDOW` is a ship shaking. */
 const FLIPS_ARE_ODD = 6;
 const FLIP_WINDOW = 90;
+/** Turns smaller than this in a tick, about a degree, don't count as a change of direction. */
+const TURN_NOISE = 0.0175;
+/** A turn this soon after one was held back counts toward the worst lurch. */
+const LURCH_TICKS = 3;
 /** One trace a pair at most this often. */
 const TRACE_GAP_TICKS = 300;
 /** And one for shaking in the whole arena at most this often: a brawl would fill the day's file. */
@@ -44,6 +48,9 @@ interface Side {
   id: string;
   flips: number;
   held: number;
+  /** The biggest turn in one tick right after a turn was held back, still touching, in radians. */
+  lurch: number;
+  sinceHeld: number;
   hop: number;
   pushed: number;
   way: number;
@@ -63,7 +70,7 @@ interface Episode {
   tracedAt: number;
 }
 
-const side = (id: string): Side => ({ id, flips: 0, held: 0, hop: 0, pushed: 0, way: 0, at: null, moved: null });
+const side = (id: string): Side => ({ id, flips: 0, held: 0, hop: 0, lurch: 0, sinceHeld: Infinity, pushed: 0, way: 0, at: null, moved: null });
 
 /**
  * Watches ships that are touching, to find out afterwards why contact looked
@@ -95,8 +102,8 @@ export class ContactProbe {
       ep.touch++;
       ep.lastTouch = tick;
     }
-    if (this.step(ep.a, a)) ep.flipTicks.push(tick);
-    if (this.step(ep.b, b)) ep.flipTicks.push(tick);
+    if (this.step(ep.a, a, touching)) ep.flipTicks.push(tick);
+    if (this.step(ep.b, b, touching)) ep.flipTicks.push(tick);
     const row = [tick];
     for (const s of [a, b]) row.push(round(s.x), round(s.y), round(s.rotation, 3), round(s.wanted, 3), round(s.pushed, 2), round(s.targetX), round(s.targetY));
     ep.ring.push(row);
@@ -109,12 +116,16 @@ export class ContactProbe {
   }
 
   /** Take in one ship's tick. True if its turn changed direction. */
-  private step(s: Side, now: ProbedShip): boolean {
+  private step(s: Side, now: ProbedShip, touching: boolean): boolean {
     let flipped = false;
-    if (now.wanted !== now.rotation) s.held++;
+    const held = now.wanted !== now.rotation;
+    if (held) s.held++;
     s.pushed = Math.max(s.pushed, now.pushed);
     if (s.at) {
-      const way = Math.sign(shortestAngleDelta(s.at.rotation, now.rotation));
+      const turn = shortestAngleDelta(s.at.rotation, now.rotation);
+      if (touching && s.sinceHeld <= LURCH_TICKS) s.lurch = Math.max(s.lurch, Math.abs(turn));
+      // A turn this small is the pilot's aim wobbling as the ship is shoved, not a shake.
+      const way = Math.abs(turn) < TURN_NOISE ? 0 : Math.sign(turn);
       if (way !== 0) {
         flipped = s.way !== 0 && way !== s.way;
         if (flipped) s.flips++;
@@ -125,6 +136,7 @@ export class ContactProbe {
       s.moved = moved;
     }
     s.at = { x: now.x, y: now.y, rotation: now.rotation };
+    s.sinceHeld = held ? 0 : s.sinceHeld + 1;
     return flipped;
   }
 
@@ -151,7 +163,7 @@ export class ContactProbe {
   }
 
   private summary(ep: Episode, over: boolean) {
-    const tell = (s: Side) => ({ id: s.id, name: this.facts(s.id).name, parts: this.facts(s.id).hull.length, flips: s.flips, held: s.held, hop: round(s.hop), pushed: round(s.pushed) });
+    const tell = (s: Side) => ({ id: s.id, name: this.facts(s.id).name, parts: this.facts(s.id).hull.length, flips: s.flips, held: s.held, hop: round(s.hop), lurch: round((s.lurch * 180) / Math.PI), pushed: round(s.pushed) });
     this.telemetry.log("contact", { ticks: ep.ticks, touch: ep.touch, over, a: tell(ep.a), b: tell(ep.b) });
   }
 

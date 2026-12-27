@@ -216,7 +216,20 @@ describe("turnBeside", () => {
     expect(turnGive(4, 30)).toBe(0);
     expect(turnGive(30, 4)).toBeGreaterThan(turnGive(12, 8));
     expect(turnGive(12, 8)).toBeGreaterThan(0);
+    // Over a few ticks of the same turn, since each one only grinds a little way.
+    const after = (give: number) => {
+      let rotation = 0;
+      for (let tick = 0; tick < 6; tick++) rotation = turnBeside(at, rotation, 0.3, wings, [part], give);
+      return rotation;
+    };
+    expect(after(100)).toBeGreaterThan(after(0));
+  });
+
+  it("grinds around slowly against the other ship, however much give it has", () => {
     const swept = turnBeside(at, 0, 0.3, wings, [part], 100);
-    expect(swept).toBe(0.3);
+    expect(swept).toBeGreaterThan(0);
+    expect(swept * hullRadius(wings)).toBeLessThan(10);
+    // The same turn the next tick gets no further than that again.
+    expect(turnBeside(at, swept, 0.3, wings, [part], 100) - swept).toBeCloseTo(swept, 6);
   });
 });

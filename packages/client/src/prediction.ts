@@ -232,14 +232,15 @@ export class LocalPrediction {
     }
     const next = stepPlayer(from, input, TICK_DT, jumpChargeDrag(jump, input.weight), this.kick);
     decayKick(this.kick);
-    const rotation = this.turnBesideShips(from, next.rotation, hull);
+    const rotation = this.turnBesideShips(from, next, hull);
     const at = this.passShips(from, { ...next, rotation }, hull);
     return { ...turnClear(at, from.rotation, rotation, hull, obstacles), jumped: false };
   }
 
   /** How far the turn to `to` gets with other ships lying against the hull,
    *  as the server holds it back (`turnBeside`). */
-  private turnBesideShips(from: HullPose, to: number, hull: readonly HullCell[]): number {
+  private turnBesideShips(from: HullPose, next: HullPose, hull: readonly HullCell[]): number {
+    const to = next.rotation;
     const ships = this.world.ships?.() ?? [];
     if (ships.length === 0 || to === from.rotation) return to;
     const reach = hullRadius(hull);
@@ -256,7 +257,7 @@ export class LocalPrediction {
       for (const m of s.hull) consider(cellToWorld(pose, m.gx, m.gy), MODULE_RADIUS);
       if (cells.length > before) give = Math.min(give, s.fixed ? 0 : turnGive(hull.length, s.hull.length));
     }
-    return turnBeside(from, from.rotation, to, hull, cells, give);
+    return turnBeside(from, from.rotation, to, hull, cells, give, next);
   }
 
   /** Fly from one pose to the next around any ships in the way, in the same

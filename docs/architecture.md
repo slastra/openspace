@@ -123,6 +123,10 @@ packages/client/
   turned straight through the other and were shoved back out every tick,
   which shook both. Turning away is free, the heavier of the two still
   sweeps the other aside slowly (`turnGive`), and the derelict gives nothing.
+  A turn that would end against the other ship also goes no faster than the
+  hull's rim may travel in a tick (`TURN_GRIND`). The record of play showed
+  why: a ship pressed on the derelict had its turn held for a few ticks and
+  then let go all at once, a sixth of a circle in one tick.
 - **Remote ships and units interpolate** server snapshots an adaptive
   delay behind server time (`InterpolationDelay`: one tick plus the
   recent peak of snapshot lateness, floor two ticks, ~67 ms on a steady
@@ -413,7 +417,7 @@ Without it nothing is written. The kinds:
 | `client-perf` | every 15 s of play | fps, slow frames, how far the server corrected the predicted ship, late snapshots (`Reporter`, client `telemetry.ts`) |
 | `client-error` | as they happen, five a visit | what threw and where |
 | `kill`, `core-used` | as they happen | |
-| `contact` | when two ships part, or every 30 s | how long they touched, and for each: turns held back, changes of turn direction, the worst jolt |
+| `contact` | when two ships part, or every 30 s | how long they touched, and for each: turns held back, changes of turn direction (past a degree), the worst jolt, the biggest turn right after one was held |
 | `contact-trace` | a ship shakes, or a pilot presses F2 | both hulls and every tick of the last five seconds: position, rotation, the rotation asked for, the shove, the steering target |
 | `mark` | a pilot presses F2 | who, where, and how their client was running |
 

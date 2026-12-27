@@ -1,7 +1,9 @@
-import { upgradeCore, useCore } from "./simulation.js";
+import { hullOf, upgradeCore, useCore } from "./simulation.js";
 import { describe, expect, it } from "vitest";
 import { shortestAngleDelta, ENGINE_CARRIES, LIGHTEST_WEIGHT, LIGHT_MASS, OVERLOAD_WEIGHT, CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld, CREDITS_PER_ASTEROID_HP } from "@openspace/shared";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
+import { ContactProbe } from "./contact-probe.js";
+import { createTelemetry } from "./telemetry.js";
 
 const ARM = [1, 2, 3];
 
@@ -32,6 +34,39 @@ describe("ships in contact", () => {
     }
     // It was 12 when a ship turned freely through its neighbor and was shoved back out.
     expect(flips.a + flips.b).toBeLessThanOrEqual(5);
+  });
+
+  it("don't swing around in one go after pressing on each other, steering hard from side to side", async () => {
+    const lines: { kind: string; rows?: number[][] }[] = [];
+    const w = await createTestWorld();
+    w.ctx.probe = new ContactProbe(createTelemetry({ write: (line) => void lines.push(JSON.parse(line)) }), (id) => ({ name: id, hull: hullOf(w.ctx, id).modules }));
+    const a = w.addPilot("a", 6000, 6000);
+    const b = w.addPilot("b", 6000, 6260);
+    for (const p of [a, b]) p.invulnerableUntil = 1e12;
+    // A light ship that turns fast, and a far heavier one that sits still, like the derelict.
+    for (const gx of [-1, 0, 1]) for (const gy of [-2, -1, 0, 1, 2]) if (gx || gy) w.addModule("a", "hull", gx, gy);
+    for (let gx = -4; gx <= 4; gx++) for (let gy = -2; gy <= 2; gy++) if (gx || gy) w.addModule("b", "armor", gx, gy);
+    for (let t = 0; t < 300; t++) {
+      // Into it, with the aim thrown far to one side and then the other.
+      const side = Math.floor(t / 7) % 2 ? 1 : -1;
+      w.pushInput("a", b.x + side * 300, b.y);
+      w.pushInput("b", b.x, b.y);
+      w.tick();
+      w.ctx.probe.endTick(w.ctx.tickIndex);
+    }
+    // The last five seconds, tick by tick: [tick, x, y, rotation, the rotation asked for, ...].
+    expect(w.ctx.probe.mark("a", w.ctx.tickIndex)).toBe(1);
+    const rows = lines.find((l) => l.kind === "contact-trace")!.rows!;
+    let held = 0;
+    let worst = 0;
+    rows.forEach((row, i) => {
+      if (row[3] !== row[4]) held++;
+      // Only ticks it was shoved in, column 5: a turn in the open, or away, is free.
+      if (i > 0 && row[5]! > 0) worst = Math.max(worst, Math.abs(shortestAngleDelta(rows[i - 1]![3]!, row[3]!)));
+    });
+    expect(held).toBeGreaterThan(10);
+    // A turn held for a few ticks used to be let go all at once: 0.3 and more in one tick.
+    expect(worst).toBeLessThan(0.15);
   });
 
   it("don't stay inside each other when they turn", async () => {

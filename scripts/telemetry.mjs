@@ -95,8 +95,8 @@ function report(which) {
   const secs = contacts.reduce((s, c) => s + c.touch, 0) / 30;
   console.log(`\nCONTACTS  ${contacts.length}, ${Math.round(secs)} s touching in all`);
   const rate = (c) => ((c.a.flips + c.b.flips) * 30) / Math.max(30, c.touch);
-  console.log(table([["when", "ships (parts)", "touch s", "turn flips a/b", "held a/b", "worst jolt a/b", "flips per s"],
-    ...contacts.slice().sort((x, y) => rate(y) - rate(x)).slice(0, 12).map((c) => [clock(c.t), `${c.a.name} (${c.a.parts}) / ${c.b.name} (${c.b.parts})`, num(c.touch / 30), `${c.a.flips}/${c.b.flips}`, `${c.a.held}/${c.b.held}`, `${num(c.a.hop)}/${num(c.b.hop)}`, num(rate(c), 2)])]));
+  console.log(table([["when", "ships (parts)", "touch s", "turn flips a/b", "held a/b", "worst jolt a/b", "lurch deg a/b", "flips per s"],
+    ...contacts.slice().sort((x, y) => rate(y) - rate(x)).slice(0, 12).map((c) => [clock(c.t), `${c.a.name} (${c.a.parts}) / ${c.b.name} (${c.b.parts})`, num(c.touch / 30), `${c.a.flips}/${c.b.flips}`, `${c.a.held}/${c.b.held}`, `${num(c.a.hop)}/${num(c.b.hop)}`, `${num(c.a.lurch ?? 0)}/${num(c.b.lurch ?? 0)}`, num(rate(c), 2)])]));
 
   const marks = of(lines, "mark");
   console.log(`\nMARKS  ${marks.length} (a pilot pressed F2)`);
