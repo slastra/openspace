@@ -1,8 +1,13 @@
 import { MODULE_RADIUS, PLAYER_CONTACT_RADIUS, UNIT_KIND_META } from "@openspace/shared";
-import { Asteroid } from "./entities/asteroids.js";
-import { Module } from "./entities/modules.js";
-import { RemotePlayer } from "./entities/players.js";
-import { Unit } from "./entities/units.js";
+import type { Asteroid } from "./entities/asteroids.js";
+import type { Module } from "./entities/modules.js";
+import type { RemotePlayer } from "./entities/players.js";
+import type { Unit } from "./entities/units.js";
+
+/** Where something is drawn. That is where the pilot clicked. */
+interface Drawn {
+  view: { container: { x: number; y: number } };
+}
 
 /** Slack on click radii — small units (~9u) are hard to nail at zoom-out,
  *  so each candidate's hit radius is multiplied by this. */
@@ -18,10 +23,10 @@ const PICK_PADDING = 1.4;
 export function pickTarget(
   x: number,
   y: number,
-  units: Map<string, Unit>,
-  modules: Map<string, Module>,
-  remotes: Map<string, RemotePlayer>,
-  asteroids: Map<string, Asteroid>,
+  units: ReadonlyMap<string, Pick<Unit, "id" | "ownerId" | "docked" | "kind"> & Drawn>,
+  modules: ReadonlyMap<string, Pick<Module, "id" | "ownerId" | "worldX" | "worldY">>,
+  remotes: ReadonlyMap<string, Pick<RemotePlayer, "id" | "hp" | "renderedX" | "renderedY">>,
+  asteroids: ReadonlyMap<string, Pick<Asteroid, "id" | "radius"> & Drawn>,
   ownerId: string,
 ): { id: string } | null {
   // Enemy units first — small + numerous, want them most pickable.
