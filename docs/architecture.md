@@ -30,6 +30,8 @@ packages/server/
   upkeep.ts           shield generators, medbays and repair drones (`mend` charges for the work)
   pirates.ts          ships without a pilot: arrivals, hunting, how they fly and fight
   pirate-designs.ts   what they are built like: styles, spending a budget, the Dreadnought's drawings
+  telemetry.ts        the record of play: a JSON line per event, a file per day, when TELEMETRY_DIR is set
+  contact-probe.ts    what ships in contact did, summed up per contact, traced tick by tick when one shakes
   crashes.ts          ships pushing each other apart, and crash damage
   mining.ts           rocks and salvage: what miners and hulls dig out
   wreckage.ts         what the dead leave, who claims it, parts breaking off
@@ -396,3 +398,27 @@ together make it about twice the fight. Cores past its first are in `SimContext.
 outside everyone's view, so its position reaches the minimap as a `boss`
 event every couple of seconds. Start the server with `PIRATES=0` to turn
 them all off.
+
+## The record of play
+
+With `TELEMETRY_DIR` set the server appends a JSON line per event to
+`<dir>/<day>.jsonl` (`telemetry.ts`; three weeks kept, 64 MB a day at most).
+Without it nothing is written. The kinds:
+
+| kind | when | what |
+|---|---|---|
+| `room`, `join`, `leave` | as they happen | who, and on leaving how long they stayed and what they had |
+| `server` | every minute | tick time (middle, p99, longest), how much is in the arena, memory |
+| `client-hello` | on joining | browser, screen, touch or mouse |
+| `client-perf` | every 15 s of play | fps, slow frames, how far the server corrected the predicted ship, late snapshots (`Reporter`, client `telemetry.ts`) |
+| `client-error` | as they happen, five a visit | what threw and where |
+| `kill`, `core-used` | as they happen | |
+| `contact` | when two ships part, or every 30 s | how long they touched, and for each: turns held back, changes of turn direction, the worst jolt |
+| `contact-trace` | a ship shakes, or a pilot presses F2 | both hulls and every tick of the last five seconds: position, rotation, the rotation asked for, the shove, the steering target |
+| `mark` | a pilot presses F2 | who, where, and how their client was running |
+
+`ContactProbe` is fed by `separateShips` through `SimContext.probe`. A client
+is heard at most twelve times a minute and only flat numbers and short
+strings are kept (`cleanReport`). `scripts/telemetry.mjs` copies the files
+down (`pull`) and sums up a day (`report`); `trace <n>` writes one trace out
+to fly again in a test.

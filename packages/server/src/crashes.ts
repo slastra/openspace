@@ -66,6 +66,8 @@ export function separateShips(state: ArenaState, bodyRefs: Map<string, BodyRef>,
       pose: { ...to, rotation: player.rotation },
       hull: hullOf(ctx, id),
       turn: shortestAngleDelta(player.lastRotation, player.rotation),
+      wanted: player.rotation,
+      pushed: 0,
     });
   }
   const pairs: [MovingShip, MovingShip][] = [];
@@ -90,15 +92,25 @@ export function separateShips(state: ArenaState, bodyRefs: Map<string, BodyRef>,
     s.pose = { x: player.x, y: player.y, rotation: player.lastRotation };
   }
   const steps = contactSteps(travel);
+  const touched: boolean[] = [];
   for (let n = 1; n <= steps; n++) {
     for (const s of close) {
       s.pose.x += (s.to.x - s.player.x) / steps;
       s.pose.y += (s.to.y - s.player.y) / steps;
       s.pose.rotation = s.player.lastRotation + (s.turn * n) / steps;
     }
-    for (const [a, b] of pairs) partShips(a, b, steps, state, ctx);
+    pairs.forEach(([a, b], i) => {
+      if (partShips(a, b, steps, state, ctx)) touched[i] = true;
+    });
   }
   for (const s of close) setBodyPosition(s.body, s.pose.x, s.pose.y);
+  if (ctx.probe) {
+    const tell = (s: MovingShip) => {
+      const to = ctx.inputCursors.get(s.player.id)?.last;
+      return { id: s.player.id, ...s.pose, wanted: s.wanted, pushed: s.pushed, targetX: to?.targetX ?? s.pose.x, targetY: to?.targetY ?? s.pose.y };
+    };
+    pairs.forEach(([a, b], i) => ctx.probe!.sample(ctx.tickIndex, tell(a), tell(b), touched[i] === true || resting(a, b)));
+  }
 }
 
 /** Hold a ship's turn back where it would swing its hull into a neighbor
@@ -133,9 +145,29 @@ function besideOthers(s: MovingShip, pairs: [MovingShip, MovingShip][]) {
 /** Cells this far past a hull's reach still count for its turn. */
 const TURN_LOOKOUT = 8;
 
-/** Push two ships out of each other, if they overlap. */
-function partShips(a: MovingShip, b: MovingShip, steps: number, state: ArenaState, ctx: SimContext) {
-  if (Math.hypot(a.pose.x - b.pose.x, a.pose.y - b.pose.y) >= a.hull.radius + b.hull.radius) return;
+/** Ships lying against each other without overlapping are this near, at most. */
+const RESTING_GAP = 3;
+
+/** Whether two ships lie against each other. Only the probe asks: it is every cell against every cell. */
+function resting(a: MovingShip, b: MovingShip): boolean {
+  if (Math.hypot(a.pose.x - b.pose.x, a.pose.y - b.pose.y) >= a.hull.radius + b.hull.radius + RESTING_GAP) return false;
+  const cellsOf = (s: MovingShip) => [
+    { x: s.pose.x, y: s.pose.y, radius: PLAYER_CONTACT_RADIUS },
+    ...s.hull.modules.map((m) => ({ ...cellToWorld(s.pose, m.gx, m.gy), radius: MODULE_RADIUS })),
+  ];
+  const theirs = cellsOf(b);
+  for (const p of cellsOf(a)) {
+    for (const q of theirs) {
+      const reach = p.radius + q.radius + RESTING_GAP;
+      if ((p.x - q.x) ** 2 + (p.y - q.y) ** 2 < reach * reach) return true;
+    }
+  }
+  return false;
+}
+
+/** Push two ships out of each other, if they overlap. True if they did. */
+function partShips(a: MovingShip, b: MovingShip, steps: number, state: ArenaState, ctx: SimContext): boolean {
+  if (Math.hypot(a.pose.x - b.pose.x, a.pose.y - b.pose.y) >= a.hull.radius + b.hull.radius) return false;
   // Only what of b is near enough to touch a: the derelict is mostly not.
   const cells: ShipCell[] = [];
   const consider = (part: Combatant, at: { x: number; y: number }, radius: number) => {
@@ -143,12 +175,12 @@ function partShips(a: MovingShip, b: MovingShip, steps: number, state: ArenaStat
   };
   consider(b.player, { x: b.pose.x, y: b.pose.y }, PLAYER_CONTACT_RADIUS);
   for (const m of b.hull.modules) consider(m, cellToWorld(b.pose, m.gx, m.gy), MODULE_RADIUS);
-  if (cells.length === 0) return;
+  if (cells.length === 0) return false;
   const clear = resolveHull(a.pose, a.hull.modules, cells);
   const dx = clear.x - a.pose.x;
   const dy = clear.y - a.pose.y;
   const depth = Math.hypot(dx, dy);
-  if (depth === 0) return;
+  if (depth === 0) return false;
   // The derelict doesn't budge.
   const share = isDerelict(b.player.id) ? 1 : (b.hull.modules.length + 1) / (a.hull.modules.length + b.hull.modules.length + 2);
   crashShips(a, b, { x: dx / depth, y: dy / depth }, share, cells, state, ctx);
@@ -157,6 +189,9 @@ function partShips(a: MovingShip, b: MovingShip, steps: number, state: ArenaStat
   a.pose.y += dy * push * share;
   b.pose.x -= dx * push * (1 - share);
   b.pose.y -= dy * push * (1 - share);
+  a.pushed += depth * push * share;
+  b.pushed += depth * push * (1 - share);
+  return true;
 }
 
 /** One part of a ship, where it is in the world. */
@@ -172,6 +207,10 @@ interface MovingShip {
   to: HullPose;
   /** Where it is, as contact is worked out. */
   pose: HullPose;
+  /** The rotation its steering asked for, before a hull beside it held it back. */
+  wanted: number;
+  /** How far other ships have shoved it this tick. */
+  pushed: number;
   /** How far it turns this tick. */
   turn: number;
 }

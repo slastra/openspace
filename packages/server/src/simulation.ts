@@ -1,3 +1,4 @@
+import type { ContactProbe } from "./contact-probe.js";
 import { runBubbles, shelter } from "./bubbles.js";
 import { runModuleAbilities } from "./guns.js";
 import { spawnProjectile, stepProjectiles } from "./projectiles.js";
@@ -226,6 +227,8 @@ export interface SimContext {
   owed: Map<string, number>;
   /** Ships whose core touched the edge of the arena, until their death is told. */
   edgeDeaths: Set<string>;
+  /** Watches ships in contact, when play is being recorded (`contact-probe.ts`). */
+  probe?: ContactProbe;
   /** victim sessionId → sessionId of the player credited with most recent
    *  damage. Used to award bounty on death. Wall instakills clear the entry. */
   lastAttackerByVictim: Map<string, string>;

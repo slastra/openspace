@@ -277,3 +277,11 @@ export function isKnownEmote(kind: string): kind is EmoteKind {
 
 /** Minimum interval (ms) between emote sends per player. Server-enforced. */
 export const EMOTE_COOLDOWN_MS = 1000;
+
+/** What a client tells the server about itself, for the record of play
+ *  (server `telemetry.ts`): who it is, how it is running, an error, or a
+ *  pilot's "that looked wrong". */
+export interface TelemetryMessage {
+  what: "hello" | "perf" | "error" | "mark";
+  data?: Record<string, number | string | boolean>;
+}

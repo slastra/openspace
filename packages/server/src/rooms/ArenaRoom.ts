@@ -1,6 +1,9 @@
 import { Client, Room } from "colyseus";
 import { StateView } from "@colyseus/schema";
 import {
+  BUILD_INFO,
+  TICK_RATE_HZ,
+  type TelemetryMessage,
   ASTEROID_COUNT,
   EMOTE_COOLDOWN_MS,
   EmoteMessage,
@@ -112,6 +115,8 @@ import { Alliances } from "../alliances.js";
 import { Derelict } from "../derelict.js";
 import { Pirates } from "../pirates.js";
 import { recomputeViews } from "../views.js";
+import { ContactProbe } from "../contact-probe.js";
+import { RateLimit, cleanReport, spread, telemetryFromEnv } from "../telemetry.js";
 
 /** Dev-only: rich joins for testing big swarms. Set by `pnpm dev`. */
 const DEV_SANDBOX = process.env.DEV_SANDBOX === "1";
@@ -165,6 +170,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   private loopSlipMs = 0;
   private loopTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
+  /** The record of play (`telemetry.ts`). Off unless `TELEMETRY_DIR` is set. */
+  private telemetry = telemetryFromEnv({ build: BUILD_INFO.sha });
+  /** How long each tick took, since the last `server` line. */
+  private tickTimes: number[] = [];
+  private joinedAt = new Map<string, number>();
+  private reports = new RateLimit(12, 60_000);
   /** Mutable per-tick side tables threaded into `simulateTick`. */
   private simCtx: SimContext = {
     creditAccrual: new Map(),
@@ -443,6 +454,15 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       });
     });
 
+    this.onMessage<TelemetryMessage>("telemetry", (client, payload) => this.heard(client.sessionId, payload));
+    if (this.telemetry.on) {
+      this.simCtx.probe = new ContactProbe(this.telemetry, (id) => ({
+        name: this.state.players.get(id)?.name ?? id,
+        hull: hullOf(this.simCtx, id).modules,
+      }));
+      this.telemetry.log("room", { room: this.roomId });
+    }
+
     console.log(`[ArenaRoom ${this.roomId}] created${DEV_SANDBOX ? " (DEV_SANDBOX)" : ""}`);
   }
 
@@ -504,6 +524,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.visibleByClient.set(client.sessionId, new Set());
 
     console.log(`[ArenaRoom] join ${client.sessionId} name=${player.name} color=${player.color}`);
+    this.joinedAt.set(client.sessionId, Date.now());
+    this.telemetry.log("join", { id: client.sessionId, name: player.name, pilots: this.clients.length });
   }
 
   /** A bare ship with its body and input queue, for a pilot or a pirate. */
@@ -547,6 +569,17 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   }
 
   override onLeave(client: Client) {
+    const ship = this.state.players.get(client.sessionId);
+    const since = this.joinedAt.get(client.sessionId);
+    this.telemetry.log("leave", {
+      id: client.sessionId,
+      name: ship?.name,
+      secs: since ? Math.round((Date.now() - since) / 1000) : 0,
+      parts: hullOf(this.simCtx, client.sessionId).modules.length,
+      minerals: ship?.credits,
+    });
+    this.joinedAt.delete(client.sessionId);
+    this.reports.forget(client.sessionId);
     this.removeShip(client.sessionId);
     console.log(`[ArenaRoom] leave ${client.sessionId}`);
   }
@@ -637,7 +670,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     try {
       let ran = 0;
       while (performance.now() >= this.tickDueAt() && ran < MAX_CATCHUP_TICKS) {
+        const began = performance.now();
         this.update(this.simTick);
+        if (this.telemetry.on) this.timed(performance.now() - began);
         this.simTick++;
         ran++;
       }
@@ -650,6 +685,41 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       if (!this.disposed) this.loopTimer = setTimeout(this.runLoop, Math.max(0, Math.ceil(this.tickDueAt() - performance.now())));
     }
   };
+
+  /** Note a tick's cost, and once a minute write how the server is doing. */
+  private timed(ms: number) {
+    this.tickTimes.push(ms);
+    if (this.tickTimes.length < 60 * TICK_RATE_HZ) return;
+    let pirates = 0;
+    for (const id of this.state.players.keys()) if (!this.joinedAt.has(id)) pirates++;
+    this.telemetry.log("server", {
+      tick: this.simTick,
+      tickMs: spread(this.tickTimes),
+      slipMs: Math.round(this.loopSlipMs),
+      pilots: this.clients.length,
+      others: pirates,
+      units: this.state.units.size,
+      parts: this.state.modules.size,
+      shots: this.state.projectiles.size,
+      rocks: this.state.asteroids.size,
+      rssMb: Math.round(process.memoryUsage().rss / 1e6),
+    });
+    this.tickTimes = [];
+  }
+
+  /** A client's word about itself (`TelemetryMessage`). */
+  private heard(id: string, payload: TelemetryMessage | undefined) {
+    if (!this.telemetry.on || !payload || !this.reports.allow(id, Date.now())) return;
+    const data = cleanReport(payload.data) ?? {};
+    const name = this.state.players.get(id)?.name;
+    if (payload.what === "mark") {
+      const ship = this.state.players.get(id);
+      const traced = this.simCtx.probe?.mark(id, this.simCtx.tickIndex) ?? 0;
+      this.telemetry.log("mark", { id, name, tick: this.simCtx.tickIndex, traced, x: ship && Math.round(ship.x), y: ship && Math.round(ship.y), ...data });
+    } else if (payload.what === "hello" || payload.what === "perf" || payload.what === "error") {
+      this.telemetry.log(`client-${payload.what}`, { id, name, ...data });
+    }
+  }
 
   private tickDueAt(): number {
     return this.simEpochMs + this.loopSlipMs + (this.simTick + 1) * TICK_MS;
@@ -734,6 +804,13 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       }
     }
     this.bounty.update(result.events.map((e) => e.event));
+    if (this.telemetry.on) {
+      this.simCtx.probe?.endTick(this.simCtx.tickIndex);
+      for (const { event } of result.events) {
+        if (event.kind === "kill") this.telemetry.log("kill", { by: event.killerName, of: event.victimName, edge: event.byEdge === true });
+        else if (event.kind === "core-used") this.telemetry.log("core-used", { id: event.playerId });
+      }
+    }
   }
 
   /**

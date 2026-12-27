@@ -25,6 +25,7 @@ rendering, Colyseus state sync, Svelte 5 HUD.
 | **Esc** or **Right-click tap** | Cancel placement / recycle mode |
 | **Right-click hold + drag** | Open radial emote menu, drag to a wedge to send |
 | **F1** | Debug overlay (hitboxes, target lines, prediction divergence) |
+| **F2** | Mark the moment: something looked wrong, save the last few seconds for a look |
 
 You start as a bare core with 20 minerals. Buy a couple of miners, park
 near an asteroid, and spend what they bring in on modules and drones.

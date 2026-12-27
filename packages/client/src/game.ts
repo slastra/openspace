@@ -93,6 +93,7 @@ import { CORE_COLOR, INK, VAGUE } from "./render/palette.js";
 import { type NotePart, coreCovers, coreEffect, coreNote } from "./core-notes.js";
 import { pollBuildInfo } from "./net/build-info-poll.js";
 import { isTouch } from "./hud/device.js";
+import { Reporter } from "./telemetry.js";
 import { sfx } from "./audio.js";
 import { BUILD_INFO } from "@openspace/shared";
 import { DebugOverlay } from "./debug/overlay.js";
@@ -225,6 +226,28 @@ export function startGame({ renderer, input, net }: GameDeps) {
   const snapshotIntervals: number[] = [];
   const snapshotArrivalTimes: number[] = [];
   let lastSeenServerTime = 0;
+  let lastSnapshotAt = 0;
+  // The record of play the server keeps (telemetry.ts): how it runs here,
+  // what throws, and F2 for "that looked wrong".
+  const reporter = new Reporter((msg) => net.telemetry(msg));
+  reporter.hello({
+    agent: navigator.userAgent,
+    width: window.innerWidth,
+    height: window.innerHeight,
+    pixelRatio: window.devicePixelRatio,
+    touch: isTouch,
+    build: BUILD_INFO.sha,
+  });
+  window.addEventListener("error", (e) => reporter.failed(e.message, `${e.filename}:${e.lineno}:${e.colno}`));
+  window.addEventListener("unhandledrejection", (e) => reporter.failed(String(e.reason?.message ?? e.reason), String(e.reason?.stack ?? "")));
+  document.addEventListener("visibilitychange", () => reporter.pause());
+  const playFacts = () => ({
+    units: units.size,
+    pilots: remotes.size + (local ? 1 : 0),
+    parts: hulls.of(net.sessionId).length,
+    interpDelayMs: interpDelay.delayMs,
+    pending: local?.prediction.pendingInputCount ?? 0,
+  });
   const interpDelay = new InterpolationDelay();
   const updateOffset = (snapServerTime: number) => {
     // Colyseus delivers each changed entity in a snapshot through its own
@@ -235,6 +258,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
     // and every interpolated entity wobbled against the predicted ship.
     if (snapServerTime === lastSeenServerTime) return;
     const now = performance.now();
+    if (lastSnapshotAt !== 0) reporter.snapshot(now - lastSnapshotAt);
+    lastSnapshotAt = now;
     const offset = now - snapServerTime;
     if (serverOffset === null) {
       serverOffset = offset;
@@ -284,6 +309,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
   const spawnNoticed = new Set<string>();
   let lastSpawnNoticeAt = -Infinity;
   input.onKeyTap("F1", () => debug.toggle());
+  input.onKeyTap("F2", () => {
+    reporter.mark(playFacts());
+    hud.pushFeedEntry({ kind: "notice", text: "Marked. The last few seconds are saved for a look", good: true });
+  });
   // Hold Space to charge a jump, let go to make it (see shared/jump.ts).
   // Charging also calls the drones in.
   input.onKeyTap("Space", () => {
@@ -1437,6 +1466,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     // F1 debug metrics: only refresh the panel when the overlay is on, and
     // throttle to 4Hz so the numbers are readable instead of vibrating.
     pushBounded(frameDtSamples, dt * 1000, 60);
+    if (!document.hidden) reporter.frame(now, dt * 1000, local?.prediction.lastReconcileDrift ?? 0, local?.prediction.errorMagnitude ?? 0, playFacts);
     if (debug.isEnabled()) {
       if (now - lastDebugPush > 250) {
         lastDebugPush = now;

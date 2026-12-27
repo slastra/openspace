@@ -18,6 +18,7 @@ import {
   UpgradeModuleMessage,
   Player,
   PlayerInput,
+  TelemetryMessage,
   Projectile,
   ROOM_NAME,
   SERVER_PORT,
@@ -218,6 +219,8 @@ export interface NetClient {
    *  rank/death/unit-count display works even when AOI hides distant units. */
   getLeaderboard(): LeaderboardSnapshot[];
   send(input: PlayerInput): void;
+  /** For the server's record of play. */
+  telemetry(msg: TelemetryMessage): void;
   spawnUnit(kind?: string): void;
   /** Scrap one of your drones of this kind. */
   scrapDrone(kind: string): void;
@@ -433,6 +436,9 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
     },
     leaveAlliance() {
       room.send("ally-leave");
+    },
+    telemetry(msg) {
+      room.send("telemetry", msg satisfies TelemetryMessage);
     },
     setHandlers(next) {
       handlers = next;
