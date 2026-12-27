@@ -126,7 +126,7 @@
   <form class="modal panel" onsubmit={submit}>
     <div class="brand">
       <h1 class="wordmark"><Wordmark size={40} gap={14} line={2} /></h1>
-      <p class="tagline serif">Build your ship. Launch your drones. Take the arena.</p>
+      <p class="tagline display">Build your ship. Launch your drones. Take the arena.</p>
     </div>
 
     <div class="join-row">

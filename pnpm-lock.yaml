@@ -35,9 +35,9 @@ importers:
       '@fontsource-variable/martian-mono':
         specifier: ^5.3.1
         version: 5.3.1
-      '@fontsource-variable/playfair-display':
-        specifier: ^5.3.0
-        version: 5.3.1
+      '@fontsource-variable/oxanium':
+        specifier: ^6.0.0
+        version: 6.0.0
       '@openspace/shared':
         specifier: workspace:*
         version: link:../shared
@@ -449,8 +449,8 @@ packages:
   '@fontsource-variable/martian-mono@5.3.1':
     resolution: {integrity: sha512-9SNMM0/LeboU5IAey0nbKeiM6jkdEsC3vFb9SURbWggcotSB26lvtLIPDKS8V5a43epWabJZalZCUVhjvYsaqA==}
 
-  '@fontsource-variable/playfair-display@5.3.1':
-    resolution: {integrity: sha512-mdMgIReoDsChVlJ+HMEVLtSV0TdeMA0mCQxmMuBZhPQvJ2Cz92swOUx7L+f7tgZBj+iJF51auwTsAoItvL+ehw==}
+  '@fontsource-variable/oxanium@6.0.0':
+    resolution: {integrity: sha512-OoRDn1DBycGV7Ys9vG7Y3qmYi/M14sUnfHJr1XSnPi8PyFNu5BBTF9xlirFro3ZeQ7JPuGvLaohdtrc0GQ/7ig==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2300,7 +2300,7 @@ snapshots:
 
   '@fontsource-variable/martian-mono@5.3.1': {}
 
-  '@fontsource-variable/playfair-display@5.3.1': {}
+  '@fontsource-variable/oxanium@6.0.0': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

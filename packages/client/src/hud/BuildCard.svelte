@@ -104,7 +104,7 @@
   {/if}
   <div class="tip" role="tooltip">
     <div class="tip-head">
-      <span class="tip-name serif">{label}</span>
+      <span class="tip-name display">{label}</span>
       <Key k={hotkey} />
     </div>
     <p class="tip-blurb">{info.blurb}</p>

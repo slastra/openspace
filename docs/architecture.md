@@ -323,7 +323,7 @@ not synced state) for one-shot signals:
   pilot strip as its lower rule), one along the bottom (`BuildHud`), the map in the
   corner, and everything else hangs off those. `--top-bar-h`, `--bottom-bar-h` and
   `--minimap-size` are what the parts measure from. The arena still fills the
-  window behind them. Serif is for titles, monospace for the rest.
+  window behind them. Titles are in Oxanium, the rest in a monospace.
 - **Layers, bottom to top** (`render/renderer.ts`): ship trails; rocks, wrecks
   and ships; drone flames; drones; shielders' bubbles; names and bars; sparks,
   shots and smoke. A drone and its flame are both above every ship, so neither

@@ -12,7 +12,7 @@
   "dependencies": {
     "@colyseus/sdk": "^0.18.10",
     "@fontsource-variable/martian-mono": "^5.3.1",
-    "@fontsource-variable/playfair-display": "^5.3.0",
+    "@fontsource-variable/oxanium": "^6.0.0",
     "@openspace/shared": "workspace:*",
     "pixi.js": "^8.23.0",
     "svelte": "^5.61.0"

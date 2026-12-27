@@ -18,19 +18,20 @@
 
 /* Titles. The latin upright is all the game needs. */
 @font-face {
-  font-family: "Playfair Display Variable";
+  font-family: "Oxanium Variable";
   font-style: normal;
   font-display: swap;
-  font-weight: 400 900;
-  src: url("@fontsource-variable/playfair-display/files/playfair-display-latin-wght-normal.woff2") format("woff2-variations");
+  font-weight: 200 800;
+  src: url("@fontsource-variable/oxanium/files/oxanium-latin-wght-normal.woff2") format("woff2-variations");
 }
 
 :root {
   /* Numbers, labels and prose: a monospace with a width axis, condensed (set
-   * once on :root, inherited). Titles are a serif, and only titles. */
+   * once on :root, inherited). Titles are Oxanium, whose square-cut
+   * letters go with the wordmark and the ships' parts. */
   --font-ui: "Martian Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --font-num: "Martian Mono Variable", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --font-title: "Playfair Display Variable", Georgia, ui-serif, serif;
+  --font-title: "Oxanium Variable", "Martian Mono Variable", ui-sans-serif, system-ui, sans-serif;
   font-stretch: 80%;
 
   --bg: #000000;
@@ -160,11 +161,11 @@
 }
 
 /* A title: big moments and names of things. */
-.serif {
+.display {
   font-family: var(--font-title);
   font-stretch: normal;
-  font-weight: 600;
-  letter-spacing: -0.015em;
+  font-weight: 500;
+  letter-spacing: -0.01em;
   line-height: 1.1;
   color: var(--text-strong);
 }

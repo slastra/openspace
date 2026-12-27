@@ -46,7 +46,7 @@
      core that is already there, or use it up to heal. -->
 <div class="core hud-panel" class:busy={hud.coreMode !== null}>
   <div class="title">
-    <span class="serif">Broken core</span>
+    <span class="display">Broken core</span>
     <span class="sub">
       {#if core.place === "limit"}
         <span class="short">All {MAX_SUB_CORES} places taken</span>
@@ -116,7 +116,7 @@
     padding: 0 16px;
     white-space: nowrap;
   }
-  .title .serif {
+  .title .display {
     font-size: 17px;
   }
   .sub,

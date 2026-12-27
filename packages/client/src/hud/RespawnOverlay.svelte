@@ -47,7 +47,7 @@
   <div class="scrim death">
     <div class="modal panel">
       <div class="head">
-      <h2 class="kicker serif">Ship destroyed</h2>
+      <h2 class="kicker display">Ship destroyed</h2>
       {#if hud.killedBy}
         <div class="by">
           by <span class="killer" style:color={hud.killedBy.color}>{hud.killedBy.name}</span>

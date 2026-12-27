@@ -53,7 +53,7 @@
     <div class="modal panel reconnect">
       <div class="spinner"></div>
       <div class="head">
-        <div class="serif">Reconnecting</div>
+        <div class="display">Reconnecting</div>
         <div class="subtitle">The server may be updating.</div>
       </div>
     </div>
@@ -63,7 +63,7 @@
     <div class="modal panel update">
       <div class="head">
         <div class="hud-label">openspace updated</div>
-        <div class="serif">A new build is ready</div>
+        <div class="display">A new build is ready</div>
       </div>
       {#if newNotes.length > 0}
         <div class="whats-new">
@@ -103,7 +103,7 @@
   .head {
     padding: 22px 28px 20px;
   }
-  .serif {
+  .display {
     font-size: 28px;
   }
   .subtitle {
@@ -131,7 +131,7 @@
   .update > :global(* + *) {
     border-top: 1px solid var(--line);
   }
-  .update .serif {
+  .update .display {
     margin-top: 10px;
   }
   .whats-new {
