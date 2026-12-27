@@ -32,7 +32,7 @@
   });
 </script>
 
-<svg viewBox="0 0 {width} {foot + line}" {width} height={foot + line} role="img" aria-label="openspace" stroke-width={line}>
+<svg viewBox="0 0 {width} {foot + line}" {width} height={foot + line} role="img" aria-label="openspace" stroke-width={line} style:--descent="{foot - far}px">
   {#each WORD as letter, i (i)}
     <path class:bright={i >= SPACE_AT} d={letters[letter]} transform="translate({i * (size + gap) + line / 2} {line / 2})" />
   {/each}

@@ -188,7 +188,11 @@
     grid-area: name;
     flex-direction: row;
     align-items: center;
-    justify-content: flex-start;
+    justify-content: center;
+  }
+  /* Centered on its letters: the foot of the p hangs below them. */
+  .name :global(svg) {
+    margin-bottom: calc(-1 * var(--descent));
   }
   .place {
     grid-area: place;
