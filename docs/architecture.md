@@ -193,10 +193,13 @@ with the hull.
   later with `turn-gun`, which starts its cooldown over. A saw (`bladeReach`) faces a
   side the same way but fires nothing: `runSaw` hurts the nearest enemy part and every
   enemy drone within its blade, a circle `SAW_OFFSET` out from its cell, and only the
-  cell in front of it can be in its way.
+  cell in front of it can be in its way. Like a crashing hull it is `solid` to
+  `damage`, so a shielder's bubble doesn't take the cut.
 - **Bounty** (`server/src/bounty.ts`): a `wanted` event goes to everyone when it
   starts, every `BOUNTY_REPORT_TICKS` while it stands, and when it ends. `pirates.ts`
-  sends one hunter at a time (`pickHunter`).
+  sends one hunter at a time (`pickHunter`). Rewards go through `pay`
+  (`simulation.ts`): a pilot whose ship is gone, say by a core blast that took the
+  wanted ship with it, gets theirs with the next ship (`SimContext.owed`).
 - **Scrapping drones**: `scrap-drone` names a kind, and `scrapDrone` picks which.
 - **Construction**: a new module does nothing until its `buildSeconds` are
   up, and its HP climbs from 10%. It does hold the hull together and count
@@ -279,6 +282,8 @@ with the hull.
   - A landing inside another ship is a crash (`jumpCrash` in `server/src/crashes.ts`):
     such ships are left out of the landing obstacles (`crashesInto`), and every
     pair of parts that meet on the way in, in the order they meet, trades HP.
+    A reactor counts for `JUMP_CRASH_CORE_TOUGHNESS` times its HP and loses at most
+    `JUMP_CRASH_CORE_MOST` of its full HP to one crash.
     A pirate only crashes into the ship it is out to ram (`SimContext.rams`).
     The client predicts the landing with rocks alone, so nothing changes there;
     it only colors the marker (`landsInShip` in `game.ts`).
