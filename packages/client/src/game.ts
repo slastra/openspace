@@ -748,6 +748,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
     hud.pushFeedEntry({ kind: "wanted", phase, own, name, color, reward, by: by && { name: by.id === net.sessionId ? "You" : by.name, color: by.color } });
     if (phase === "on") sfx.play("alarm");
     if (phase === "claimed" && by?.id === net.sessionId) effects.add(createCreditPopup(event.x, event.y, reward));
+    // Collected by a ship that is gone already, by its core's blast for one.
+    if (phase === "claimed" && by?.id === net.sessionId && hud.isDead) {
+      hud.pushFeedEntry({ kind: "notice", text: "Your share of the bounty comes with your next ship", good: true });
+    }
   }
 
   /** Say when the derelict comes and goes, and pass the report on. */
