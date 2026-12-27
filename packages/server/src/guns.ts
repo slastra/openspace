@@ -175,7 +175,10 @@ function runSaw(state: ArenaState, ctx: SimContext, saw: Module, reach: number, 
   const bite: { part: Combatant | null; distance: number } = { part: null, distance: Infinity };
   let cut = false;
   ctx.grids.combatants.forEachOtherTeamInRadius(saw.ownerId, x, y, reach + MODULE_RADIUS, (c) => {
-    if (c.hp <= 0 || isInert(c) || !mayAttack(state, saw.ownerId, teamOf(c))) return;
+    // Guns leave the derelict alone until ordered, to save their fire. A blade
+    // held against it needs no order: putting it there is the order.
+    const team = teamOf(c);
+    if (c.hp <= 0 || isInert(c) || !(mayAttack(state, saw.ownerId, team) || isDerelict(team))) return;
     const d = Math.hypot(c.x - x, c.y - y);
     if (d >= reach + contactRadiusOf(c)) return;
     if (isUnit(c)) {

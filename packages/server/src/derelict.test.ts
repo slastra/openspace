@@ -92,6 +92,16 @@ describe("the derelict", () => {
     expect([...w.state.wreckages.values()]).toEqual([]);
   });
 
+  it("is cut by a saw held against it, with no orders", async () => {
+    const { w, derelict, run, partsOf } = await setUp();
+    const wreck = derelict.appear({ x: 6000, y: 6000 });
+    const outer = partsOf(wreck).sort((p, q) => p.x - q.x)[0]!;
+    w.addPlayer("a", outer.x - 72, outer.y);
+    w.addModule("a", "saw", 1, 0);
+    run(6);
+    expect(w.state.modules.has(outer.id)).toBe(false);
+  });
+
   it("gives up every mineral it had, as salvage", async () => {
     const { w, derelict, heard, run, partsOf, salvage } = await setUp();
     w.addPlayer("a", 9000, 6000);
