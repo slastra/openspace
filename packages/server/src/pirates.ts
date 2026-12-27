@@ -25,6 +25,7 @@ import {
   liveCores,
   firstCellHit,
   hullDragFactor,
+  hullRadius,
   isGun,
   isPilot,
   isPirate,
@@ -60,6 +61,8 @@ export interface PirateHost {
   queueOf(id: string): PlayerInput[] | undefined;
   /** Ship slots nobody holds. */
   freeSlots(): number;
+  /** Put this many cores aboard, on top of the one in `hasCore`. */
+  stowCores(shipId: string, count: number): void;
   /** The derelict, while there is one. */
   derelict(): Player | null;
   /** The part of that ship nearest to a point. */
@@ -89,32 +92,113 @@ const STYLES: Style[] = [
   { modules: ["armor", "cannon", "armor", "engine", "armor"], drones: ["gunner", "repair"], hullShare: 0.85, tactic: "runs", range: 380 },
 ];
 
-/** The Dreadnought: one ship everybody can see on the map, too tough for a
- *  lone beginner and worth the trouble. Rows run port to starboard and
- *  columns stern to bow; the core sits where the `@` is. Each wing hangs on a
- *  sub core (`S`), so it can be taken apart a wing at a time. Its guns are all
- *  on the outside, with a clear shot. */
-const BOSS_HULL = [
-  "..T.T..",
-  "..BHA..",
-  ".EHSAK.",
-  "..MHA..",
-  ".HHHAA.",
-  "EHH@HAK",
-  ".HHHAA.",
-  "..MHA..",
-  ".EHSAK.",
-  "..BHA..",
-  "..T.T..",
+/** One size of Dreadnought. */
+interface BossTier {
+  name: string;
+  color: string;
+  /** Rows run port to starboard and columns stern to bow; the core sits where
+   *  the `@` is. Each wing hangs on a sub core (`S`), so it can be taken apart
+   *  a wing at a time. The guns have a clear shot. */
+  hull: string[];
+  drones: string[];
+  /** Levels of its parts; 1 where not given. */
+  levels: Partial<Record<ModuleKindName, number>>;
+  style: Style;
+  hp: number;
+  credits: number;
+}
+
+/** Both sides of a ship from its middle row and one side, inside to outside. */
+function mirrored(middle: string, side: string[]): string[] {
+  return [...[...side].reverse(), middle, ...side];
+}
+
+const crew = (counts: Record<string, number>) => Object.entries(counts).flatMap(([kind, n]) => Array<string>(n).fill(kind));
+const bossStyle = (range: number): Style => ({ modules: [], drones: [], hullShare: 1, tactic: "orbit", range });
+
+/**
+ * The Dreadnought: one ship everybody can see on the map, too tough for a lone
+ * beginner and worth the trouble. The more pilots, the higher the tiers that
+ * come (`bossTier`), and a tier n carries n cores. Tiers 3 and 4 have a
+ * claw on each wing, and tier 4 a spear between them.
+ */
+const BOSS_TIERS: readonly BossTier[] = [
+  {
+    name: "Dreadnought",
+    color: PIRATE_COLOR,
+    hull: mirrored("EHH@HAK", [".HHHAA.", "..MHA..", ".EHSAK.", "..BHA..", "..T.T.."]),
+    drones: crew({ gunner: 4, repair: 2, rammer: 4 }),
+    levels: { cannon: 2 },
+    style: bossStyle(340),
+    hp: 500,
+    credits: 200,
+  },
+  {
+    name: "Dreadnought II",
+    color: "#b56464",
+    hull: mirrored(".EHH@HAK.", [
+      "EHBHHHHA.",
+      "EHHMHHHAA",
+      ".EHHSHHAK",
+      "..BHHHAAK",
+      "..THHHAA.",
+      "...HHAA..",
+      "...T.T...",
+    ]),
+    drones: crew({ gunner: 7, repair: 3, laser: 2, rammer: 5 }),
+    levels: { cannon: 2, turret: 2, subcore: 3 },
+    style: bossStyle(440),
+    hp: 800,
+    credits: 350,
+  },
+  {
+    name: "Dreadnought III",
+    color: "#c23b3b",
+    hull: mirrored(".EHH@HK..", [
+      "EHBHHA...",
+      "EHHMHAK..",
+      ".EHHSHA..",
+      "..EHHHA..",
+      "..HHHHHA.",
+      "..HHBHHHT",
+      ".EHHSHHAK",
+      ".EHMHHHAA",
+      "..THHBHAK",
+      "....HHAA.",
+      "......T..",
+    ]),
+    drones: crew({ gunner: 10, repair: 4, laser: 4, shielder: 2, rammer: 6 }),
+    levels: { cannon: 2, turret: 2, armor: 2, subcore: 3 },
+    style: bossStyle(560),
+    hp: 1200,
+    credits: 500,
+  },
+  {
+    name: "Dreadnought IV",
+    color: "#e02430",
+    hull: mirrored("EEHHSHH@HHSHHAK", [
+      "EHHHHBHHHBHHAK.",
+      ".EHHHMHHHMHAA..",
+      "..EHHHHSHHAK...",
+      "...THHHHHA.....",
+      ".....EHBHHA....",
+      "....EHMHHHHA...",
+      "...EHHHSHHHK...",
+      "...EHHBHHHAA...",
+      "....THHHHHAK...",
+      "......THHAA....",
+      ".........T.....",
+    ]),
+    drones: crew({ gunner: 14, repair: 6, laser: 6, shielder: 3, rammer: 8 }),
+    levels: { cannon: 3, turret: 3, armor: 2, subcore: 3 },
+    style: bossStyle(620),
+    hp: 1800,
+    credits: 700,
+  },
 ];
 const BOSS_KEY: Record<string, ModuleKindName> = {
   H: "hull", A: "armor", T: "turret", B: "bay", M: "medbay", E: "engine", K: "cannon", S: "subcore",
 };
-const BOSS_DRONES = ["gunner", "gunner", "gunner", "gunner", "repair", "repair", "rammer", "rammer", "rammer", "rammer"];
-const BOSS_STYLE: Style = { modules: [], drones: [], hullShare: 1, tactic: "orbit", range: 340 };
-const BOSS_NAME = "Dreadnought";
-const BOSS_HP = 500;
-const BOSS_CREDITS = 200;
 const BOSS_FIRST_SECONDS = 150;
 const BOSS_AGAIN_SECONDS = 180;
 /** It guards the spot where it arrived, and gives up on whoever leads it this
@@ -413,18 +497,31 @@ export function designPirate(style: Style, budget: number): Design {
   return design;
 }
 
-/** The Dreadnought as a design, from its drawing. */
-export function bossDesign(): Design {
+/** A Dreadnought as a design, from its drawing. */
+export function bossDesign(tier = 1): Design {
+  const { hull, levels, drones } = BOSS_TIERS[tier - 1]!;
   const modules: Design["modules"] = [];
-  const coreRow = BOSS_HULL.findIndex((row) => row.includes("@"));
-  const coreCol = BOSS_HULL[coreRow]!.indexOf("@");
-  BOSS_HULL.forEach((row, y) => {
+  const coreRow = hull.findIndex((row) => row.includes("@"));
+  const coreCol = hull[coreRow]!.indexOf("@");
+  hull.forEach((row, y) => {
     [...row].forEach((mark, x) => {
       const kind = BOSS_KEY[mark];
-      if (kind) modules.push({ kind, gx: x - coreCol, gy: y - coreRow, level: kind === "cannon" ? 2 : 1 });
+      if (kind) modules.push({ kind, gx: x - coreCol, gy: y - coreRow, level: levels[kind] ?? 1 });
     });
   });
-  return { modules, drones: [...BOSS_DRONES] };
+  return { modules, drones: [...drones] };
+}
+
+/** Which tier comes for this many pilots: up to one each, the higher ones
+ *  more often. `roll` is from 0 to 1. */
+export function bossTier(pilots: number, roll: number): number {
+  const top = Math.min(BOSS_TIERS.length, Math.max(1, pilots));
+  let left = roll * ((top * (top + 1)) / 2);
+  for (let tier = top; tier > 1; tier--) {
+    left -= tier;
+    if (left < 0) return tier;
+  }
+  return 1;
 }
 
 export class Pirates {
@@ -433,6 +530,7 @@ export class Pirates {
   private nextSpawnAt = 0;
   private nextBossAt = 0;
   private bossId = "";
+  private bossCores = 1;
   /** The one that has gone to take the derelict apart. */
   private claimantId = "";
   private tick = 0;
@@ -583,25 +681,29 @@ export class Pirates {
     if (this.nextBossAt === 0) this.nextBossAt = now + BOSS_FIRST_SECONDS * 1000;
     if (now < this.nextBossAt || this.host.freeSlots() <= RESERVED_SLOTS) return;
     const near = pilots[Math.floor(this.random() * pilots.length)]!;
-    const at = this.arrival(near);
-    if (at) this.spawnBoss(at);
+    const tier = bossTier(pilots.length, this.random());
+    const at = this.arrival(near, hullRadius(bossDesign(tier).modules));
+    if (at) this.spawnBoss(at, tier);
   }
 
-  spawnBoss(at: { x: number; y: number }): string | null {
-    const id = this.enter(BOSS_NAME, 0, BOSS_STYLE, bossDesign(), at);
+  spawnBoss(at: { x: number; y: number }, tier = 1): string | null {
+    const { name, color, style, hp, credits } = BOSS_TIERS[tier - 1]!;
+    const id = this.enter(name, 0, style, bossDesign(tier), at, color);
     const ship = id ? this.host.state.players.get(id) : undefined;
     if (!id || !ship) return null;
-    ship.hp = ship.maxHp = BOSS_HP;
-    ship.credits = BOSS_CREDITS;
+    ship.hp = ship.maxHp = hp;
+    ship.credits = credits;
     ship.hasCore = true; // the prize for sinking it
+    this.host.stowCores(id, tier - 1);
     this.brains.get(id)!.post = { ...at };
     this.bossId = id;
+    this.bossCores = tier;
     this.report(ship, this.pilots(), true);
     return id;
   }
 
   private report(boss: Player, pilots: Player[], arrived: boolean) {
-    const event: GameEvent = { kind: "boss", name: boss.name, color: boss.color, x: Math.round(boss.x), y: Math.round(boss.y), arrived };
+    const event: GameEvent = { kind: "boss", name: boss.name, color: boss.color, x: Math.round(boss.x), y: Math.round(boss.y), cores: this.bossCores, arrived };
     for (const p of pilots) this.host.tell(p.id, event);
   }
 
@@ -610,9 +712,9 @@ export class Pirates {
     return this.enter(rankOf(budget), budget, style, designPirate(style, budget), at);
   }
 
-  private enter(name: string, budget: number, style: Style, design: Design, at: { x: number; y: number }): string | null {
+  private enter(name: string, budget: number, style: Style, design: Design, at: { x: number; y: number }, color = PIRATE_COLOR): string | null {
     const id = `${PIRATE_ID_PREFIX}${++this.counter}`;
-    const ship = this.host.addShip(id, name, PIRATE_COLOR, at);
+    const ship = this.host.addShip(id, name, color, at);
     if (!ship) return null;
     for (const m of design.modules) this.host.addModule(ship, m.kind, m.gx, m.gy, m.level);
     for (const kind of design.drones) this.host.addDrone(ship, kind);
@@ -652,7 +754,8 @@ export class Pirates {
   }
 
   /** Somewhere just out of the mark's sight, clear of rocks, ships and walls. */
-  private arrival(mark: Player): { x: number; y: number } | null {
+  /** A clear spot off this pilot's screen for a ship this big. */
+  private arrival(mark: Player, radius = 0): { x: number; y: number } | null {
     for (let i = 0; i < 16; i++) {
       const angle = this.random() * Math.PI * 2;
       const d = this.between(SPAWN_DISTANCE);
@@ -661,7 +764,7 @@ export class Pirates {
       if (x < EDGE_MARGIN || y < EDGE_MARGIN || x > WORLD_WIDTH - EDGE_MARGIN || y > WORLD_HEIGHT - EDGE_MARGIN) continue;
       let clear = true;
       for (const a of this.host.state.asteroids.values()) {
-        if (Math.hypot(a.x - x, a.y - y) < a.radius + 260) clear = false;
+        if (Math.hypot(a.x - x, a.y - y) < a.radius + Math.max(260, radius + ROCK_SPACING)) clear = false;
       }
       for (const p of this.host.state.players.values()) {
         if (Math.hypot(p.x - x, p.y - y) < (isPirate(p.id) ? 900 : SPAWN_DISTANCE[0] - 200)) clear = false;

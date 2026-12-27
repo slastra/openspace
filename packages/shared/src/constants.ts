@@ -60,6 +60,8 @@ export const CORE_BLAST_REACH_MIN = 150;
 /** to a ship worth CORE_BLAST_FULL_WORTH minerals or more. */
 export const CORE_BLAST_REACH_MAX = 420;
 export const CORE_BLAST_FULL_WORTH = 800;
+/** It reaches at least this far past the dead ship's hull. */
+export const CORE_BLAST_PAST_HULL = 80;
 /** The share of its full HP that anything right beside it loses, if it
  *  belongs to a ship worth as much as the one that died. */
 export const CORE_BLAST_SHARE = 0.25;

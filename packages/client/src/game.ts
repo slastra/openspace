@@ -1289,9 +1289,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
         hud.pushFeedEntry({ kind: "hunted", name: event.name, color: event.color, ramming: event.ramming });
         sfx.play("alarm");
       } else if (event.kind === "boss") {
-        minimap.markBoss(event.x, event.y);
+        minimap.markBoss(event.x, event.y, event.cores);
         if (event.arrived) {
-          hud.pushFeedEntry({ kind: "boss", name: event.name, color: event.color });
+          hud.pushFeedEntry({ kind: "boss", name: event.name, color: event.color, cores: event.cores });
           sfx.play("alarm");
         }
       } else if (event.kind === "derelict") {

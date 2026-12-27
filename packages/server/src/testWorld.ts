@@ -85,6 +85,7 @@ export async function createTestWorld(): Promise<TestWorld> {
     allocWreckageId: () => `w${++counter}`,
     pendingRespawnSet: new Set(),
     deathsHandled: new Set(),
+    extraCores: new Map(),
     killsByPlayer: new Map(),
     formations: new Map(),
     inputCursors: new Map(),

@@ -165,6 +165,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     allocWreckageId: () => `w${++this.wreckageCounter}`,
     pendingRespawnSet: new Set(),
     deathsHandled: new Set(),
+    extraCores: new Map(),
     killsByPlayer: new Map(),
     formations: new Map(),
     inputCursors: new Map(),
@@ -211,6 +212,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     },
     queueOf: (id) => this.inputQueues.get(id),
     freeSlots: () => this.freeOwnerBits.length,
+    stowCores: (id, count) => void this.simCtx.extraCores.set(id, count),
     derelict: () => this.derelict.ship,
     nearestPart: (shipId, to) => nearestPart(this.state, this.simCtx, shipId, to),
     tell: (playerId, event) => this.clients.find((c) => c.sessionId === playerId)?.send("event", event),
@@ -564,6 +566,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.simCtx.lastAttackerByVictim.delete(id);
     this.simCtx.pendingRespawnSet.delete(id);
     this.simCtx.deathsHandled.delete(id);
+    this.simCtx.extraCores.delete(id);
     this.simCtx.killsByPlayer.delete(id);
     this.simCtx.underFireUntil.delete(id);
     // Also drop any entries where the leaver was the attacker — stale references.

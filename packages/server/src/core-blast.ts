@@ -14,6 +14,8 @@ import {
   SUB_CORE_BLAST_POWER,
   SUB_CORE_BLAST_RADIUS,
   UNIT_KIND_META,
+  hullRadius,
+  CORE_BLAST_PAST_HULL,
   isDerelict,
   isInert,
   isSpared,
@@ -22,7 +24,7 @@ import {
   teamOf,
 } from "@openspace/shared";
 import type { BodyRef } from "./physics.js";
-import { type SimContext, damage, throwBack } from "./simulation.js";
+import { type SimContext, damage, hullOf, throwBack } from "./simulation.js";
 
 /** A core that is about to go up. */
 export interface CoreBlast {
@@ -58,7 +60,8 @@ export function lightFuse(state: ArenaState, ctx: SimContext, ship: Player, wort
     ownerId: ship.id,
     x: ship.x,
     y: ship.y,
-    radius: Math.round(CORE_BLAST_REACH_MIN + (CORE_BLAST_REACH_MAX - CORE_BLAST_REACH_MIN) * size),
+    // Always some way past its own hull, however big that was.
+    radius: Math.round(Math.max(CORE_BLAST_REACH_MIN + (CORE_BLAST_REACH_MAX - CORE_BLAST_REACH_MIN) * size, hullRadius(hullOf(ctx, ship.id).modules) + CORE_BLAST_PAST_HULL)),
     // A bare core hardly pops, or dying over and over would be a weapon.
     share: CORE_BLAST_SHARE * Math.min(1, 0.2 + worth / CORE_DROP_WORTH),
     worth,

@@ -78,7 +78,9 @@ near an asteroid, and spend what they bring in on modules and drones.
   it. Then it fights back, aims for your guns first, and rams you once it has
   nothing left to shoot. They come sized to your ship, and the bigger ones
   can jump after you. Sink one and its wreck is yours, drones included. Every
-  few minutes a Dreadnought arrives and is marked on everyone's map.
+  few minutes a Dreadnought arrives and is marked on everyone's map. It comes
+  in four tiers, each bigger than the last and carrying one more core. A lone
+  pilot meets tier 1, two can meet tier 2, and four or more can meet tier 4.
 - **A derelict drifts in now and then**, a huge dead ship marked on everyone's
   map, with about 1,000 minerals aboard. Click it and your guns take it apart
   piece by piece. What breaks off is salvage that only miners can carry home,

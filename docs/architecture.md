@@ -201,7 +201,7 @@ with the hull.
   client's ring is exactly what gets hurt.
 - **Cores** (`shared/src/cores.ts`): a pilot killed by someone drops a broken
   core in their wreck (`Wreckage.core`) if they had `invested` at least
-  `CORE_DROP_WORTH`; the Dreadnought carries one, and a derelict leaves one
+  `CORE_DROP_WORTH`; a Dreadnought carries one per tier, and a derelict leaves one
   when its core is destroyed (not when it falls apart by itself). Claiming it sets
   `Player.hasCore`; a claimer who has one leaves the core behind. `build-module`
   spends it and minerals on a sub core of a type (`Module.core`), `upgrade-core`
@@ -334,7 +334,10 @@ its prey, and rams when `disarmed`.
 
 They use up player slots, because every ship needs an owner bit in physics.
 One slot always stays open, and a joining pilot evicts a pirate if the room
-is full. The leaderboard panel leaves them out. The Dreadnought is mostly
+is full. The leaderboard panel leaves them out. `BOSS_TIERS` has the four
+Dreadnoughts, and `bossTier` picks one: at most a tier per pilot, the highest
+likeliest. Cores past its first are in `SimContext.extraCores`, and
+`scatterCores` leaves them round the wreck for 75 s. It is mostly
 outside everyone's view, so its position reaches the minimap as a `boss`
 event every couple of seconds. Start the server with `PIRATES=0` to turn
 them all off.

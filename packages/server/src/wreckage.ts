@@ -24,6 +24,10 @@ import {
   takeLowestFreeSlot,
 } from "./simulation.js";
 
+/** How far out a Dreadnought's extra cores land, and how much longer they stay. */
+const CORE_SCATTER = 170;
+const EXTRA_CORE_MS = 45_000;
+
 /**
  * Per-tick wreckage claim + expiry. Any live player whose ship overlaps a
  * wreckage instantly inherits everything: credits added, every orphan unit
@@ -61,11 +65,12 @@ export function claimWreckages(
     let claimer: Player | null = null;
     for (const [pid, p] of state.players) {
       if (p.hp <= 0 || isDerelict(pid)) continue;
-      if (hullReaches(p, hullOf(ctx, pid).modules, w.x, w.y, w.halfSize)) {
-        claimer = p;
-        claimerId = pid;
-        break;
-      }
+      if (!hullReaches(p, hullOf(ctx, pid).modules, w.x, w.y, w.halfSize)) continue;
+      // Whoever has room for the core goes first.
+      if (claimer && (!w.core || p.hasCore)) continue;
+      claimer = p;
+      claimerId = pid;
+      if (!w.core || !p.hasCore) break;
     }
     if (!claimer) continue;
 
@@ -123,6 +128,19 @@ export function dropWreckage(
   w.expiresAt = state.serverTime + WRECKAGE_LIFETIME_MS;
   state.wreckages.set(w.id, w);
   return w;
+}
+
+/** Leave the cores a Dreadnought had on top of the first in a ring around its
+ *  wreck. They stay longer, since a pilot can only carry one at a time. */
+export function scatterCores(state: ArenaState, ctx: SimContext, ship: Player) {
+  const count = ctx.extraCores.get(ship.id) ?? 0;
+  ctx.extraCores.delete(ship.id);
+  for (let i = 0; i < count; i++) {
+    const angle = ship.rotation + (i / count) * Math.PI * 2;
+    const x = ship.x + Math.cos(angle) * CORE_SCATTER;
+    const y = ship.y + Math.sin(angle) * CORE_SCATTER;
+    dropWreckage(state, ctx, ship, x, y, 0, 0, true).expiresAt += EXTRA_CORE_MS;
+  }
 }
 
 /**

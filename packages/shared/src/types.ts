@@ -140,6 +140,8 @@ export interface BossEvent {
   color: string;
   x: number;
   y: number;
+  /** How many it carries, which is its tier. */
+  cores: number;
   /** Only the first report: worth announcing. */
   arrived: boolean;
 }

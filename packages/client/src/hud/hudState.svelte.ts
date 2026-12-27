@@ -277,6 +277,7 @@ export interface BossFeedEntry {
   kind: "boss";
   name: string;
   color: string;
+  cores: number;
   pushedAt: number;
 }
 

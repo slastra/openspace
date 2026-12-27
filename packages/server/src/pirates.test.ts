@@ -15,10 +15,10 @@ import {
   LIMP_WEIGHT,
   moduleWorth,
 } from "@openspace/shared";
-import { PIRATE_STYLES, Pirates, SUB_CORE_BUDGET, bossDesign, designPirate, rankOf } from "./pirates.js";
+import { PIRATE_STYLES, Pirates, SUB_CORE_BUDGET, bossDesign, bossTier, designPirate, rankOf } from "./pirates.js";
 import { shipWorth } from "./core-blast.js";
 import { provoke } from "./grudges.js";
-import { hullOf } from "./simulation.js";
+import { hullOf, setModuleLevel } from "./simulation.js";
 import { nearestPart } from "./wreckage.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
@@ -31,10 +31,11 @@ function hire(w: TestWorld, derelict: Player | null = null) {
     removeShip: (id) => {
       w.state.players.delete(id);
     },
-    addModule: (ship, kind, gx, gy) => void w.addModule(ship.id, kind, gx, gy),
+    addModule: (ship, kind, gx, gy, level) => setModuleLevel(w.addModule(ship.id, kind, gx, gy), level ?? 1),
     addDrone: (ship, kind) => void w.addUnit(ship.id, kind, ship.x, ship.y),
     queueOf: (id) => w.inputQueues.get(id),
     freeSlots: () => 10,
+    stowCores: (id, count) => void w.ctx.extraCores.set(id, count),
     derelict: () => derelict,
     nearestPart: (shipId, to) => nearestPart(w.state, w.ctx, shipId, to),
     tell: (id, e) => heard.push(`${id}:${e.kind}`),
@@ -217,7 +218,7 @@ describe("guns on pirate ships", () => {
   });
   it("all have a clear shot", () => {
     const designs = PIRATE_STYLES.flatMap((style) => [40, 90, 200, 400].map((budget) => designPirate(style, budget)));
-    for (const { modules } of [bossDesign(), ...designs]) {
+    for (const { modules } of [...[1, 2, 3, 4].map(bossDesign), ...designs]) {
       for (const m of modules) {
         if (m.kind === "turret") expect(openShare(m, modules)).toBeGreaterThan(0.2);
         if (m.kind === "cannon") expect(openShare(m, modules)).toBeGreaterThan(0.45);
@@ -310,12 +311,45 @@ describe("a pirate that got its kill", () => {
 });
 
 describe("the Dreadnought", () => {
-  it("is a legal ship, in some order of building", () => {
-    const { modules, drones } = bossDesign();
-    expect(modules.filter((m) => m.kind === "subcore").length).toBe(2);
+  it.each([1, 2, 3, 4])("holds together at tier %i, with the supply for its drones", (tier) => {
+    const { modules, drones } = bossDesign(tier);
+    expect(modules.filter((m) => m.kind === "subcore").length).toBe([2, 2, 4, 6][tier - 1]);
     expect(looseModules(modules)).toEqual([]);
     const supply = modules.reduce((s, m) => s + MODULE_KIND_META[m.kind]!.supplyContribution, STARTING_SUPPLY_CAP);
     expect(drones.reduce((s, k) => s + UNIT_KIND_META[k]!.supplyCost, 0)).toBeLessThanOrEqual(supply);
+  });
+
+  it("comes in higher tiers the more pilots there are", () => {
+    const rolls = Array.from({ length: 100 }, (_, i) => i / 100);
+    const seen = (pilots: number) => [...new Set(rolls.map((r) => bossTier(pilots, r)))].sort();
+    expect([1, 2, 3, 4, 9].map(seen)).toEqual([[1], [1, 2], [1, 2, 3], [1, 2, 3, 4], [1, 2, 3, 4]]);
+    const sizes = [1, 2, 3, 4].map((tier) => bossDesign(tier).modules.length);
+    expect(sizes).toEqual([...sizes].sort((a, b) => a - b));
+  });
+
+  it.each([1, 2, 3, 4])("drops a core for each tier (%i), one to a pilot at a time", async (tier) => {
+    const w = await createTestWorld();
+    const { pirates } = hire(w);
+    const boss = w.state.players.get(pirates.spawnBoss({ x: 6000, y: 6000 }, tier)!)!;
+    boss.hp = 0;
+    w.tick();
+    const cores = () => [...w.state.wreckages.values()].filter((d) => d.core);
+    expect(cores()).toHaveLength(tier);
+    const me = w.addPlayer("a", 6000, 6000);
+    w.tick();
+    expect(me.hasCore).toBe(true);
+    expect(cores()).toHaveLength(tier - 1);
+    if (tier === 1) return;
+    // Beside a full pilot, an ally with room still gets one.
+    const next = cores()[0]!;
+    for (const id of ["a", "b"]) {
+      const p = id === "a" ? me : w.addPlayer("b", next.x, next.y);
+      w.bodyRefs.get(id)!.body.setTranslation({ x: next.x, y: next.y }, true);
+      Object.assign(p, { x: next.x, y: next.y });
+    }
+    w.tick();
+    expect(w.state.players.get("b")!.hasCore).toBe(true);
+    expect(cores()).toHaveLength(tier - 2);
   });
 
   it("guards its post, and turns on whoever attacks it", async () => {

@@ -112,7 +112,7 @@ import { type CoreBlast, burstPlacedCore, lightFuse, runCoreBlasts, shipWorth } 
 import { coolGrudges, mayAttack, provoke } from "./grudges.js";
 import { separateShips, hitRock } from "./crashes.js";
 import { mineAsteroids, MAX_ASTEROID_RADIUS } from "./mining.js";
-import { claimWreckages, dropWreckage, breakOff, keepOrders, isUpgraded } from "./wreckage.js";
+import { claimWreckages, dropWreckage, breakOff, keepOrders, isUpgraded, scatterCores } from "./wreckage.js";
 
 /** A part of the derelict that came off. */
 export interface LostPart {
@@ -233,6 +233,8 @@ export interface SimContext {
   /** Dead players whose death has been processed (kill event, wreckage).
    *  Cleared on respawn, so each death is handled exactly once. */
   deathsHandled: Set<string>;
+  /** Cores aboard on top of the one in `hasCore`: a Dreadnought's. */
+  extraCores: Map<string, number>;
   /** sessionId → ship kills credited this session (leaderboard score). */
   killsByPlayer: Map<string, number>;
   /** Per-anchor formation frame and slot assignment (anchor = owner id,
@@ -1779,6 +1781,7 @@ function cullAndRespawn(
           }
         }
       }
+      scatterCores(state, ctx, player);
       player.supplyUsed = 0;
       player.ownedUnitCount = 0;
       // Clear designated focus so respawn starts on auto-acquire — the

@@ -39,7 +39,7 @@ export class Minimap {
   private readonly dots: Graphics;
   private readonly app: Application;
   private lastRenderAt = 0;
-  private boss: { x: number; y: number; at: number } | null = null;
+  private boss: { x: number; y: number; cores: number; at: number } | null = null;
   private slot: Element | null = null;
   /** The spot the jump being charged is aimed at. A blind one gets no more
    *  than that: rocks there may push the landing aside. */
@@ -85,8 +85,8 @@ export class Minimap {
   allies: readonly { x: number; y: number; color: string }[] = [];
 
   /** Note where the Dreadnought was just reported. */
-  markBoss(x: number, y: number) {
-    this.boss = { x, y, at: performance.now() };
+  markBoss(x: number, y: number, cores: number) {
+    this.boss = { x, y, cores, at: performance.now() };
   }
 
   render(
@@ -165,8 +165,9 @@ export class Minimap {
       const by = my(this.boss.y);
       // A slow pulse, so it reads as an event rather than another ship.
       const pulse = 0.5 + 0.5 * Math.sin(now / 260);
-      d.circle(bx, by, 5 + pulse * 2.5).stroke({ color: VAGUE.rose, width: 1.25, alpha: 0.9 - pulse * 0.4 });
-      d.circle(bx, by, 2.5).fill({ color: VAGUE.rose });
+      const size = 2 + this.boss.cores * 0.5;
+      d.circle(bx, by, size + 2.5 + pulse * 2.5).stroke({ color: VAGUE.rose, width: 1.25, alpha: 0.9 - pulse * 0.4 });
+      d.circle(bx, by, size).fill({ color: VAGUE.rose });
     }
 
     // Camera view rectangle.
