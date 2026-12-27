@@ -1415,7 +1415,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     const wreck = derelictSign.current;
     if (wreck && !toldToShoot && local && local.hp > 0 && Math.hypot(wreck.x - local.pose.x, wreck.y - local.pose.y) < DERELICT_REACH + NEAR_DERELICT) {
       toldToShoot = true;
-      hud.pushFeedEntry({ kind: "notice", text: "Click the derelict to open fire. Your miners fetch what breaks off" });
+      hud.pushFeedEntry({ kind: "notice", text: "Click the derelict to open fire, or cut in with a saw. Your miners fetch what breaks off" });
     }
     derelictSign.render(isDerelict(modules.get(lastFocusId)?.ownerId ?? lastFocusId));
     minimap.derelict = wreck;
