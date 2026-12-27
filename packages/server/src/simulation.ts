@@ -863,6 +863,8 @@ export function damage(
   state: ArenaState,
   /** Whether a pirate takes it personally. */
   provokes = true,
+  /** A hull and not a shot: no bubble stops that. */
+  solid = false,
 ) {
   // Spawn invulnerability — fresh / just-respawned ships fully ignore
   // incoming damage for SPAWN_INVULN_MS. We also skip attribution so a
@@ -872,7 +874,7 @@ export function damage(
   if (attackerId && provokes) provoke(state, ctx, teamOf(victim), attackerId);
   // A shielder's bubble over it takes the hit first, and what it stops never
   // reached the ship.
-  const left = shelter(state, ctx, victim, amount);
+  const left = solid ? amount : shelter(state, ctx, victim, amount);
   if (left <= 0) return;
   applyDamage(victim, left * (1 - armorBonus(victim, ctx)));
   if (attackerId && !isUnit(victim)) ctx.underFireUntil.set(teamOf(victim), ctx.tickIndex + UNDER_FIRE_TICKS);

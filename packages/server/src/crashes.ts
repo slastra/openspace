@@ -260,8 +260,8 @@ export function jumpCrash(state: ArenaState, ctx: SimContext, jumper: Player, fr
     const b = crashToughness(theirs, isPlayer(theirs) ? JUMP_CRASH_CORE_TOUGHNESS : 1, ctx);
     const traded = Math.min(a.hp, b.hp);
     // Flying into the derelict is an accident, as with a rock.
-    damage(mine, traded / a.per, isDerelict(ship.id) ? undefined : ship.id, ctx, state, false);
-    damage(theirs, traded / b.per, jumper.id, ctx, state);
+    damage(mine, traded / a.per, isDerelict(ship.id) ? undefined : ship.id, ctx, state, false, true);
+    damage(theirs, traded / b.per, jumper.id, ctx, state, true, true);
     // Rounding must not leave the loser a sliver of HP.
     if (a.hp <= b.hp) mine.hp = 0;
     if (b.hp <= a.hp) theirs.hp = 0;
@@ -304,7 +304,7 @@ function crush(
     const takes = isModule(part) && part.kind === "armor" ? CRASH_ARMOR_TAKES : 1;
     const dealt = left / (parts.length - i);
     const health = (part.hp + part.shield) / takes;
-    damage(part, dealt * takes, attacker, ctx, state, provokes);
+    damage(part, dealt * takes, attacker, ctx, state, provokes, true);
     left -= Math.min(dealt, health);
   });
 }

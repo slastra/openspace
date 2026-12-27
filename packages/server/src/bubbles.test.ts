@@ -129,3 +129,12 @@ describe("a shot", () => {
     expect(me.hp).toBeLessThanOrEqual(me.maxHp);
   });
 });
+
+describe("a hull", () => {
+  it("is not stopped: a ship that crashes into what is under a bubble hits it", async () => {
+    const { w, me, shielders } = await scene();
+    damage(me, 30, "b", w.ctx, w.state, true, true);
+    expect(shielders[0]!.shield).toBe(HOLDS);
+    expect(me.hp).toBe(me.maxHp - 30);
+  });
+});
