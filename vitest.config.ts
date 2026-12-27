@@ -12,5 +12,8 @@ export default defineConfig({
   test: {
     include: ["packages/*/src/**/*.test.ts"],
     globals: false,
+    // A few tests run minutes of game time and take seconds: on a busy
+    // machine the default 5 s is not enough for them.
+    testTimeout: 20_000,
   },
 });
