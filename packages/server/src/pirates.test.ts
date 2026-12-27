@@ -203,6 +203,27 @@ describe("Pirates", () => {
   });
 });
 
+describe("a pirate with a saw", () => {
+  it("presses it against whoever provoked it, and cuts", async () => {
+    const w = await createTestWorld();
+    const { pirates, run } = hire(w);
+    const me = w.addPlayer("a", 6000, 6000);
+    me.maxHp = me.hp = 3000;
+    const plates = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].map(([gx, gy]) => w.addModule("a", "armor", gx!, gy!));
+    const id = pirates.spawn(160, PIRATE_STYLES[2]!, { x: 6500, y: 6000 })!;
+    // Only the hull: its drones would do the damage otherwise.
+    for (const u of w.state.units.values()) if (u.ownerId === id) u.hp = 0;
+    const saws = [...w.state.modules.values()].filter((m) => m.ownerId === id && m.kind === "saw");
+    expect(saws.length).toBeGreaterThan(0);
+    run(5);
+    expect(saws.every((s) => s.fireCount === 0)).toBe(true); // nobody has touched it
+    provoke(w.state, w.ctx, id, "a");
+    run(20);
+    expect(Math.max(...saws.map((s) => s.fireCount))).toBeGreaterThan(20);
+    expect(plates.some((p) => p.hp <= 0)).toBe(true);
+  });
+});
+
 describe("a ramming pirate's jump", () => {
   it("lands in its prey and smashes what it lands on, however far it flew while charging", async () => {
     let jumped = 0;
