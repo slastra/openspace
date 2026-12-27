@@ -363,6 +363,9 @@ export function buildVignette(parent: Container): Vignette {
 }
 
 const MAJOR_EVERY = 5;
+/** How far out the hatching beyond the arena's edge goes, and its lines apart. */
+const EDGE_HATCH_DEPTH = 360;
+const EDGE_HATCH_SPACING = 60;
 
 export function buildGrid(parent: Container) {
   // Grid lives in world space so it aligns with player movement and gives a
@@ -393,9 +396,22 @@ export function buildGrid(parent: Container) {
     .rect(WORLD_WIDTH, 0, PAD, WORLD_HEIGHT)
     .fill({ color: 0x0a0a0b, alpha: 0.7 });
 
-  // World boundary: a soft glow under a crisp line.
-  grid.rect(0, 0, WORLD_WIDTH, WORLD_HEIGHT).stroke({ color: VAGUE.comment, width: 10, alpha: 0.1 });
-  grid.rect(0, 0, WORLD_WIDTH, WORLD_HEIGHT).stroke({ color: VAGUE.dim, width: 2, alpha: 0.7 });
+  // The edge destroys whatever touches it, so it is drawn as a hazard: a band
+  // of hatching outside, and a line in the color of danger.
+  const W = WORLD_WIDTH;
+  const H = WORLD_HEIGHT;
+  const D = EDGE_HATCH_DEPTH;
+  for (let y = -D; y < H; y += EDGE_HATCH_SPACING) {
+    grid.moveTo(-D, y).lineTo(0, y + D);
+    grid.moveTo(W, y).lineTo(W + D, y + D);
+  }
+  for (let x = 0; x < W - D; x += EDGE_HATCH_SPACING) {
+    grid.moveTo(x, -D).lineTo(x + D, 0);
+    grid.moveTo(x, H).lineTo(x + D, H + D);
+  }
+  grid.stroke({ color: VAGUE.rose, width: 2, alpha: 0.3 });
+  grid.rect(0, 0, W, H).stroke({ color: VAGUE.rose, width: 14, alpha: 0.12 });
+  grid.rect(0, 0, W, H).stroke({ color: VAGUE.rose, width: 3, alpha: 0.85 });
 
   parent.addChild(grid);
   return grid;

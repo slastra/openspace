@@ -88,6 +88,7 @@ import type { MovingShip } from "./prediction.js";
 import { JUMP_SIGHT, createJumpMarker } from "./render/jump-marker.js";
 import { createDelayedBlast, createDriftingModule } from "./effects/hull-breakup.js";
 import { createBulletPop } from "./effects/bullet-pop.js";
+import { createEdgeWatch } from "./arena-edge.js";
 import { bubbleStop } from "./bubble-stop.js";
 import { createRun } from "./run-score.js";
 import { FACING_NAMES, blockedNote, costOf, coverNote, gunFields, recycleNote, recycleValue, speedNote, speedPercent, upgradeOffer } from "./build-notes.js";
@@ -204,6 +205,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
   const healTethers = new HealTetherLayer(fx);
   const miningParticles = new MiningParticleLayer(fx);
   const run = createRun(browserStorage(), performance.now());
+  const edge = createEdgeWatch();
   const threats = new Threats(renderer.app);
   /** Whether the pilot has been told what to do with this derelict. */
   let toldToShoot = false;
@@ -1062,6 +1064,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       if (justRespawned) {
         cancelModes(); // a build key pressed while dead
         run.start(performance.now());
+        edge.reset();
         effects.add(createRespawnPulse(fx, snap.x, snap.y, snap.color));
         local.ship.container.visible = true;
         sfx.play("respawn");
@@ -1774,6 +1777,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
     const busy = placing !== null || recycling || upgrading || turning;
     showTip(tips.next(local && local.hp > 0 && !busy ? pilotState(local, hulls.of(net.sessionId), owned, launched) : null, now));
     if (local && local.hp > 0) run.track(shipValue(hulls.of(net.sessionId), owned));
+    if (local && local.hp > 0 && edge.check(local.pose, hullRadius(hulls.of(net.sessionId)))) {
+      hud.pushFeedEntry({ kind: "notice", text: "Turn back. The edge of the arena destroys whatever touches it." });
+      sfx.play("alarm");
+    }
     pushLeaderboard(net);
     hud.isDead = local !== null && local.hp <= 0;
     hud.pruneFeed(now);

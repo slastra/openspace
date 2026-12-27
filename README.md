@@ -142,6 +142,9 @@ near an asteroid, and spend what they bring in on modules and drones.
   ship that jumped, so a bare core gains little by throwing itself in. Allies
   and freshly spawned ships can't be landed on. A pirate with no guns left
   does this to you.
+- **The edge of the arena is deadly.** Whatever touches the red line is
+  destroyed: a drone, a part, or the whole ship if it is the core. You are
+  warned once as you come near.
 - **Death** leaves a wreck with your minerals, half your modules' value and
   your drones. The first player to touch it within 30s takes everything.
   You respawn as a bare core with 20s of spawn protection.

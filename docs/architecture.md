@@ -48,6 +48,8 @@ packages/client/
   game.ts             frame loop, input, placement, FX wiring, event handler
   build-notes.ts      what the cursor says while building: prices, speed, cover, why not
   bubble-stop.ts      where a beam meets a shielder's dome
+  arena-edge.ts       how near the lethal edge a hull is, and the one warning per approach
+  run-score.ts        one life's score for the death screen, and this browser's best
   net/client.ts       Colyseus wrapper exposing typed snapshots + emote send + onEvent
   prediction.ts       client-side prediction for the local ship
   interpolation.ts    snapshot interpolation for remote entities
