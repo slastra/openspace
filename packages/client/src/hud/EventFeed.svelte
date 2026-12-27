@@ -68,6 +68,7 @@
           <span class="name" style="color: {entry.victimColor}"
             >{entry.victimName}</span
           >
+          {#if entry.byEdge}<span class="how">flew into the edge</span>{/if}
         {/if}
       {:else if entry.kind === "emote"}
         <span class="name" style="color: {entry.senderColor}"
@@ -166,6 +167,10 @@
     color: var(--text-dim);
   }
   .sep.dim {
+    color: var(--text-faint);
+  }
+  .how {
+    margin-left: 8px;
     color: var(--text-faint);
   }
   .emote {

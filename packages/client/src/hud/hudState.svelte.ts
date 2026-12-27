@@ -247,6 +247,8 @@ export interface KillFeedEntry {
   killerColor: string;
   victimName: string;
   victimColor: string;
+  /** Nobody did it: they flew into the edge of the arena. */
+  byEdge?: boolean;
   /** True when YOU were the killer or the victim — feed highlights. */
   involvesLocal: boolean;
   pushedAt: number;

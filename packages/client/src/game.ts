@@ -1227,6 +1227,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
           killerColor: event.killerColor,
           victimName: event.victimName,
           victimColor: event.victimColor,
+          byEdge: event.byEdge,
           involvesLocal:
             event.killerId === net.sessionId ||
             event.victimId === net.sessionId,
