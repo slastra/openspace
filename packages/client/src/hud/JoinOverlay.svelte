@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import Wordmark from "./Wordmark.svelte";
   import Key from "./Key.svelte";
   import KeyText from "./KeyText.svelte";
   import { isTouch } from "./device.js";
@@ -121,7 +122,7 @@
 <div class="scrim join" class:still={!isTouch}>
   <form class="modal panel" onsubmit={submit}>
     <div class="brand">
-      <h1 class="wordmark">open<span>space</span></h1>
+      <h1 class="wordmark"><Wordmark size={40} gap={14} line={2} /></h1>
       <p class="tagline serif">Build your ship. Launch your drones. Take the arena.</p>
     </div>
 
@@ -234,21 +235,8 @@
   .brand {
     padding: 30px var(--pad) 26px;
   }
-  /* Lowercase, light and wide: the one place the typeface runs at full
-   * width. "open" recedes so "space" carries the name. */
   .wordmark {
     margin: 0;
-    font-family: var(--font-ui);
-    font-stretch: 112.5%;
-    font-weight: 300;
-    font-size: clamp(28px, 8vw, 40px);
-    line-height: 1;
-    letter-spacing: -0.02em;
-    color: var(--text-faint);
-  }
-  .wordmark span {
-    color: var(--text-strong);
-    font-weight: 500;
   }
   .tagline {
     margin: 16px 0 0;
@@ -477,7 +465,7 @@
       padding: 14px var(--pad) 12px;
     }
     .wordmark {
-      font-size: 26px;
+      max-width: 260px;
     }
     .tagline {
       margin-top: 6px;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Wordmark from "./Wordmark.svelte";
   import { hud } from "./hudState.svelte.js";
   import { onMount } from "svelte";
   import { Tween } from "svelte/motion";
@@ -69,7 +70,7 @@
 
 <!-- The bar along the top: a row of cells, and under them the pilots' strip. -->
 <header class="stats" class:alarm={hud.hp > 0 && hpPct <= 35} style:--team={teamColor}>
-  <div class="cell name" aria-hidden="true">open<span>space</span></div>
+  <div class="cell name" aria-hidden="true"><Wordmark size={15} gap={6} line={1} /></div>
   <!-- On a compact screen the rank is the button that opens the pilot list. -->
   <button
     type="button"
@@ -188,17 +189,6 @@
     flex-direction: row;
     align-items: center;
     justify-content: flex-start;
-    gap: 0;
-    font-family: var(--font-ui);
-    font-stretch: 112.5%;
-    font-weight: 300;
-    font-size: 17px;
-    letter-spacing: -0.02em;
-    color: var(--text-faint);
-  }
-  .name span {
-    color: var(--text-strong);
-    font-weight: 500;
   }
   .place {
     grid-area: place;
