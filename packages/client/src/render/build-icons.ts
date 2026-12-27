@@ -39,9 +39,11 @@ function snapshot(app: Application, body: Container): HTMLCanvasElement {
   const max = Math.max(bounds.width, bounds.height);
   if (max > 0) body.scale.set((ICON_PX * ICON_PADDING) / max);
 
+  // Center what was drawn, not its origin: a saw's blade or a gun's barrel
+  // reaches well out to one side, and would be cut off.
   const wrap = new Container();
-  body.x = ICON_PX / 2;
-  body.y = ICON_PX / 2;
+  body.x = ICON_PX / 2 - (bounds.x + bounds.width / 2) * body.scale.x;
+  body.y = ICON_PX / 2 - (bounds.y + bounds.height / 2) * body.scale.y;
   wrap.addChild(body);
 
   const canvas = app.renderer.extract.canvas({

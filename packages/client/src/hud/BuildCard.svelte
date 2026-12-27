@@ -347,6 +347,22 @@
       bottom: auto;
     }
   }
+  /* A portrait phone's cells are too narrow for a count beside the cost, so
+   * it sits on the icon's lower corner there, as on a desktop but on the left. */
+  @media (--narrow) {
+    .count {
+      top: auto;
+      right: auto;
+      bottom: 19px;
+      left: 2px;
+    }
+    .card.owned .icon {
+      left: calc(50% + 4px);
+    }
+    .card.out .icon {
+      left: calc(50% + 8px);
+    }
+  }
   /* No hover, no tooltip: keep it out of layout on touch screens. */
   @media (hover: none) {
     .tip {
