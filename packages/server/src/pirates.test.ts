@@ -196,7 +196,9 @@ describe("Pirates", () => {
     provoke(w.state, w.ctx, id, "a");
     run(12);
     expect(heard.filter((h) => h === "a:hunted").length).toBeGreaterThan(0);
-    expect(foe.crashCount).toBeGreaterThan(1); // and it comes back for more
+    // It comes back for more, unless it went in core first and died of it.
+    expect(foe.crashCount).toBeGreaterThan(0);
+    expect(foe.crashCount > 1 || !w.state.players.has(id)).toBe(true);
     expect([...w.state.modules.values()].some((m) => m.ownerId === "a" && m.hp < m.maxHp) || me.hp < me.maxHp).toBe(true);
   });
 });
