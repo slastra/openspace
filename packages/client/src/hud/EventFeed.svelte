@@ -77,10 +77,11 @@
         <span class="emote">{EMOTE_GLYPHS[entry.emote] ?? "•"}</span>
       {:else if entry.kind === "bounty"}
         <span>Destroyed</span>
+        {#if (entry.count ?? 1) > 1}<span>{entry.count}{entry.victimName ? " of" : ""}</span>{/if}
         {#if entry.victimName}
           <span class="name" style="color: {entry.victimColor}">{entry.victimName}'s</span>
         {/if}
-        <span>{entry.moduleLabel}</span>
+        <span>{(entry.count ?? 1) > 1 ? "parts" : entry.moduleLabel}</span>
         <span class="reward">+{entry.reward}</span>
       {:else if entry.kind === "hunted"}
         {#if entry.ramming}

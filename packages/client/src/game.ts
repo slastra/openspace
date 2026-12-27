@@ -60,7 +60,7 @@ import { Renderer } from "./render/renderer.js";
 import { InputState } from "./input.js";
 import { createAllies } from "./allies.js";
 import { createModuleRemovals } from "./module-removals.js";
-import { type Reward, mergeRewards } from "./rewards.js";
+import { type PartKill, type Reward, mergeKills, mergeRewards } from "./rewards.js";
 import { NetClient } from "./net/client.js";
 import { LocalPlayer, RemotePlayer, spawnInvulnAlpha } from "./entities/players.js";
 import { Unit, renderUnits } from "./entities/units.js";
@@ -613,6 +613,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
 
   /** What destroyed parts paid since the last frame. */
   const partRewards: Reward[] = [];
+  const partKills: PartKill[] = [];
 
   const leaving = createModuleRemovals({
     net,
@@ -1271,13 +1272,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
           }
         }
       } else if (event.kind === "module-kill") {
-        hud.pushFeedEntry({
-          kind: "bounty",
-          moduleLabel: moduleName(event.moduleKind),
-          victimName: event.victimName,
-          victimColor: event.victimColor,
-          reward: event.reward,
-        });
+        partKills.push({ label: moduleName(event.moduleKind), victimName: event.victimName, victimColor: event.victimColor, reward: event.reward });
         partRewards.push({ x: event.x, y: event.y, amount: event.reward });
       } else if (event.kind === "core-used") {
         const own = event.playerId === net.sessionId;
@@ -1401,6 +1396,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
       effects.add(createCreditPopup(sum.x, sum.y, sum.amount, sum.count > 1 ? 1.25 : 1));
     }
     partRewards.length = 0;
+    for (const { label, count, ...kill } of mergeKills(partKills)) hud.pushFeedEntry({ kind: "bounty", moduleLabel: label, count, ...kill });
+    partKills.length = 0;
     for (let i = ordered.length - 1; i >= 0; i--) {
       const o = ordered[i]!;
       const built = hulls.of(net.sessionId).some((m) => m.kind === o.kind && m.gx === o.gx && m.gy === o.gy);

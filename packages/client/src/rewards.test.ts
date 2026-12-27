@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeRewards } from "./rewards.js";
+import { mergeKills, mergeRewards } from "./rewards.js";
 
 describe("mergeRewards", () => {
   it("leaves a single reward as it is", () => {
@@ -31,5 +31,21 @@ describe("mergeRewards", () => {
       100,
     );
     expect(sums.map((s) => s.amount)).toEqual([5, 6]);
+  });
+});
+
+describe("mergeKills", () => {
+  it("makes one line of the parts shot off one ship, and keeps ships apart", () => {
+    const ben = { victimName: "Ben", victimColor: "#fff" };
+    const lines = mergeKills([
+      { label: "Hull", reward: 2, ...ben },
+      { label: "Turret", reward: 20, ...ben },
+      { label: "Bay", reward: 12, victimName: "Cy", victimColor: "#0f0" },
+      { label: "Hull", reward: 2, ...ben },
+    ]);
+    expect(lines).toEqual([
+      { label: "Hull", reward: 24, count: 3, ...ben },
+      { label: "Bay", reward: 12, count: 1, victimName: "Cy", victimColor: "#0f0" },
+    ]);
   });
 });

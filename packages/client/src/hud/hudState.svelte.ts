@@ -267,6 +267,8 @@ export interface BountyFeedEntry {
   kind: "bounty";
   /** Display name of the destroyed module's kind. */
   moduleLabel: string;
+  /** How many parts it was, when several went together. */
+  count?: number;
   victimName: string;
   victimColor: string;
   reward: number;
