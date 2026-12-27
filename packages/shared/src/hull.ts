@@ -427,8 +427,9 @@ const MAX_TURN_SHOVE = 10;
  * How far a hull lying against other ships gets with a turn from one rotation
  * to another: as far as doesn't swing it more than `give` deeper into them
  * than it already is. Without this a ship turned freely through its neighbor
- * and was shoved back out, every tick. Turning away is always free. `ahead` is
- * where it flies to this tick. Shared, so the server and the predictor agree.
+ * and was shoved back out, every tick. It turns slowly while
+ * they touch, either way, and faster as they part. `ahead` is where it flies
+ * to this tick. Shared, so the server and the predictor agree.
  */
 export function turnBeside(
   at: { x: number; y: number },
@@ -441,19 +442,25 @@ export function turnBeside(
 ): number {
   let turn = shortestAngleDelta(from, to);
   if (turn === 0 || cells.length === 0) return to;
-  // Ending up against them, it grinds around no faster than its rim may
-  // travel in a tick. A turn held for a while and then let go all at once,
-  // when a shove happened to open a gap, was a lurch.
-  const grind = TURN_GRIND / hullRadius(modules);
-  if (Math.abs(turn) > grind) {
-    const near = cells.map((c) => ({ ...c, radius: c.radius + TURN_NEAR }));
-    // Where it is flying to this tick, so it is already slow as it arrives.
-    const against = resolveHull({ x: ahead.x, y: ahead.y, rotation: to }, modules, near);
-    if (against.x !== ahead.x || against.y !== ahead.y) {
-      turn = Math.sign(turn) * grind;
+  // Against them it grinds around no faster than its rim may travel in a tick,
+  // and faster only as a gap opens. Looking just at where the turn ends let a
+  // held turn go all at once, the hulls still touching: a lurch. Where it is
+  // flying to counts too, so it is already slow as it arrives.
+  const reach = hullRadius(modules);
+  const rim = Math.abs(turn) * reach;
+  // More room than this changes nothing: the turn is free, and too short to touch them.
+  const room = Math.max(rim, (rim - TURN_GRIND) / TURN_OPENS);
+  let gap = hullGap({ x: at.x, y: at.y, rotation: from }, modules, cells, reach, room);
+  const clear = gap >= rim;
+  if (rim > TURN_GRIND) {
+    gap = hullGap({ x: ahead.x, y: ahead.y, rotation: to }, modules, cells, reach, gap);
+    const most = TURN_GRIND + gap * TURN_OPENS;
+    if (rim > most) {
+      turn *= most / rim;
       to = from + turn;
     }
   }
+  if (clear) return to;
   const sunk = (rotation: number) => {
     const clear = resolveHull({ x: at.x, y: at.y, rotation }, modules, cells);
     return Math.hypot(clear.x - at.x, clear.y - at.y);
@@ -477,8 +484,32 @@ export function turnBeside(
   return fits === 0 ? from : from + turn * fits;
 }
 
-/** A hull that would end a turn this near another ship's parts is against it. */
-const TURN_NEAR = 4;
+/** The room between a hull and the nearest of these, 0 when they touch and `most` at the most. */
+function hullGap(pose: HullPose, modules: readonly HullCell[], cells: readonly CircleObstacle[], reach: number, most: number): number {
+  const near = cells.filter((o) => {
+    const far = reach + o.radius + most;
+    return (o.x - pose.x) ** 2 + (o.y - pose.y) ** 2 < far * far;
+  });
+  if (near.length === 0) return most;
+  let gap = most;
+  for (const c of hullCircles(modules, pose.rotation)) {
+    for (const o of near) {
+      const touch = c.r + o.radius;
+      const dx = pose.x + c.dx - o.x;
+      const dy = pose.y + c.dy - o.y;
+      const apart = dx * dx + dy * dy;
+      if (apart >= (touch + gap) ** 2) continue;
+      gap = Math.sqrt(apart) - touch;
+      if (gap <= 0) return 0;
+    }
+  }
+  return gap;
+}
+
+/** Parts of another ship this far past a hull's reach still count for its turn (`turnBeside`). */
+export const TURN_LOOKOUT = 40;
+/** How much farther the rim may travel in a tick for each unit of room. */
+const TURN_OPENS = 1;
 /** How far the rim of a hull against another ship may travel in a tick of turning. */
 const TURN_GRIND = 7;
 /** A turn may swing a hull this much deeper in for nothing: less is noise. */

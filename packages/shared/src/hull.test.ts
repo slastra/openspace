@@ -201,14 +201,25 @@ describe("turnBeside", () => {
     expect(Math.hypot(clear.x, clear.y)).toBe(0);
   });
 
-  it("lets it turn away", () => {
-    expect(turnBeside(at, 0, -0.3, wings, [part], 0)).toBe(-0.3);
+  it("lets it turn away, slowly while they touch and faster as a gap opens", () => {
+    const turned = (away: number) => -turnBeside({ x: away, y: 0 }, 0, -0.3, wings, [part], 0);
+    expect(turned(0)).toBeGreaterThan(0.05);
+    expect(turned(10)).toBeGreaterThan(turned(0));
+    expect(turned(20)).toBeGreaterThan(turned(10));
+    expect(turned(20) - turned(10)).toBeLessThan(0.15);
+    expect(turned(60)).toBeCloseTo(0.3, 6);
   });
 
-  it("lets a ship that is already sunk in turn back out", () => {
-    const deep = resolveHull({ ...at, rotation: 0.3 }, wings, [part]);
+  it("lets a ship that was sunk in turn back out as it is shoved clear and flies off", () => {
+    let pose = { ...at, rotation: 0.3 };
+    const deep = resolveHull(pose, wings, [part]);
     expect(Math.hypot(deep.x, deep.y)).toBeGreaterThan(0);
-    expect(turnBeside(at, 0.3, 0, wings, [part], 0)).toBe(0);
+    for (let tick = 0; tick < 15; tick++) {
+      pose.x += 6;
+      const rotation = turnBeside(pose, pose.rotation, 0, wings, [part], 0);
+      pose = { ...resolveHull({ ...pose, rotation }, wings, [part]), rotation };
+    }
+    expect(pose.rotation).toBeCloseTo(0, 6);
   });
 
   it("gives the heavier ship some sweep, and an equal or lighter one none", () => {

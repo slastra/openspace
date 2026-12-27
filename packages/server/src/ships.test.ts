@@ -58,15 +58,18 @@ describe("ships in contact", () => {
     expect(w.ctx.probe.mark("a", w.ctx.tickIndex)).toBe(1);
     const rows = lines.find((l) => l.kind === "contact-trace")!.rows!;
     let held = 0;
-    let worst = 0;
+    let sudden = 0;
+    let before = 0;
     rows.forEach((row, i) => {
       if (row[3] !== row[4]) held++;
-      // Only ticks it was shoved in, column 5: a turn in the open, or away, is free.
-      if (i > 0 && row[5]! > 0) worst = Math.max(worst, Math.abs(shortestAngleDelta(rows[i - 1]![3]!, row[3]!)));
+      if (i === 0) return;
+      const turn = Math.abs(shortestAngleDelta(rows[i - 1]![3]!, row[3]!));
+      if (i > 1) sudden = Math.max(sudden, turn - before);
+      before = turn;
     });
     expect(held).toBeGreaterThan(10);
-    // A turn held for a few ticks used to be let go all at once: 0.3 and more in one tick.
-    expect(worst).toBeLessThan(0.15);
+    // Faster only bit by bit, as they part. A held turn used to be let go all at once: 0.46 more in one tick.
+    expect(sudden).toBeLessThan(0.15);
   });
 
   it("don't stay inside each other when they turn", async () => {

@@ -28,6 +28,7 @@ import {
   stepJump,
   stepPlayer,
   turnBeside,
+  TURN_LOOKOUT,
   turnClear,
   turnGive,
 } from "@openspace/shared";
@@ -59,8 +60,6 @@ export interface MovingShip {
 /** Other ships are carried forward at most this many ticks: a guess any
  *  older than that is worth less than leaving them where they were. */
 const MAX_CARRY_TICKS = 12;
-/** Cells this far past the hull's reach still count for its turn, as on the server. */
-const TURN_LOOKOUT = 8;
 
 /** A jump the predictor just made. */
 export interface PredictedJump {

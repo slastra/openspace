@@ -25,7 +25,7 @@ import {
   crashEffect,
   contactSteps,
   shortestAngleDelta,
-  turnBeside,
+  turnBeside, TURN_LOOKOUT,
   turnGive,
   CircleObstacle,
   resolveHull,
@@ -141,9 +141,6 @@ function besideOthers(s: MovingShip, pairs: [MovingShip, MovingShip][]) {
   s.to.rotation = rotation;
   s.turn = shortestAngleDelta(s.player.lastRotation, rotation);
 }
-
-/** Cells this far past a hull's reach still count for its turn. */
-const TURN_LOOKOUT = 8;
 
 /** Ships lying against each other without overlapping are this near, at most. */
 const RESTING_GAP = 3;

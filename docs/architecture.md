@@ -121,12 +121,13 @@ packages/client/
   deeper** (`turnBeside`, called from `besideOthers` and the predictor's
   `turnBesideShips`). Steering used to be absolute: two ships in contact each
   turned straight through the other and were shoved back out every tick,
-  which shook both. Turning away is free, the heavier of the two still
+  which shook both. The heavier of the two still
   sweeps the other aside slowly (`turnGive`), and the derelict gives nothing.
-  A turn that would end against the other ship also goes no faster than the
-  hull's rim may travel in a tick (`TURN_GRIND`). The record of play showed
-  why: a ship pressed on the derelict had its turn held for a few ticks and
-  then let go all at once, a sixth of a circle in one tick.
+  Near another ship a hull also turns no faster than its rim may travel in a
+  tick: `TURN_GRIND` while they touch, and more with the gap between them
+  (`TURN_OPENS`), turning away included. The record of play showed why: a held
+  turn was let go all at once, up to 27 degrees in one tick, as soon as its
+  end was clear. Beyond `TURN_LOOKOUT` a ship turns freely.
 - **Remote ships and units interpolate** server snapshots an adaptive
   delay behind server time (`InterpolationDelay`: one tick plus the
   recent peak of snapshot lateness, floor two ticks, ~67 ms on a steady
