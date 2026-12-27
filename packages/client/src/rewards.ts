@@ -32,6 +32,8 @@ export function mergeRewards(rewards: readonly Reward[], within: number): (Rewar
 export interface PartKill {
   /** What the part was. */
   label: string;
+  /** Whose it was: parts of one ship make one line. */
+  victimId: string;
   victimName: string;
   victimColor: string;
   reward: number;
@@ -42,7 +44,7 @@ export interface PartKill {
 export function mergeKills(kills: readonly PartKill[]): (PartKill & { count: number })[] {
   const lines: (PartKill & { count: number })[] = [];
   for (const k of kills) {
-    const same = lines.find((l) => l.victimName === k.victimName && l.victimColor === k.victimColor);
+    const same = lines.find((l) => l.victimId === k.victimId);
     if (same) {
       same.reward += k.reward;
       same.count++;

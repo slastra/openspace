@@ -172,7 +172,8 @@ function runSaw(state: ArenaState, ctx: SimContext, saw: Module, reach: number, 
   if (isShadowed(gunShadows(saw, hullOf(ctx, ship.id)), heading)) return false;
   const x = saw.x + Math.cos(ship.rotation + heading) * SAW_OFFSET;
   const y = saw.y + Math.sin(ship.rotation + heading) * SAW_OFFSET;
-  const bite: { part: Combatant | null; distance: number } = { part: null, distance: Infinity };
+  // The nearest part in the blade, an enemy's before the derelict's.
+  const bite: { part: Combatant | null; distance: number; idle: boolean } = { part: null, distance: Infinity, idle: true };
   let cut = false;
   ctx.grids.combatants.forEachOtherTeamInRadius(saw.ownerId, x, y, reach + MODULE_RADIUS, (c) => {
     // Guns leave the derelict alone until ordered, to save their fire. A blade
@@ -184,9 +185,12 @@ function runSaw(state: ArenaState, ctx: SimContext, saw: Module, reach: number, 
     if (isUnit(c)) {
       damage(c, amount, saw.ownerId, ctx, state, true, true);
       cut = true;
-    } else if (d < bite.distance) {
+    } else {
+      const idle = isDerelict(team);
+      if (idle === bite.idle ? d >= bite.distance : idle) return;
       bite.distance = d;
       bite.part = c;
+      bite.idle = idle;
     }
   });
   // A blade is no shot: a shielder's bubble doesn't stop it.

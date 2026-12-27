@@ -1268,7 +1268,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
           }
         }
       } else if (event.kind === "module-kill") {
-        partKills.push({ label: moduleName(event.moduleKind), victimName: event.victimName, victimColor: event.victimColor, reward: event.reward });
+        partKills.push({ label: moduleName(event.moduleKind), victimId: event.victimId, victimName: event.victimName, victimColor: event.victimColor, reward: event.reward });
         partRewards.push({ x: event.x, y: event.y, amount: event.reward });
       } else if (event.kind === "core-used") {
         const own = event.playerId === net.sessionId;

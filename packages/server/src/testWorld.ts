@@ -81,6 +81,7 @@ export async function createTestWorld(): Promise<TestWorld> {
     lostParts: [],
     repairDebt: new Map(),
     owed: new Map(),
+    edgeDeaths: new Set(),
     lastAttackerByVictim: new Map(),
     allocProjectileId: () => `p${++counter}`,
     allocWreckageId: () => `w${++counter}`,

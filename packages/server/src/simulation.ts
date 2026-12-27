@@ -224,6 +224,8 @@ export interface SimContext {
   repairDebt: Map<string, number>;
   /** Minerals a pilot earned after their ship was destroyed, paid with the next one (`pay`). */
   owed: Map<string, number>;
+  /** Ships whose core touched the edge of the arena, until their death is told. */
+  edgeDeaths: Set<string>;
   /** victim sessionId → sessionId of the player credited with most recent
    *  damage. Used to award bounty on death. Wall instakills clear the entry. */
   lastAttackerByVictim: Map<string, string>;
@@ -784,6 +786,7 @@ function resolveCollisions(
         victim.hp = 0;
         // The wall is environmental: no attacker, so no bounty or kill.
         lastAttackerByVictim.delete(victim.id);
+        if (isPlayer(victim)) ctx.edgeDeaths.add(victim.id);
       }
       return;
     }
@@ -1358,9 +1361,6 @@ function cullAndRespawn(
   return { respawnedIds, culledAsteroidIds, events: ctx.pendingEvents };
 }
 
-/** A ship that died with its core this near the edge of the arena, and nobody's doing, flew into it. */
-const EDGE_KILL_REACH = 80;
-
 /** Drones that were destroyed this tick. */
 function cullUnits(state: ArenaState, bodyRefs: Map<string, BodyRef>, phys: PhysicsWorld, ctx: SimContext) {
   const deadUnitIds: string[] = [];
@@ -1405,6 +1405,7 @@ function cullModules(state: ArenaState, bodyRefs: Map<string, BodyRef>, phys: Ph
           event: {
             kind: "module-kill",
             moduleKind: s.kind,
+            victimId: s.ownerId,
             victimName: owner?.name ?? "",
             victimColor: owner?.color ?? s.color,
             reward: share,
@@ -1471,8 +1472,7 @@ function shipDestroyed(
       victimId: id,
       victimName: player.name,
       victimColor: player.color,
-      // Nothing else kills without a killer this close to the edge: rocks keep away from it.
-      ...(!attacker && Math.min(player.x, player.y, WORLD_WIDTH - player.x, WORLD_HEIGHT - player.y) < EDGE_KILL_REACH ? { byEdge: true } : {}),
+      ...(ctx.edgeDeaths.delete(id) ? { byEdge: true } : {}),
     },
   });
   lastAttackerByVictim.delete(id);

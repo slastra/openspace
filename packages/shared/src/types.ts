@@ -124,6 +124,7 @@ export interface ModuleKillEvent {
   kind: "module-kill";
   moduleKind: string;
   /** Owner of the destroyed module. */
+  victimId: string;
   victimName: string;
   victimColor: string;
   /** Credits paid to the recipient. */

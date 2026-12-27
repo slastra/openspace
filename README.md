@@ -111,9 +111,10 @@ near an asteroid, and spend what they bring in on modules and drones.
 - **Saws are for getting close.** A saw holds a blade out of one side of the
   ship. It cuts the enemy part you press it against three times as fast as a
   turret shoots, and shreds every drone that flies into it. It needs the cell in
-  front of it empty, and turns with V like a cannon. A crash doesn't hurt a saw,
-  so a bow of saws cuts its way into a bigger ship, or into the derelict, which it
-  cuts without being ordered to.
+  front of it empty, and turns with V like a cannon. Flying a saw into
+  something doesn't hurt it, so a bow of saws cuts its way into a bigger ship, or
+  into the derelict, which it cuts without being ordered to. A jump crash still
+  trades its HP like any other part's.
 - **Being far ahead has a price.** A ship worth 600 minerals and half again as
   much as any outside its alliance gets a bounty. Everyone's map shows where it was
   every few seconds, and whoever destroys it collects: 100 minerals, and 40

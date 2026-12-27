@@ -15,7 +15,7 @@ const BLURBS: Record<string, string> = {
   shield: "Shields itself and the eight cells around it. Refills for free a few seconds after the last hit. Two over the same part don't add up.",
   engine: "Moves your ship. A bigger ship needs more of them, and a hurt one pushes less. With none left you limp, and can't jump.",
   cannon: "Heavy shells in one direction, any side of the ship you like. Turn your ship to aim it, and keep the cells in front of it clear.",
-  saw: "A blade out of one side of your ship, any side you like. It cuts the enemy part you press it against, bubble or not, and shreds drones that fly into it. Crashes don't hurt it. Keep the cell in front of it empty.",
+  saw: "A blade out of one side of your ship, any side you like. It cuts the enemy part you press it against, bubble or not, and shreds drones that fly into it. Flying it into something doesn't hurt it, a jump does. Keep the cell in front of it empty.",
   rammer: "Cheap kamikaze. Launches at nearby enemies and explodes on contact.",
   miner: "Mines nearby asteroids and flies back to a bay or your core to unload. Shot down, it drops what it carries. More bays turn miners around faster.",
   gunner: "Launches at enemies and circles them, firing shots that can be dodged.",

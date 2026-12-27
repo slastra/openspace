@@ -102,6 +102,19 @@ describe("the derelict", () => {
     expect(w.state.modules.has(outer.id)).toBe(false);
   });
 
+  it("is left alone by a saw that has an enemy in its blade", async () => {
+    const { w, derelict, run, partsOf } = await setUp();
+    const wreck = derelict.appear({ x: 6000, y: 6000 });
+    const outer = partsOf(wreck).sort((p, q) => p.x - q.x)[0]!;
+    w.addPlayer("a", outer.x - 72, outer.y);
+    w.addModule("a", "saw", 1, 0);
+    const foe = w.addPlayer("b", outer.x - 22, outer.y - 30);
+    foe.invulnerableUntil = 0;
+    run(0.5);
+    expect(foe.hp).toBeLessThan(foe.maxHp);
+    expect(outer.hp).toBe(outer.maxHp);
+  });
+
   it("doesn't break the saw that is flown into it, which cuts its way in", async () => {
     const { w, derelict, partsOf } = await setUp();
     const wreck = derelict.appear({ x: 6000, y: 6000 });

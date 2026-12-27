@@ -10,7 +10,7 @@ import {
   CRASH_AGAIN_TICKS,
   CRASH_ARMOR_DEALS,
   CRASH_ARMOR_TAKES,
-  CRASH_SAW_TAKES,
+  CRASH_SAW_DEALS,
   CRASH_CELLS,
   CRASH_MIN_SPEED,
   JUMP_CRASH_CORE_MOST,
@@ -295,8 +295,9 @@ function crashToughness(part: Combatant, per: number, ctx: SimContext): { hp: nu
 
 /** How much harder these cells hit what they run into. */
 function ramming(parts: Combatant[]): number {
-  const armored = parts.filter((p) => isModule(p) && p.kind === "armor").length;
-  return parts.length === 0 ? 1 : lerp(1, CRASH_ARMOR_DEALS, armored / parts.length);
+  if (parts.length === 0) return 1;
+  const share = (kind: string) => parts.filter((p) => isModule(p) && p.kind === kind).length / parts.length;
+  return lerp(1, CRASH_ARMOR_DEALS, share("armor")) * lerp(1, CRASH_SAW_DEALS, share("saw"));
 }
 
 /** Share a crash out over the cells that took it. What is left over from one
@@ -309,11 +310,13 @@ function crush(
   state: ArenaState,
   ctx: SimContext,
 ) {
+  // A saw is spared, and takes no share off the cells beside it either.
+  const felt = parts.filter((part) => !(isModule(part) && part.kind === "saw"));
   let left = total;
-  parts.forEach((part, i) => {
-    const takes = !isModule(part) ? 1 : part.kind === "armor" ? CRASH_ARMOR_TAKES : part.kind === "saw" ? CRASH_SAW_TAKES : 1;
-    const dealt = left / (parts.length - i);
-    const health = takes > 0 ? (part.hp + part.shield) / takes : Infinity;
+  felt.forEach((part, i) => {
+    const takes = isModule(part) && part.kind === "armor" ? CRASH_ARMOR_TAKES : 1;
+    const dealt = left / (felt.length - i);
+    const health = (part.hp + part.shield) / takes;
     damage(part, dealt * takes, attacker, ctx, state, provokes, true);
     left -= Math.min(dealt, health);
   });

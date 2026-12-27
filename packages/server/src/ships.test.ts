@@ -138,6 +138,33 @@ describe("ships crashing", () => {
     // All of it, in fact: the hull it hit broke.
     expect(dealt).toBeGreaterThan(1.5 * took);
   });
+
+  it("a saw on the bow takes nothing, and is no ram", async () => {
+    const hits = async (bow: string) => {
+      const w = await createTestWorld();
+      const ship = w.addPilot("a", 5700, 6000);
+      const other = w.addPilot("b", 6300, 6000);
+      other.rotation = Math.PI;
+      const front = w.addModule("a", bow, 1, 0);
+      front.facing = 1; // blade to the side: only the crash is of interest here
+      w.addModule("b", "armor", 1, 0);
+      const before = [health(w, ship), health(w, other)];
+      for (let t = 0; t < 90; t++) {
+        w.pushInput("a", 12_000, 6000);
+        w.pushInput("b", other.x, other.y);
+        w.tick();
+        if (ship.crashCount > 0) break;
+      }
+      return { took: before[0]! - health(w, ship), dealt: before[1]! - health(w, other), front };
+    };
+    const hull = await hits("hull");
+    const saw = await hits("saw");
+    expect(hull.took).toBeGreaterThan(5);
+    expect(saw.took).toBe(0);
+    expect(saw.front.hp).toBe(saw.front.maxHp);
+    expect(saw.dealt).toBeGreaterThan(0);
+    expect(saw.dealt).toBeLessThan(hull.dealt * 0.7);
+  });
 });
 
 describe("ships and rocks", () => {

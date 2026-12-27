@@ -127,7 +127,7 @@ export const SAW_OFFSET = 24;
 /** Saw: a blade out of the side of the ship it faces (`Module.facing`), turned
  *  like a cannon. It cuts the enemy part it touches and every drone that flies
  *  into it, three times as fast as a turret shoots (60 DPS), but the pilot has
- *  to bring it there, so a crash doesn't hurt it (`CRASH_SAW_TAKES`). The cell in
+ *  to bring it there, so flying it into something doesn't hurt it (`crush`). The cell in
  *  front of it has to be empty. */
 export const SAW: ModuleKindMeta = {
   upgradable: true,

@@ -171,6 +171,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     lostParts: [],
     repairDebt: new Map(),
     owed: new Map(),
+    edgeDeaths: new Set(),
     lastAttackerByVictim: new Map(),
     allocProjectileId: () => `r${++this.projectileCounter}`,
     allocWreckageId: () => `w${++this.wreckageCounter}`,
