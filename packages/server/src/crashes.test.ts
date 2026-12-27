@@ -1,6 +1,6 @@
 import { MODULE_RADIUS, PLAYER_CONTACT_RADIUS, type Player, cellToWorld } from "@openspace/shared";
 import { describe, expect, it } from "vitest";
-import { bossDesign } from "./pirates.js";
+import { bossDesign } from "./pirate-designs.js";
 import { hullOf } from "./simulation.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 

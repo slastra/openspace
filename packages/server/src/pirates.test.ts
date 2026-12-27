@@ -15,7 +15,8 @@ import {
   LIMP_WEIGHT,
   moduleWorth,
 } from "@openspace/shared";
-import { PIRATE_STYLES, Pirates, SUB_CORE_BUDGET, bossDesign, bossTier, designPirate, rankOf } from "./pirates.js";
+import { PIRATE_STYLES, SUB_CORE_BUDGET, bossDesign, bossTier, designPirate, rankOf } from "./pirate-designs.js";
+import { Pirates } from "./pirates.js";
 import { shipWorth } from "./core-blast.js";
 import { provoke } from "./grudges.js";
 import { hullOf, setModuleLevel } from "./simulation.js";

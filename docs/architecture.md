@@ -28,7 +28,8 @@ packages/server/
   guns.ts             a ship's own weapons: turrets, cannons and saws, and what their hull hides from them
   projectiles.ts      shots under way: gunners' rounds and cannon shells, stopped by bubbles
   upkeep.ts           shield generators, medbays and repair drones (`mend` charges for the work)
-  pirates.ts          ships without a pilot: designs, arrivals, hunting, the Dreadnought
+  pirates.ts          ships without a pilot: arrivals, hunting, how they fly and fight
+  pirate-designs.ts   what they are built like: styles, spending a budget, the Dreadnought's drawings
   crashes.ts          ships pushing each other apart, and crash damage
   mining.ts           rocks and salvage: what miners and hulls dig out
   wreckage.ts         what the dead leave, who claims it, parts breaking off
