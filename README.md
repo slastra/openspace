@@ -138,8 +138,10 @@ near an asteroid, and spend what they bring in on modules and drones.
   turns amber when you would. Your ship plows in from the side it came from,
   and each of your parts trades HP with every part it meets: the weaker one is
   destroyed, the stronger keeps the difference. Armor up front goes a long way.
-  A reactor holds out as if it had five times its HP, but not the reactor of the
-  ship that jumped, so a bare core gains little by throwing itself in. Allies
+  A reactor holds out as if it had five times its HP, and one crash takes at
+  most two fifths of it, so a jump guts a ship without ending a healthy one.
+  The reactor of the ship that jumped gets no such help, so a bare core gains
+  little by throwing itself in. Allies
   and freshly spawned ships can't be landed on. A pirate with no guns left
   does this to you.
 - **The edge of the arena is deadly.** Whatever touches the red line is

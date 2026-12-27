@@ -105,6 +105,9 @@ export const JUMP_CRASH_WIDTH = 0.75;
  *  of the ship that jumped gets no such help, so ramming takes armor up front
  *  and a ship with nothing but its core gains little by throwing itself away. */
 export const JUMP_CRASH_CORE_TOUGHNESS = 5;
+/** And one crash takes no more than this share of its full HP, however much
+ *  armor came through it: a jump guts a ship, it doesn't end a healthy one. */
+export const JUMP_CRASH_CORE_MOST = 0.4;
 /** How hard the landing looks and sounds (a crash at this speed). */
 export const JUMP_CRASH_SPEED = 900;
 export const JUMP_SHOCK_REACH = 220;

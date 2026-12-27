@@ -12,6 +12,7 @@ import {
   CRASH_ARMOR_TAKES,
   CRASH_CELLS,
   CRASH_MIN_SPEED,
+  JUMP_CRASH_CORE_MOST,
   JUMP_CRASH_CORE_TOUGHNESS,
   JUMP_CRASH_SPEED,
   JUMP_CRASH_WIDTH,
@@ -252,6 +253,8 @@ export function jumpCrash(state: ArenaState, ctx: SimContext, jumper: Player, fr
   if (meetings.length === 0) return false;
   meetings.sort((a, b) => a.at - b.at);
   const hit = new Set<Player>();
+  /** What each reactor may still lose to this crash. */
+  const spare = new Map<Player, number>();
   let at: { x: number; y: number } = jumper;
   for (const { mine, theirs, ship } of meetings) {
     if (jumper.hp <= 0) break;
@@ -261,10 +264,16 @@ export function jumpCrash(state: ArenaState, ctx: SimContext, jumper: Player, fr
     const traded = Math.min(a.hp, b.hp);
     // Flying into the derelict is an accident, as with a rock.
     damage(mine, traded / a.per, isDerelict(ship.id) ? undefined : ship.id, ctx, state, false, true);
-    damage(theirs, traded / b.per, jumper.id, ctx, state, true, true);
+    // A reactor gives only so much to one crash. What meets it pays in full.
+    const left = isPlayer(theirs) ? (spare.get(theirs) ?? theirs.maxHp * JUMP_CRASH_CORE_MOST) : Infinity;
+    const kept = 1 - armorBonus(theirs, ctx);
+    const due = (traded / b.per) * kept;
+    const held = due > left;
+    damage(theirs, Math.min(due, left) / kept, jumper.id, ctx, state, true, true);
+    if (isPlayer(theirs)) spare.set(theirs, left - Math.min(due, left));
     // Rounding must not leave the loser a sliver of HP.
     if (a.hp <= b.hp) mine.hp = 0;
-    if (b.hp <= a.hp) theirs.hp = 0;
+    if (b.hp <= a.hp && !held) theirs.hp = 0;
     hit.add(ship);
     at = { x: (mine.x + theirs.x) / 2, y: (mine.y + theirs.y) / 2 };
   }

@@ -4,6 +4,7 @@ import {
   JUMP_MIN_CHARGE_TICKS,
   JUMP_RANGE_MAX,
   JUMP_RANGE_MIN,
+  JUMP_CRASH_CORE_MOST,
   JUMP_CRASH_CORE_TOUGHNESS,
   PLAYER_SPEED,
   jumpCooldownTicks,
@@ -149,6 +150,26 @@ describe("space jump", () => {
       release(w, "a");
       expect(ship.hp).toBe(0);
       expect(other.hp).toBeCloseTo(other.maxHp - ship.maxHp / JUMP_CRASH_CORE_TOUGHNESS, 0);
+    });
+
+    it("takes only so much of a healthy reactor, however much armor comes through it", async () => {
+      const w = await createTestWorld();
+      const ship = w.addPilot("a", 3000, 3000);
+      const spear = [1, 2, 3, 4, 5, 6].map((gx) => w.addModule("a", "armor", gx, 0));
+      charge(w, "a", JUMP_MIN_CHARGE_TICKS);
+      // Their reactor ends up where the middle of the spear lands.
+      const other = w.addPlayer("b", ship.x + JUMP_RANGE_MIN + 32 * 3, 3000);
+      release(w, "a");
+      expect(other.hp).toBeCloseTo(other.maxHp * (1 - JUMP_CRASH_CORE_MOST), 0);
+      // Every plate that met it paid for it, also those that got nothing more out of it.
+      expect(spear.filter((m) => m.hp <= 0).length).toBeGreaterThanOrEqual(4);
+      expect(ship.hp).toBe(ship.maxHp);
+      // The next crash takes as much again.
+      w.ctx.crashedUntil.clear();
+      w.addPilot("c", other.x - JUMP_RANGE_MIN - 32 * 3, 3000 + 0.01);
+      for (const gx of [1, 2, 3, 4, 5, 6]) w.addModule("c", "armor", gx, 0);
+      jump(w, "c", JUMP_MIN_CHARGE_TICKS);
+      expect(other.hp).toBeCloseTo(other.maxHp * (1 - 2 * JUMP_CRASH_CORE_MOST), 0);
     });
 
     it("leaves alone a ship it jumps clean through", async () => {
