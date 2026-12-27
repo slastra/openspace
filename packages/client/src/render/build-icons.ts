@@ -1,7 +1,7 @@
 import { Application, Container, Rectangle } from "pixi.js";
 import { MODULE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
 import { parseHexColor } from "./colors.js";
-import { drawModule } from "./module-art.js";
+import { drawModuleIcon } from "./module-art.js";
 import { createUnitBody } from "./units.js";
 import { WHOLE } from "./destroy.js";
 
@@ -26,7 +26,7 @@ export function generateBuildIcons(app: Application): Map<string, HTMLCanvasElem
     icons.set(kind, snapshot(app, createUnitBody(kind, ICON_TINT)));
   }
   for (const kind of Object.keys(MODULE_KIND_META)) {
-    icons.set(kind, snapshot(app, drawModule(kind, parseHexColor(ICON_TINT))));
+    icons.set(kind, snapshot(app, drawModuleIcon(kind, parseHexColor(ICON_TINT))));
   }
   return icons;
 }

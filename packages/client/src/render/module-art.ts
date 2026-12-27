@@ -49,6 +49,12 @@ export function drawModule(kind: string, tint: number): Container {
   return body;
 }
 
+/** What stands for a kind in the build bar: the part as built, or for a saw
+ *  its blade alone, which is what you know it by. */
+export function drawModuleIcon(kind: string, tint: number): Container {
+  return BLADES[kind]?.(tint, 1) ?? drawModule(kind, tint);
+}
+
 /** Guns: the part that reaches past the cell, drawn over the whole ship. */
 export const BARRELS: Record<string, ((tint: number, level: number) => Container) | undefined> = {
   turret: drawTurretBarrel,
