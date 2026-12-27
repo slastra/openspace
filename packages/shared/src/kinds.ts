@@ -222,7 +222,7 @@ export const SHIELDER: UnitKindMeta = {
   cost: 9,
   supplyCost: 2,
   maxHp: 45,
-  maxShield: 120,
+  maxShield: 200,
   contactRadius: 9,
   attackSpeed: 320,
   formationSpeed: 500,

@@ -268,8 +268,9 @@ export const ASTEROID_MIN_RADIUS_FRAC = 0.4;
 export const ASTEROID_REWARD = 5;
 /** Delay (ms) between an asteroid being mined out and a fresh one spawning. */
 export const ASTEROID_RESPAWN_DELAY_MS = 4000;
-/** Inset from the arena edges where new asteroids may spawn. */
-export const ASTEROID_SPAWN_MARGIN = 200;
+/** Inset from the arena edges where new asteroids may spawn: clear of the
+ *  warning a pilot gets on nearing the deadly edge. */
+export const ASTEROID_SPAWN_MARGIN = 700;
 /** Minimum distance between a new asteroid and any existing entity (asteroid or player). */
 export const ASTEROID_MIN_SPACING = 120;
 /** Credits awarded per point of asteroid HP mined. Total per rock = HP * this. */
