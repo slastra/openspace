@@ -90,6 +90,7 @@ import {
   forgetUnit,
   hullOf,
   openSpawnPoint,
+  pay,
   ownerSlotIndexes,
   positionModule,
   removeModule,
@@ -169,6 +170,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     creditAccrual: new Map(),
     lostParts: [],
     repairDebt: new Map(),
+    owed: new Map(),
     lastAttackerByVictim: new Map(),
     allocProjectileId: () => `r${++this.projectileCounter}`,
     allocWreckageId: () => `w${++this.wreckageCounter}`,
@@ -214,6 +216,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   private bounty = new Bounty({
     state: this.state,
     announce: (event) => this.broadcast("event", event),
+    pay: (pilot, minerals) => pay(this.simCtx, pilot, minerals),
   });
 
   private pirates = new Pirates({
@@ -595,6 +598,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     }
     this.simCtx.creditAccrual.delete(id);
     this.simCtx.repairDebt.delete(id);
+    this.simCtx.owed.delete(id);
     this.simCtx.lastAttackerByVictim.delete(id);
     this.simCtx.pendingRespawnSet.delete(id);
     this.simCtx.deathsHandled.delete(id);

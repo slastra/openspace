@@ -80,6 +80,7 @@ export async function createTestWorld(): Promise<TestWorld> {
     creditAccrual: new Map(),
     lostParts: [],
     repairDebt: new Map(),
+    owed: new Map(),
     lastAttackerByVictim: new Map(),
     allocProjectileId: () => `p${++counter}`,
     allocWreckageId: () => `w${++counter}`,

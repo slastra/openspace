@@ -26,6 +26,8 @@ export const BOUNTY_REPORT_TICKS = 90;
 export interface BountyHost {
   readonly state: ArenaState;
   announce(event: GameEvent): void;
+  /** Hand a pilot minerals, now or with their next ship if this one is gone. */
+  pay(pilot: Player, minerals: number): void;
 }
 
 export class Bounty {
@@ -96,7 +98,7 @@ export class Bounty {
     const killer = state.players.get(killerId);
     if (!killer || !isPilot(killerId) || barred.has(killerId)) return this.end("over");
     for (const [pilot, share] of shareBounty(state, killer, ship, this.reward())) {
-      if (!barred.has(pilot.id)) pilot.credits += share;
+      if (!barred.has(pilot.id)) this.host.pay(pilot, share);
     }
     this.end("claimed", killer);
   }

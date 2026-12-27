@@ -222,6 +222,8 @@ export interface SimContext {
   lostParts: LostPart[];
   /** Per-pilot minerals owed for repairs, under one (see `mend`). */
   repairDebt: Map<string, number>;
+  /** Minerals a pilot earned after their ship was destroyed, paid with the next one (`pay`). */
+  owed: Map<string, number>;
   /** victim sessionId → sessionId of the player credited with most recent
    *  damage. Used to award bounty on death. Wall instakills clear the entry. */
   lastAttackerByVictim: Map<string, string>;
@@ -1294,6 +1296,14 @@ function blowSubCore(core: Module, attackerId: string | undefined, state: ArenaS
 
 /** What each pilot gets of a bounty: `attacker` splits it with the allies who
  *  are near enough to see it happen, and keeps what doesn't divide. */
+/** Give a pilot minerals. A destroyed ship can still earn some, by its core's
+ *  blast or a shell still on its way, and what it holds is not carried over:
+ *  those wait for the pilot's next ship. */
+export function pay(ctx: SimContext, pilot: Player, minerals: number) {
+  if (ctx.deathsHandled.has(pilot.id)) ctx.owed.set(pilot.id, (ctx.owed.get(pilot.id) ?? 0) + minerals);
+  else pilot.credits += minerals;
+}
+
 export function shareBounty(state: ArenaState, attacker: Player, at: { x: number; y: number }, reward: number): [Player, number][] {
   const near = alliesOf(state, attacker.id)
     .map((id) => state.players.get(id)!)
@@ -1350,7 +1360,7 @@ function cullAndRespawn(
       const reward = Math.floor(moduleKillBounty(meta, progress) * modulePower(s));
       const owner = state.players.get(s.ownerId);
       for (const [pilot, share] of shareBounty(state, attacker, s, reward)) {
-        pilot.credits += share;
+        pay(ctx, pilot, share);
         ctx.pendingEvents.push({
           targetSessionId: pilot.id,
           event: {
@@ -1487,7 +1497,8 @@ function cullAndRespawn(
     // Reset spawn invuln on each respawn so the player has time to fly
     // build before taking hits.
     player.invulnerableUntil = state.serverTime + SPAWN_INVULN_MS;
-    player.credits = STARTING_CREDITS;
+    player.credits = STARTING_CREDITS + (ctx.owed.get(id) ?? 0);
+    ctx.owed.delete(id);
     player.invested = 0;
     respawnedIds.push(id);
   }

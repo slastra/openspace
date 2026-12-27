@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
-import type { GameEvent, WantedEvent } from "@openspace/shared";
+import { type GameEvent, STARTING_CREDITS, type WantedEvent } from "@openspace/shared";
 import { BOUNTY_MAX, BOUNTY_PER_MINUTE, BOUNTY_REPORT_TICKS, BOUNTY_START, Bounty } from "./bounty.js";
-import { setModuleLevel } from "./simulation.js";
+import { pay, setModuleLevel } from "./simulation.js";
 import { createTestWorld } from "./testWorld.js";
 
 /** Pilots with ships of about these sizes, in level 3 cannons (worth over 100 each). */
 async function arena(ships: Record<string, number>) {
   const w = await createTestWorld();
   const said: WantedEvent[] = [];
-  const bounty = new Bounty({ state: w.state, announce: (e) => void (e.kind === "wanted" && said.push(e)) });
+  const bounty = new Bounty({
+    state: w.state,
+    announce: (e) => void (e.kind === "wanted" && said.push(e)),
+    pay: (pilot, minerals) => pay(w.ctx, pilot, minerals),
+  });
   Object.entries(ships).forEach(([id, guns], n) => {
     w.addPlayer(id, 2000 + n * 3000, 3000);
     for (let i = 0; i < guns; i++) setModuleLevel(w.addModule(id, "cannon", 1 + (i % 4), Math.floor(i / 4)), 3);
@@ -68,6 +72,24 @@ describe("the bounty", () => {
     expect(w.state.players.get("b")!.credits).toBe(before + BOUNTY_MAX);
     expect(phases().at(-1)).toBe("claimed");
     expect(said.at(-1)!.by?.id).toBe("b");
+  });
+
+  it("keeps the reward for a pilot who collects it dead, until their next ship", async () => {
+    const { w, look, kill, phases } = await arena({ a: 8, b: 2 });
+    look();
+    const b = w.state.players.get("b")!;
+    // b is destroyed first, and its core's blast then takes a with it.
+    b.hp = 0;
+    w.tick();
+    expect(w.ctx.deathsHandled.has("b")).toBe(true);
+    kill("a", "b");
+    expect(phases().at(-1)).toBe("claimed");
+    expect(w.ctx.owed.get("b")).toBe(BOUNTY_START);
+    w.ctx.pendingRespawnSet.add("b");
+    w.tick();
+    expect(b.hp).toBeGreaterThan(0);
+    expect(b.credits).toBe(STARTING_CREDITS + BOUNTY_START);
+    expect(w.ctx.owed.has("b")).toBe(false);
   });
 
   it("pays nothing to an ally who turns on them, to a rock or to a pirate", async () => {
