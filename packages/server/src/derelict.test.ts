@@ -102,6 +102,22 @@ describe("the derelict", () => {
     expect(w.state.modules.has(outer.id)).toBe(false);
   });
 
+  it("doesn't break the saw that is flown into it, which cuts its way in", async () => {
+    const { w, derelict, partsOf } = await setUp();
+    const wreck = derelict.appear({ x: 6000, y: 6000 });
+    const me = w.addPlayer("a", 6000 - DERELICT_RADIUS - 300, 6000);
+    w.addModule("a", "engine", -1, 0);
+    const saw = w.addModule("a", "saw", 1, 0);
+    for (let i = 0; i < 12 * 30; i++) {
+      w.pushInput("a", 6000, 6000);
+      derelict.update();
+      w.tick();
+    }
+    expect(saw.hp).toBe(saw.maxHp);
+    expect(partsOf(wreck).length).toBeLessThan(DERELICT_PARTS.length - 4);
+    expect(me.x).toBeGreaterThan(6000 - DERELICT_RADIUS); // inside where its hull was
+  });
+
   it("gives up every mineral it had, as salvage", async () => {
     const { w, derelict, heard, run, partsOf, salvage } = await setUp();
     w.addPlayer("a", 9000, 6000);

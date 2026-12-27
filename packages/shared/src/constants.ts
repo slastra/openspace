@@ -322,6 +322,9 @@ export const UNDER_FIRE_HEALING = 0.3;
  *  armored bow is a ram. */
 export const CRASH_ARMOR_TAKES = 0.5;
 export const CRASH_ARMOR_DEALS = 1.5;
+/** Share of a crash that a saw feels: none. It is made to be driven into
+ *  things, and would otherwise break against what it was brought to cut. */
+export const CRASH_SAW_TAKES = 0;
 /** Damage per unit/s of speed into a rock. */
 export const ROCK_DAMAGE_PER_SPEED = 0.08;
 /** Damage per unit/s of closing speed, for two ships of equal mass. */

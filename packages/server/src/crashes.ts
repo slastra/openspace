@@ -10,6 +10,7 @@ import {
   CRASH_AGAIN_TICKS,
   CRASH_ARMOR_DEALS,
   CRASH_ARMOR_TAKES,
+  CRASH_SAW_TAKES,
   CRASH_CELLS,
   CRASH_MIN_SPEED,
   JUMP_CRASH_CORE_MOST,
@@ -310,9 +311,9 @@ function crush(
 ) {
   let left = total;
   parts.forEach((part, i) => {
-    const takes = isModule(part) && part.kind === "armor" ? CRASH_ARMOR_TAKES : 1;
+    const takes = !isModule(part) ? 1 : part.kind === "armor" ? CRASH_ARMOR_TAKES : part.kind === "saw" ? CRASH_SAW_TAKES : 1;
     const dealt = left / (parts.length - i);
-    const health = (part.hp + part.shield) / takes;
+    const health = takes > 0 ? (part.hp + part.shield) / takes : Infinity;
     damage(part, dealt * takes, attacker, ctx, state, provokes, true);
     left -= Math.min(dealt, health);
   });

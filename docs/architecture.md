@@ -202,7 +202,9 @@ with the hull.
   side the same way but fires nothing: `runSaw` hurts the nearest enemy part and every
   enemy drone within its blade, a circle `SAW_OFFSET` out from its cell, and only the
   cell in front of it can be in its way. Like a crashing hull it is `solid` to
-  `damage`, so a shielder's bubble doesn't take the cut.
+  `damage`, so a shielder's bubble doesn't take the cut. It cuts the derelict without
+  an order, and takes nothing of a crash (`CRASH_SAW_TAKES`), or it would break
+  against what it was flown into.
 - **Bounty** (`server/src/bounty.ts`): a `wanted` event goes to everyone when it
   starts, every `BOUNTY_REPORT_TICKS` while it stands, and when it ends. `pirates.ts`
   sends one hunter at a time (`pickHunter`). Rewards go through `pay`
