@@ -101,7 +101,7 @@ interface BossTier {
    *  a wing at a time. The guns have a clear shot. */
   hull: string[];
   drones: string[];
-  /** Levels of its parts; 1 where not given. */
+  /** Parts above the level of the rest, which is the tier's (`bossDesign`). */
   levels: Partial<Record<ModuleKindName, number>>;
   style: Style;
   hp: number;
@@ -139,14 +139,14 @@ const BOSS_TIERS: readonly BossTier[] = [
     hull: mirrored(".EHH@HAK.", [
       "EHBHHHHA.",
       "EHHMHHHAA",
-      ".EHHSHHAK",
+      ".HHHSHHAK",
       "..BHHHAAK",
       "..THHHAA.",
       "...HHAA..",
       "...T.T...",
     ]),
     drones: crew({ gunner: 21, repair: 9, laser: 6, rammer: 15 }),
-    levels: { cannon: 2, turret: 2, subcore: 3 },
+    levels: { subcore: 3 },
     style: bossStyle(440),
     hp: 800,
     credits: 350,
@@ -155,10 +155,10 @@ const BOSS_TIERS: readonly BossTier[] = [
     name: "Dreadnought III",
     color: "#c23b3b",
     hull: mirrored(".EHH@HK..", [
-      "EHBHHA...",
-      "EHHMHAK..",
-      ".EHHSHA..",
-      "..EHHHA..",
+      "HHBHHA...",
+      "HHHMHAK..",
+      ".HHHSHA..",
+      "..HHHHA..",
       "..HHHHHA.",
       "..HHBHHHT",
       ".EHHSHHAK",
@@ -168,7 +168,7 @@ const BOSS_TIERS: readonly BossTier[] = [
       "......T..",
     ]),
     drones: crew({ gunner: 30, repair: 12, laser: 12, shielder: 6, rammer: 18 }),
-    levels: { cannon: 2, turret: 2, armor: 2, subcore: 3 },
+    levels: { subcore: 3 },
     style: bossStyle(560),
     hp: 1200,
     credits: 500,
@@ -176,13 +176,13 @@ const BOSS_TIERS: readonly BossTier[] = [
   {
     name: "Dreadnought IV",
     color: "#e02430",
-    hull: mirrored("EEHHSHH@HHSHHAK", [
+    hull: mirrored("EHHHSHH@HHSHHAK", [
       "EHHHHBHHHBHHAK.",
-      ".EHHHMHHHMHAA..",
-      "..EHHHHSHHAK...",
+      ".HHHHMHHHMHAA..",
+      "..HHHHHSHHAK...",
       "...THHHHHA.....",
-      ".....EHBHHA....",
-      "....EHMHHHHA...",
+      ".....HHBHHA....",
+      "....HHMHHHHA...",
       "...EHHHSHHHK...",
       "...EHHBHHHAA...",
       "....THHHHHAK...",
@@ -190,7 +190,7 @@ const BOSS_TIERS: readonly BossTier[] = [
       ".........T.....",
     ]),
     drones: crew({ gunner: 42, repair: 18, laser: 18, shielder: 9, rammer: 24 }),
-    levels: { cannon: 3, turret: 3, armor: 2, subcore: 3 },
+    levels: { subcore: 3 },
     style: bossStyle(620),
     hp: 1800,
     credits: 700,
@@ -497,7 +497,8 @@ export function designPirate(style: Style, budget: number): Design {
   return design;
 }
 
-/** A Dreadnought as a design, from its drawing. */
+/** A Dreadnought as a design, from its drawing. Whatever can be upgraded is, to
+ *  its tier or as far as it goes. */
 export function bossDesign(tier = 1): Design {
   const { hull, levels, drones } = BOSS_TIERS[tier - 1]!;
   const modules: Design["modules"] = [];
@@ -506,7 +507,7 @@ export function bossDesign(tier = 1): Design {
   hull.forEach((row, y) => {
     [...row].forEach((mark, x) => {
       const kind = BOSS_KEY[mark];
-      if (kind) modules.push({ kind, gx: x - coreCol, gy: y - coreRow, level: levels[kind] ?? 1 });
+      if (kind) modules.push({ kind, gx: x - coreCol, gy: y - coreRow, level: levels[kind] ?? (MODULE_KIND_META[kind]!.upgradable ? Math.min(tier, MAX_MODULE_LEVEL) : 1) });
     });
   });
   return { modules, drones: [...drones] };

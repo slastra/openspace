@@ -325,6 +325,8 @@ describe("the Dreadnought", () => {
     expect([1, 2, 3, 4, 9].map(seen)).toEqual([[1], [1, 2], [1, 2, 3], [1, 2, 3, 4], [1, 2, 3, 4]]);
     const sizes = [1, 2, 3, 4].map((tier) => bossDesign(tier).modules.length);
     expect(sizes).toEqual([...sizes].sort((a, b) => a - b));
+    const armor = [1, 2, 3, 4].map((tier) => new Set(bossDesign(tier).modules.filter((m) => m.kind === "armor").map((m) => m.level)));
+    expect(armor.map((levels) => [...levels])).toEqual([[1], [2], [3], [3]]);
   });
 
   it.each([1, 2, 3, 4])("drops a core for each tier (%i), one to a pilot at a time", async (tier) => {
