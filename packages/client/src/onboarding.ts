@@ -88,8 +88,8 @@ const LATER: readonly { id: "slow" | "hurt" | "rich"; keys: string; touch: strin
   },
   {
     id: "rich",
-    keys: "Minerals to spare? Pick a part, then [Click] one you have to upgrade it",
-    touch: "Minerals to spare? Pick a part, then tap one you have to upgrade it",
+    keys: "Minerals to spare? Pick a part, then [Click] one you have to upgrade it, or drag across several",
+    touch: "Minerals to spare? Pick a part, then tap one you have to upgrade it, or drag across several",
   },
 ];
 

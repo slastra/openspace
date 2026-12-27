@@ -51,7 +51,7 @@ near an asteroid, and spend what they bring in on modules and drones.
   core, and you are paid when it docks. Shoot one down and it drops its load for
   whoever gets there first. More bays send them out again sooner.
 - **Upgrade instead of growing.** With any part but hull in hand, click one you
-  already have. Level 2 costs twice its price and does 1.5 times as much, level
+  already have, or drag across several of them. Level 2 costs twice its price and does 1.5 times as much, level
   3 costs five times its price more and does 2.25 times as much. For armor that
   is its HP: 280, 420, then 630, at the same weight. It keeps working meanwhile. Another one is cheaper, if you have the room.
 - **Shield generators** put 60 shield on the eight cells around them (90 and 135

@@ -941,9 +941,17 @@ export function startGame({ renderer, input, net }: GameDeps) {
     MODULE_KIND_META[kind]?.upgradable
       ? hulls.of(net.sessionId).find((m) => m.kind === kind && m.gx === c.gx && m.gy === c.gy)
       : undefined;
-  /** Where the button went down, if on one of those and it hasn't left: a drag
-   *  over the ship upgrades nothing. */
-  let pressedOn: Module | null = null;
+  /** Whether the drag under way began on one of those. It then upgrades every
+   *  one of that kind it crosses, as far as the minerals go, and builds nothing. */
+  let raising = false;
+  const raiseFits = (kind: string) => (c: HullCell, run: readonly HullCell[]) => {
+    const m = upgradeTarget(kind, c);
+    if (!m) return false;
+    let spent = 0;
+    for (const o of ordered) spent += costOf(o.kind);
+    for (const r of run) spent += upgradeCost(upgradeTarget(kind, r) ?? m) ?? 0;
+    return upgradeOffer(m, (local?.credits ?? 0) - spent).ok;
+  };
   const cellAt = (sx: number, sy: number): HullCell => {
     const world = renderer.camera.screenToWorld(sx, sy);
     return worldToCell(local?.pose ?? { x: 0, y: 0, rotation: 0 }, world.x, world.y);
@@ -953,7 +961,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
     if (!kind || !local || local.hp <= 0) return;
     const cell = cellAt(sx, sy);
     const onShip = (cell.gx === 0 && cell.gy === 0) || hulls.of(net.sessionId).some((m) => m.gx === cell.gx && m.gy === cell.gy);
-    pressedOn = upgradeTarget(kind, cell) ?? null;
+    raising = upgradeTarget(kind, cell) !== undefined;
+    if (raising) {
+      drag = createBuildDrag(cell, false, raiseFits(kind));
+      return;
+    }
     const aim = touch && !onShip && blockAt(kind, cell, []) !== null;
     // One that starts on some other part of the ship runs outward, over the hull.
     const outward = onShip && !isHullAt(kind, cell);
@@ -965,14 +977,16 @@ export function startGame({ renderer, input, net }: GameDeps) {
     if (!done || !placing || canceled) return;
     done.moveTo(cellAt(sx, sy));
     if (done.cells.length === 0) {
-      const m = pressedOn;
-      if (m && upgradeTarget(placing, cellAt(sx, sy)) === m && upgradeOffer(m, local?.credits ?? 0).ok) {
-        net.upgradeModule(m.id);
-        sfx.play("place");
-        return;
-      }
       placementGhost.reject();
       sfx.play("deny");
+      return;
+    }
+    if (raising) {
+      for (const c of done.cells) {
+        const m = upgradeTarget(placing, c);
+        if (m) net.upgradeModule(m.id);
+      }
+      sfx.play("place");
       return;
     }
     // Stays in placement mode, for the next click or drag.
@@ -1576,20 +1590,22 @@ export function startGame({ renderer, input, net }: GameDeps) {
     let coreField: Parameters<typeof placementGhost.showCore>[0] = null;
     if (placing && local) {
       const cursor = cursorTarget(local, input, renderer);
-      const cell = worldToCell(local.pose, cursor.x, cursor.y);
-      placementGhost.update(local.pose, hulls.of(net.sessionId), cell);
+      const under = worldToCell(local.pose, cursor.x, cursor.y);
       const own = hulls.of(net.sessionId);
-      if (input.active) drag?.moveTo(cell);
+      if (input.active) drag?.moveTo(under);
       const kind = placing;
+      const raised = raising && drag ? drag.cells : [];
+      // A run of upgrades ends where the last one is, wherever the cursor went.
+      const cell = raised.at(-1) ?? under;
+      placementGhost.update(local.pose, own, cell);
       const target = upgradeTarget(kind, cell);
-      if (target !== pressedOn) pressedOn = null;
-      const run = drag?.cells ?? [];
+      const run = raising ? [] : (drag?.cells ?? []);
       const planned = run.map((c) => ({ ...c, kind, facing }));
       const inRun = run.some((c) => c.gx === cell.gx && c.gy === cell.gy);
       const block = inRun ? null : blockAt(kind, cell, run);
       const next = inRun || block !== null ? planned : [...planned, { ...cell, kind, facing }];
       placementGhost.showOpenCells(true);
-      placementGhost.showPlan(planned, liveCores(withBuilt(own, next)), dependents(own, cell));
+      placementGhost.showPlan(raised.length > 0 ? raised : planned, liveCores(withBuilt(own, next)), dependents(own, cell));
       placementGhost.showFields(gunFields(own, next));
       const blind = isGun(MODULE_KIND_META[kind]) && openShare({ ...cell, kind, facing }, withBuilt(own, next)) < BLIND_BELOW;
       placementGhost.showFacing(isFixedGun(kind) && !target ? facing : null);
@@ -1601,9 +1617,16 @@ export function startGame({ renderer, input, net }: GameDeps) {
         block === null || run.length > 1,
         block && run.length <= 1 ? PLACE_BLOCK_TEXT[block] : blind ? (isFixedGun(kind) ? `${blockedNote(kind)}${isTouch ? "" : ", V turns it"}` : "Armor or guns block its shots") : total,
       );
-      if (target && run.length === 0) {
+      if (raised.length > 1) {
+        let price = 0;
+        for (const c of raised) price += upgradeCost(upgradeTarget(kind, c) ?? { kind }) ?? 0;
+        placementGhost.setNote(true, `${raised.length} upgrades for ${price}`);
+      } else if (target && run.length === 0) {
         const offer = upgradeOffer(target, local.credits);
         placementGhost.setNote(offer.ok || offer.busy === true, offer.text);
+      } else if (raised.length === 1) {
+        const first = upgradeTarget(kind, raised[0]!);
+        if (first) placementGhost.setNote(true, upgradeOffer(first, local.credits).text);
       }
       if (kind === "subcore" && block === null) {
         const added = { ...cell, kind, core: coreType, level: 1 };
@@ -1705,8 +1728,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
         ? `Upgrade · ${isTouch ? "tap" : "[Click]"} a core${isTouch ? "" : " · [Esc] keep it for later"}`
         : placing
         ? isTouch
-          ? `${capitalized(moduleName(placing))} · ${raises ? "tap a cell to build, yours to upgrade" : "tap or drag to build"}`
-          : `${capitalized(moduleName(placing))} · [Click] or drag to build${raises ? ", click yours to upgrade" : ""}${isFixedGun(placing) ? " · [V] turn" : ""} · [Esc] done`
+          ? `${capitalized(moduleName(placing))} · ${raises ? "tap a cell to build, tap or drag yours to upgrade" : "tap or drag to build"}`
+          : `${capitalized(moduleName(placing))} · [Click] or drag to build${raises ? ", click or drag yours to upgrade" : ""}${isFixedGun(placing) ? " · [V] turn" : ""} · [Esc] done`
         : "";
 
     const owned: Record<string, number> = {};
