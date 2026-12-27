@@ -52,6 +52,11 @@ packages/client/
   allies.ts           the player's side of alliances: invitations, truces, where allies are
   module-removals.ts  how a part leaves its ship: recycled, blown off, set adrift, or with the whole ship
   rewards.ts          one sum for the rewards of parts destroyed together
+  ship-facts.ts       what a ship is worth, what hangs on a part, what a core aboard can do
+  hud-sync.ts         the frame's counts, rank list and tip facts into the HUD's state
+  placing.ts          why a part can't go on a cell
+  picking.ts          what a click in the arena lands on
+  debug-metrics.ts    the F1 panel's numbers
   run-score.ts        one life's score for the death screen, and this browser's best
   net/client.ts       Colyseus wrapper exposing typed snapshots + emote send + onEvent
   prediction.ts       client-side prediction for the local ship

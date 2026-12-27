@@ -1,33 +1,25 @@
 import {
   EmoteKind,
-  CellProblem,
-  CircleObstacle,
   HullCell,
   MODULE_CELL,
   MODULE_RADIUS,
   JUMP_CRASH_WIDTH,
   PLAYER_CONTACT_RADIUS,
-  cellProblem,
   hullUnder,
   coreBonus,
-  moduleLevel,
   modulePower,
-  moduleWorth,
   upgradeCost,
   withBuilt,
   cellToWorld,
   type HullPart,
   liveCores,
-  looseModules,
   moduleName,
   CORE_TYPES,
   CORE_TYPE_META,
-  CORE_HEAL,
   subCoreReach,
   type CoreType,
   isCoreType,
   MAX_CORE_LEVEL,
-  MAX_SUB_CORES,
   firstCellHit,
   AOI_RADIUS_U,
   salvageValue,
@@ -51,7 +43,6 @@ import {
   type DerelictEvent,
   type WantedEvent,
   isDerelict,
-  isPirate,
   openShare,
   WORLD_HEIGHT,
   WORLD_WIDTH,
@@ -60,6 +51,11 @@ import { Renderer } from "./render/renderer.js";
 import { InputState } from "./input.js";
 import { createAllies } from "./allies.js";
 import { createModuleRemovals } from "./module-removals.js";
+import { shipValue, MINER_LOAD, holdsOthers, canUpgrade, coreUses, dependents } from "./ship-facts.js";
+import { pilotState, pushLeaderboard, sameRecord, pushHudUpdates } from "./hud-sync.js";
+import { type PlaceBlock, NO_CORE_TEXT, PLACE_BLOCK_TEXT, placeBlock, rockObstacles } from "./placing.js";
+import { pickTarget } from "./picking.js";
+import { collectDebugMetrics, pushBounded } from "./debug-metrics.js";
 import { type PartKill, type Reward, mergeKills, mergeRewards } from "./rewards.js";
 import { NetClient } from "./net/client.js";
 import { LocalPlayer, RemotePlayer, spawnInvulnAlpha } from "./entities/players.js";
@@ -77,7 +73,7 @@ import { createRespawnPulse } from "./effects/respawn.js";
 import { createBeam } from "./effects/beam.js";
 import { createJumpEffect } from "./effects/jump.js";
 import { createHaul } from "./effects/haul.js";
-import { type PilotState, type Tip, type TipStorage, Tips } from "./onboarding.js";
+import { type Tip, type TipStorage, Tips } from "./onboarding.js";
 import { createCrashEffect } from "./effects/crash.js";
 import type { PlayerSnapshot } from "./net/client.js";
 import type { MovingShip } from "./prediction.js";
@@ -86,7 +82,7 @@ import { createBulletPop } from "./effects/bullet-pop.js";
 import { createEdgeWatch } from "./arena-edge.js";
 import { bubbleStop } from "./bubble-stop.js";
 import { createRun } from "./run-score.js";
-import { FACING_NAMES, blockedNote, costOf, coverNote, gunFields, recycleNote, recycleValue, speedNote, speedPercent, upgradeOffer } from "./build-notes.js";
+import { FACING_NAMES, blockedNote, costOf, coverNote, gunFields, recycleNote, speedNote, upgradeOffer } from "./build-notes.js";
 import { createEmoteBubble } from "./effects/emote-bubble.js";
 import { createCoreBlast, createCoreFuse, createExplosion } from "./effects/explosion.js";
 import { createBoardingTally, type BoardingTally } from "./effects/boarding-tally.js";
@@ -105,7 +101,7 @@ import { MiningParticleLayer } from "./render/mining-particles.js";
 import { Minimap } from "./render/minimap.js";
 import { DERELICT_REACH, DerelictSign, derelictStatus } from "./render/derelict.js";
 import { Threats } from "./render/threats.js";
-import { hud, SCORE_PER_KILL, type CoreUses, type BlockReason, type LeaderboardEntry, type DebugMetrics, type DerelictPointer, type WreckPointer } from "./hud/hudState.svelte.js";
+import { hud, type BlockReason, type DerelictPointer, type WreckPointer } from "./hud/hudState.svelte.js";
 
 export interface GameDeps {
   renderer: Renderer;
@@ -1674,53 +1670,6 @@ function spawnRefusal(kind: string, reason: BlockReason | undefined): string {
   return "";
 }
 
-/** What the ship and its drones cost, in minerals. */
-function shipValue(hull: readonly Module[], drones: Record<string, number>): number {
-  let value = 0;
-  for (const m of hull) value += moduleWorth(m);
-  for (const [kind, n] of Object.entries(drones)) value += n * (UNIT_KIND_META[kind]?.cost ?? 0);
-  return value;
-}
-
-/** A wreck worth no more than this is one lost miner's cargo. */
-const MINER_LOAD = UNIT_KIND_META.miner?.cargo ?? 0;
-
-
-/** Whether losing `m` would cut other modules off from the core. */
-function holdsOthers(m: Module, hull: readonly Module[]): boolean {
-  return looseModules(hull.filter((other) => other !== m)).length > 0;
-}
-
-/** Whether the broken core aboard could go onto this one. */
-function canUpgrade(m: Module): boolean {
-  return m.kind === "subcore" && m.level > 0 && m.level < MAX_CORE_LEVEL;
-}
-
-/** What the core aboard could be used for right now. */
-function coreUses(ship: LocalPlayer, hull: readonly Module[]): CoreUses {
-  const cores = hull.filter((m) => m.kind === "subcore");
-  const full = cores.length >= MAX_SUB_CORES;
-  const raisable = cores.filter(canUpgrade);
-  const only = raisable.length === 1 ? raisable[0] : undefined;
-  let missing = ship.maxHp - ship.hp;
-  for (const m of hull) if (m.finished) missing += Math.max(0, m.maxHp - m.hp);
-  return {
-    place: full ? "limit" : ship.credits < costOf("subcore") ? "credits" : "ok",
-    short: Math.max(0, costOf("subcore") - Math.floor(ship.credits)),
-    placed: cores.length,
-    upgradable: raisable.length,
-    upgrade: only && isCoreType(only.core) ? `${CORE_TYPE_META[only.core].name}: ${coreEffect(only.core, only.level + 1)}` : "",
-    spare: CORE_TYPES.filter((type) => CORE_TYPE_META[type].scope === "ship" && cores.some((m) => m.core === type)),
-    // In tens, so it doesn't flicker as repairs go on.
-    mends: Math.min(CORE_HEAL, Math.ceil(missing / 10) * 10),
-  };
-}
-
-/** What would come off with the sub core on this cell, if there is one. */
-function dependents(hull: readonly Module[], cell: HullCell): Module[] {
-  const core = hull.find((m) => m.kind === "subcore" && m.gx === cell.gx && m.gy === cell.gy);
-  return core ? looseModules(hull.filter((m) => m !== core)) : [];
-}
 
 function browserStorage(): TipStorage | null {
   try {
@@ -1730,50 +1679,6 @@ function browserStorage(): TipStorage | null {
   }
 }
 
-/** Below this speed (percent of full) a tip suggests another engine, */
-const SLOW_PERCENT = 70;
-/** if one would add this much. It does little for a ship slowed by its mass. */
-const WORTH_AN_ENGINE = 4;
-/** A part this hurt is worth a word about repairs. */
-const HURT_BELOW = 0.6;
-/** This many times an upgrade's price is minerals to spare. */
-const RICH_TIMES = 3;
-
-function pilotState(
-  local: LocalPlayer,
-  hull: readonly Module[],
-  owned: Record<string, number>,
-  launched: Record<string, number>,
-): PilotState {
-  let parts = 0;
-  let arms = 0;
-  let hurt = false;
-  let mends = (owned.repair ?? 0) > 0;
-  let upgraded = false;
-  let cheapest = Infinity;
-  for (const m of hull) {
-    if (m.kind !== "engine") parts++;
-    if (isGun(MODULE_KIND_META[m.kind])) arms++;
-    if (m.kind === "medbay") mends = true;
-    if (m.finished && m.hp < m.maxHp * HURT_BELOW) hurt = true;
-    if (moduleLevel(m) > 1) upgraded = true;
-    cheapest = Math.min(cheapest, upgradeCost(m) ?? Infinity);
-  }
-  for (const [kind, n] of Object.entries(owned)) {
-    const meta = UNIT_KIND_META[kind];
-    if (kind === "rammer" || meta?.abilityDamage) arms += n;
-  }
-  return {
-    miners: owned.miner ?? 0,
-    minersOut: launched.miner ?? 0,
-    parts,
-    arms,
-    jumped: hud.jumpCooldown > 0,
-    slow: hud.speed.percent < SLOW_PERCENT && speedPercent([...hull, { kind: "engine" }]) >= hud.speed.percent + WORTH_AN_ENGINE,
-    hurt: hurt && !mends,
-    rich: !upgraded && local.credits >= cheapest * RICH_TIMES,
-  };
-}
 
 /** Wire emote enums to their world-space glyph. The HUD feed uses its
  *  own copy with labels; this one is just the glyph-by-kind lookup
@@ -1790,93 +1695,6 @@ const EMOTE_GLYPHS: Record<EmoteKind, string> = {
   rip: "💀",
 };
 
-/**
- * Build the rank list from the server-broadcast leaderboard map. Counts are
- * authoritative on the server and survive AOI filtering — without that we'd
- * miss every unit a far-away player owns. Walk is O(players) per frame
- * (≤ MAX_PLAYERS_PER_ROOM), so re-allocating each frame is fine.
- */
-function pushLeaderboard(net: NetClient) {
-  const board = net.getLeaderboard();
-  const entries: LeaderboardEntry[] = board.filter((e) => !isPirate(e.id)).map((e) => ({
-    id: e.id,
-    name: e.name,
-    color: e.color,
-    fleet: e.unitCount,
-    kills: e.kills,
-    score: e.kills * SCORE_PER_KILL + e.unitCount,
-    isLocal: e.id === net.sessionId,
-    isDead: e.isDead,
-    alliance: e.alliance,
-  }));
-  entries.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
-  // Replacing the array re-renders the list, so only do it on a change.
-  const prev = hud.players;
-  const same =
-    prev.length === entries.length &&
-    entries.every((e, i) => {
-      const p = prev[i]!;
-      return (
-        p.id === e.id &&
-        p.fleet === e.fleet &&
-        p.kills === e.kills &&
-        p.isDead === e.isDead &&
-        p.alliance === e.alliance &&
-        p.name === e.name &&
-        p.color === e.color
-      );
-    });
-  if (!same) hud.players = entries;
-}
-
-function sameRecord<T>(a: Record<string, T>, b: Record<string, T>): boolean {
-  const ak = Object.keys(a);
-  if (ak.length !== Object.keys(b).length) return false;
-  for (const k of ak) if (a[k] !== b[k]) return false;
-  return true;
-}
-
-/**
- * Per-frame: push owned counts, affordability and stats into the HUD.
- */
-function pushHudUpdates(
-  unitCounts: Record<string, number>,
-  moduleCounts: Record<string, number>,
-  totalUnits: number,
-  local: LocalPlayer | null,
-  placing: ModuleKindName | null,
-) {
-  const ownedByKind: Record<string, number> = { ...unitCounts, ...moduleCounts };
-
-  const credits = local?.credits ?? 0;
-  const supplyUsed = local?.supplyUsed ?? 0;
-  const supplyCap = local?.supplyCap ?? 0;
-  const blocked: Record<string, BlockReason> = {};
-  for (const [kind, meta] of Object.entries(UNIT_KIND_META)) {
-    if (supplyUsed + meta.supplyCost > supplyCap) blocked[kind] = "supply";
-    else if (credits < meta.cost) blocked[kind] = "credits";
-  }
-  for (const [kind, meta] of Object.entries(MODULE_KIND_META)) {
-    if (meta.maxPerPlayer !== undefined && (moduleCounts[kind] ?? 0) >= meta.maxPerPlayer) {
-      blocked[kind] = "limit";
-    } else if (credits < meta.cost) {
-      blocked[kind] = "credits";
-    }
-  }
-
-  if (!sameRecord(hud.unitCounts, ownedByKind)) hud.unitCounts = ownedByKind;
-  if (!sameRecord(hud.blocked, blocked)) hud.blocked = blocked;
-  hud.placing = placing;
-  hud.fleetSize = totalUnits;
-  if (local) {
-    hud.hp = local.hp;
-    hud.maxHp = local.maxHp;
-    hud.shield = local.shield;
-    hud.maxShield = local.maxShield;
-    hud.supplyUsed = local.supplyUsed;
-    hud.supplyCap = local.supplyCap;
-  }
-}
 
 /** The cursor in the world, or for a thumb on the Jump button with no finger
  *  steering, a point off the bow. */
@@ -1897,60 +1715,6 @@ function cursorTarget(
   return renderer.camera.screenToWorld(input.screenX, input.screenY);
 }
 
-/** Why the server would refuse a module here (see `build-module` in
- *  ArenaRoom); checking first lets the ghost show the reason. */
-type PlaceBlock = CellProblem | "credits" | "core" | "limit" | "blocked";
-
-const NO_CORE_TEXT = "No core aboard. Kill a pilot with a real ship, or the Dreadnought, or break the derelict.";
-
-const PLACE_BLOCK_TEXT: Record<PlaceBlock, string> = {
-  credits: "Not enough minerals",
-  core: "One core at a time",
-  limit: "Limit reached",
-  range: "Out of reach of a core",
-  occupied: "Occupied",
-  detached: "Must touch your ship",
-  blocked: "Something in the way",
-};
-
-function placeBlock(
-  kind: ModuleKindName,
-  cell: HullCell,
-  /** The ship as it will be by then, and what is left to spend. */
-  own: readonly HullPart[],
-  credits: number,
-  local: LocalPlayer,
-  remotes: Iterable<RemotePlayer>,
-  hulls: Hulls,
-  asteroids: Iterable<Asteroid>,
-): PlaceBlock | null {
-  const meta = MODULE_KIND_META[kind];
-  if (!meta) return "limit";
-  const replaced = hullUnder(own, kind, cell.gx, cell.gy);
-  const problem = cellProblem(replaced ? own.filter((m) => m !== replaced) : own, cell.gx, cell.gy);
-  if (problem) return problem;
-  if (credits + (replaced instanceof Module ? recycleValue(replaced) : 0) < meta.cost) return "credits";
-  if (meta.maxPerPlayer !== undefined && own.filter((m) => m.kind === kind).length >= meta.maxPerPlayer) {
-    return "limit";
-  }
-  const at = cellToWorld(local.pose, cell.gx, cell.gy);
-  const hits = (x: number, y: number, r: number) => Math.hypot(x - at.x, y - at.y) < r + MODULE_RADIUS;
-  for (const a of rockObstacles(asteroids)) if (hits(a.x, a.y, a.radius)) return "blocked";
-  for (const r of remotes) {
-    if (r.hp <= 0) continue;
-    if (hits(r.renderedX, r.renderedY, PLAYER_CONTACT_RADIUS)) return "blocked";
-    for (const m of hulls.of(r.id)) if (hits(m.worldX, m.worldY, MODULE_RADIUS)) return "blocked";
-  }
-  return null;
-}
-
-/** Rocks at their current, mined-down size. */
-function* rockObstacles(asteroids: Iterable<Asteroid>): Iterable<CircleObstacle> {
-  for (const a of asteroids) {
-    if (a.salvage) continue; // ships fly over it
-    yield { x: a.view.container.x, y: a.view.container.y, radius: a.radius };
-  }
-}
 
 /** How much farther than touching a ship can be and still matter to the next
  *  few predicted steps. */
@@ -1968,122 +1732,3 @@ const NEAR_DERELICT = 350;
 /** Removals this close to the streaming range count as leaving view. It is
  *  more than anything moves between two patches, and well off screen. */
 const VIEW_EDGE_MARGIN = 80;
-
-/** Slack on click radii — small units (~9u) are hard to nail at zoom-out,
- *  so each candidate's hit radius is multiplied by this. */
-const PICK_PADDING = 1.4;
-
-/**
- * Pick a click target for designation. Iterates enemy units → enemy
- * modules → remote players → asteroids and returns the first hit.
- * Friendly entities (own units / modules / self) are skipped — server
- * would reject them anyway, so we don't bother sending. Returns null
- * when the click hit nothing pickable.
- */
-function pickTarget(
-  x: number,
-  y: number,
-  units: Map<string, Unit>,
-  modules: Map<string, Module>,
-  remotes: Map<string, RemotePlayer>,
-  asteroids: Map<string, Asteroid>,
-  ownerId: string,
-): { id: string } | null {
-  // Enemy units first — small + numerous, want them most pickable.
-  for (const u of units.values()) {
-    if (u.ownerId === ownerId || u.docked) continue;
-    const meta = UNIT_KIND_META[u.kind];
-    if (!meta) continue;
-    const r = meta.contactRadius * PICK_PADDING;
-    const dx = u.view.container.x - x;
-    const dy = u.view.container.y - y;
-    if (dx * dx + dy * dy <= r * r) return { id: u.id };
-  }
-  for (const s of modules.values()) {
-    if (s.ownerId === ownerId) continue;
-    // No padding: neighbors touch, so slack would pick the wrong one.
-    const r = MODULE_RADIUS;
-    const dx = s.worldX - x;
-    const dy = s.worldY - y;
-    if (dx * dx + dy * dy <= r * r) return { id: s.id };
-  }
-  // Remote player ships (any non-self).
-  for (const r of remotes.values()) {
-    const rad = PLAYER_CONTACT_RADIUS * PICK_PADDING;
-    const dx = r.renderedX - x;
-    const dy = r.renderedY - y;
-    if (r.hp > 0 && dx * dx + dy * dy <= rad * rad) return { id: r.id };
-  }
-  // Asteroids last — large rocks otherwise eat clicks meant for the
-  // turret sitting on them.
-  for (const a of asteroids.values()) {
-    const r = a.radius * PICK_PADDING;
-    const dx = a.view.container.x - x;
-    const dy = a.view.container.y - y;
-    if (dx * dx + dy * dy <= r * r) return { id: a.id };
-  }
-  return null;
-}
-
-function pushBounded(arr: number[], v: number, max: number) {
-  arr.push(v);
-  if (arr.length > max) arr.splice(0, arr.length - max);
-}
-
-function meanOf(arr: number[]): number {
-  if (arr.length === 0) return 0;
-  let sum = 0;
-  for (const v of arr) sum += v;
-  return sum / arr.length;
-}
-
-function p99Of(arr: number[]): number {
-  if (arr.length === 0) return 0;
-  const sorted = arr.slice().sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.99))]!;
-}
-
-interface DebugInputs {
-  frameDtSamples: number[];
-  snapshotIntervals: number[];
-  snapshotArrivalTimes: number[];
-  offsetSamples: number[];
-  serverOffset: number | null;
-  interpDelayMs: number;
-  local: LocalPlayer | null;
-  unitsCount: number;
-  asteroidsCount: number;
-  projectilesCount: number;
-  playersCount: number;
-  now: number;
-}
-
-function collectDebugMetrics(d: DebugInputs): DebugMetrics {
-  const frameMean = meanOf(d.frameDtSamples);
-  // Snapshots/sec: count arrivals in the last 1000ms window.
-  const cutoff = d.now - 1000;
-  let snapshotsLastSec = 0;
-  for (const t of d.snapshotArrivalTimes) {
-    if (t >= cutoff) snapshotsLastSec++;
-  }
-  const offsetMin = d.offsetSamples.length === 0 ? 0 : Math.min(...d.offsetSamples);
-  const offsetMax = d.offsetSamples.length === 0 ? 0 : Math.max(...d.offsetSamples);
-  return {
-    fps: frameMean > 0 ? 1000 / frameMean : 0,
-    frameDtMeanMs: frameMean,
-    frameDtP99Ms: p99Of(d.frameDtSamples),
-    snapshotIntervalMeanMs: meanOf(d.snapshotIntervals),
-    snapshotIntervalP99Ms: p99Of(d.snapshotIntervals),
-    snapshotsPerSec: snapshotsLastSec,
-    serverOffsetMs: d.serverOffset ?? 0,
-    rttSpreadMs: offsetMax - offsetMin,
-    interpDelayMs: d.interpDelayMs,
-    reconcileDriftU: d.local?.prediction.lastReconcileDrift ?? 0,
-    predictionErrorU: d.local?.prediction.errorMagnitude ?? 0,
-    pendingInputs: d.local?.prediction.pendingInputCount ?? 0,
-    units: d.unitsCount,
-    asteroids: d.asteroidsCount,
-    projectiles: d.projectilesCount,
-    players: d.playersCount,
-  };
-}

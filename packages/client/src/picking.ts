@@ -1,0 +1,61 @@
+import { MODULE_RADIUS, PLAYER_CONTACT_RADIUS, UNIT_KIND_META } from "@openspace/shared";
+import { Asteroid } from "./entities/asteroids.js";
+import { Module } from "./entities/modules.js";
+import { RemotePlayer } from "./entities/players.js";
+import { Unit } from "./entities/units.js";
+
+/** Slack on click radii — small units (~9u) are hard to nail at zoom-out,
+ *  so each candidate's hit radius is multiplied by this. */
+const PICK_PADDING = 1.4;
+
+/**
+ * Pick a click target for designation. Iterates enemy units → enemy
+ * modules → remote players → asteroids and returns the first hit.
+ * Friendly entities (own units / modules / self) are skipped — server
+ * would reject them anyway, so we don't bother sending. Returns null
+ * when the click hit nothing pickable.
+ */
+export function pickTarget(
+  x: number,
+  y: number,
+  units: Map<string, Unit>,
+  modules: Map<string, Module>,
+  remotes: Map<string, RemotePlayer>,
+  asteroids: Map<string, Asteroid>,
+  ownerId: string,
+): { id: string } | null {
+  // Enemy units first — small + numerous, want them most pickable.
+  for (const u of units.values()) {
+    if (u.ownerId === ownerId || u.docked) continue;
+    const meta = UNIT_KIND_META[u.kind];
+    if (!meta) continue;
+    const r = meta.contactRadius * PICK_PADDING;
+    const dx = u.view.container.x - x;
+    const dy = u.view.container.y - y;
+    if (dx * dx + dy * dy <= r * r) return { id: u.id };
+  }
+  for (const s of modules.values()) {
+    if (s.ownerId === ownerId) continue;
+    // No padding: neighbors touch, so slack would pick the wrong one.
+    const r = MODULE_RADIUS;
+    const dx = s.worldX - x;
+    const dy = s.worldY - y;
+    if (dx * dx + dy * dy <= r * r) return { id: s.id };
+  }
+  // Remote player ships (any non-self).
+  for (const r of remotes.values()) {
+    const rad = PLAYER_CONTACT_RADIUS * PICK_PADDING;
+    const dx = r.renderedX - x;
+    const dy = r.renderedY - y;
+    if (r.hp > 0 && dx * dx + dy * dy <= rad * rad) return { id: r.id };
+  }
+  // Asteroids last — large rocks otherwise eat clicks meant for the
+  // turret sitting on them.
+  for (const a of asteroids.values()) {
+    const r = a.radius * PICK_PADDING;
+    const dx = a.view.container.x - x;
+    const dy = a.view.container.y - y;
+    if (dx * dx + dy * dy <= r * r) return { id: a.id };
+  }
+  return null;
+}
