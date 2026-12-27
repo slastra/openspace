@@ -21,7 +21,7 @@ const BLURBS: Record<string, string> = {
   gunner: "Launches at enemies and circles them, firing shots that can be dodged.",
   laser: "Escort. Holds position around your ship in a fight and fires a long-range beam.",
   repair: "Heals damaged modules and drones, and helps build new parts and upgrades. The more of them, the faster. Mending modules costs minerals.",
-  shielder: "Escort. Shields your ship and drones around it during a fight.",
+  shielder: "Escort. Carries a bubble that takes the hits on everything of yours inside it. Drained, it bursts and comes back a few seconds later. More of them over the same spot last longer.",
 };
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
@@ -43,7 +43,7 @@ export function kindInfo(kind: string): KindInfo {
     if (u.miningDps) stats.push(["Minerals/s", fmt(u.miningDps * CREDITS_PER_ASTEROID_HP)]);
     if (u.cargo) stats.push(["Carries", fmt(u.cargo)]);
     if (u.repairHps) stats.push(["Heal/s", fmt(u.repairHps)]);
-    if (u.shieldGrant) stats.push(["Shield", fmt(u.shieldGrant)]);
+    if (u.shieldRange) stats.push(["Bubble", fmt(u.maxShield)], ["Reach", fmt(u.shieldRange)]);
     return { blurb: `${blurb} Shift and its key scraps one for up to half its cost.`, stats };
   }
   const s = MODULE_KIND_META[kind];

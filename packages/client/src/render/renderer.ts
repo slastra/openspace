@@ -21,6 +21,8 @@ export interface Renderer {
    *  the effects, trails, and minimap redraw every frame. Kept apart, the
    *  swarm only re-batches when a unit spawns or dies. */
   units: Container;
+  /** Shielders' bubbles: domes over the ships and drones they cover. */
+  bubbles: Container;
   /** Container for player ships, rocks and wrecks, drawn under units. */
   entities: Container;
   /** Gun barrels: over whole ships, though each belongs to one part. */
@@ -61,7 +63,9 @@ export async function createRenderer(host: HTMLElement): Promise<Renderer> {
   entities.addChild(barrels);
   const marks = new RenderLayer();
   const fx = new Fx();
-  const layers = [trails, entities, fx.flames, units, marks, ...fx.layers];
+  // Apart from the units, so that a bubble's glow doesn't re-batch the swarm.
+  const bubbles = new Container({ label: "bubbles", isRenderGroup: true });
+  const layers = [trails, entities, fx.flames, units, bubbles, marks, ...fx.layers];
   world.addChild(...layers);
 
   app.stage.addChild(background);
@@ -75,5 +79,5 @@ export async function createRenderer(host: HTMLElement): Promise<Renderer> {
   });
   camera.apply();
 
-  return { app, world, background, layers, trails, units, entities, barrels, marks, fx, vignette, camera };
+  return { app, world, background, layers, trails, units, bubbles, entities, barrels, marks, fx, vignette, camera };
 }

@@ -82,13 +82,10 @@ describe("fronts", () => {
     drones.forEach((u, i) => expect(u.fireCount).toBeGreaterThan(before[i]!));
   });
 
-  it("lasers stand on the enemy's side, shielders on the other", async () => {
+  it("lasers and shielders stand on the enemy's side", async () => {
     const { w, drones } = await scene({ laser: 5, shielder: 2 }, 450);
     run(w, 150);
-    for (const u of drones) {
-      if (u.kind === "laser") expect(u.x).toBeGreaterThan(6000);
-      else expect(u.x).toBeLessThan(6000);
-    }
+    for (const u of drones) expect(u.x).toBeGreaterThan(6000);
     expect(closest(drones)).toBeGreaterThan(30);
   });
 

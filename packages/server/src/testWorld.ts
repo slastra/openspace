@@ -93,6 +93,8 @@ export async function createTestWorld(): Promise<TestWorld> {
     tickIndex: 0,
     unitCooldownById: new Map(),
     moduleCooldownById: new Map(),
+    bubbles: new Map(),
+    bubbleHitAt: new Map(),
     ownerBitOf: (id) => ownerBits.get(id),
     hulls: new Map(),
     carriers: new Map(),
@@ -164,6 +166,7 @@ export async function createTestWorld(): Promise<TestWorld> {
       u.y = y;
       u.hp = meta.maxHp;
       u.maxHp = meta.maxHp;
+      u.shield = u.maxShield = meta.maxShield;
       u.targetId = "";
       u.slotIndex = owner.ownedUnitCount;
       owner.ownedUnitCount++;

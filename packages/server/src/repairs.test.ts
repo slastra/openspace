@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MODULE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
+import { MODULE_KIND_META } from "@openspace/shared";
 import { dockUnit } from "./carrier.js";
 import { setModuleLevel, upgradeModule } from "./simulation.js";
 import { createTestWorld, type TestWorld } from "./testWorld.js";
@@ -100,19 +100,12 @@ describe("building", () => {
 });
 
 describe("shields", () => {
-  it("from a generator are gone after a respawn, and drones can't fill them", async () => {
+  it("from a generator are gone after a respawn", async () => {
     const w = await createTestWorld();
     const me = w.addPilot("a", 3000, 3000);
     setModuleLevel(w.addModule("a", "shield", 0, 1), 3);
     seconds(w, 20);
-    const grant = UNIT_KIND_META.shielder!.shieldGrant!;
-    expect(me.shield).toBeGreaterThan(grant);
-    me.shield = 0;
-    w.ctx.underFireUntil.set("a", Infinity);
-    w.addUnit("a", "shielder", 3080, 3000);
-    w.holdEscorts("a");
-    seconds(w, 20);
-    expect(me.shield).toBe(grant);
+    expect(me.shield).toBeGreaterThan(0);
     me.hp = 0;
     w.tick();
     w.ctx.pendingRespawnSet.add("a");

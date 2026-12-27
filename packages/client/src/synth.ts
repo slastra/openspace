@@ -140,6 +140,12 @@ export const RECIPES: Partial<Record<SfxName, Recipe>> = {
     tone(c, o, t, "sine", 880, 1320, 0.16, 0.5);
     tone(c, o, t, "triangle", 440, 330, 0.22, 0.4);
   },
+  // A bubble giving out: glass, then the charge running down.
+  bubbleBurst: (c, o, n, t) => {
+    burst(c, o, n, t, "highpass", 6000, 2500, 0.22, 0.6);
+    tone(c, o, t, "sine", 1500, 240, 0.4, 0.5);
+    tone(c, o, t + 0.03, "triangle", 900, 140, 0.35, 0.3);
+  },
   rockBreak: (c, o, n, t) => {
     burst(c, o, n, t, "lowpass", 1500, 200, 0.4);
     tone(c, o, t + 0.05, "sine", 1760, 1760, 0.2, 0.2);

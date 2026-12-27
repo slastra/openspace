@@ -182,6 +182,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     tickIndex: 0,
     unitCooldownById: new Map(),
     moduleCooldownById: new Map(),
+    bubbles: new Map(),
+    bubbleHitAt: new Map(),
     ownerBitOf: (sessionId: string) => this.ownerBitBySession.get(sessionId),
     hulls: new Map(),
     carriers: new Map(),

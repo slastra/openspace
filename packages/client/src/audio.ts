@@ -19,6 +19,7 @@ export type SfxName =
   | "saw"
   | "hit"
   | "shield"
+  | "bubbleBurst"
   | "explode"
   | "bigExplode"
   | "rockBreak"
@@ -80,6 +81,7 @@ const RULES: Record<SfxName, { gap: number; gain: number; stray?: number }> = {
   saw: { gap: 110, gain: 0.3, stray: 0.1 },
   hit: { gap: 35, gain: 0.2, stray: 0.12 },
   shield: { gap: 70, gain: 0.24, stray: 0.08 },
+  bubbleBurst: { gap: 120, gain: 0.4, stray: 0.06 },
   explode: { gap: 60, gain: 0.38, stray: 0.1 },
   bigExplode: { gap: 200, gain: 0.75, stray: 0.04 },
   rockBreak: { gap: 200, gain: 0.35, stray: 0.08 },

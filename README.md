@@ -95,6 +95,12 @@ near an asteroid, and spend what they bring in on modules and drones.
   over the debris. It stays until somebody breaks that core, and only then does
   another drift in. A pirate usually takes some of it too, but
   leaves the better part.
+- **Shielders carry a bubble.** Each one holds a dome close against the side of
+  your ship that is being shot at, and the dome takes the hits on everything of
+  yours inside it: 120 damage, then it bursts and is back 7 seconds later. Left
+  alone for 3 seconds it fills up again. Bubbles over the same spot share the
+  hits, so more of them last longer, and they spread around the ship as you add
+  them. Beams stop at the dome, where you can see it take them.
 - **Turrets fire over your own ship**, but not over armor or other guns. Wall one
   in and it is safe but blind on that side. Placing one shows what it can hit.
   Turret shots burst among drones, so a few turrets can thin out a swarm.

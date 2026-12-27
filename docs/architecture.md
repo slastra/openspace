@@ -34,6 +34,7 @@ packages/server/
   carrier.ts          drone launch, recall, docking and docked healing
   behaviors.ts        per-kind targeting registry: what each kind goes after
   core-blast.ts       what a dying core does to everyone around it
+  bubbles.ts          shielders' bubbles: `shelter` takes a hit's share in `damage`, `runBubbles` refills them
   fronts.ts           how every working drone moves: a place on an arc by its work (POSTS)
   formation.ts        one target per drone, the disc around a wreck, steering, detours
   spatial.ts          uniform-grid neighbor index for O(1) acquire / aura queries
@@ -307,8 +308,8 @@ not synced state) for one-shot signals:
   corner, and everything else hangs off those. `--top-bar-h`, `--bottom-bar-h` and
   `--minimap-size` are what the parts measure from. The arena still fills the
   window behind them. Serif is for titles, monospace for the rest.
-- **Layers, bottom to top** (`render/renderer.ts`): ship trails and shielder
-  rings; rocks, wrecks and ships; drone flames; drones; names and bars; sparks,
+- **Layers, bottom to top** (`render/renderer.ts`): ship trails; rocks, wrecks
+  and ships; drone flames; drones; shielders' bubbles; names and bars; sparks,
   shots and smoke. A drone and its flame are both above every ship, so neither
   shows without the other.
 - **Kill toasts** stack top-center for everyone in earshot: name vs

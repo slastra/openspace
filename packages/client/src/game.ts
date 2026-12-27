@@ -538,7 +538,15 @@ export function startGame({ renderer, input, net }: GameDeps) {
     if (!target) return null;
     const shipId = modules.get(targetId)?.ownerId ?? units.get(targetId)?.ownerId ?? targetId;
     const ship = shipId === net.sessionId ? local : remotes.get(shipId);
-    const end = (ship && ship.hp > 0 && firstCellHit(ship.pose, hulls.of(shipId), from, target)) || target;
+    let end = (ship && ship.hp > 0 && firstCellHit(ship.pose, hulls.of(shipId), from, target)) || target;
+    // A bubble over the target stops it at the dome, where it shows.
+    const stop = bubbleStop(units.values(), shipId, from, end);
+    if (stop) {
+      end = stop;
+      const glare = shieldTint(parseHexColor(stop.color));
+      fx.emit({ x: stop.x, y: stop.y, life: 0.22, size: 34, endSize: 14, color: glare, alpha: 0.75 });
+      fx.sparks(stop.x, stop.y, 3, glare, 110, stop.out, 1.3);
+    }
     // Long shots look wispy, but never so faint they can't be seen.
     const dist = Math.hypot(end.x - from.x, end.y - from.y);
     const intensity = range > 0 ? Math.max(0.3, 1 - 0.7 * (dist / range)) : 1;
@@ -1127,6 +1135,12 @@ export function startGame({ renderer, input, net }: GameDeps) {
         u = new Unit(snap, renderer);
         units.set(snap.id, u);
         return;
+      }
+      if (u.view.bubble && !snap.docked && snap.shield !== u.shield) {
+        // A shielder's bubble: it rings when it takes a hit, and breaks like glass.
+        const at = { x: u.view.container.x, y: u.view.container.y };
+        if (snap.shield <= 0 && u.shield > 0) sfx.play("bubbleBurst", at);
+        else if (snap.shield < u.shield - 0.5) sfx.play("shield", at);
       }
       if (snap.docked !== u.docked && snap.ownerId === net.sessionId) {
         sfx.play(snap.docked ? "dock" : "launch", { x: u.view.container.x, y: u.view.container.y });
@@ -2178,6 +2192,43 @@ function gunFields(modules: readonly HullPart[], added: readonly HullPart[], pic
       const blade = reach ? { heading: gunHeading(m), reach } : undefined;
       return { gx: m.gx, gy: m.gy, open: openField(m, hull), bright: added.includes(m) || m === picked, blade };
     });
+}
+
+/** Where a shot from `from` at `end` meets the first bubble of `side` that is
+ *  over `end`, the way out of the dome there, and whose it is. Null when
+ *  nothing covers it, or the shot starts under the same dome. */
+function bubbleStop(
+  units: Iterable<Unit>,
+  side: string,
+  from: { x: number; y: number },
+  end: { x: number; y: number },
+): { x: number; y: number; out: number; color: string } | null {
+  const dx = end.x - from.x;
+  const dy = end.y - from.y;
+  const length2 = dx * dx + dy * dy;
+  if (length2 < 1) return null;
+  let first = Infinity;
+  let hit: { x: number; y: number; out: number; color: string } | null = null;
+  for (const u of units) {
+    if (!u.bubbleUp || u.ownerId !== side) continue;
+    const { x, y } = u.view.container;
+    if ((end.x - x) ** 2 + (end.y - y) ** 2 > u.reach ** 2) continue;
+    // Where the line from -> end enters the circle: the smaller root.
+    const fx = from.x - x;
+    const fy = from.y - y;
+    const c = fx * fx + fy * fy - u.reach ** 2;
+    if (c <= 0) continue;
+    const b = fx * dx + fy * dy;
+    const root = b * b - length2 * c;
+    if (root < 0) continue;
+    const t = (-b - Math.sqrt(root)) / length2;
+    if (t <= 0 || t >= first) continue;
+    first = t;
+    const px = from.x + dx * t;
+    const py = from.y + dy * t;
+    hit = { x: px, y: py, out: Math.atan2(py - y, px - x), color: u.color };
+  }
+  return hit;
 }
 
 /** What to say of a cannon or saw with its own ship in the way. */

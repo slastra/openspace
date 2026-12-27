@@ -9,8 +9,9 @@ import { metal } from "./module-art.js";
 export interface UnitView {
   /** Outer container — game loop sets x/y; never rotated so HP bars stay world-aligned. */
   container: Container;
-  /** A shielder's reach. Goes under the ships and follows the container. */
-  aura: Container | null;
+  /** A shielder's bubble: a dome over what it covers. Drawn at its brightest;
+   *  the unit dims it by how much it has left, and lights it up on a hit. */
+  bubble: Container | null;
   /** Rotates the inner hull only. Pass radians (0 = facing +x). */
   setRotation: (radians: number) => void;
   setHp: (frac: number) => void;
@@ -60,20 +61,20 @@ export function createUnitBody(kind: string, color: string): Container {
   return draw(parseHexColor(color));
 }
 
-/** The shielder aura is a faint ring 440u across; it stays soft enough at
- *  half the usual detail, at a quarter of the memory. */
-const AURA_DETAIL = 2;
+/** A bubble is 260u across and soft; it holds up at half the usual detail,
+ *  at a quarter of the memory. */
+const BUBBLE_DETAIL = 2;
 
 /**
  * In-world unit view: the kind's body baked once per (kind, color) into a
  * texture and drawn as one sprite, plus the HP/shield bars (hidden until
- * needed) and, for shielders, the range ring.
+ * needed) and, for shielders, the bubble.
  */
 export function createUnitSpriteView(kind: string, color: string): UnitView {
   const container = new Container();
   const tint = parseHexColor(color);
-  const auraRadius = kind === "shielder" ? (UNIT_KIND_META.shielder?.shieldRange ?? 0) : 0;
-  const aura = auraRadius > 0 ? bakedSprite(`aura|${color}`, () => buildShieldAura(auraRadius, tint), AURA_DETAIL) : null;
+  const reach = UNIT_KIND_META[kind]?.shieldRange ?? 0;
+  const bubble = reach > 0 ? bakedSprite(`bubble|${kind}|${color}`, () => buildBubble(reach, tint), BUBBLE_DETAIL) : null;
   const body = bakedSprite(`unit|${kind}|${color}`, () => createUnitBody(kind, color));
   container.addChild(body);
   let nugget: Graphics | null = null;
@@ -86,7 +87,7 @@ export function createUnitSpriteView(kind: string, color: string): UnitView {
   const meters = attachMeters(container, UNIT_SIZE * (kind === "rammer" ? 0.75 : 0.85), tint);
   return {
     container,
-    aura,
+    bubble,
     setRotation(r) {
       body.rotation = r;
     },
@@ -100,17 +101,29 @@ export function createUnitSpriteView(kind: string, color: string): UnitView {
   };
 }
 
-/** The reach of a shielder, in its owner's color so overlapping fleets
- *  show whose cover is whose. */
-function buildShieldAura(radius: number, tint: number): Container {
-  const aura = new Graphics();
-  const DASHES = 48;
-  for (let i = 0; i < DASHES; i++) {
-    const from = (i / DASHES) * Math.PI * 2;
-    aura.moveTo(Math.cos(from) * radius, Math.sin(from) * radius).arc(0, 0, radius, from, from + (Math.PI / DASHES) * 0.9);
+/** A shielder's bubble at full glow, in its owner's shield color so that
+ *  overlapping fleets show whose cover is whose: a rim, a faint body, and
+ *  honeycomb that thickens toward the rim, which is what makes it a dome. */
+function buildBubble(radius: number, tint: number): Container {
+  const color = shieldTint(tint);
+  const g = new Graphics();
+  g.circle(0, 0, radius).fill({ color, alpha: 0.1 });
+  const cell = 15;
+  const across = cell * Math.sqrt(3);
+  for (let row = -Math.ceil(radius / (cell * 1.5)); row * cell * 1.5 <= radius; row++) {
+    for (let col = -Math.ceil(radius / across) - 1; col * across <= radius + across; col++) {
+      const x = col * across + (row % 2 ? across / 2 : 0);
+      const y = row * cell * 1.5;
+      const out = Math.hypot(x, y) / radius;
+      if (out > 0.93 || out < 0.3) continue;
+      const points: number[] = [];
+      for (let k = 0; k < 6; k++) points.push(x + Math.sin((k * Math.PI) / 3) * cell, y + Math.cos((k * Math.PI) / 3) * cell);
+      g.poly(points).stroke({ color, width: 1, alpha: 0.5 * out ** 3 });
+    }
   }
-  aura.stroke({ color: tint, width: 1.25, alpha: 0.2 });
-  return aura;
+  g.circle(0, 0, radius - 3).stroke({ color, width: 5, alpha: 0.18 });
+  g.circle(0, 0, radius).stroke({ color, width: 1.5, alpha: 0.95 });
+  return bodyOf(g);
 }
 
 /** Rammer: a dart with swept wings around a live warhead. */

@@ -11,6 +11,8 @@ import {
 } from "@openspace/shared";
 import { Alliances } from "./alliances.js";
 import { mayAttack, provoke } from "./grudges.js";
+import { runBubbles } from "./bubbles.js";
+import { damage } from "./simulation.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
 interface Table extends TestWorld {
@@ -322,11 +324,12 @@ describe("support for allies", () => {
   it("comes from shielder drones", async () => {
     for (const allied of [true, false]) {
       const { w, b } = await beside(allied, (t) => {
-        t.addUnit("a", "shielder", 3080, 3000);
-        t.holdEscorts("a");
+        t.addUnit("a", "shielder", 3140, 3000);
       });
-      w.run(3);
-      expect(b.shield > 0).toBe(allied);
+      b.invulnerableUntil = 0;
+      runBubbles(w.state, w.ctx);
+      damage(b, 20, undefined, w.ctx, w.state);
+      expect(b.hp === b.maxHp).toBe(allied);
     }
   });
 

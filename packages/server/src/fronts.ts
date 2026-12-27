@@ -31,12 +31,13 @@ import type { FormationTarget } from "./formation.js";
  *
  *   line     around the target, on the ship's side of it, at `standoff`
  *   guard    around the ship, on the side of the enemy
+ *   screen   close against the hull on that side, spreading around it
  *   cover    around the rest of the ship
  *   beside   at the hull's edge next to a patient, or by a drone being mended
  *   surface  on the face of a rock
  *   strike   straight into the target, each from its own bearing
  */
-type Station = "line" | "guard" | "cover" | "beside" | "surface" | "strike";
+type Station = "line" | "guard" | "screen" | "cover" | "beside" | "surface" | "strike";
 
 interface Post {
   station: Station;
@@ -52,12 +53,13 @@ export const POSTS: Record<string, Post> = {
   // The gun line swings wide: that is what makes it hard to hit.
   gunner: { station: "line", standoff: 0.75, reach: 0.9, sway: { degrees: 24, speed: 120 } },
   laser: { station: "guard", standoff: 0.85, reach: 0.9, sway: { degrees: 7, speed: 16 } },
-  shielder: { station: "cover", sway: { degrees: 12, speed: 24 } },
+  // Close in, so its bubble is over the side of the hull that is being shot at.
+  shielder: { station: "screen", sway: { degrees: 5, speed: 10 } },
   repair: { station: "beside", standoff: 0.5, reach: 0.7, sway: { degrees: 5, speed: 10 } },
   miner: { station: "surface", sway: { degrees: 4, speed: 4 } },
   rammer: { station: "strike", sway: { degrees: 0, speed: 0 } },
 };
-const WAITING: Post = POSTS.shielder!;
+const WAITING: Post = { station: "cover", sway: { degrees: 12, speed: 24 } };
 
 /** Space between neighbors on an arc, and between one arc and the next. */
 const SPACING = 44;
@@ -72,6 +74,10 @@ const FACING_RATE = 5;
 /** Gaps from the edge of the hull: repair drones close in, escorts outside. */
 const REPAIR_GAP = 28;
 const ESCORT_GAP = 68;
+/** How far off the hull the shielders hold, and how far apart: their bubbles
+ *  overlap a little, and go around the ship before they pile up. */
+const SCREEN_GAP = 26;
+const SCREEN_SPACING = 120;
 /** Room a line leaves around its own ship and escorts. */
 const LANE = 30;
 /** Miners sit this far off their rock, well within their reach, this close. */
@@ -259,6 +265,7 @@ export function placeFronts(
   out: Map<string, FormationTarget>,
 ) {
   const guards: Unit[] = [];
+  const screens: Unit[] = [];
   const waiting: Unit[] = [];
   const jobs = new Map<string, Job>();
   const mines = new Map<string, { rock: Asteroid; units: Unit[] }>();
@@ -274,7 +281,8 @@ export function placeFronts(
       else mines.set(rock.id, { rock, units: [u] });
     } else if (post?.station === "guard" && !(target && target.id === orderedId && isBeyond(ship, target, ring + reachOf(u) * (post.standoff ?? 1)))) {
       guards.push(u);
-    } else if (!post || !target || post.station === "cover") waiting.push(u);
+    } else if (post?.station === "screen") screens.push(u);
+    else if (!post || !target || post.station === "cover") waiting.push(u);
     else {
       const key = jobKey(u.kind, post.station, target);
       const job = jobs.get(key);
@@ -284,7 +292,7 @@ export function placeFronts(
       } else jobs.set(key, { kind: u.kind, units: [u], targets: [target] });
     }
   }
-  const used = new Set([...jobs.keys(), ...mines.keys(), "guard", "cover"]);
+  const used = new Set([...jobs.keys(), ...mines.keys(), "guard", "screen", "cover"]);
   for (const key of fronts.keys()) if (!used.has(key)) fronts.delete(key);
 
   // Around the ship: guards toward the enemy, everyone else over the rest.
@@ -292,6 +300,10 @@ export function placeFronts(
   const guardPlaces = arcPlaces(guards.length, ring);
   const guard = advance(fronts, "guard", { ...ship, facing: threat }, dt);
   hold(guard, guards, guardPlaces, ship, POSTS.laser!.sway, dt, out);
+  const near = ship.hullRadius + SCREEN_GAP;
+  const around = Math.min(2 * Math.PI, (screens.length * SCREEN_SPACING) / near);
+  const screen = advance(fronts, "screen", { ...ship, facing: threat }, dt);
+  hold(screen, screens, evenPlaces(screens.length, near, around), ship, POSTS.shielder!.sway, dt, out);
   const cover = advance(fronts, "cover", { ...ship, facing: guard.facing + Math.PI }, dt);
   const open = guards.length ? 2 * Math.PI - FRONT_SPAN : 2 * Math.PI;
   const n = waiting.length;

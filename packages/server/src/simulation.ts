@@ -1,3 +1,4 @@
+import { runBubbles, shelter } from "./bubbles.js";
 import {
   ASTEROID_MIN_SPACING,
   asteroidRadius,
@@ -261,6 +262,10 @@ export interface SimContext {
   coreBlasts: CoreBlast[];
   /** Per ship: the tick until which its hull heals slowly. */
   underFireUntil: Map<string, number>;
+  /** Per side: the shielders whose bubbles are up this tick (bubbles.ts). */
+  bubbles: Map<string, Unit[]>;
+  /** Per shielder: the tick its bubble last took a hit. */
+  bubbleHitAt: Map<string, number>;
   grids: TickGrids;
   /** Monotonically increasing tick counter. Used to stagger heavy AI
    *  passes (e.g. target re-acquisition) across ticks so we don't pay the
@@ -317,7 +322,7 @@ export function simulateTick(
   runModuleAbilities(state, ctx);
   runRepairs(state, ctx);
   runMedbays(state, ctx);
-  runShieldAuras(state, ctx);
+  runBubbles(state, ctx);
   runShieldGenerators(state, ctx);
   stepProjectiles(state, ctx);
   runCoreBlasts(state, ctx, bodyRefs);
@@ -866,9 +871,13 @@ export function damage(
   // hit that landed during invuln doesn't queue up a stale "killed by"
   // record for the next time they actually die.
   if (isProtected(state, victim)) return;
-  applyDamage(victim, amount * (1 - armorBonus(victim, ctx)));
-  if (attackerId && !isUnit(victim)) ctx.underFireUntil.set(teamOf(victim), ctx.tickIndex + UNDER_FIRE_TICKS);
   if (attackerId && provokes) provoke(state, ctx, teamOf(victim), attackerId);
+  // A shielder's bubble over it takes the hit first, and what it stops never
+  // reached the ship.
+  const left = shelter(state, ctx, victim, amount);
+  if (left <= 0) return;
+  applyDamage(victim, left * (1 - armorBonus(victim, ctx)));
+  if (attackerId && !isUnit(victim)) ctx.underFireUntil.set(teamOf(victim), ctx.tickIndex + UNDER_FIRE_TICKS);
   // Players track for the kill toast, modules for the kill bounty.
   if (attackerId && (isPlayer(victim) || isModule(victim))) {
     ctx.lastAttackerByVictim.set(victim.id, attackerId);
@@ -1394,40 +1403,6 @@ function stepProjectiles(state: ArenaState, ctx: SimContext) {
   for (const id of removed) state.projectiles.delete(id);
 }
 
-/**
- * Shield aura pass. Each shielder (any unit kind with
- * `shieldGrant + shieldRegenPerSec + shieldRange` set) raises every friendly
- * combatant in range up to its `shieldGrant` cap, then refills shield by
- * `shieldRegenPerSec` for the ticks since its last pass (it runs one tick in
- * AURA_PERIOD_TICKS). The maxShield bump is sticky until its owner
- * respawns; only the refill stops when they're out of range. Multiple shielders raise the cap to the
- * highest grant present (not additive) but stack their regen rates.
- */
-/** Each shielder projects its aura one tick in this many (staggered by
- *  slot), granting that many ticks of regen at once. Same average regen; a
- *  swarm with dozens of shielders scans its neighbors a third as often. */
-const AURA_PERIOD_TICKS = 3;
-
-function runShieldAuras(state: ArenaState, ctx: SimContext) {
-  for (const shielder of state.units.values()) {
-    if (shielder.hp <= 0) continue;
-    if (isInert(shielder)) continue;
-    if ((ctx.tickIndex + shielder.slotIndex) % AURA_PERIOD_TICKS !== 0) continue;
-    const meta = UNIT_KIND_META[shielder.kind];
-    const range = meta?.shieldRange ?? 0;
-    const grant = meta?.shieldGrant ?? 0;
-    const regen = meta?.shieldRegenPerSec ?? 0;
-    if (range <= 0 || grant <= 0 || regen <= 0) continue;
-    forEachFriendInRadius(state, ctx, teamOf(shielder), shielder.x, shielder.y, range, (c) => {
-      if (c.maxShield < grant) c.maxShield = grant;
-      // Up to its own strength: only a generator fills a generator's shield.
-      if (c.shield < grant) {
-        c.shield = Math.min(grant, c.shield + regen * TICK_DT * AURA_PERIOD_TICKS);
-      }
-    });
-  }
-}
-
 /** Everything living of `team` and its allies within `radius`. */
 function forEachFriendInRadius(
   state: ArenaState,
@@ -1602,6 +1577,7 @@ export function scrapDrone(
 /** Drop every per-unit side-table entry for a unit leaving the world. */
 export function forgetUnit(ctx: SimContext, id: string) {
   ctx.unitCooldownById.delete(id);
+  ctx.bubbleHitAt.delete(id);
 }
 
 /** The `slotIndex` values held by `ownerId`'s units (orphans included,

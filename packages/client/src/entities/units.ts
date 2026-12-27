@@ -1,5 +1,5 @@
 import { UNIT_KIND_META } from "@openspace/shared";
-import { parseHexColor } from "../render/colors.js";
+import { parseHexColor, shieldTint } from "../render/colors.js";
 import type { Fx } from "../render/fx.js";
 import { Renderer } from "../render/renderer.js";
 import { UnitView, createUnitSpriteView } from "../render/units.js";
@@ -63,6 +63,13 @@ export class Unit {
   private readonly tint: number;
   /** Last fireCount seen from server. An increase is a fire event. */
   lastFireCount: number;
+  /** A shielder's bubble: whether it is up, how much it had left a frame ago,
+   *  the glow of a hit, and how far it has opened since it formed. */
+  bubbleUp = false;
+  private bubbleLeft = 0;
+  private flare = 0;
+  private formed = 1;
+  readonly reach: number;
 
   constructor(snap: UnitSnapshot, renderer: Renderer) {
     this.id = snap.id;
@@ -70,6 +77,7 @@ export class Unit {
     this.kind = snap.kind;
     this.color = snap.color;
     this.tint = parseHexColor(snap.color);
+    this.reach = UNIT_KIND_META[snap.kind]?.shieldRange ?? 0;
     this.view = createUnitSpriteView(snap.kind, snap.color);
     this.view.container.x = snap.x;
     this.view.container.y = snap.y;
@@ -77,10 +85,9 @@ export class Unit {
     this.view.setShield(snap.maxShield > 0 ? snap.shield / snap.maxShield : 0);
     // Units have their own layer, over ships and modules.
     renderer.units.addChild(this.view.container);
-    if (this.view.aura) {
-      this.view.aura.position.set(snap.x, snap.y);
-      this.view.aura.visible = !snap.docked;
-      renderer.trails.addChild(this.view.aura);
+    if (this.view.bubble) {
+      this.view.bubble.visible = false;
+      renderer.bubbles.addChild(this.view.bubble);
     }
 
     this.interp = new RemoteInterpolator();
@@ -134,11 +141,40 @@ export class Unit {
 
   render(renderTime: number, latestSnapshotT: number, dt: number, fx: Fx) {
     this.move(renderTime, latestSnapshotT, dt, fx);
-    const { aura, container } = this.view;
-    if (!aura) return;
-    aura.visible = container.visible;
-    aura.position.copyFrom(container.position);
-    aura.scale.copyFrom(container.scale);
+    const { bubble, container } = this.view;
+    if (!bubble) return;
+    const left = this.maxShield > 0 ? this.shield / this.maxShield : 0;
+    const up = container.visible && !this.docked && left > 0;
+    if (up && !this.bubbleUp) {
+      // It forms: out from the drone, with a ring ahead of it.
+      this.formed = 0;
+      fx.emit({ x: container.x, y: container.y, life: 0.3, size: 40, endSize: this.reach * 2, color: shieldTint(this.tint), alpha: 0.35 });
+    } else if (!up && this.bubbleUp && container.visible && !this.docked) {
+      this.burst(fx);
+    }
+    this.bubbleUp = up;
+    bubble.visible = up;
+    if (!up) return;
+    if (left < this.bubbleLeft - 0.004) this.flare = 1;
+    this.bubbleLeft = left;
+    this.flare = Math.max(0, this.flare - dt * 4.5);
+    this.formed = Math.min(1, this.formed + dt * 3.5);
+    // Nearly spent, it flickers.
+    const weak = left < 0.3 ? 0.7 + 0.3 * Math.sin(renderTime / 45 + this.phase) : 1;
+    bubble.alpha = Math.min(1, (0.2 + 0.22 * left) * weak + 0.6 * this.flare);
+    bubble.position.copyFrom(container.position);
+    bubble.scale.set(container.scale.x * (0.55 + 0.45 * easeOut(this.formed)) * (1 + 0.025 * this.flare));
+  }
+
+  /** The bubble gave out: it goes in a ring of shards. */
+  private burst(fx: Fx) {
+    const { x, y } = this.view.container;
+    const color = shieldTint(this.tint);
+    fx.emit({ x, y, life: 0.4, size: this.reach * 2, endSize: this.reach * 2.5, color, alpha: 0.4 });
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + Math.random() * 0.3;
+      fx.sparks(x + Math.cos(a) * this.reach, y + Math.sin(a) * this.reach, 1, color, 120, a, 0.5);
+    }
   }
 
   private move(renderTime: number, latestSnapshotT: number, dt: number, fx: Fx) {
@@ -222,9 +258,11 @@ export class Unit {
   destroy(renderer: Renderer) {
     renderer.units.removeChild(this.view.container);
     this.view.container.destroy(WHOLE);
-    this.view.aura?.destroy(WHOLE);
+    this.view.bubble?.destroy(WHOLE);
   }
 }
+
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
 export function renderUnits(
   units: Map<string, Unit>,

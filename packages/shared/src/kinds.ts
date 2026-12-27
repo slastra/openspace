@@ -45,11 +45,10 @@ export interface UnitKindMeta {
   explodeRadius?: number;
   /** Damage dealt to each enemy combatant within `explodeRadius` on death. */
   explodeDamage?: number;
-  /** Aura radius for a shield-projector kind. */
+  /** Set on a shielder: the radius of its bubble, which takes the hits on
+   *  anything of its side inside. `maxShield` is how much it takes. */
   shieldRange?: number;
-  /** maxShield cap that this shielder raises friendlies up to. */
-  shieldGrant?: number;
-  /** Shield HP regen per second applied to friendlies in aura range. */
+  /** What a bubble left alone gets back per second. */
   shieldRegenPerSec?: number;
   /** Asteroid HP drained per second while in mining range. Only set on mining kinds. */
   miningDps?: number;
@@ -212,29 +211,25 @@ export const REPAIR: UnitKindMeta = {
 };
 
 /**
- * Shielder — defensive support drone that broadcasts a shield aura. Raises
- * the `maxShield` cap on every friendly combatant in range to `shieldGrant`
- * and regenerates their shield up to that cap. Damage flows through shield
- * first (see `applyDamage`), so shielded allies effectively soak the first
- * `shieldGrant` HP of incoming fire — direct counter to ranged kinds.
- *
- * Once raised, `maxShield` stays until its owner respawns. The shield itself
- * only refills while they're still in aura range.
+ * Shielder: carries a bubble `shieldRange` around it that takes the hits on
+ * everything of its side inside, its own ship included (server `bubbles.ts`).
+ * The bubble holds `maxShield`. Bubbles over the same target share a hit, so
+ * more of them last longer. Drained, it bursts and is gone for a few seconds;
+ * left alone, it fills up again.
  */
 export const SHIELDER: UnitKindMeta = {
   role: "escort",
   cost: 9,
   supplyCost: 2,
   maxHp: 45,
-  maxShield: 0,
+  maxShield: 120,
   contactRadius: 9,
   attackSpeed: 320,
   formationSpeed: 500,
   aggroRadius: 0,
   releaseRadius: 0,
-  shieldRange: 220,
-  shieldGrant: 30,
-  shieldRegenPerSec: 12,
+  shieldRange: 130,
+  shieldRegenPerSec: 20,
   explodeRadius: 30,
   explodeDamage: 4,
   // Innermost alongside repair — the aura needs to overlap allies, and
