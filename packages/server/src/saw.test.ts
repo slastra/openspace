@@ -29,6 +29,16 @@ describe("saw", () => {
     expect(beside.hp).toBe(beside.maxHp);
   });
 
+  it("cuts through a shielder's bubble, which stops fire only", async () => {
+    const { w, other, run } = await scene(40);
+    w.holdEscorts("b");
+    const shielder = w.addUnit("b", "shielder", other.x + 70, 3000);
+    run(1);
+    // Whole but for a bump or two as the drone settles in beside its ship.
+    expect(shielder.shield).toBeGreaterThan(shielder.maxShield - 10);
+    expect(other.maxHp - other.hp).toBeGreaterThan(DPS * 0.8);
+  });
+
   it("reaches no farther than its blade", async () => {
     const { other, saw, run } = await scene(80);
     run(1);

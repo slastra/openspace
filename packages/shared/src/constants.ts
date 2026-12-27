@@ -243,7 +243,6 @@ export function isPirate(id: string): boolean {
 }
 
 export const BACKGROUND_COLOR = 0x000000;
-export const GRID_COLOR = 0x252530;
 export const GRID_SPACING = 100;
 
 /** Drift between local prediction and server authority above which we snap
@@ -262,8 +261,6 @@ export const RECONCILE_SNAP_THROWN = 240;
 export const ASTEROID_COUNT = 432;
 /** HP of a fresh asteroid; mining damage chips this down. */
 export const ASTEROID_HP = 60;
-/** Collision radius (also visual radius) of an asteroid. */
-export const ASTEROID_RADIUS = 28;
 /** A rock shrinks as it is mined; this is the fraction of its full radius it
  *  has left just before it is gone. See `asteroidRadius`. */
 export const ASTEROID_MIN_RADIUS_FRAC = 0.4;

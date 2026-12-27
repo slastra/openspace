@@ -179,14 +179,15 @@ function runSaw(state: ArenaState, ctx: SimContext, saw: Module, reach: number, 
     const d = Math.hypot(c.x - x, c.y - y);
     if (d >= reach + contactRadiusOf(c)) return;
     if (isUnit(c)) {
-      damage(c, amount, saw.ownerId, ctx, state);
+      damage(c, amount, saw.ownerId, ctx, state, true, true);
       cut = true;
     } else if (d < bite.distance) {
       bite.distance = d;
       bite.part = c;
     }
   });
-  if (bite.part) damage(bite.part, amount, saw.ownerId, ctx, state);
+  // A blade is no shot: a shielder's bubble doesn't stop it.
+  if (bite.part) damage(bite.part, amount, saw.ownerId, ctx, state, true, true);
   return cut || bite.part !== null;
 }
 
