@@ -1,15 +1,36 @@
 <script lang="ts">
-  import { CORE_HEAL, CORE_TYPES, CORE_TYPE_META, type CoreType, MODULE_KIND_META } from "@openspace/shared";
+  import { CORE_TYPES, CORE_TYPE_META, type CoreType, MAX_SUB_CORES, MODULE_KIND_META } from "@openspace/shared";
+  import { coreEffect } from "../core-notes.js";
+  import CoreSign, { CORE_CSS } from "./CoreSign.svelte";
   import { isTouch } from "./device.js";
   import Key from "./Key.svelte";
-  import { hud } from "./hudState.svelte.js";
+  import { type CoreUses, hud } from "./hudState.svelte.js";
 
-  let { onPress, onRelease }: { onPress: (code: string) => void; onRelease: (code: string) => void } =
-    $props();
+  let {
+    core,
+    onPress,
+    onRelease,
+  }: { core: CoreUses; onPress: (code: string) => void; onRelease: (code: string) => void } = $props();
 
-  // Mirrors CORE_COLOR in render/palette.ts.
-  const COLOR: Record<CoreType, string> = { bastion: "#aeaed1", fury: "#d8647e", rift: "#b4d4cf", harvest: "#f3be7c" };
   const cost = MODULE_KIND_META.subcore?.cost ?? 0;
+
+  /** What the type does, and where. One already aboard for the whole ship
+   *  makes a second pointless. */
+  function perk(type: CoreType): string {
+    if (core.spare.includes(type)) return "Have one already";
+    return coreEffect(type, 1);
+  }
+  const scope = (type: CoreType) => (CORE_TYPE_META[type].scope === "ship" ? "Whole ship" : "In its circle");
+
+  const upgrade = $derived(
+    core.upgradable > 1
+      ? ["Raise one a level", "And widen its circle"]
+      : core.upgradable === 1
+        ? [core.upgrade, "And a wider circle"]
+        : core.placed > 0
+          ? ["None can go higher", "Right now"]
+          : ["Place a core first", "Then stack onto it"],
+  );
 
   // The same key path as the keyboard, so a refusal explains itself too.
   function tap(code: string) {
@@ -24,29 +45,44 @@
 <!-- A broken core is aboard: repair it into one of four types, drop it onto a
      core that is already there, or use it up to heal. -->
 <div class="core hud-panel" class:busy={hud.coreMode !== null}>
-  <div class="title"><span class="serif">Broken core</span> <span class="sub">Repair for <span class="cost" class:short={hud.core?.place === "credits"}>{cost}</span></span></div>
+  <div class="title">
+    <span class="serif">Broken core</span>
+    <span class="sub">
+      {#if core.place === "limit"}
+        <span class="short">All {MAX_SUB_CORES} places taken</span>
+      {:else if core.place === "credits"}
+        Repair for {cost}, <span class="short">{core.short} short</span>
+      {:else}
+        Repair for <span class="cost">{cost}</span> as
+      {/if}
+    </span>
+  </div>
   <div class="row types">
     {#each CORE_TYPES as type, i (type)}
       <button
         type="button"
-        class:off={hud.core?.place !== "ok"}
+        class:off={core.place !== "ok"}
+        class:spare={core.spare.includes(type)}
         class:on={hud.coreMode === type}
-        style:--type={COLOR[type]}
+        style:--type={CORE_CSS[type]}
         onpointerdown={tap(`Digit${i + 1}`)}
       >
-        <span class="name">{#if !isTouch}<Key k={`${i + 1}`} />{/if}<span class="dot"></span>{CORE_TYPE_META[type].name}</span>
-        <span class="perk">{CORE_TYPE_META[type].perk}</span>
+        <span class="name">{#if !isTouch}<Key k={`${i + 1}`} />{/if}<CoreSign {type} />{CORE_TYPE_META[type].name}</span>
+        <span class="perk">{perk(type)}</span>
+        <span class="scope">{scope(type)}</span>
       </button>
     {/each}
   </div>
-  <div class="row">
-    <button type="button" class:off={!hud.core?.upgrade} class:on={hud.coreMode === "upgrade"} onpointerdown={tap("KeyI")}>
+  <div class="row uses">
+    <button type="button" class:off={core.upgradable === 0} class:on={hud.coreMode === "upgrade"} onpointerdown={tap("KeyI")}>
       <span class="name">{#if !isTouch}<Key k="I" />{/if}Upgrade</span>
-      <span class="perk">Wider circle</span>
+      <span class="perk">{upgrade[0]}</span>
+      <span class="scope">{upgrade[1]}</span>
     </button>
-    <button type="button" class:off={!hud.core?.heal} onpointerdown={tap("KeyC")}>
+    <button type="button" class:off={core.mends === 0} onpointerdown={tap("KeyC")}>
       <span class="name">{#if !isTouch}<Key k="C" />{/if}Heal</span>
-      <span class="perk">+{CORE_HEAL} HP</span>
+      <span class="perk mends">{core.mends > 0 ? `+${core.mends} HP` : "Nothing to mend"}</span>
+      <span class="scope">Uses it up</span>
     </button>
   </div>
 </div>
@@ -75,6 +111,8 @@
     flex-direction: column;
     justify-content: center;
     gap: 5px;
+    /* Room for "Repair for 40, 40 short", so nothing moves when it says so. */
+    min-width: 128px;
     padding: 0 16px;
     white-space: nowrap;
   }
@@ -82,15 +120,30 @@
     font-size: 17px;
   }
   .sub,
-  .perk {
+  .perk,
+  .scope {
     font-size: 9px;
+    color: var(--text-dim);
+  }
+  .perk {
+    color: var(--text);
+  }
+  .scope {
+    color: var(--text-faint);
+  }
+  .spare .perk {
     color: var(--text-dim);
   }
   .cost {
     color: var(--mineral);
   }
-  .cost.short {
+  .short {
     color: var(--danger);
+  }
+  /* What it is worth shifts as repairs go on: no jumping about. */
+  .mends {
+    min-width: 9ch;
+    font-variant-numeric: tabular-nums;
   }
   .row {
     display: flex;
@@ -100,7 +153,7 @@
     flex-direction: column;
     align-items: flex-start;
     justify-content: center;
-    gap: 6px;
+    gap: 5px;
     margin: 0;
     padding: 10px 13px;
     background: none;
@@ -128,11 +181,6 @@
     display: flex;
     align-items: center;
     gap: 6px;
-  }
-  .dot {
-    width: 7px;
-    height: 7px;
-    background: var(--type);
   }
   /* Portrait: rows across the screen, on top of the action buttons. */
   @media (--narrow) {
@@ -175,10 +223,8 @@
     .name {
       gap: 4px;
     }
-    .row:not(.types) button {
-      flex-direction: row;
-      align-items: center;
-      justify-content: space-between;
+    .types .scope {
+      display: none;
     }
     /* The ship is behind it, and the ship is what gets tapped next. */
     .busy {
@@ -191,7 +237,8 @@
       max-width: calc(100vw - 2 * var(--thumb-w) - 2 * var(--safe-r));
     }
     .title,
-    .perk {
+    .perk,
+    .scope {
       display: none;
     }
     .busy {

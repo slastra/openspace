@@ -334,9 +334,18 @@ export interface DerelictPointer {
 export interface CoreUses {
   /** Why it can't be placed, if it can't. */
   place: "ok" | "credits" | "limit";
-  /** There is a sub core that can still go up a level. */
-  upgrade: boolean;
-  heal: boolean;
+  /** Minerals missing to repair it. */
+  short: number;
+  /** Sub cores aboard. */
+  placed: number;
+  /** Sub cores that can still go up a level. When it is just one, what the
+   *  next level gives. */
+  upgradable: number;
+  upgrade: string;
+  /** Types for the whole ship that are aboard already: another adds nothing. */
+  spare: CoreType[];
+  /** HP it would mend if used up now. */
+  mends: number;
 }
 
 /** Why a build card is greyed out. */

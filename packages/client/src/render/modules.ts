@@ -291,11 +291,15 @@ export function createPlacementGhost(): {
   /** The run of modules being laid, how far each core reaches, and the modules
    *  that hang on the sub core under the cursor. */
   showPlan: (run: readonly HullCell[], cores: readonly HullCore[], hanging: readonly HullCell[]) => void;
+  /** The circle of the core being placed or upgraded, in its type's color, and
+   *  the parts its bonus would reach. */
+  showCore: (core: (HullCore & { color: number; covers: readonly HullCell[] }) | null) => void;
   /** What each gun could hit: the stretches its own ship leaves open. */
   showFields: (fields: GunField[]) => void;
   /** Whether a click here works, and the note under the cell: the reason
-   *  why not, or what it pays. */
-  setNote: (ok: boolean, note: string) => void;
+   *  why not, or what it pays. `allowed` when a click works though the note is
+   *  a warning. */
+  setNote: (ok: boolean, note: string, allowed?: boolean) => void;
   reject: () => void;
   tick: (dtSeconds: number) => void;
 } {
@@ -303,6 +307,7 @@ export function createPlacementGhost(): {
   const open = new Graphics();
   const fields = new Graphics();
   const reach = new Graphics();
+  const aura = new Graphics();
   const plan = new Graphics();
   const cursor = new Container();
   const body = new Container();
@@ -325,13 +330,15 @@ export function createPlacementGhost(): {
   upright.addChild(plate, label);
   body.addChild(g, upright);
   cursor.addChild(body);
-  container.addChild(fields, reach, open, plan, cursor);
+  container.addChild(fields, reach, aura, open, plan, cursor);
 
   let lastNote = "";
   let lastOk = true;
   let lastHull = "";
   let lastFields = "";
   let lastPlan = "";
+  let lastCore = "null";
+  let lastAllowed = true;
   let shake = 0;
 
   const draw = (valid: boolean) => {
@@ -378,6 +385,20 @@ export function createPlacementGhost(): {
       for (const c of hanging) cellBox(c);
       if (hanging.length > 0) plan.fill({ color: INK.danger, alpha: 0.18 }).stroke({ color: INK.danger, width: 1.25, alpha: 0.8 });
     },
+    showCore(core) {
+      const key = JSON.stringify(core);
+      if (key === lastCore) return;
+      lastCore = key;
+      aura.clear();
+      if (!core) return;
+      const { color } = core;
+      aura
+        .circle(core.gx * SIZE, core.gy * SIZE, (core.reach + 0.5) * SIZE)
+        .fill({ color, alpha: 0.07 })
+        .stroke({ color, width: 1.5, alpha: 0.75 });
+      for (const c of core.covers) aura.rect(c.gx * SIZE - HALF + 2, c.gy * SIZE - HALF + 2, SIZE - 4, SIZE - 4);
+      if (core.covers.length > 0) aura.fill({ color, alpha: 0.22 }).stroke({ color, width: 1.5, alpha: 0.95 });
+    },
     showFields(guns) {
       const key = JSON.stringify(guns);
       if (key === lastFields) return;
@@ -392,8 +413,9 @@ export function createPlacementGhost(): {
         if (gun.open.length > 0) fields.fill({ color: VAGUE.fg, alpha: gun.bright ? 0.13 : 0.04 });
       }
     },
-    setNote(ok, note) {
-      if (ok === lastOk && note === lastNote) return;
+    setNote(ok, note, allowed = ok) {
+      if (ok === lastOk && note === lastNote && allowed === lastAllowed) return;
+      lastAllowed = allowed;
       lastOk = ok;
       lastNote = note;
       label.text = note;
@@ -406,7 +428,7 @@ export function createPlacementGhost(): {
           .fill({ color: VAGUE.bg, alpha: 0.94 })
           .stroke({ color: ok ? VAGUE.rule : INK.danger, width: 1 });
       }
-      draw(ok);
+      draw(allowed);
     },
     reject() {
       shake = 1;

@@ -39,7 +39,8 @@ near an asteroid, and spend what they bring in on modules and drones.
 - **Four types of core.** Bastion: modules in its circle take 10 / 15 / 20% less
   damage by level. Fury: guns in its circle fire that much faster. Rift: the
   whole ship weighs 15 / 25 / 35% less. Harvest: 20 / 35 / 50% more minerals.
-  Two of a type don't add up. A level 2 or 3 core that dies leaves a broken one.
+  Two of a type don't add up. While you place or upgrade one, its circle and the
+  parts it would help light up in its color. A level 2 or 3 core that dies leaves a broken one.
 - **A placed core lets your ship grow.** Each opens a new circle to build in, and they
   can be chained, up to four. Lose one and everything only it reached breaks
   off, so overlap them or guard them. Each level widens a core's circle by a cell

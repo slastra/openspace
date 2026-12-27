@@ -20,8 +20,6 @@ export const CORE_LEVEL_HP = 60;
 
 export interface CoreTypeMeta {
   name: string;
-  /** What it does, in two or three words. */
-  perk: string;
   /** Strength by level, as a fraction. */
   bonus: readonly [number, number, number];
   /** Works on what is in its own circle, or on the whole ship. */
@@ -32,13 +30,13 @@ export interface CoreTypeMeta {
  *  little over half the time and 20% about 70%. Past that it decides fights. */
 export const CORE_TYPE_META: Record<CoreType, CoreTypeMeta> = {
   /** Less damage taken. */
-  bastion: { name: "Bastion", perk: "Takes less damage", bonus: [0.1, 0.15, 0.2], scope: "circle" },
+  bastion: { name: "Bastion", bonus: [0.1, 0.15, 0.2], scope: "circle" },
   /** Turrets and cannons fire more often. */
-  fury: { name: "Fury", perk: "Guns fire faster", bonus: [0.1, 0.15, 0.2], scope: "circle" },
+  fury: { name: "Fury", bonus: [0.1, 0.15, 0.2], scope: "circle" },
   /** Weighs less: faster, nimbler, and a shorter jump cooldown (hullWeight). */
-  rift: { name: "Rift", perk: "Lighter ship", bonus: [0.15, 0.25, 0.35], scope: "ship" },
+  rift: { name: "Rift", bonus: [0.15, 0.25, 0.35], scope: "ship" },
   /** More minerals out of rocks and salvage. */
-  harvest: { name: "Harvest", perk: "More minerals", bonus: [0.2, 0.35, 0.5], scope: "ship" },
+  harvest: { name: "Harvest", bonus: [0.2, 0.35, 0.5], scope: "ship" },
 };
 
 export function isCoreType(type: unknown): type is CoreType {

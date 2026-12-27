@@ -45,7 +45,7 @@
 <WreckPointer />
 <RockPointer />
 {#if hud.core}
-  <CorePrompt {onPress} {onRelease} />
+  <CorePrompt core={hud.core} {onPress} {onRelease} />
 {:else}
   <OnboardingHint />
 {/if}
