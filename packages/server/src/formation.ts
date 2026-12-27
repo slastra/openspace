@@ -94,6 +94,9 @@ export function planFormations(
   threatTo: (ownerId: string) => { x: number; y: number } | null,
   velocityOf: (c: Combatant) => { x: number; y: number },
   dt: number,
+  /** How far a ship's hull reaches from its core toward `bearing`. Without
+   *  it a hull counts as round. */
+  edgeOf?: (ownerId: string, bearing: number) => number,
 ): Map<string, FormationTarget> {
   const groups = new Map<string, Unit[]>();
   for (const u of state.units.values()) {
@@ -129,6 +132,7 @@ export function planFormations(
         vx: anchor.vx,
         vy: anchor.vy,
         hullRadius: hullRadiusOf(key),
+        edgeAt: edgeOf && ((bearing: number) => edgeOf(key, bearing)),
         threat: threatTo(key),
       };
       placeFronts(state, ship, members, f.fronts, velocityOf, dt, targets);

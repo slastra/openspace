@@ -14,6 +14,7 @@ import {
   coreBonus,
   MAX_PROJECTILES_PER_ROOM,
   PLAYER_CONTACT_RADIUS,
+  MODULE_CELL,
   PLAYER_MAX_HP,
   SPAWN_INVULN_MS,
   PROJECTILE_LIFETIME_GRACE_MS,
@@ -172,6 +173,34 @@ function rebuildHulls(state: ArenaState, hulls: Map<string, Hull>) {
     hull.radius = hullRadius(hull.modules);
   }
 }
+
+/** How far `ownerId`'s hull reaches from its core toward `bearing`: the far
+ *  side of the last part that lies that way. Smooth in the bearing, so that a
+ *  drone holding off the hull doesn't jump as it passes a corner: parts beside
+ *  the line count for less the farther off they are, and the farthest of them
+ *  is taken softly. */
+function hullEdge(state: ArenaState, ctx: SimContext, ownerId: string, bearing: number): number {
+  const ship = state.players.get(ownerId);
+  if (!ship) return PLAYER_CONTACT_RADIUS;
+  const hull = hullOf(ctx, ownerId);
+  const cos = Math.cos(bearing);
+  const sin = Math.sin(bearing);
+  const most = hull.radius + MODULE_CELL;
+  let sum = Math.exp((PLAYER_CONTACT_RADIUS - most) / EDGE_SOFTNESS);
+  for (const m of hull.modules) {
+    if (m.hp <= 0) continue;
+    const dx = m.x - ship.x;
+    const dy = m.y - ship.y;
+    const along = dx * cos + dy * sin;
+    if (along <= 0) continue;
+    const beside = Math.max(0, Math.abs(dy * cos - dx * sin) - HALF_CELL);
+    const less = beside < HALF_CELL ? (beside * beside) / MODULE_CELL : beside - HALF_CELL / 2;
+    sum += Math.exp((along + HALF_CELL - less - most) / EDGE_SOFTNESS);
+  }
+  return most + EDGE_SOFTNESS * Math.log(sum);
+}
+const HALF_CELL = MODULE_CELL / 2;
+const EDGE_SOFTNESS = 6;
 
 /** Put a module at its cell of its ship, in world coordinates. */
 export function positionModule(m: Module, ship: Player) {
@@ -548,6 +577,7 @@ function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimCo
       return ref ? bodyVelocity(ref.body) : { x: 0, y: 0 };
     },
     TICK_DT,
+    (ownerId, bearing) => hullEdge(state, ctx, ownerId, bearing),
   );
 
   const ships: SolidShip[] = [];

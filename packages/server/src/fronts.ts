@@ -76,7 +76,9 @@ const REPAIR_GAP = 28;
 const ESCORT_GAP = 68;
 /** How far off the hull the shielders hold, and how far apart: their bubbles
  *  overlap a little, and go around the ship before they pile up. */
-const SCREEN_GAP = 26;
+const SCREEN_GAP = 16;
+/** And no closer to the core than this, so a small ship's don't crowd it. */
+const SCREEN_MIN = 72;
 const SCREEN_SPACING = 120;
 /** Room a line leaves around its own ship and escorts. */
 const LANE = 30;
@@ -109,6 +111,8 @@ export interface FrontShip {
   vx: number;
   vy: number;
   hullRadius: number;
+  /** How far the hull reaches toward a bearing, where it is known. */
+  edgeAt?: (bearing: number) => number;
   /** What its escorts should face, or null to stay as they are. */
   threat: { x: number; y: number } | null;
 }
@@ -193,6 +197,8 @@ function hold(
   dt: number,
   out: Map<string, FormationTarget>,
   how: Partial<FormationTarget> = {},
+  /** In place of each place's own radius: how far out to stand toward a bearing. */
+  radiusAt?: (bearing: number) => number,
 ) {
   let angle = 0;
   let turn = f.turn;
@@ -206,8 +212,9 @@ function hold(
   const facing = f.facing + angle;
   arrange(f, units, facing).forEach((u, i) => {
     const p = places[i]!;
-    const ox = Math.cos(facing + p.bearing) * p.radius;
-    const oy = Math.sin(facing + p.bearing) * p.radius;
+    const radius = radiusAt ? radiusAt(facing + p.bearing) : p.radius;
+    const ox = Math.cos(facing + p.bearing) * radius;
+    const oy = Math.sin(facing + p.bearing) * radius;
     out.set(u.id, { x: f.x + ox, y: f.y + oy, vx: tied.vx + f.vx - turn * oy, vy: tied.vy + f.vy + turn * ox, ...how });
   });
 }
@@ -300,10 +307,13 @@ export function placeFronts(
   const guardPlaces = arcPlaces(guards.length, ring);
   const guard = advance(fronts, "guard", { ...ship, facing: threat }, dt);
   hold(guard, guards, guardPlaces, ship, POSTS.laser!.sway, dt, out);
-  const near = ship.hullRadius + SCREEN_GAP;
+  const near = Math.max(SCREEN_MIN, ship.hullRadius + SCREEN_GAP);
   const around = Math.min(2 * Math.PI, (screens.length * SCREEN_SPACING) / near);
   const screen = advance(fronts, "screen", { ...ship, facing: threat }, dt);
-  hold(screen, screens, evenPlaces(screens.length, near, around), ship, POSTS.shielder!.sway, dt, out);
+  // Off the hull where it really ends on that side: a long ship isn't round.
+  const edgeAt = ship.edgeAt;
+  const off = edgeAt && ((bearing: number) => Math.max(SCREEN_MIN, edgeAt(bearing) + SCREEN_GAP));
+  hold(screen, screens, evenPlaces(screens.length, near, around), ship, POSTS.shielder!.sway, dt, out, {}, off);
   const cover = advance(fronts, "cover", { ...ship, facing: guard.facing + Math.PI }, dt);
   const open = guards.length ? 2 * Math.PI - FRONT_SPAN : 2 * Math.PI;
   const n = waiting.length;
