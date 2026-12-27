@@ -89,6 +89,7 @@ import { JUMP_SIGHT, createJumpMarker } from "./render/jump-marker.js";
 import { createDelayedBlast, createDriftingModule } from "./effects/hull-breakup.js";
 import { createBulletPop } from "./effects/bullet-pop.js";
 import { bubbleStop } from "./bubble-stop.js";
+import { createRun } from "./run-score.js";
 import { FACING_NAMES, blockedNote, costOf, coverNote, gunFields, recycleNote, recycleValue, speedNote, speedPercent, upgradeOffer } from "./build-notes.js";
 import { createEmoteBubble } from "./effects/emote-bubble.js";
 import { createCoreBlast, createCoreFuse, createExplosion } from "./effects/explosion.js";
@@ -108,7 +109,7 @@ import { MiningParticleLayer } from "./render/mining-particles.js";
 import { Minimap } from "./render/minimap.js";
 import { DERELICT_REACH, DerelictSign, derelictStatus } from "./render/derelict.js";
 import { Threats } from "./render/threats.js";
-import { hud, SCORE_PER_KILL, type CoreUses, type BlockReason, type LeaderboardEntry, type AllyPointer, type DebugMetrics, type DerelictPointer, type WreckPointer, type RunSummary } from "./hud/hudState.svelte.js";
+import { hud, SCORE_PER_KILL, type CoreUses, type BlockReason, type LeaderboardEntry, type AllyPointer, type DebugMetrics, type DerelictPointer, type WreckPointer } from "./hud/hudState.svelte.js";
 
 export interface GameDeps {
   renderer: Renderer;
@@ -202,7 +203,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
   };
   const healTethers = new HealTetherLayer(fx);
   const miningParticles = new MiningParticleLayer(fx);
-  const run = createRun();
+  const run = createRun(browserStorage(), performance.now());
   const threats = new Threats(renderer.app);
   /** Whether the pilot has been told what to do with this derelict. */
   let toldToShoot = false;
@@ -1812,45 +1813,6 @@ function shipValue(hull: readonly Module[], drones: Record<string, number>): num
   for (const m of hull) value += moduleWorth(m);
   for (const [kind, n] of Object.entries(drones)) value += n * (UNIT_KIND_META[kind]?.cost ?? 0);
   return value;
-}
-
-const BEST_SHIP_KEY = "openspace.bestShip";
-
-/** Keeps score of one life for the death screen: how long it lasted, the
- *  ships it destroyed, and the most its own ship was ever worth, next to
- *  this browser's best. */
-function createRun() {
-  let startedAt = performance.now();
-  let peak = 0;
-  let best = 0;
-  try {
-    best = Number(localStorage.getItem(BEST_SHIP_KEY)) || 0;
-  } catch {
-    // Storage blocked: the best only lasts for this visit.
-  }
-  return {
-    kills: 0,
-    start(now: number) {
-      startedAt = now;
-      peak = 0;
-      this.kills = 0;
-    },
-    track(value: number) {
-      if (value > peak) peak = value;
-    },
-    end(now: number): RunSummary {
-      const record = peak > best;
-      if (record) {
-        best = peak;
-        try {
-          localStorage.setItem(BEST_SHIP_KEY, String(best));
-        } catch {
-          // Ignore, as above.
-        }
-      }
-      return { seconds: Math.round((now - startedAt) / 1000), kills: this.kills, peak, best, record };
-    },
-  };
 }
 
 /** A wreck worth no more than this is one lost miner's cargo. */
