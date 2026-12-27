@@ -163,6 +163,8 @@ class HudState {
   emoteMenu = $state<{ x: number; y: number; tap?: boolean } | null>(null);
   /** Placement or recycle mode active (drives the touch Cancel button). */
   inMode = $state(false);
+  /** There is a cannon to turn, on the ship or in hand. */
+  canTurn = $state(false);
 
   /** Connection lifecycle, drives ReconnectOverlay:
    *  - "connected": normal play, overlay hidden

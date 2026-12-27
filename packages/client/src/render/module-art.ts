@@ -146,7 +146,7 @@ function drawCannon(g: Graphics, m: Metal) {
   g.fill({ color: m.pit, alpha: 0.7 });
 }
 
-/** One long barrel fixed to the bow: it only points where the ship does. */
+/** One long barrel fixed to the hull: only turning the ship aims it. */
 function drawCannonBarrel(tint: number, level: number): Container {
   const m = metal(tint);
   const g = new Graphics();

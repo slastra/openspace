@@ -16,9 +16,10 @@ export function createDriftingModule(
   kind: string,
   color: string,
   level: number,
+  facing: number,
   from: { x: number; y: number },
 ): Effect {
-  const { container } = createModuleView(kind, color, { bars: false, level });
+  const { container } = createModuleView(kind, color, { bars: false, level, facing });
   container.position.set(at.x, at.y);
   container.rotation = at.rotation;
   const dist = Math.hypot(at.x - from.x, at.y - from.y) || 1;
@@ -52,12 +53,13 @@ export function createDelayedBlast(
   kind: string,
   color: string,
   level: number,
+  facing: number,
   delay: number,
   radius: number,
   onBlast: () => void,
 ): Effect {
   const container = new Container();
-  const { container: piece } = createModuleView(kind, color, { bars: false, level });
+  const { container: piece } = createModuleView(kind, color, { bars: false, level, facing });
   piece.position.set(at.x, at.y);
   piece.rotation = at.rotation;
   container.addChild(piece);

@@ -81,6 +81,7 @@ export const ICONS: Record<string, Icon> = {
     ],
   },
   Jump: { name: "Jump", key: false, paths: ["M5 12h9M10 7l5 5-5 5M17 7l5 5-5 5"] },
+  Turn: { name: "Turn", key: false, paths: ["M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5"] },
   Recycle: {
     name: "Recycle",
     key: false,

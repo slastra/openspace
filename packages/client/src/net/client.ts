@@ -13,6 +13,7 @@ import {
   GameEvent,
   LeaderboardEntry,
   RecycleModuleMessage,
+  TurnGunMessage,
   UpgradeModuleMessage,
   Player,
   PlayerInput,
@@ -107,6 +108,8 @@ export interface ModuleSnapshot {
   core: string;
   level: number;
   upgradesAt: number;
+  /** Cannons: the side they fire from (shared/firing.ts). */
+  facing: number;
 }
 
 export interface AsteroidSnapshot {
@@ -215,8 +218,10 @@ export interface NetClient {
   getLeaderboard(): LeaderboardSnapshot[];
   send(input: PlayerInput): void;
   spawnUnit(kind?: string): void;
-  /** `core`: what a sub core is repaired into. */
-  buildModule(kind: string, gx: number, gy: number, core?: CoreType): void;
+  /** `core`: what a sub core is repaired into. `facing`: where a cannon points. */
+  buildModule(kind: string, gx: number, gy: number, core?: CoreType, facing?: number): void;
+  /** Point one of your cannons to another side. */
+  turnGun(id: string, facing: number): void;
   /** Drop the broken core aboard onto one of your sub cores. */
   upgradeCore(id: string): void;
   /** Pay for the next level of an owned module. */
@@ -377,9 +382,13 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
       const msg: SpawnUnitMessage = { kind };
       room.send("spawn-unit", msg);
     },
-    buildModule(kind, gx, gy, core) {
-      const msg: BuildModuleMessage = { kind, gx, gy, core };
+    buildModule(kind, gx, gy, core, facing) {
+      const msg: BuildModuleMessage = { kind, gx, gy, core, facing };
       room.send("build-module", msg);
+    },
+    turnGun(id, facing) {
+      const msg: TurnGunMessage = { id, facing };
+      room.send("turn-gun", msg);
     },
     upgradeCore(id) {
       const msg: UpgradeCoreMessage = { id };
@@ -498,6 +507,7 @@ function toModuleSnapshot(s: Module, id: string): ModuleSnapshot {
     core: s.core,
     level: s.level,
     upgradesAt: s.upgradesAt,
+    facing: s.facing,
   };
 }
 

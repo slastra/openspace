@@ -35,6 +35,7 @@ export class Module {
   completesAt: number;
   core: string;
   level: number;
+  facing: number;
   /** Server time the upgrade under way is done, 0 with none. */
   upgradesAt: number;
 
@@ -54,7 +55,8 @@ export class Module {
     this.core = snap.core;
     this.level = snap.level;
     this.upgradesAt = snap.upgradesAt;
-    this.view = createModuleView(snap.kind, snap.color);
+    this.facing = snap.facing;
+    this.view = createModuleView(snap.kind, snap.color, { facing: snap.facing });
     this.view.setCore(snap.core, snap.level);
     this.view.setLevel(moduleLevel(this));
     this.view.setShield(snap.maxShield > 0 ? snap.shield / snap.maxShield : 0);
@@ -97,6 +99,12 @@ export class Module {
     this.view.setHp(health > 0.9 ? 1 : health);
   }
 
+  /** Cannons: point to another side. */
+  face(facing: number) {
+    this.facing = facing;
+    this.view.setFacing(facing);
+  }
+
   applyServerUpdate(snap: ModuleSnapshot) {
     this.completesAt = snap.completesAt;
     this.upgradesAt = snap.upgradesAt;
@@ -110,6 +118,7 @@ export class Module {
       this.view.setCore(snap.core, snap.level);
       this.view.setLevel(moduleLevel(this));
     }
+    if (snap.facing !== this.facing) this.face(snap.facing);
     this.view.setShield(snap.maxShield > 0 ? snap.shield / snap.maxShield : 0);
     if (this.finished) this.view.setHp(snap.maxHp > 0 ? snap.hp / snap.maxHp : 0);
     this.view.setRotation(snap.rotation);

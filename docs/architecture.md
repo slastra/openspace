@@ -178,6 +178,10 @@ with the hull.
   those within `burstRadius` for `BURST_SHARE` of it, bays (R) launch drones, medbays (T) heal
   modules and drones within 200u. Recycling (X) refunds up to 75% of cost,
   scaled by remaining HP, and is refused if it would cut off other modules.
+- **Field of fire** (`shared/src/firing.ts`): armor and other guns (`tall`) block a
+  turret, everything else is fired over. A cannon is blocked by every part but a
+  shield generator. It fires to the side in `Module.facing`, set when it is built or
+  later with `turn-gun`, which starts its cooldown over.
 - **Construction**: a new module does nothing until its `buildSeconds` are
   up, and its HP climbs from 10%. It does hold the hull together and count
   as weight. Recycling it before then refunds it in full. Destroying an

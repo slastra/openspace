@@ -1,3 +1,4 @@
+import { turnGun } from "./simulation.js";
 import { hullWeight } from "@openspace/shared";
 import { describe, expect, it } from "vitest";
 import {
@@ -609,7 +610,8 @@ describe("hull combat", () => {
     const w = await createTestWorld();
     w.addPlayer("a", 3000, 3000);
     const foe = w.addPlayer("b", 3200, 3000);
-    const turret = w.addModule("a", "turret", -1, 0); // the core is in the way
+    const turret = w.addModule("a", "turret", 1, 0);
+    w.addModule("a", "armor", 2, 0);
     for (let i = 0; i < 60; i++) w.tick();
     expect(turret.fireCount).toBe(0);
     expect(foe.hp).toBe(foe.maxHp);
@@ -660,6 +662,47 @@ describe("hull combat", () => {
       for (let i = 0; i < 60; i++) w.tick();
       expect(cannon.fireCount > 0).toBe(!walled);
     }
+  });
+
+  it("a turret fires over the rest of its ship", async () => {
+    const w = await createTestWorld();
+    w.addPlayer("a", 3000, 3000);
+    const foe = w.addPlayer("b", 3250, 3000);
+    const turret = w.addModule("a", "turret", -1, 0); // the core is between them
+    w.addModule("a", "hull", 1, 0);
+    for (let i = 0; i < 60; i++) w.tick();
+    expect(turret.fireCount).toBeGreaterThan(0);
+    expect(foe.hp).toBeLessThan(foe.maxHp);
+  });
+
+  it("notices when the hull in front of a turret becomes armor", async () => {
+    const w = await createTestWorld();
+    w.addPlayer("a", 3000, 3000);
+    w.addPlayer("b", 3250, 3000);
+    const turret = w.addModule("a", "turret", 1, 0);
+    const front = w.addModule("a", "hull", 2, 0);
+    for (let i = 0; i < 60; i++) w.tick();
+    const fired = turret.fireCount;
+    expect(fired).toBeGreaterThan(0);
+    front.kind = "armor";
+    for (let i = 0; i < 60; i++) w.tick();
+    expect(turret.fireCount).toBeLessThanOrEqual(fired + 1);
+  });
+
+  it("a cannon fires from the side it is turned to, once it has loaded again", async () => {
+    const w = await createTestWorld();
+    w.addPlayer("a", 3000, 3000);
+    w.addPlayer("b", 3000, 3300); // to starboard
+    const cannon = w.addModule("a", "cannon", 1, 0);
+    for (let i = 0; i < 60; i++) w.tick();
+    expect(cannon.fireCount).toBe(0);
+    for (const bad of [4, -1, 0.5, Number.NaN]) expect(turnGun(w.state, w.ctx, "a", cannon.id, bad)).toBe(false);
+    expect(turnGun(w.state, w.ctx, "b", cannon.id, 1)).toBe(false);
+    expect(turnGun(w.state, w.ctx, "a", cannon.id, 1)).toBe(true);
+    for (let i = 0; i < 45; i++) w.tick();
+    expect(cannon.fireCount).toBe(0);
+    for (let i = 0; i < 30; i++) w.tick();
+    expect(cannon.fireCount).toBeGreaterThan(0);
   });
 
   it("a laser drone waits until its own ship is out of the way", async () => {

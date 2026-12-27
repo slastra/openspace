@@ -7,8 +7,10 @@ import { MAX_SUB_CORES } from "./constants.js";
  * one cell of the hull grid (see hull.ts).
  */
 export interface ModuleKindMeta {
-  /** Sits low: the ship's own guns fire over it. Enemy shots still hit it. */
+  /** Sits low enough for a cannon to fire over. Enemy shots still hit it. */
   firedOver?: boolean;
+  /** Stands high enough to stop a turret of its own ship from firing over it. */
+  tall?: boolean;
   /** Mineral cost charged on placement. */
   cost: number;
   /** Starting HP. Damage flows through the standard `applyDamage` path. */
@@ -70,6 +72,7 @@ export const HULL: ModuleKindMeta = {
 
 /** Armor: tough and heavy. Put it where the shots come from. */
 export const ARMOR: ModuleKindMeta = {
+  tall: true,
   cost: 6,
   hp: 280,
   weight: 4,
@@ -79,9 +82,10 @@ export const ARMOR: ModuleKindMeta = {
   upgradable: true,
 };
 
-/** Turret: fires a hitscan laser at the nearest enemy in range that its own
- *  ship isn't in the way of (19 DPS). */
+/** Turret: fires a hitscan laser at the nearest enemy in range, over its own
+ *  ship but for armor and other guns (19 DPS). */
 export const TURRET: ModuleKindMeta = {
+  tall: true,
   upgradable: true,
   cost: 20,
   hp: 120,
@@ -95,9 +99,11 @@ export const TURRET: ModuleKindMeta = {
   burstRadius: 90,
 };
 
-/** Cannon: heavy shells straight ahead, from beyond a turret's reach. The pilot aims it by turning the
- *  ship, and armor or anything else in the way takes the hit (28 DPS). */
+/** Cannon: heavy shells from beyond a turret's reach, straight out of the side
+ *  of the ship it faces (`Module.facing`). The pilot aims it by turning the
+ *  ship, and it can't fire past anything but a shield generator (28 DPS). */
 export const CANNON: ModuleKindMeta = {
+  tall: true,
   upgradable: true,
   cost: 20,
   hp: 150,

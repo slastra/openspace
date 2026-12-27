@@ -53,6 +53,7 @@
           ["[Y]", "Engine"],
           ["[U]", "Cannon"],
           ["[O]", "Shield"],
+          ["[V]", "Turn cannon"],
           ["[X]", "Recycle"],
           ["[Esc]", "Cancel"],
         ],

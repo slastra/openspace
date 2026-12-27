@@ -238,6 +238,9 @@ export const Module = schema(
      *  Clients derive the progress bar from it and the kind's buildSeconds,
      *  so construction costs no per-tick traffic beyond the rising hp. */
     completesAt: t.number().default(0),
+    /** Cannons only: the side of the ship it fires from, in quarter turns
+     *  clockwise from the bow (gunHeading). */
+    facing: t.uint8().default(0),
   },
   "Module",
 );

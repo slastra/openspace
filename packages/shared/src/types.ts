@@ -31,6 +31,14 @@ export interface BuildModuleMessage {
   gy: number;
   /** What a sub core is repaired into. */
   core?: CoreType;
+  /** Which way a cannon points (gunHeading). */
+  facing?: number;
+}
+
+/** Point a cannon to another side of the ship. */
+export interface TurnGunMessage {
+  id: string;
+  facing: number;
 }
 
 /** Drop the broken core aboard onto this sub core. */

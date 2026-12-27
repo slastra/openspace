@@ -1,5 +1,5 @@
 import { Container, Graphics, Sprite, Text } from "pixi.js";
-import { isCoreType, HullCell, HullCore, HullPart, HullPose, MODULE_CELL, openCells } from "@openspace/shared";
+import { gunHeading, isCoreType, shortestAngleDelta, HullCell, HullCore, HullPart, HullPose, MODULE_CELL, openCells } from "@openspace/shared";
 import { lighten, parseHexColor, shieldTint } from "./colors.js";
 import { bakedSprite, showBaked } from "./bake.js";
 import { drawDamage, BARRELS, drawModuleBody } from "./module-art.js";
@@ -15,6 +15,8 @@ export interface ModuleView {
   setHp: (frac: number) => void;
   /** World angle of the moving part (turret barrel). No-op for the rest. */
   setRotation: (radians: number) => void;
+  /** Cannons: the side of the ship it points to. Swings there, or starts there. */
+  setFacing: (quarters: number, atOnce?: boolean) => void;
   /** It fired: throw the barrel back. */
   recoil: () => void;
   /** It was just put there: it drops into place. */
@@ -47,9 +49,11 @@ const DAMAGE_VARIANTS = 4;
 const RECOIL = 4;
 const RECOIL_PER_SECOND = 7;
 const DROPS_PER_SECOND = 5.5;
+/** How fast a cannon swings around to another side. */
+const TURNS_PER_SECOND = 14;
 
 /** `bars: false` leaves out the HP bar, for build-card icons. */
-export function createModuleView(kind: string, color: string, opts: { bars?: boolean; level?: number } = {}): ModuleView {
+export function createModuleView(kind: string, color: string, opts: { bars?: boolean; level?: number; facing?: number } = {}): ModuleView {
   const tint = parseHexColor(color);
   const container = new Container();
   // The module itself, apart from its bars, so construction can fade it.
@@ -100,16 +104,27 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
   let hullRotation = 0;
   let kick = 0;
   let drop = 0;
+  /** A cannon turns whole: where it points, and where it should. */
+  let heading = 0;
+  let headingGoal = 0;
   const pointBarrel = () => {
     if (!barrel) return;
-    // A cannon is fixed to the bow.
-    if (kind === "turret") barrel.rotation = aim - hullRotation;
+    barrel.rotation = kind === "turret" ? aim - hullRotation : heading;
     barrel.position.set(-Math.cos(barrel.rotation) * kick * RECOIL, -Math.sin(barrel.rotation) * kick * RECOIL);
   };
+  const setFacing = (quarters: number, atOnce = false) => {
+    headingGoal = gunHeading({ facing: quarters });
+    if (!atOnce) return;
+    heading = headingGoal;
+    deck.rotation = heading;
+    pointBarrel();
+  };
+  if (opts.facing) setFacing(opts.facing, true);
   let building = false;
   return {
     container,
     barrel,
+    setFacing,
     marks: [pips, upright],
     setHp(frac) {
       hpBar?.set(frac);
@@ -140,6 +155,12 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
       if (drop > 0) {
         drop = Math.max(0, drop - dt * DROPS_PER_SECOND);
         container.scale.set(1 + 0.7 * drop * drop);
+      }
+      if (heading !== headingGoal) {
+        const left = shortestAngleDelta(heading, headingGoal);
+        heading = Math.abs(left) < 0.01 ? headingGoal : heading + left * Math.min(1, dt * TURNS_PER_SECOND);
+        deck.rotation = heading;
+        pointBarrel();
       }
       if (kick <= 0) return;
       kick = Math.max(0, kick - dt * RECOIL_PER_SECOND);
@@ -296,6 +317,8 @@ export function createPlacementGhost(): {
   showCore: (core: (HullCore & { color: number; covers: readonly HullCell[] }) | null) => void;
   /** What each gun could hit: the stretches its own ship leaves open. */
   showFields: (fields: GunField[]) => void;
+  /** An arrow for where the cannon in hand will point, or null for none. */
+  showFacing: (quarters: number | null) => void;
   /** Whether a click here works, and the note under the cell: the reason
    *  why not, or what it pays. `allowed` when a click works though the note is
    *  a warning. */
@@ -328,7 +351,9 @@ export function createPlacementGhost(): {
   const upright = new Container();
   const plate = new Graphics();
   upright.addChild(plate, label);
-  body.addChild(g, upright);
+  const arrow = new Graphics().poly([10, 0, 1, -7, 1, -2.5, -9, -2.5, -9, 2.5, 1, 2.5, 1, 7]).fill({ color: VAGUE.fg });
+  arrow.visible = false;
+  body.addChild(g, arrow, upright);
   cursor.addChild(body);
   container.addChild(fields, reach, aura, open, plan, cursor);
 
@@ -398,6 +423,10 @@ export function createPlacementGhost(): {
         .stroke({ color, width: 1.5, alpha: 0.75 });
       for (const c of core.covers) aura.rect(c.gx * SIZE - HALF + 2, c.gy * SIZE - HALF + 2, SIZE - 4, SIZE - 4);
       if (core.covers.length > 0) aura.fill({ color, alpha: 0.22 }).stroke({ color, width: 1.5, alpha: 0.95 });
+    },
+    showFacing(quarters) {
+      arrow.visible = quarters !== null;
+      if (quarters !== null) arrow.rotation = gunHeading({ facing: quarters });
     },
     showFields(guns) {
       const key = JSON.stringify(guns);

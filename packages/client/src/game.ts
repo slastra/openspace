@@ -45,6 +45,8 @@ import {
   type MassPart,
   jumpCooldownTicks,
   isGun,
+  isFixedGun,
+  FACINGS,
   type AllyNewsEvent,
   type CoreBlastEvent,
   type AllyWhereEvent,
@@ -153,6 +155,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
   let lastCoreKey = "null";
   /** Picking which sub core to drop the broken one aboard onto. */
   let upgrading = false;
+  /** Turning cannons (V): each click on one points it to the next side. */
+  let turning = false;
+  /** Where the next cannon placed will point (gunHeading). */
+  let facing = 0;
   /** Modules being laid by holding the button down (see build-drag.ts). */
   let drag: BuildDrag | null = null;
   /** Asked of the server and not on the ship yet. They count as built for the
@@ -302,6 +308,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         local?.prediction.cancelJump();
         recycling = false;
         upgrading = false;
+        turning = false;
       }
       placementGhost.container.visible = placing !== null;
     });
@@ -341,14 +348,28 @@ export function startGame({ renderer, input, net }: GameDeps) {
   input.onKeyTap("KeyX", () => {
     recycling = !recycling;
     upgrading = false;
+    turning = false;
     local?.prediction.cancelJump();
     placing = null;
     drag = null;
     placementGhost.container.visible = false;
   });
+  input.onKeyTap("KeyV", () => {
+    if (!local || local.hp <= 0) return;
+    if (placing && isFixedGun(placing)) {
+      facing = (facing + 1) % FACINGS;
+      return;
+    }
+    const again = turning;
+    cancelModes();
+    if (again) return;
+    if (!hulls.of(net.sessionId).some((m) => isFixedGun(m.kind))) return refuse("No cannon to turn. Turrets aim by themselves.");
+    turning = true;
+  });
   const cancelModes = () => {
     placing = null;
     upgrading = false;
+    turning = false;
     drag = null;
     placementGhost.container.visible = false;
     recycling = false;
@@ -583,7 +604,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         } else if (ship.hp <= 0) {
           // The blast travels outward from the core.
           const delay = Math.hypot(m.gx, m.gy) * 0.11 + Math.random() * 0.08;
-          effects.add(createDelayedBlast(fx, at, m.kind, m.color, moduleLevel(m), delay, MODULE_BLAST_RADIUS, boom));
+          effects.add(createDelayedBlast(fx, at, m.kind, m.color, moduleLevel(m), m.facing, delay, MODULE_BLAST_RADIUS, boom));
         } else if (
           // Shot off: it was touching the hull that remains. Anything else
           // came away because the piece holding it did, or the sub core.
@@ -593,7 +614,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
           effects.add(createExplosion(fx, at.x, at.y, MODULE_BLAST_RADIUS, m.color));
           boom();
         } else {
-          effects.add(createDriftingModule(fx, at, m.kind, m.color, moduleLevel(m), { x: sx, y: sy }));
+          effects.add(createDriftingModule(fx, at, m.kind, m.color, moduleLevel(m), m.facing, { x: sx, y: sy }));
           adrift++;
         }
       }
@@ -826,6 +847,18 @@ export function startGame({ renderer, input, net }: GameDeps) {
       cancelModes();
       return;
     }
+    if (turning) {
+      if (!local) return;
+      const cell = worldToCell(local.pose, world.x, world.y);
+      const target = hulls.of(net.sessionId).find((m) => m.gx === cell.gx && m.gy === cell.gy && isFixedGun(m.kind));
+      if (!target) return refuse("Pick one of your cannons.");
+      const next = (target.facing + 1) % FACINGS;
+      net.turnGun(target.id, next);
+      // At once, so quick clicks add up.
+      target.face(next);
+      sfx.play("place");
+      return;
+    }
     if (placing) return; // see onPress
     // Default click: designate a focus target. Picks the topmost enemy
     // entity (unit > module > remote player) under the cursor, then
@@ -890,8 +923,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
     }
     // Stays in placement mode, for the next click or drag.
     for (const { gx, gy } of done.cells) {
-      net.buildModule(placing, gx, gy, placing === "subcore" ? coreType : undefined);
-      ordered.push({ kind: placing, gx, gy, until: performance.now() + ORDER_WAIT_MS });
+      net.buildModule(placing, gx, gy, placing === "subcore" ? coreType : undefined, isFixedGun(placing) ? facing : undefined);
+      ordered.push({ kind: placing, gx, gy, facing, until: performance.now() + ORDER_WAIT_MS });
     }
     if (placing === "subcore") cancelModes(); // that was the only one
   });
@@ -1361,7 +1394,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         // reticle, not a steering input; freeze the ship by pointing input
         // at its own current location (inside the input deadzone → zero
         // desired velocity).
-        const target = placing || recycling || upgrading
+        const target = placing || recycling || upgrading || turning
           ? local.prediction.position
           : steerTarget(local, input, renderer);
         const stepped = local.step(dt, target, serverNow);
@@ -1381,7 +1414,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         renderer.camera.setTarget(local.prediction.position.x, local.prediction.position.y);
       }
     }
-    renderer.camera.setCloseUp(isTouch && (placing !== null || recycling || upgrading));
+    renderer.camera.setCloseUp(isTouch && (placing !== null || recycling || upgrading || turning));
     renderer.camera.apply();
     sfx.setListener(renderer.camera.x, renderer.camera.y, renderer.app.screen.width);
 
@@ -1484,21 +1517,22 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const target = upgradeTarget(kind, cell);
       if (target !== pressedOn) pressedOn = null;
       const run = drag?.cells ?? [];
-      const planned = run.map((c) => ({ ...c, kind }));
+      const planned = run.map((c) => ({ ...c, kind, facing }));
       const inRun = run.some((c) => c.gx === cell.gx && c.gy === cell.gy);
       const block = inRun ? null : blockAt(kind, cell, run);
-      const next = inRun || block !== null ? planned : [...planned, { ...cell, kind }];
+      const next = inRun || block !== null ? planned : [...planned, { ...cell, kind, facing }];
       placementGhost.showOpenCells(true);
       placementGhost.showPlan(planned, liveCores(withBuilt(own, next)), dependents(own, cell));
       placementGhost.showFields(gunFields(own, next));
-      const blind = isGun(MODULE_KIND_META[kind]) && openShare({ ...cell, kind }, withBuilt(own, next)) < BLIND_BELOW;
+      const blind = isGun(MODULE_KIND_META[kind]) && openShare({ ...cell, kind, facing }, withBuilt(own, next)) < BLIND_BELOW;
+      placementGhost.showFacing(isFixedGun(kind) && !target ? facing : null);
       const count = run.length > 1 ? `${run.length} for ${run.length * costOf(kind)}` : "";
       const swaps = next.filter((c) => isHullAt(kind, c)).length;
       const swapNote = swaps ? `Replaces hull, −${swaps * MODULE_KIND_META.hull!.supplyContribution} supply` : "";
       const total = [count, swapNote, block ? "" : coverNote(own, next), block ? "" : speedNote(own, next)].filter(Boolean).join(" · ");
       placementGhost.setNote(
         block === null || run.length > 1,
-        block && run.length <= 1 ? PLACE_BLOCK_TEXT[block] : blind ? "Your ship blocks its shots" : total,
+        block && run.length <= 1 ? PLACE_BLOCK_TEXT[block] : blind ? (isFixedGun(kind) ? `Your ship blocks its shots${isTouch ? "" : ", V turns it"}` : "Armor or guns block its shots") : total,
       );
       if (target && run.length === 0) {
         const offer = upgradeOffer(target, local.credits);
@@ -1548,23 +1582,40 @@ export function startGame({ renderer, input, net }: GameDeps) {
         }
       }
     }
+    if (turning && local) {
+      const own = hulls.of(net.sessionId);
+      const cursor = cursorTarget(local, input, renderer);
+      const cell = worldToCell(local.pose, cursor.x, cursor.y);
+      const target = own.find((m) => m.gx === cell.gx && m.gy === cell.gy && isFixedGun(m.kind));
+      placementGhost.container.visible = target !== undefined;
+      if (target) {
+        placementGhost.update(local.pose, own, cell);
+        placementGhost.showOpenCells(false);
+        placementGhost.showPlan([], [], []);
+        placementGhost.showFields(gunFields(own, [], target));
+        const blind = openShare(target, own) < BLIND_BELOW;
+        placementGhost.setNote(!blind, blind ? "Your ship blocks its shots" : `Fires ${FACING_NAMES[target.facing] ?? "ahead"}`, true);
+      }
+    }
+    if (!(placing && isFixedGun(placing))) placementGhost.showFacing(null);
     placementGhost.showCore(coreField);
     placementGhost.tick(dt);
     if (upgrading && !local?.hasCore) upgrading = false;
-    input.releaseClicks = placing !== null || recycling || upgrading;
-    hud.inMode = placing !== null || recycling || upgrading;
+    input.releaseClicks = placing !== null || recycling || upgrading || turning;
+    hud.inMode = placing !== null || recycling || upgrading || turning;
+    hud.canTurn = turning || (placing !== null && isFixedGun(placing)) || hulls.of(net.sessionId).some((m) => isFixedGun(m.kind));
     hud.coreMode = upgrading ? "upgrade" : placing === "subcore" ? coreType : null;
 
     for (const s of unfinished) s.tickConstruction(serverNow);
 
     // Recycle-mode visuals: pulse owned modules to make them obvious targets.
     // Pulse uses a sin wave so it's a soft strobe rather than a hard flash.
-    if (recycling || upgrading) {
+    if (recycling || upgrading || turning) {
       // The few cores to pick from have to stand out from the rest of the ship.
-      const pulse = upgrading ? 0.88 + 0.12 * Math.sin(now / 140) : 0.55 + 0.35 * Math.sin(now / 140);
+      const pulse = upgrading || turning ? 0.88 + 0.12 * Math.sin(now / 140) : 0.55 + 0.35 * Math.sin(now / 140);
       const own = hulls.of(net.sessionId);
       for (const s of modules.values()) {
-        const able = s.ownerId === net.sessionId && (upgrading ? canUpgrade(s) : !holdsOthers(s, own));
+        const able = s.ownerId === net.sessionId && (upgrading ? canUpgrade(s) : turning ? isFixedGun(s.kind) : !holdsOthers(s, own));
         s.view.container.alpha = able ? pulse : 0.35;
       }
     } else {
@@ -1577,6 +1628,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
       ? isTouch
         ? "Recycle · tap a part"
         : "Recycle · [Click] a part · [Esc] done"
+      : turning
+        ? isTouch
+          ? "Turn · tap a cannon"
+          : "Turn · [Click] a cannon · [Esc] done"
       : placing === "subcore"
         ? `${CORE_TYPE_META[coreType].name} core · ${isTouch ? "tap a cell" : "[Click] a cell · [Esc] keep it for later"}`
         : upgrading
@@ -1584,7 +1639,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         : placing
         ? isTouch
           ? `${capitalized(moduleName(placing))} · ${raises ? "tap a cell to build, yours to upgrade" : "tap or drag to build"}`
-          : `${capitalized(moduleName(placing))} · [Click] or drag to build${raises ? ", click yours to upgrade" : ""} · [Esc] done`
+          : `${capitalized(moduleName(placing))} · [Click] or drag to build${raises ? ", click yours to upgrade" : ""}${isFixedGun(placing) ? " · [V] turn" : ""} · [Esc] done`
         : "";
 
     const owned: Record<string, number> = {};
@@ -1606,7 +1661,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     }
     hud.wreckPointer = local && local.hp > 0 ? pointToWreck(local.pose, serverNow) : null;
     hud.derelictPointer = local && local.hp > 0 ? pointToDerelict(local.pose) : null;
-    const busy = placing !== null || recycling || upgrading;
+    const busy = placing !== null || recycling || upgrading || turning;
     showTip(tips.next(local && local.hp > 0 && !busy ? pilotState(local, hulls.of(net.sessionId), owned, launched) : null, now));
     if (local && local.hp > 0) run.track(shipValue(hulls.of(net.sessionId), owned));
     pushLeaderboard(net);
@@ -2024,12 +2079,15 @@ const CRASH_HARDEST = 500;
 const BLIND_BELOW = 0.08;
 
 /** What each gun on the ship can hit, with `added` in place. */
-function gunFields(modules: readonly HullPart[], added: readonly HullPart[]) {
+function gunFields(modules: readonly HullPart[], added: readonly HullPart[], picked?: HullPart) {
   const hull = withBuilt(modules, added);
   return hull
     .filter((m) => isGun(MODULE_KIND_META[m.kind]))
-    .map((m) => ({ gx: m.gx, gy: m.gy, open: openField(m, hull), bright: added.includes(m) }));
+    .map((m) => ({ gx: m.gx, gy: m.gy, open: openField(m, hull), bright: added.includes(m) || m === picked }));
 }
+
+/** Where a cannon points, by its facing. */
+const FACING_NAMES = ["ahead", "to the right", "behind you", "to the left"];
 
 /** Told how to take the derelict apart this far from its ends. */
 const NEAR_DERELICT = 350;

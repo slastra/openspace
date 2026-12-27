@@ -38,7 +38,10 @@ import {
   UNDER_FIRE_TICKS,
   type Shadow,
   decayKick,
+  FACINGS,
   firstCellHit,
+  gunHeading,
+  isFixedGun,
   isShadowed,
   kickedVelocity,
   shadowsOn,
@@ -132,14 +135,14 @@ const BARE_HULL: Hull = { modules: [], weight: LIMP_WEIGHT, radius: PLAYER_CONTA
 
 /** What the rest of its ship casts on each gun, kept until the hull changes. */
 const shadowCache = new WeakMap<Module, { hull: string; shadows: Shadow[] }>();
-/** Which cells a hull fills, worked out once per rebuild. */
+/** What fills which cell of a hull, worked out once per rebuild. */
 const layouts = new WeakMap<Hull, string>();
 
 function gunShadows(gun: Module, hull: Hull): Shadow[] {
   let layout = layouts.get(hull);
   if (layout === undefined) {
     layout = "";
-    for (const m of hull.modules) if (m.hp > 0) layout += `${m.gx},${m.gy} `;
+    for (const m of hull.modules) if (m.hp > 0) layout += `${m.kind}${m.gx},${m.gy} `;
     layouts.set(hull, layout);
   }
   const kept = shadowCache.get(gun);
@@ -1032,6 +1035,22 @@ export function upgradeModule(state: ArenaState, id: string, moduleId: string): 
   return true;
 }
 
+/** Point one of `id`'s cannons to another side of the ship. It has to load
+ *  again after, so turning it in a fight costs a shot. */
+export function turnGun(state: ArenaState, ctx: SimContext, id: string, moduleId: string, facing: number): boolean {
+  const ship = state.players.get(id);
+  const m = state.modules.get(moduleId);
+  if (!ship || ship.hp <= 0 || !m || m.ownerId !== id || m.hp <= 0) return false;
+  if (!isFixedGun(m.kind) || !isFacing(facing) || m.facing === facing) return false;
+  m.facing = facing;
+  ctx.moduleCooldownById.set(m.id, MODULE_KIND_META[m.kind]!.abilityCooldownSeconds ?? 0);
+  return true;
+}
+
+export function isFacing(value: number | undefined): value is number {
+  return Number.isInteger(value) && value! >= 0 && value! < FACINGS;
+}
+
 function completeModule(state: ArenaState, s: Module) {
   s.completesAt = 0;
   const meta = MODULE_KIND_META[s.kind];
@@ -1148,7 +1167,7 @@ function burst(at: Unit, radius: number, amount: number, attackerId: string, sta
 }
 
 /** What a gun fixed to the hull should shoot at: the nearest enemy inside its
- *  arc off the bow with none of the hull in the way, ships before drones. */
+ *  arc to the side it faces with none of the hull in the way, ships before drones. */
 function targetAhead(
   state: ArenaState,
   ctx: SimContext,
@@ -1173,7 +1192,7 @@ function targetAhead(
     const { x, y } = leadPoint(gun, c, shellSpeed, state);
     const angle = Math.atan2(y - gun.y, x - gun.x);
     const offBow = shortestAngleDelta(ship.rotation, angle);
-    if (Math.abs(offBow) > arc || isShadowed(shadows, offBow)) return;
+    if (Math.abs(shortestAngleDelta(gunHeading(gun), offBow)) > arc || isShadowed(shadows, offBow)) return;
     // The derelict comes last even when ordered: it doesn't shoot back.
     const score = isDerelict(teamOf(c)) ? d + range * 3 : d + (team ? 0 : range) - (teamOf(c) === orderedTeam ? range * 2 : 0);
     if (score >= bestScore) return;

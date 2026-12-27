@@ -65,6 +65,8 @@ export interface HullPart extends HullCell {
   kind: string;
   /** A sub core reaches farther with each. */
   level?: number;
+  /** Which way a cannon points (gunHeading). */
+  facing?: number;
 }
 
 /** A core that holds modules around it, out to `reach` cells. */

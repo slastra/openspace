@@ -36,6 +36,8 @@ import {
   looseModules,
   hullReaches,
   RecycleModuleMessage,
+  TurnGunMessage,
+  isFixedGun,
   UpgradeModuleMessage,
   UpgradeCoreMessage,
   isInert,
@@ -92,6 +94,8 @@ import {
   removeModule,
   upgradeCore,
   upgradeModule,
+  turnGun,
+  isFacing,
   setModuleLevel,
   useCore,
   simulateTick,
@@ -298,6 +302,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       if (replaced) removeModule(this.state, replaced, this.bodyRefs, this.physics, this.simCtx);
       // Supply is added when construction finishes (advanceConstruction).
       const module = this.spawnModule(player, kind, gx, gy);
+      if (module && isFixedGun(kind) && isFacing(payload.facing)) module.facing = payload.facing;
       // It starts out as sound as what it replaces, not as a weak spot.
       if (module && replaced) module.hp = Math.min(module.maxHp, Math.max(module.hp, replaced.hp));
       if (module && meta.captured && isCoreType(payload.core)) {
@@ -314,6 +319,11 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.onMessage<UpgradeModuleMessage>("upgrade-module", (client, payload) => {
       if (!payload || typeof payload.id !== "string") return;
       upgradeModule(this.state, client.sessionId, payload.id);
+    });
+
+    this.onMessage<TurnGunMessage>("turn-gun", (client, payload) => {
+      if (!payload || typeof payload.id !== "string") return;
+      turnGun(this.state, this.simCtx, client.sessionId, payload.id, payload.facing);
     });
 
     this.onMessage<RecycleModuleMessage>("recycle-module", (client, payload) => {

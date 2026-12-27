@@ -18,6 +18,7 @@ rendering, Colyseus state sync, Svelte 5 HUD.
 | **Space** (hold) | Charge a space jump toward the cursor and call your drones in. Release to jump |
 | **A / S / D / F / G / H** | Buy a rammer / miner / gunner / laser / repair / shielder drone |
 | **Q / W / E / R / T / Y / U / O** | Toggle hull / armor / turret / bay / medbay / engine / cannon / shield generator placement (click a cell next to your ship, or drag across several; anything but hull also goes straight onto a hull piece and replaces it) |
+| **V** | Turn a cannon: the one you are placing, or click those you have |
 | **X** | Recycle mode: click a module for a partial refund (full refund while it's still being built) |
 | **J / K** | Join the pilot who asks to team up, or decline |
 | **Esc** or **Right-click tap** | Cancel placement / recycle mode |
@@ -71,8 +72,8 @@ near an asteroid, and spend what they bring in on modules and drones.
   placement note shows what a module does to your speed.
 - **Every part has its own weight.** Hull 1, engine 2, turret 3, armor 4,
   shield 5, medbay 6, bay 7, cannon 8, and a placed core 15.
-- **Cannons are aimed by flying.** They only fire at what the bow points
-  at, but outrange everything a ship can carry.
+- **Cannons are aimed by flying.** They only fire straight out from the side
+  they face, but outrange everything a ship can carry.
 - **Fly together.** Ask another pilot with the button beside their name in the
   pilot list; up to three ships make an alliance. Allies can't hurt each other,
   repair drones, medbays and shielder drones look after them too (each pilot pays
@@ -93,9 +94,12 @@ near an asteroid, and spend what they bring in on modules and drones.
   over the debris. It stays until somebody breaks that core, and only then does
   another drift in. A pirate usually takes some of it too, but
   leaves the better part.
-- **Guns can't shoot through your own ship**, except over a shield generator. Mount turrets on the outside and
-  keep the cells ahead of a cannon clear. Placing one shows what it can hit.
+- **Turrets fire over your own ship**, but not over armor or other guns. Wall one
+  in and it is safe but blind on that side. Placing one shows what it can hit.
   Turret shots burst among drones, so a few turrets can thin out a swarm.
+- **Cannons need a clear path**, past everything but a shield generator. They can
+  face any side of the ship: press V while placing one, or V and click one you have.
+  Turning it makes it load again.
 - **Ramming works.** Damage goes by speed, and the lighter ship takes more of
   it. An armored bow takes half and hits harder. Scraping past is harmless.
 - **Sections break off.** Destroy a connector and everything beyond it

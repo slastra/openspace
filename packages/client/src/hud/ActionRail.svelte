@@ -36,14 +36,16 @@
 
 <!--
   The three things a pilot does besides steering and building: jump, recycle
-  and emote (plus cancel while placing or recycling). One set of actions,
+  and emote (plus turn with a cannon aboard, and cancel while in a mode). One set of actions,
   two shapes: thumb buttons at the right edge on a touch screen, and cells that
   show their keys at the left end of the bottom bar with a keyboard.
 -->
-{#snippet icon(name: "cancel" | "jump" | "recycle" | "emote")}
+{#snippet icon(name: "cancel" | "turn" | "jump" | "recycle" | "emote")}
   <svg viewBox="0 0 24 24" aria-hidden="true">
     {#if name === "cancel"}
       <path d="M6 6l12 12M18 6L6 18" />
+    {:else if name === "turn"}
+      <path d={ICONS.Turn!.paths[0]} />
     {:else if name === "jump"}
       <path d={ICONS.Jump!.paths[0]} />
     {:else if name === "recycle"}
@@ -59,6 +61,12 @@
     <button type="button" class="act cancel" onpointerdown={tap("Escape")} aria-label="Cancel">
       {#if isTouch}{@render icon("cancel")}{:else}<Key k="Esc" />{/if}
       <span class="name">Cancel</span>
+    </button>
+  {/if}
+  {#if hud.canTurn}
+    <button type="button" class="act extra" onpointerdown={tap("KeyV")} aria-label="Turn a cannon">
+      {#if isTouch}{@render icon("turn")}{:else}<Key k="V" />{/if}
+      <span class="name">Turn</span>
     </button>
   {/if}
   <button type="button" class="act" onpointerdown={openEmotes} aria-label="Emote (hold the right mouse button and drag)">
@@ -142,7 +150,7 @@
     color: var(--danger);
   }
 
-  /* Keyboard and mouse: three cells at the end of the bar. Cancel comes on
+  /* Keyboard and mouse: three cells at the end of the bar. Cancel and Turn come on
    * top of them, so the others stay where they were. */
   .keys {
     left: 0;
@@ -159,7 +167,7 @@
     font-size: 11px;
     border-top-width: 1px;
   }
-  .keys .act.cancel {
+  .keys .act:is(.cancel, .extra) {
     background: var(--bg);
     margin-right: -1px;
     border-right-width: 1px;
@@ -208,7 +216,7 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
-  .thumb .jump .name {
+  .thumb :is(.jump, .extra) .name {
     display: block;
   }
   .thumb svg {
