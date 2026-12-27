@@ -16,6 +16,7 @@ export type SfxName =
   | "laser"
   | "gun"
   | "cannon"
+  | "saw"
   | "hit"
   | "shield"
   | "explode"
@@ -76,6 +77,7 @@ const RULES: Record<SfxName, { gap: number; gain: number; stray?: number }> = {
   laser: { gap: 45, gain: 0.24, stray: 0.07 },
   gun: { gap: 40, gain: 0.17, stray: 0.09 },
   cannon: { gap: 80, gain: 0.42, stray: 0.05 },
+  saw: { gap: 110, gain: 0.3, stray: 0.1 },
   hit: { gap: 35, gain: 0.2, stray: 0.12 },
   shield: { gap: 70, gain: 0.24, stray: 0.08 },
   explode: { gap: 60, gain: 0.38, stray: 0.1 },

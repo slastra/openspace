@@ -10,7 +10,7 @@ packages/shared/      cross-process source of truth
   constants.ts        world dims, tick rate, gameplay tunables
   kinds.ts            UNIT_KIND_META — rammer / miner / gunner / laser / repair / shielder
   cores.ts            the four core types, their levels and bonuses
-  modules.ts          MODULE_KIND_META: hull / armor / turret / bay / medbay / shield / engine / cannon / subcore, recycle and salvage math
+  modules.ts          MODULE_KIND_META: hull / armor / turret / bay / medbay / shield / engine / cannon / saw / subcore, recycle and salvage math
   hull.ts             hull grid: cell transforms, placement, break-off, line of fire, push-out, does-it-fit
   combat.ts           Combatant union; type guards; targeting helpers
   formation.ts        sunflower-disc formation slot layout
@@ -181,7 +181,10 @@ with the hull.
 - **Field of fire** (`shared/src/firing.ts`): armor and other guns (`tall`) block a
   turret, everything else is fired over. A cannon is blocked by every part but a
   shield generator. It fires to the side in `Module.facing`, set when it is built or
-  later with `turn-gun`, which starts its cooldown over.
+  later with `turn-gun`, which starts its cooldown over. A saw (`bladeReach`) faces a
+  side the same way but fires nothing: `runSaw` hurts the nearest enemy part and every
+  enemy drone within its blade, a circle `SAW_OFFSET` out from its cell, and only the
+  cell in front of it can be in its way.
 - **Bounty** (`server/src/bounty.ts`): a `wanted` event goes to everyone when it
   starts, every `BOUNTY_REPORT_TICKS` while it stands, and when it ends. `pirates.ts`
   sends one hunter at a time (`pickHunter`).

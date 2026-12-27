@@ -6,7 +6,8 @@ import { shortestAngleDelta } from "./math.js";
  * Field of fire. What a gun can't fire past on its own ship casts a shadow on
  * it. A turret stands high, so only armor and other guns do (`tall`). A cannon
  * lies in the deck, so every other cell does, the core included, but for a
- * shield generator (`firedOver`). Angles are in the hull's frame, 0 being the
+ * shield generator (`firedOver`). A saw counts as a gun fixed to the hull
+ * with a narrow field: what is in front of it leaves its blade no room. Angles are in the hull's frame, 0 being the
  * bow, so a field only changes when the hull does.
  */
 export interface Shadow {
@@ -23,9 +24,15 @@ type Cell = HullCell & { kind?: string };
 /** A gun on a hull. */
 type Gun = HullCell & { kind: string; facing?: number };
 
-/** Whether a gun of this kind is fixed to the hull, and can be turned by hand. */
+/** Whether a gun of this kind is fixed to the hull, and can be turned by hand.
+ *  Cannons and saws. */
 export function isFixedGun(kind: string): boolean {
   return MODULE_KIND_META[kind]?.fireArc !== undefined;
+}
+
+/** Whether this kind cuts with a blade instead of firing. */
+export function isSaw(kind: string): boolean {
+  return MODULE_KIND_META[kind]?.bladeReach !== undefined;
 }
 
 /** Sides of the ship a fixed gun can face. */
@@ -38,17 +45,20 @@ export function gunHeading(gun: { facing?: number }): number {
 
 function blocks(gun: string, part: string | undefined): boolean {
   const meta = part ? MODULE_KIND_META[part] : undefined;
-  if (!meta) return true;
+  // A blade needs the room itself, whatever is there.
+  if (!meta || isSaw(gun)) return true;
   return isFixedGun(gun) ? !meta.firedOver : meta.tall === true;
 }
 
 /** The shadows the rest of a hull casts on a gun at (gx, gy). */
 export function shadowsOn(gun: Gun, modules: Iterable<Cell>): Shadow[] {
   const out: Shadow[] = [];
+  // A blade only reaches the next cell, so nothing farther is in its way.
+  const reach = isSaw(gun.kind) ? 1 : Infinity;
   const cast = (gx: number, gy: number) => {
     const dx = gx - gun.gx;
     const dy = gy - gun.gy;
-    if (dx === 0 && dy === 0) return;
+    if ((dx === 0 && dy === 0) || Math.max(Math.abs(dx), Math.abs(dy)) > reach) return;
     const angle = Math.atan2(dy, dx);
     let lo = 0;
     let hi = 0;

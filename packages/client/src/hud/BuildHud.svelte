@@ -21,6 +21,7 @@
     { kind: "engine", label: "Engine", hotkey: "Y" },
     { kind: "cannon", label: "Cannon", hotkey: "U" },
     { kind: "shield", label: "Shield", hotkey: "O" },
+    { kind: "saw", label: "Saw", hotkey: "P" },
   ];
   const UNIT_CARDS = [
     { kind: "rammer", label: "Rammer", hotkey: "A" },

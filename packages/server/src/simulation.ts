@@ -42,6 +42,7 @@ import {
   FACINGS,
   firstCellHit,
   gunHeading,
+  SAW_OFFSET,
   isFixedGun,
   isShadowed,
   kickedVelocity,
@@ -1087,6 +1088,13 @@ function runModuleAbilities(state: ArenaState, ctx: SimContext) {
     const dmg = (meta.abilityDamage ?? 0) * modulePower(s);
     const range = meta.abilityRange ?? 0;
     const cd = (meta.abilityCooldownSeconds ?? 0) / (1 + coreBonus(hullOf(ctx, s.ownerId).modules, "fury", s));
+    if (meta.bladeReach) {
+      if (cooldown <= 0 && dmg > 0 && runSaw(state, ctx, s, meta.bladeReach, dmg)) {
+        ctx.moduleCooldownById.set(s.id, cd);
+        s.fireCount = (s.fireCount + 1) & 0xffff;
+      }
+      continue;
+    }
     if (dmg <= 0 || range <= 0 || cd <= 0) continue;
     if (meta.shellSpeed) {
       if (cooldown > 0) continue;
@@ -1161,6 +1169,34 @@ function runModuleAbilities(state: ArenaState, ctx: SimContext) {
     ctx.moduleCooldownById.set(s.id, cd);
     s.fireCount = (s.fireCount + 1) & 0xffff;
   }
+}
+
+/** One bite of a saw: the enemy part nearest the middle of its blade, and every
+ *  enemy drone in it. Nothing while its own ship is in the blade's way. True
+ *  when it cut something. */
+function runSaw(state: ArenaState, ctx: SimContext, saw: Module, reach: number, amount: number): boolean {
+  const ship = state.players.get(saw.ownerId);
+  if (!ship) return false;
+  const heading = gunHeading(saw);
+  if (isShadowed(gunShadows(saw, hullOf(ctx, ship.id)), heading)) return false;
+  const x = saw.x + Math.cos(ship.rotation + heading) * SAW_OFFSET;
+  const y = saw.y + Math.sin(ship.rotation + heading) * SAW_OFFSET;
+  const bite: { part: Combatant | null; distance: number } = { part: null, distance: Infinity };
+  let cut = false;
+  ctx.grids.combatants.forEachOtherTeamInRadius(saw.ownerId, x, y, reach + MODULE_RADIUS, (c) => {
+    if (c.hp <= 0 || isInert(c) || !mayAttack(state, saw.ownerId, teamOf(c))) return;
+    const d = Math.hypot(c.x - x, c.y - y);
+    if (d >= reach + contactRadiusOf(c)) return;
+    if (isUnit(c)) {
+      damage(c, amount, saw.ownerId, ctx, state);
+      cut = true;
+    } else if (d < bite.distance) {
+      bite.distance = d;
+      bite.part = c;
+    }
+  });
+  if (bite.part) damage(bite.part, amount, saw.ownerId, ctx, state);
+  return cut || bite.part !== null;
 }
 
 /** A turret's shot goes off among drones: those close to the one it hit are

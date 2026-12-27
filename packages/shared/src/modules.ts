@@ -48,6 +48,9 @@ export interface ModuleKindMeta {
   shellSpeed?: number;
   /** Half-angle (radians) off the bow a fixed gun can still hit. */
   fireArc?: number;
+  /** Set on a saw: the radius of its blade, which sticks out of the side of
+   *  the ship it faces and cuts what it touches instead of firing. */
+  bladeReach?: number;
   /** Cap on this kind per ship. Omitted = as many as fit. */
   maxPerPlayer?: number;
   /** HP/sec restored to every friendly Combatant in `healRange`. Stacks with
@@ -116,6 +119,27 @@ export const CANNON: ModuleKindMeta = {
   abilityCooldownSeconds: 1.8,
   shellSpeed: 760,
   fireArc: 0.3,
+};
+
+/** How far out from the middle of its cell a saw's blade turns. */
+export const SAW_OFFSET = 24;
+
+/** Saw: a blade out of the side of the ship it faces (`Module.facing`), turned
+ *  like a cannon. It cuts the enemy part it touches and every drone that flies
+ *  into it, three times as fast as a turret shoots (60 DPS), but the pilot has
+ *  to bring it there. The cell in front of it has to be empty. */
+export const SAW: ModuleKindMeta = {
+  upgradable: true,
+  cost: 16,
+  hp: 140,
+  weight: 4.5,
+  supplyContribution: 0,
+  buildSeconds: 10,
+  killBounty: 16,
+  abilityDamage: 12,
+  abilityCooldownSeconds: 0.2,
+  fireArc: 0.3,
+  bladeReach: 18,
 };
 
 /** Engine: a ship limps along without one, and a bigger one needs more to
@@ -202,6 +226,7 @@ export const MODULE_KIND_META: Record<string, ModuleKindMeta> = {
   shield: SHIELD,
   engine: ENGINE,
   cannon: CANNON,
+  saw: SAW,
   subcore: SUB_CORE,
 };
 

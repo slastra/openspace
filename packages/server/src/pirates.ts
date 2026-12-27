@@ -27,6 +27,8 @@ import {
   hullDragFactor,
   hullRadius,
   isGun,
+  isFixedGun,
+  isSaw,
   isPilot,
   isPirate,
   jumpRange,
@@ -95,7 +97,7 @@ interface Style {
 const STYLES: Style[] = [
   { modules: ["armor", "turret", "engine", "armor", "turret", "medbay"], drones: ["repair"], hullShare: 0.9, tactic: "orbit", range: 300, handicap: 0.9 },
   { modules: ["bay", "hull", "hull", "armor", "hull", "hull", "engine"], drones: ["gunner", "laser", "gunner", "shielder"], hullShare: 0.5, tactic: "orbit", range: 480 },
-  { modules: ["armor", "hull", "hull", "engine", "armor", "hull", "bay"], drones: ["rammer", "rammer", "rammer", "gunner"], hullShare: 0.65, tactic: "ram", range: 130 },
+  { modules: ["armor", "saw", "hull", "engine", "armor", "hull", "bay"], drones: ["rammer", "rammer", "rammer", "gunner"], hullShare: 0.65, tactic: "ram", range: 130 },
   { modules: ["armor", "cannon", "armor", "engine", "armor"], drones: ["gunner", "repair"], hullShare: 0.85, tactic: "runs", range: 380 },
 ];
 
@@ -333,7 +335,7 @@ const SUB_CORE_AFTER = 14;
 /** Share of the other modules that go on before the guns. */
 const GUNS_AFTER = 0.7;
 /** Share of its field a gun must have open to be worth its place. */
-const GUN_NEEDS_CLEAR: Record<string, number> = { turret: 0.24, cannon: 0.5 };
+const GUN_NEEDS_CLEAR: Record<string, number> = { turret: 0.24, cannon: 0.5, saw: 0.9 };
 
 /** What a sub core counts for in a pirate's budget: theirs is a plain one. */
 export const SUB_CORE_BUDGET = 30;
@@ -411,7 +413,7 @@ export interface Design {
 function bestCell(kind: string, modules: Design["modules"]): { gx: number; gy: number } | null {
   const cores = liveCores(modules);
   const gun = isGun(MODULE_KIND_META[kind]);
-  const bow = kind === "armor" || kind === "cannon" ? 1 : kind === "bay" || kind === "engine" ? -1 : 0;
+  const bow = isSaw(kind) ? 2.5 : kind === "armor" || kind === "cannon" ? 1 : kind === "bay" || kind === "engine" ? -1 : 0;
   let best: { gx: number; gy: number } | null = null;
   let bestScore = Infinity;
   for (const c of openCells(modules)) {
@@ -427,13 +429,15 @@ function bestCell(kind: string, modules: Design["modules"]): { gx: number; gy: n
           bow * c.gx * 0.55;
     if (c.gy !== 0 && modules.some((m) => m.kind === kind && m.gx === c.gx && m.gy === -c.gy)) score -= 1.5;
     if (gun) {
-      score += (1 - openShare({ ...c, kind }, modules)) * (kind === "cannon" ? 12 : 8);
+      score += (1 - openShare({ ...c, kind }, modules)) * (isFixedGun(kind) ? 12 : 8);
     }
     // Nor in the way of a gun that is already there.
     for (const m of modules) {
       const ahead = c.gx - m.gx;
       const aside = Math.abs(c.gy - m.gy);
       if (m.kind === "cannon" && ahead > 0 && aside <= ahead * 0.3 + 0.7) score += 12;
+      // A saw has to be what touches the prey first.
+      else if (m.kind === "saw" && ahead >= 1 && aside <= 1) score += aside === 0 ? 20 : 6;
       else if (m.kind === "turret" && Math.max(Math.abs(ahead), aside) === 1) score += ahead === 0 || aside === 0 ? 3 : 1.5;
     }
     if (score < bestScore) {

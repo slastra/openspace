@@ -64,7 +64,7 @@
     </button>
   {/if}
   {#if hud.canTurn}
-    <button type="button" class="act extra" onpointerdown={tap("KeyV")} aria-label="Turn a cannon">
+    <button type="button" class="act extra" onpointerdown={tap("KeyV")} aria-label="Turn a cannon or saw">
       {#if isTouch}{@render icon("turn")}{:else}<Key k="V" />{/if}
       <span class="name">Turn</span>
     </button>

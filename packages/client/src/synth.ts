@@ -66,6 +66,11 @@ export const RECIPES: Partial<Record<SfxName, Recipe>> = {
     tone(c, o, t, "sine", 190, 45, 0.22, 1);
     burst(c, o, n, t, "lowpass", 1800, 200, 0.16, 0.7);
   },
+  // A blade biting into metal: a shriek over a buzz.
+  saw: (c, o, n, t) => {
+    burst(c, o, n, t, "bandpass", 5200, 2600, 0.14, 0.7);
+    tone(c, o, t, "sawtooth", 420, 330, 0.14, 0.35);
+  },
   hit: (c, o, n, t) => burst(c, o, n, t, "bandpass", 2400, 900, 0.05),
   explode: (c, o, n, t) => {
     burst(c, o, n, t, "lowpass", 2200, 180, 0.35);

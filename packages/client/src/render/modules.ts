@@ -1,8 +1,8 @@
 import { Container, Graphics, Sprite, Text } from "pixi.js";
-import { gunHeading, isCoreType, shortestAngleDelta, HullCell, HullCore, HullPart, HullPose, MODULE_CELL, openCells } from "@openspace/shared";
+import { gunHeading, isCoreType, shortestAngleDelta, HullCell, HullCore, HullPart, HullPose, MODULE_CELL, SAW_OFFSET, openCells } from "@openspace/shared";
 import { lighten, parseHexColor, shieldTint } from "./colors.js";
 import { bakedSprite, showBaked } from "./bake.js";
-import { drawDamage, BARRELS, drawModuleBody } from "./module-art.js";
+import { drawDamage, BARRELS, BLADES, drawModuleBody } from "./module-art.js";
 import { CANVAS_FONT, CORE_COLOR, INK, VAGUE, meterColor } from "./palette.js";
 
 export interface ModuleView {
@@ -49,6 +49,11 @@ const DAMAGE_VARIANTS = 4;
 const RECOIL = 4;
 const RECOIL_PER_SECOND = 7;
 const DROPS_PER_SECOND = 5.5;
+/** Radians a second a saw's blade turns: by itself, on top of that while it
+ *  cuts, and how soon it is back to idling. */
+const BLADE_IDLE = 5;
+const BLADE_CUTTING = 30;
+const BLADE_SLOWS_PER_SECOND = 3;
 /** How fast a cannon swings around to another side. */
 const TURNS_PER_SECOND = 14;
 
@@ -62,13 +67,22 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
   container.addChild(body, upright);
   const deck = new Sprite();
   const drawBarrel = BARRELS[kind];
-  const barrel = drawBarrel ? new Sprite() : null;
+  const barrelArt = drawBarrel ? new Sprite() : null;
+  // A saw's blade turns at the end of its arm, so the two go in one holder.
+  const drawBlade = BLADES[kind];
+  const blade = drawBlade ? new Sprite() : null;
+  const barrel: Container | null = barrelArt && blade ? new Container() : barrelArt;
+  if (barrelArt && blade && barrel) {
+    blade.x = SAW_OFFSET;
+    barrel.addChild(barrelArt, blade);
+  }
   let built = 0;
   const build = (level: number) => {
     if (level === built) return;
     built = level;
     showBaked(deck, `${kind}|${color}|${level}`, () => drawModuleBody(kind, tint, level));
-    if (barrel && drawBarrel) showBaked(barrel, `barrel|${kind}|${color}|${level}`, () => drawBarrel(tint, level));
+    if (barrelArt && drawBarrel) showBaked(barrelArt, `barrel|${kind}|${color}|${level}`, () => drawBarrel(tint, level));
+    if (blade && drawBlade) showBaked(blade, `blade|${kind}|${color}|${level}`, () => drawBlade(tint, level));
   };
   build(opts.level ?? 1);
   body.addChild(deck);
@@ -110,6 +124,7 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
   const pointBarrel = () => {
     if (!barrel) return;
     barrel.rotation = kind === "turret" ? aim - hullRotation : heading;
+    if (blade) return;
     barrel.position.set(-Math.cos(barrel.rotation) * kick * RECOIL, -Math.sin(barrel.rotation) * kick * RECOIL);
   };
   const setFacing = (quarters: number, atOnce = false) => {
@@ -161,6 +176,12 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
         heading = Math.abs(left) < 0.01 ? headingGoal : heading + left * Math.min(1, dt * TURNS_PER_SECOND);
         deck.rotation = heading;
         pointBarrel();
+      }
+      if (blade) {
+        // It idles, and races for a moment each time it bites.
+        if (!building) blade.rotation += dt * (BLADE_IDLE + BLADE_CUTTING * kick);
+        kick = Math.max(0, kick - dt * BLADE_SLOWS_PER_SECOND);
+        return;
       }
       if (kick <= 0) return;
       kick = Math.max(0, kick - dt * RECOIL_PER_SECOND);
@@ -291,6 +312,8 @@ export interface GunField {
   open: [from: number, to: number][];
   /** The one being placed, rather than one already on the ship. */
   bright: boolean;
+  /** A saw: where its blade is and how big, in place of a field. */
+  blade?: { heading: number; reach: number };
 }
 
 /** Drawn size of a field: enough to read its shape, not its real range. */
@@ -436,6 +459,15 @@ export function createPlacementGhost(): {
       for (const gun of guns) {
         const x = gun.gx * SIZE;
         const y = gun.gy * SIZE;
+        if (gun.blade) {
+          // A saw: what it reaches is the blade and no more.
+          if (gun.open.length === 0) continue;
+          const to = gun.blade.heading;
+          fields
+            .circle(x + Math.cos(to) * SAW_OFFSET, y + Math.sin(to) * SAW_OFFSET, gun.blade.reach)
+            .fill({ color: INK.warn, alpha: gun.bright ? 0.22 : 0.07 });
+          continue;
+        }
         for (const [from, to] of gun.open) {
           fields.moveTo(x, y).arc(x, y, FIELD_RADIUS, from, to).lineTo(x, y);
         }

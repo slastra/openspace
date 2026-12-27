@@ -47,6 +47,9 @@ import {
   jumpCooldownTicks,
   isGun,
   isFixedGun,
+  isSaw,
+  gunHeading,
+  SAW_OFFSET,
   FACINGS,
   type AllyNewsEvent,
   type CoreBlastEvent,
@@ -310,6 +313,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     ["KeyY", "engine"],
     ["KeyU", "cannon"],
     ["KeyO", "shield"],
+    ["KeyP", "saw"],
   ];
   const refuse = (text: string) => {
     hud.pushFeedEntry({ kind: "notice", text });
@@ -378,7 +382,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     const again = turning;
     cancelModes();
     if (again) return;
-    if (!hulls.of(net.sessionId).some((m) => isFixedGun(m.kind))) return refuse("No cannon to turn. Turrets aim by themselves.");
+    if (!hulls.of(net.sessionId).some((m) => isFixedGun(m.kind))) return refuse("No cannon or saw to turn. Turrets aim by themselves.");
     turning = true;
   });
   const cancelModes = () => {
@@ -901,7 +905,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       if (!local) return;
       const cell = worldToCell(local.pose, world.x, world.y);
       const target = hulls.of(net.sessionId).find((m) => m.gx === cell.gx && m.gy === cell.gy && isFixedGun(m.kind));
-      if (!target) return refuse("Pick one of your cannons.");
+      if (!target) return refuse("Pick one of your cannons or saws.");
       const next = (target.facing + 1) % FACINGS;
       net.turnGun(target.id, next);
       // At once, so quick clicks add up.
@@ -1231,6 +1235,13 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // module's current position to the target's rendered spot.
       if (snap.fireCount !== s.lastFireCount) {
         s.view.recoil();
+        if (isSaw(s.kind)) {
+          const owner = s.ownerId === net.sessionId ? local : remotes.get(s.ownerId);
+          const out = (owner?.pose.rotation ?? 0) + gunHeading(s);
+          const at = { x: s.worldX + Math.cos(out) * (SAW_OFFSET + 10), y: s.worldY + Math.sin(out) * (SAW_OFFSET + 10) };
+          fx.sparks(at.x, at.y, 5, VAGUE.amber, 210, out + Math.PI / 2, 0.9);
+          sfx.play("saw", at);
+        }
         if (s.kind === "cannon" && s.ownerId === net.sessionId) renderer.camera.shake(1.6 + 0.8 * modulePower(s));
       }
       if (snap.fireCount !== s.lastFireCount && snap.targetId) {
@@ -1588,7 +1599,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const total = [count, swapNote, block ? "" : coverNote(own, next), block ? "" : speedNote(own, next)].filter(Boolean).join(" · ");
       placementGhost.setNote(
         block === null || run.length > 1,
-        block && run.length <= 1 ? PLACE_BLOCK_TEXT[block] : blind ? (isFixedGun(kind) ? `Your ship blocks its shots${isTouch ? "" : ", V turns it"}` : "Armor or guns block its shots") : total,
+        block && run.length <= 1 ? PLACE_BLOCK_TEXT[block] : blind ? (isFixedGun(kind) ? `${blockedNote(kind)}${isTouch ? "" : ", V turns it"}` : "Armor or guns block its shots") : total,
       );
       if (target && run.length === 0) {
         const offer = upgradeOffer(target, local.credits);
@@ -1650,7 +1661,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         placementGhost.showPlan([], [], []);
         placementGhost.showFields(gunFields(own, [], target));
         const blind = openShare(target, own) < BLIND_BELOW;
-        placementGhost.setNote(!blind, blind ? "Your ship blocks its shots" : `Fires ${FACING_NAMES[target.facing] ?? "ahead"}`, true);
+        placementGhost.setNote(!blind, blind ? blockedNote(target.kind) : `${isSaw(target.kind) ? "Cuts" : "Fires"} ${FACING_NAMES[target.facing] ?? "ahead"}`, true);
       }
     }
     if (!(placing && isFixedGun(placing))) placementGhost.showFacing(null);
@@ -1686,8 +1697,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
         : "Recycle · [Click] a part or press a drone's key · [Esc] done"
       : turning
         ? isTouch
-          ? "Turn · tap a cannon"
-          : "Turn · [Click] a cannon · [Esc] done"
+          ? "Turn · tap a cannon or saw"
+          : "Turn · [Click] a cannon or saw · [Esc] done"
       : placing === "subcore"
         ? `${CORE_TYPE_META[coreType].name} core · ${isTouch ? "tap a cell" : "[Click] a cell · [Esc] keep it for later"}`
         : upgrading
@@ -1866,7 +1877,7 @@ function upgradeOffer(m: Module, credits: number): { ok: boolean; busy?: boolean
   if (price === null) return { ok: false, text: "Highest level" };
   if (credits < price) return { ok: false, text: `Level ${next} costs ${price} minerals` };
   const gain = modulePower({ kind: m.kind, level: next }) / modulePower(m);
-  const what = { turret: "damage", cannon: "damage", engine: "thrust", bay: "launches", medbay: "healing", shield: "shield", armor: "HP" }[m.kind] ?? "output";
+  const what = { turret: "damage", cannon: "damage", saw: "damage", engine: "thrust", bay: "launches", medbay: "healing", shield: "shield", armor: "HP" }[m.kind] ?? "output";
   return { ok: true, text: `Level ${next} for ${price} · +${Math.round((gain - 1) * 100)}% ${what}` };
 }
 
@@ -2139,7 +2150,16 @@ function gunFields(modules: readonly HullPart[], added: readonly HullPart[], pic
   const hull = withBuilt(modules, added);
   return hull
     .filter((m) => isGun(MODULE_KIND_META[m.kind]))
-    .map((m) => ({ gx: m.gx, gy: m.gy, open: openField(m, hull), bright: added.includes(m) || m === picked }));
+    .map((m) => {
+      const reach = MODULE_KIND_META[m.kind]?.bladeReach;
+      const blade = reach ? { heading: gunHeading(m), reach } : undefined;
+      return { gx: m.gx, gy: m.gy, open: openField(m, hull), bright: added.includes(m) || m === picked, blade };
+    });
+}
+
+/** What to say of a cannon or saw with its own ship in the way. */
+function blockedNote(kind: string): string {
+  return isSaw(kind) ? "Your ship is in its blade's way" : "Your ship blocks its shots";
 }
 
 /** Where a cannon points, by its facing. */

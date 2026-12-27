@@ -18,8 +18,8 @@ rendering, Colyseus state sync, Svelte 5 HUD.
 | **Space** (hold) | Charge a space jump toward the cursor and call your drones in. Release to jump |
 | **A / S / D / F / G / H** | Buy a rammer / miner / gunner / laser / repair / shielder drone |
 | **Shift + A / S / D / F / G / H** | Scrap one of those drones for up to half its cost, a grounded or hurt one first. Works without Shift in recycle mode. Captured ones pay nothing |
-| **Q / W / E / R / T / Y / U / O** | Toggle hull / armor / turret / bay / medbay / engine / cannon / shield generator placement (click a cell next to your ship, or drag across several; anything but hull also goes straight onto a hull piece and replaces it) |
-| **V** | Turn a cannon: the one you are placing, or click those you have |
+| **Q / W / E / R / T / Y / U / O / P** | Toggle hull / armor / turret / bay / medbay / engine / cannon / shield generator / saw placement (click a cell next to your ship, or drag across several; anything but hull also goes straight onto a hull piece and replaces it) |
+| **V** | Turn a cannon or saw: the one you are placing, or click those you have |
 | **X** | Recycle mode: click a module for a partial refund (full refund while it's still being built) |
 | **J / K** | Join the pilot who asks to team up, or decline |
 | **Esc** or **Right-click tap** | Cancel placement / recycle mode |
@@ -72,7 +72,7 @@ near an asteroid, and spend what they bring in on modules and drones.
   pushes less. With none left you limp at a quarter speed and can't jump. The
   placement note shows what a module does to your speed.
 - **Every part has its own weight.** Hull 1, engine 2, turret 3, armor 4,
-  shield 5, medbay 6, bay 7, cannon 8, and a placed core 15.
+  saw 4.5, shield 5, medbay 6, bay 7, cannon 8, and a placed core 15.
 - **Cannons are aimed by flying.** They only fire straight out from the side
   they face, but outrange everything a ship can carry.
 - **Fly together.** Ask another pilot with the button beside their name in the
@@ -101,6 +101,10 @@ near an asteroid, and spend what they bring in on modules and drones.
 - **Cannons need a clear path**, past everything but a shield generator. They can
   face any side of the ship: press V while placing one, or V and click one you have.
   Turning it makes it load again.
+- **Saws are for getting close.** A saw holds a blade out of one side of the
+  ship. It cuts the enemy part you press it against three times as fast as a
+  turret shoots, and shreds every drone that flies into it. It needs the cell in
+  front of it empty, and turns with V like a cannon.
 - **Being far ahead has a price.** A ship worth 600 minerals and half again as
   much as any outside its alliance gets a bounty. Everyone's map shows where it was
   every few seconds, and whoever destroys it collects: 100 minerals, and 40

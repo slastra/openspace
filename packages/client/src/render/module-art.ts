@@ -1,5 +1,5 @@
 import { Container, Graphics } from "pixi.js";
-import { MODULE_CELL } from "@openspace/shared";
+import { MODULE_CELL, SAW_OFFSET } from "@openspace/shared";
 import { lighten, mix } from "./colors.js";
 import { INK, VAGUE } from "./palette.js";
 import { mulberry32 } from "./random.js";
@@ -41,6 +41,11 @@ export function drawModule(kind: string, tint: number): Container {
   const body = drawModuleBody(kind, tint, 1);
   const barrel = BARRELS[kind];
   if (barrel) body.addChild(barrel(tint, 1));
+  const blade = BLADES[kind]?.(tint, 1);
+  if (blade) {
+    blade.x = SAW_OFFSET;
+    body.addChild(blade);
+  }
   return body;
 }
 
@@ -48,6 +53,12 @@ export function drawModule(kind: string, tint: number): Container {
 export const BARRELS: Record<string, ((tint: number, level: number) => Container) | undefined> = {
   turret: drawTurretBarrel,
   cannon: drawCannonBarrel,
+  saw: drawSawArm,
+};
+
+/** Saws: the blade, which turns about its own middle at the end of the arm. */
+export const BLADES: Record<string, ((tint: number, level: number) => Container) | undefined> = {
+  saw: drawSawBlade,
 };
 
 const BODIES: Record<string, (g: Graphics, m: Metal, level: number, tint: number) => void> = {
@@ -55,6 +66,7 @@ const BODIES: Record<string, (g: Graphics, m: Metal, level: number, tint: number
   armor: drawArmor,
   turret: drawTurretBase,
   cannon: drawCannon,
+  saw: drawSaw,
   engine: drawEngine,
   bay: drawBay,
   medbay: drawMedbay,
@@ -158,6 +170,53 @@ function drawCannonBarrel(tint: number, level: number): Container {
   for (let i = 0; i < level; i++) g.rect(1 + i * 4.2, -w / 2 - 1.2, 2, w + 2.4);
   g.fill({ color: m.bold });
   g.rect(15.5, -w / 2 - 1.75, 3.5, w + 3.5).fill({ color: INK.hot });
+  const body = new Container();
+  body.addChild(g);
+  return body;
+}
+
+/** The motor: a squat housing with cooling slots, set back from the blade. */
+function drawSaw(g: Graphics, m: Metal) {
+  g.rect(-13, -9.5, 15, 19).fill({ color: m.raised }).stroke({ color: m.edge, width: 1, alpha: 0.8 });
+  for (const y of [-5.5, 0, 5.5]) g.rect(-10.5, y - 1, 9, 2);
+  g.fill({ color: m.pit, alpha: 0.7 });
+  g.rect(2, -11.5, 2.5, 23).fill({ color: INK.warn, alpha: 0.6 });
+}
+
+/** The arm that holds the blade out past the edge of the cell. */
+function drawSawArm(tint: number): Container {
+  const m = metal(tint);
+  const g = new Graphics();
+  g.rect(0, -3.5, SAW_OFFSET, 7).fill({ color: m.pit });
+  g.rect(0, -2.5, SAW_OFFSET, 5).fill({ color: m.bold });
+  g.rect(0, -2.5, SAW_OFFSET, 1.5).fill({ color: m.shine, alpha: 0.7 });
+  const body = new Container();
+  body.addChild(g);
+  return body;
+}
+
+/** A toothed disc, a little bigger with each level. The slots are there so
+ *  that it shows when it turns. */
+function drawSawBlade(tint: number, level: number): Container {
+  const m = metal(tint);
+  const g = new Graphics();
+  const r = 13 + level;
+  const teeth = 12 + level * 2;
+  const points: number[] = [];
+  for (let i = 0; i < teeth; i++) {
+    const a = (i / teeth) * Math.PI * 2;
+    const b = a + ((Math.PI * 2) / teeth) * 0.8;
+    points.push(Math.cos(a) * r, Math.sin(a) * r, Math.cos(b) * (r - 3.4), Math.sin(b) * (r - 3.4));
+  }
+  g.poly(points).fill({ color: m.edge }).stroke({ color: INK.hot, width: 1, alpha: 0.9, join: "round" });
+  g.circle(0, 0, r - 5).stroke({ color: m.pit, width: 1, alpha: 0.7 });
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    g.moveTo(Math.cos(a) * 5.5, Math.sin(a) * 5.5).lineTo(Math.cos(a + 0.5) * (r - 6), Math.sin(a + 0.5) * (r - 6));
+  }
+  g.stroke({ color: m.pit, width: 1.8, cap: "round" });
+  g.circle(0, 0, 3.6).fill({ color: m.bold }).stroke({ color: m.pit, width: 1 });
+  g.circle(0, 0, 1.3).fill({ color: m.shine });
   const body = new Container();
   body.addChild(g);
   return body;
