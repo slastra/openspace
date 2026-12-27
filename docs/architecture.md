@@ -257,12 +257,14 @@ with the hull.
   place and lets drones fly over it.
   - It is only shot at on orders (`atPeace`). When the ordered part is gone the
     order moves to the nearest one (`keepOrders`).
+  - It never leaves by itself. The next one comes 100 s after its core breaks.
   - Lost parts go to `SimContext.lostParts`. `Derelict.update` turns them into
     chunks: asteroids with `salvage` set, which ships fly over (the predictor
     skips them too) and can't mine themselves, and
     which aren't replaced by new rocks. Parts cut off from the core count too
     (`severedModules`: core reach doesn't apply to it).
   - One pirate goes there with four miners (`pickClaimant` in `pirates.ts`).
+    It leaves 60% of the parts, and the core, for the pilots.
   - It is usually outside everyone's view, so clients follow it by `derelict`
     events.
 - **Spawn safety**: ships spawn at the most open of several random points

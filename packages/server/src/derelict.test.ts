@@ -55,7 +55,7 @@ describe("the derelict", () => {
     expect(DERELICT_PARTS.length).toBeGreaterThan(150);
   });
 
-  it("turns up away from everyone, once there are pilots, and falls apart in the end", async () => {
+  it("turns up away from everyone, once there are pilots, and stays until its core is broken", async () => {
     const { w, derelict, heard, run } = await setUp();
     run(80);
     expect(derelict.ship).toBeNull();
@@ -64,11 +64,15 @@ describe("the derelict", () => {
     const at = derelict.ship!;
     for (const p of pilots) expect(Math.hypot(p.x - at.x, p.y - at.y)).toBeGreaterThan(1600);
     expect(heard[0]).toMatchObject({ phase: "here", fresh: true, left: DERELICT_WORTH });
-    run(305);
+    run(900);
+    expect(derelict.ship).toBe(at);
+    expect(heard.at(-1)).toMatchObject({ phase: "here", left: DERELICT_WORTH });
+    at.hp = 0;
+    run(3);
     expect(derelict.ship).toBeNull();
-    expect(heard.at(-1)).toMatchObject({ phase: "over", stripped: false });
-    expect([w.state.modules.size, w.state.asteroids.size, w.state.wreckages.size]).toEqual([0, 0, 0]);
     expect(w.state.players.has(at.id)).toBe(false);
+    run(100);
+    expect(derelict.ship!.id).not.toBe(at.id); // and then another comes
   });
 
   it("is only shot at on orders, and then all the way through", async () => {
@@ -98,7 +102,7 @@ describe("the derelict", () => {
     wreck.hp = 0;
     run(1);
     expect(salvage()).toBeCloseTo(DERELICT_WORTH, 3);
-    expect(heard.at(-1)).toMatchObject({ phase: "over", stripped: true });
+    expect(heard.at(-1)).toMatchObject({ phase: "over" });
     expect(DERELICT_WORTH).toBe(
       DERELICT_PARTS.reduce((sum, p) => sum + derelictMinerals(p.kind), DERELICT_CORE_MINERALS),
     );

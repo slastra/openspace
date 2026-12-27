@@ -148,17 +148,14 @@ export interface BossEvent {
  *  since it is mostly out of their view. */
 export interface DerelictEvent {
   kind: "derelict";
+  /** Over once somebody has broken its core. */
   phase: "here" | "over";
   /** Only the first report: worth announcing. */
   fresh: boolean;
-  /** Over because somebody broke its core, not because its time was up. */
-  stripped: boolean;
   x: number;
   y: number;
   /** Minerals still aboard. */
   left: number;
-  /** Server time at which it breaks up by itself. */
-  endsAt: number;
 }
 
 /** Routed PRIVATELY to a pilot somebody wants to fly with. */

@@ -193,6 +193,19 @@ describe("the derelict", () => {
     expect(p.foes).toBe("");
     expect(p.hp).toBe(p.maxHp);
   });
+
+  it("is never finished off by pirates", async () => {
+    const w = await createTestWorld();
+    const wreck = w.addDerelict("derelict:1", 9000, 6000);
+    const { pirates, run } = hire(w, wreck);
+    w.addPlayer("a", 9000, 8500);
+    pirates.spawn(420, PIRATE_STYLES[1]!, { x: 7800, y: 6000 });
+    run(240);
+    const left = [...w.state.modules.values()].filter((m) => m.ownerId === wreck.id).length;
+    expect(left).toBeLessThan(DERELICT_PARTS.length * 0.65);
+    expect(left).toBeGreaterThan(DERELICT_PARTS.length * 0.45);
+    expect(wreck.hp).toBe(wreck.maxHp);
+  });
 });
 
 describe("guns on pirate ships", () => {

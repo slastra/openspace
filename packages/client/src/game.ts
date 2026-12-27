@@ -614,11 +614,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
     return way && { ...way, secondsLeft: Math.ceil((wreck.expiresAt - serverNow) / 1000) };
   }
 
-  function pointToDerelict(from: { x: number; y: number }, serverNow: number): DerelictPointer | null {
+  function pointToDerelict(from: { x: number; y: number }): DerelictPointer | null {
     const wreck = derelictSign.current;
     if (!wreck || Math.hypot(wreck.x - from.x, wreck.y - from.y) < DERELICT_REACH) return null;
     const way = wayTo(from, wreck);
-    return way && { ...way, status: derelictStatus(wreck, serverNow) };
+    return way && { ...way, status: derelictStatus(wreck) };
   }
 
   function showTip(tip: Tip | null) {
@@ -745,7 +745,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       say("A derelict ship has drifted in, full of minerals. It's marked on your map");
       sfx.play("derelict");
     } else if (event.phase === "over") {
-      say(event.stripped ? "The derelict is broken up. Its core is adrift for whoever gets there first" : "The derelict fell apart by itself");
+      say("The derelict is broken up. Its core is adrift for whoever gets there first");
     }
   }
 
@@ -1414,7 +1414,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       toldToShoot = true;
       hud.pushFeedEntry({ kind: "notice", text: "Click the derelict to open fire. Your miners fetch what breaks off" });
     }
-    derelictSign.render(serverNow, isDerelict(modules.get(lastFocusId)?.ownerId ?? lastFocusId));
+    derelictSign.render(isDerelict(modules.get(lastFocusId)?.ownerId ?? lastFocusId));
     minimap.derelict = wreck;
     trackAllies(now, dt);
     threats.render(remotes.values(), renderer.camera, local !== null && local.hp > 0);
@@ -1578,7 +1578,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     const core = local && local.hp > 0 && local.hasCore ? coreUses(local, hulls.of(net.sessionId)) : null;
     if (core?.place !== hud.core?.place || core?.upgrade !== hud.core?.upgrade || core?.heal !== hud.core?.heal) hud.core = core;
     hud.wreckPointer = local && local.hp > 0 ? pointToWreck(local.pose, serverNow) : null;
-    hud.derelictPointer = local && local.hp > 0 ? pointToDerelict(local.pose, serverNow) : null;
+    hud.derelictPointer = local && local.hp > 0 ? pointToDerelict(local.pose) : null;
     const busy = placing !== null || recycling || upgrading;
     showTip(tips.next(local && local.hp > 0 && !busy ? pilotState(local, hulls.of(net.sessionId), owned, launched) : null, now));
     if (local && local.hp > 0) run.track(shipValue(hulls.of(net.sessionId), owned));

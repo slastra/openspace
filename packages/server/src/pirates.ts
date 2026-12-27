@@ -1,4 +1,5 @@
 import {
+  DERELICT_PARTS,
   type ArenaState,
   type GameEvent,
   JUMP_FULL_CHARGE_TICKS,
@@ -163,6 +164,9 @@ const CLAIMANT_MINERS = 4;
 const SALVAGE_RANGE = 420;
 /** How fast it goes round once it is there. */
 const CLAIMANT_THROTTLE = 0.3;
+/** Pirates leave this share of its parts, and its core, for the pilots: it
+ *  only ever goes for good when a pilot sees to it. */
+const LEAVE_SHARE = 0.6;
 /** A pirate this near the derelict may go for it. */
 const CLAIM_RANGE = 9000;
 /** Clear space pirates like to keep between each other's hulls, */
@@ -500,10 +504,10 @@ export class Pirates {
     }
   }
 
-  /** While there is a derelict, the nearest free pirate goes for it. */
+  /** While there is enough of a derelict, the nearest free pirate goes for it. */
   private pickClaimant() {
     const wreck = this.host.derelict();
-    if (!wreck) {
+    if (!wreck || this.host.hullOf(wreck.id).modules.length <= DERELICT_PARTS.length * LEAVE_SHARE) {
       this.claimantId = "";
       return;
     }

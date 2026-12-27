@@ -1,6 +1,6 @@
 import { Container, Text, TextStyle } from "pixi.js";
 import { DERELICT_PARTS, type DerelictEvent, hullRadius } from "@openspace/shared";
-import { CANVAS_FONT, INK, VAGUE } from "./palette.js";
+import { CANVAS_FONT, VAGUE } from "./palette.js";
 
 /** Not heard of for this long, it's gone. */
 const STALE_MS = 4000;
@@ -41,21 +41,18 @@ export class DerelictSign {
     return this.latest && performance.now() - this.heardAt < STALE_MS ? this.latest : null;
   }
 
-  render(serverNow: number, orderedOnto: boolean) {
+  render(orderedOnto: boolean) {
     const wreck = this.current;
     this.text.visible = wreck !== null;
     if (!wreck) return;
     this.text.position.set(wreck.x, wreck.y - DERELICT_REACH - 16);
-    const lines = ["Derelict", derelictStatus(wreck, serverNow)];
+    const lines = ["Derelict", derelictStatus(wreck)];
     if (!orderedOnto) lines.push("Click it to open fire");
     this.text.text = lines.join("\n");
-    const secondsLeft = (wreck.endsAt - serverNow) / 1000;
-    this.text.tint = secondsLeft < 30 ? INK.danger : 0xffffff;
   }
 }
 
 /** One line on how it stands, for the sign and for the pointer to it. */
-export function derelictStatus(wreck: DerelictEvent, serverNow: number): string {
-  const s = Math.max(0, Math.ceil((wreck.endsAt - serverNow) / 1000));
-  return `${wreck.left} minerals · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+export function derelictStatus(wreck: DerelictEvent): string {
+  return `${wreck.left} minerals`;
 }

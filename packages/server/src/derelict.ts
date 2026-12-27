@@ -17,7 +17,8 @@ import {
 import type { LostPart } from "./simulation.js";
 
 /**
- * When and where the derelict turns up, and what comes off it. Everybody is
+ * When and where the derelict turns up, and what comes off it. It stays until
+ * somebody breaks its core, and only then does another come. Everybody is
  * told where it is. Shooting parts off leaves chunks of salvage, which belong
  * to nobody: whoever's miners get there first take them home. A pirate usually
  * wants some too (pirates.ts).
@@ -25,8 +26,6 @@ import type { LostPart } from "./simulation.js";
 
 const FIRST_SECONDS = 75;
 const AGAIN_SECONDS = 100;
-/** It breaks up by itself after this long. */
-const STAYS_SECONDS = 300;
 const REPORT_TICKS = 30;
 /** It turns up at least this far from every ship. */
 const MIN_DISTANCE = 1700;
@@ -65,7 +64,6 @@ interface Adrift {
   ship: Player;
   /** Minerals still aboard. */
   left: number;
-  endsAt: number;
   /** Shot off, but not yet enough for a chunk. */
   loose: number;
 }
@@ -114,10 +112,7 @@ export class Derelict {
       const { x, y } = wreck.ship;
       this.shed(wreck, { x: x + CORE_CHUNK_OFFSET, y }, DERELICT_CORE_MINERALS + wreck.loose, true);
       this.host.dropCore(wreck.ship);
-      this.breakUp(wreck, now, true);
-    } else if (now >= wreck.endsAt) {
-      wreck.ship.hp = 0;
-      this.breakUp(wreck, now, false);
+      this.breakUp(wreck, now);
     } else if (this.tick % REPORT_TICKS === 0) this.report(wreck);
   }
 
@@ -126,7 +121,7 @@ export class Derelict {
     const id = `${DERELICT_ID_PREFIX}${++this.counter}`;
     const ship = this.host.addDerelict(id, Math.round(at.x), Math.round(at.y), this.random() * Math.PI * 2);
     ship.hp = ship.maxHp = DERELICT_CORE_HP;
-    this.current = { ship, left: DERELICT_WORTH, endsAt: this.host.state.serverTime + STAYS_SECONDS * 1000, loose: 0 };
+    this.current = { ship, left: DERELICT_WORTH, loose: 0 };
     this.report(this.current, { fresh: true });
     return ship;
   }
@@ -151,9 +146,9 @@ export class Derelict {
     wreck.loose = 0;
   }
 
-  private breakUp(wreck: Adrift, now: number, stripped: boolean) {
+  private breakUp(wreck: Adrift, now: number) {
     this.host.removeModules(wreck.ship.id);
-    this.report(wreck, { phase: "over", stripped });
+    this.report(wreck, { phase: "over" });
     this.gone = { id: wreck.ship.id, at: now + BLAST_SECONDS * 1000 };
     this.current = null;
     this.nextAt = now + AGAIN_SECONDS * 1000;
@@ -186,16 +181,14 @@ export class Derelict {
     return best;
   }
 
-  private report(wreck: Adrift, more: Partial<Pick<DerelictEvent, "phase" | "fresh" | "stripped">> = {}) {
+  private report(wreck: Adrift, more: Partial<Pick<DerelictEvent, "phase" | "fresh">> = {}) {
     this.host.announce({
       kind: "derelict",
       phase: "here",
       fresh: false,
-      stripped: false,
       x: wreck.ship.x,
       y: wreck.ship.y,
       left: wreck.left,
-      endsAt: wreck.endsAt,
       ...more,
     });
   }

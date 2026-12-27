@@ -84,8 +84,9 @@ near an asteroid, and spend what they bring in on modules and drones.
   piece by piece. What breaks off is salvage that only miners can carry home,
   and it belongs to whoever gets it first. Break its armored core and the rest
   goes up at once, leaving a broken core for whoever gets there first. Ships fly
-  over the debris. After five minutes the derelict falls apart by itself, and
-  its core with it. A pirate usually wants some of it too.
+  over the debris. It stays until somebody breaks that core, and only then does
+  another drift in. A pirate usually takes some of it too, but
+  leaves the better part.
 - **Guns can't shoot through your own ship**, except over a shield generator. Mount turrets on the outside and
   keep the cells ahead of a cannon clear. Placing one shows what it can hit.
   Turret shots burst among drones, so a few turrets can thin out a swarm.
