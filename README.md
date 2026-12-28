@@ -2,9 +2,16 @@
 
 Multiplayer top-down space arena: build a ship out of modules, launch drones from it, mine asteroids and fight other players.
 
-![openspace gameplay](docs/screenshot.png)
+![Two allied ships fight the Broodmother, a named boss, while its bombs count down inside red rings](docs/screenshots/boss-fight.webp)
 
 Live: <https://space.lastra.us>
+
+| | |
+| --- | --- |
+| ![A ship with a Fury core about to be placed: its circle lights up the two guns it would speed up](docs/screenshots/building.webp) | ![Miners cutting two asteroids and flying back to the ship with full holds](docs/screenshots/mining.webp) |
+| **Build.** A core lights up the parts it would help before you place it. | **Mine.** Drones cut rocks and haul the minerals home. |
+| ![A big ship and its drones taking a huge dead ship apart](docs/screenshots/derelict.webp) | ![The start screen, with the pilot's name and the basic controls](docs/screenshots/join.webp) |
+| **Salvage.** A derelict comes apart piece by piece, and others want it too. | **Launch.** Pick a name and go, nothing to install. |
 
 Server-authoritative physics via Rapier2D, geometric Pixi.js
 rendering, Colyseus state sync, Svelte 5 HUD.
