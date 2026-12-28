@@ -412,6 +412,8 @@ describe("a Scout", () => {
     expect(w.state.players.has(id)).toBe(false);
     expect(careers.find((c) => c.id === id)).toMatchObject({ style: "scout", sunk: false, fought: 0 });
 
+    // Those that came meanwhile fill the sky: a new pack needs room.
+    for (const p of roaming()) p.hp = 0;
     for (let i = 0; i < 60 && !heard.some((h) => h.event.kind === "hunted" && h.event.scouted); i++) run(1);
     expect(heard.some((h) => h.event.kind === "hunted" && h.event.scouted && h.event.pack > 1)).toBe(true);
     // The pack it was for is the last to have come.
@@ -494,5 +496,25 @@ describe("how a pirate brings its guns to bear", () => {
     });
     // A run straight through would give it about a second.
     expect(aimed / 30).toBeGreaterThan(4);
+  });
+});
+
+describe("a pack's arrival", () => {
+  it("builds no more than one ship a tick, and sets off together", async () => {
+    const w = await createTestWorld();
+    const { run, roaming } = hire(w);
+    veteran(w, "a", 20_000, 20_000);
+    w.state.threat = 9;
+    let had = 0;
+    let most = 0;
+    // A Scout comes first, and packs after it.
+    run(35, () => {
+      const now = roaming().length;
+      most = Math.max(most, now - had);
+      had = now;
+    });
+    expect(most).toBe(1);
+    const banded = roaming().filter((p) => p.alliance);
+    expect(banded.some((p) => banded.filter((q) => q.alliance === p.alliance).length > 1)).toBe(true);
   });
 });

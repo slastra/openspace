@@ -451,6 +451,7 @@ Without it nothing is written. The kinds:
 | `server` | every minute | tick time (middle, p99, longest), how much is in the arena, memory |
 | `client-hello` | on joining | browser, screen, touch or mouse |
 | `pirate` | a pirate is sunk or leaves | its style, budget and threat level, whether a Scout's report picked it, seconds alive and in a fight (`PirateCareer`) |
+| `slow-tick` | a tick over 30 ms, or begun that late | which parts of it took how long (`Laps`); one every 2 s at most |
 | `client-perf` | every 15 s of play | fps, slow frames, how far the server corrected the predicted ship, late snapshots (`Reporter`, client `telemetry.ts`) |
 | `client-error` | as they happen, five a visit | what threw and where |
 | `kill`, `core-used` | as they happen | |

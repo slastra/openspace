@@ -1,4 +1,5 @@
 import type { ContactProbe } from "./contact-probe.js";
+import type { Laps } from "./laps.js";
 import { runBubbles, shelter } from "./bubbles.js";
 import { runModuleAbilities } from "./guns.js";
 import { spawnProjectile, stepProjectiles } from "./projectiles.js";
@@ -268,6 +269,8 @@ export interface SimContext {
   grudges: Map<string, Map<string, number>>;
   /** Cores about to go up (core-blast.ts). */
   coreBlasts: CoreBlast[];
+  /** Times the parts of each tick, for the record of play. */
+  laps?: Laps;
   /** Blows a named boss has announced (strikes.ts), */
   strikes: Strike[];
   /** and events from outside a tick, sent with the next one. */
@@ -319,17 +322,23 @@ export function simulateTick(
   applyPlayerInputs(state, inputQueues, bodyRefs, ctx);
   advanceConstruction(state);
   rebuildTickGrids(ctx.grids, state);
+  ctx.laps?.lap("ships");
   runCarriers(state, bodyRefs, (id) => hullOf(ctx, id), ctx);
+  ctx.laps?.lap("carriers");
   runUnitAI(state, bodyRefs, ctx);
+  ctx.laps?.lap("drones");
   stepWorld(phys);
+  ctx.laps?.lap("physics");
   // Ships first: contact damage uses how fast they really moved.
   moveShips(state, bodyRefs, ctx);
   resolveCollisions(state, phys, bodyRefs, ctx);
+  ctx.laps?.lap("collisions");
   readBackUnits(state, bodyRefs);
   // Re-index at the post-step positions so every pass below (abilities,
   // auras, projectiles, explosions, and the room's AOI views) queries
   // where things are now, not where they were before the physics step.
   reindexMovers(ctx.grids, state);
+  ctx.laps?.lap("reindex");
   mineAsteroids(state, ctx, phys, bodyRefs);
   runUnitAbilities(state, ctx);
   runModuleAbilities(state, ctx);
@@ -337,10 +346,12 @@ export function simulateTick(
   runMedbays(state, ctx);
   runBubbles(state, ctx);
   runShieldGenerators(state, ctx);
+  ctx.laps?.lap("abilities");
   stepProjectiles(state, ctx);
   runCoreBlasts(state, ctx, bodyRefs);
   runStrikes(state, ctx);
   runExplosions(state, ctx);
+  ctx.laps?.lap("weapons");
   claimWreckages(state, bodyRefs, phys, ctx);
   return cullAndRespawn(state, bodyRefs, phys, ctx);
 }

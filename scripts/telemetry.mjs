@@ -85,6 +85,18 @@ function report(which) {
     console.log(`  most at once: ${max(server.map((s) => s.pilots))} pilots, ${max(server.map((s) => s.units))} units, ${max(server.map((s) => s.parts))} parts; memory ${max(server.map((s) => s.rssMb))} MB; schedule slipped ${max(server.map((s) => s.slipMs))} ms`);
   }
 
+  const slow = of(lines, "slow-tick");
+  if (slow.length > 0) {
+    // What each is put down to: its longest part, or whatever held it up before it began.
+    const cause = (l) => (l.late > l.ms ? "(began late)" : (Object.keys(l.parts ?? {})[0] ?? "(spread out)"));
+    console.log(`\nSLOW TICKS  ${slow.length} on record`);
+    console.log(table([["mostly", "times", "mean ms", "worst ms", "worst at"], ...[...Map.groupBy(slow, cause)].sort((a, b) => b[1].length - a[1].length).map(([name, ls]) => {
+      const cost = (l) => Math.max(l.ms, l.late);
+      const worst = ls.reduce((a, b) => (cost(b) > cost(a) ? b : a));
+      return [name, ls.length, num(mean(ls.map(cost))), num(cost(worst)), clock(worst.t)];
+    })]));
+  }
+
   console.log(`\nCLIENTS  (a line is every 15 s of play)`);
   const byPilot = Map.groupBy(of(lines, "client-perf"), (l) => l.name ?? l.id);
   console.log(table([["pilot", "reports", "fps mean", "fps worst", "slow frames", "worst frame ms", "drift mean", "drift worst", "late snapshots", "worst gap ms"],

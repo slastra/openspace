@@ -1,4 +1,5 @@
 import { Client, Room } from "colyseus";
+import { Laps } from "../laps.js";
 import { StateView } from "@colyseus/schema";
 import {
   BUILD_INFO,
@@ -128,6 +129,11 @@ const PIRATES = process.env.PIRATES !== "0";
 /** Most ticks one loop wake-up will run to catch up after a stall. */
 const MAX_CATCHUP_TICKS = 5;
 
+/** A tick that took this long, or began this late, goes on record, */
+const SLOW_TICK_MS = 30;
+/** but no more than one in this time. */
+const SLOW_TICK_EVERY_MS = 2000;
+
 /** Width of the static perimeter walls in world units. */
 
 export class ArenaRoom extends Room<{ state: ArenaState }> {
@@ -177,6 +183,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   private telemetry = telemetryFromEnv({ build: BUILD_INFO.sha });
   /** How long each tick took, since the last `server` line. */
   private tickTimes: number[] = [];
+  /** Which part of a tick took how long, while there is a record to keep. */
+  private laps = this.telemetry.on ? new Laps() : undefined;
+  private slowNotedAt = -Infinity;
   private joinedAt = new Map<string, number>();
   private reports = new RateLimit(12, 60_000);
   private suggestions = new RateLimit(5, 10 * 60_000);
@@ -209,6 +218,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     rams: new Map(),
     grudges: new Map(),
     coreBlasts: [],
+    laps: this.laps,
     strikes: [],
     queuedEvents: [],
     underFireUntil: new Map(),
@@ -682,8 +692,16 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       let ran = 0;
       while (performance.now() >= this.tickDueAt() && ran < MAX_CATCHUP_TICKS) {
         const began = performance.now();
+        const late = began - this.tickDueAt();
+        this.laps?.start();
         this.update(this.simTick);
-        if (this.telemetry.on) this.timed(performance.now() - began);
+        this.laps?.lap("events");
+        if (this.telemetry.on) {
+          const took = performance.now() - began;
+          this.timed(took);
+          // The catch-up ticks after a slow one are late because of it.
+          if (ran === 0) this.noteSlow(took, late, began);
+        }
         this.simTick++;
         ran++;
       }
@@ -696,6 +714,23 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       if (!this.disposed) this.loopTimer = setTimeout(this.runLoop, Math.max(0, Math.ceil(this.tickDueAt() - performance.now())));
     }
   };
+
+  /** Write down where the time went in a tick players would feel, or how late
+   *  it began when something outside of the ticks held it up. */
+  private noteSlow(took: number, late: number, now: number) {
+    if (took < SLOW_TICK_MS && late < SLOW_TICK_MS) return;
+    if (now - this.slowNotedAt < SLOW_TICK_EVERY_MS) return;
+    this.slowNotedAt = now;
+    this.telemetry.log("slow-tick", {
+      tick: this.simTick,
+      ms: Math.round(took * 10) / 10,
+      late: Math.round(late * 10) / 10,
+      parts: this.laps?.slowest(2),
+      units: this.state.units.size,
+      modules: this.state.modules.size,
+      ships: this.state.players.size,
+    });
+  }
 
   /** Note a tick's cost, and once a minute write how the server is doing. */
   private timed(ms: number) {
@@ -764,7 +799,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.derelict.update();
     this.alliances.update();
     const threat = this.state.threat;
+    this.laps?.lap("derelict");
     if (PIRATES) this.pirates.update();
+    this.laps?.lap("pirates");
     if (this.state.threat !== threat) this.telemetry.log("threat", { level: this.state.threat, was: threat, pilots: this.clients.length });
     const result = simulateTick(
       this.state,
@@ -773,6 +810,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       this.physics,
       this.simCtx,
     );
+    this.laps?.lap("deaths");
     for (const id of result.respawnedIds) {
       const ship = this.state.players.get(id);
       if (ship) this.addStarterEngine(ship);
@@ -804,13 +842,16 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       this.pendingAsteroidRespawnAt = kept ?? [];
     }
     this.recomputeLeaderboard();
+    this.laps?.lap("leaderboard");
     recomputeViews(this.state, this.simCtx.grids, this.clients, this.visibleByClient, (id) => {
       const last = this.simCtx.inputCursors.get(id)?.last;
       return last ? { x: last.targetX, y: last.targetY } : null;
     });
     // One snapshot per tick (patchRate is null, see onCreate), sent before
     // this tick's events so clients see the state an event refers to.
+    this.laps?.lap("views");
     this.broadcastPatch();
+    this.laps?.lap("sending");
     // Drain GameEvents emitted this tick. Most go via room.broadcast()
     // (kills, emotes); events with `targetSessionId` set (bounties) go to
     // that one client.

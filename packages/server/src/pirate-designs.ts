@@ -343,9 +343,6 @@ function bestCell(kind: string, modules: Design["modules"], broadside = false): 
           bow * c.gx * 0.55;
     if (broadside && kind === "turret") score -= c.gy * BROADSIDE_PULL;
     else if (c.gy !== 0 && modules.some((m) => m.kind === kind && m.gx === c.gx && m.gy === -c.gy)) score -= 1.5;
-    if (gun) {
-      score += (1 - openShare({ ...c, kind }, modules)) * (isFixedGun(kind) ? 12 : 8);
-    }
     // Nor in the way of a gun that is already there.
     for (const m of modules) {
       const ahead = c.gx - m.gx;
@@ -355,6 +352,9 @@ function bestCell(kind: string, modules: Design["modules"], broadside = false): 
       else if (m.kind === "saw" && ahead >= 1 && aside <= 1) score += aside === 0 ? 20 : 6;
       else if (m.kind === "turret" && Math.max(Math.abs(ahead), aside) === 1) score += ahead === 0 || aside === 0 ? 3 : 1.5;
     }
+    // The costly part last, and only for a cell still in the running: it can
+    // only make a cell worse.
+    if (gun && score < bestScore) score += (1 - openShare({ ...c, kind }, modules)) * (isFixedGun(kind) ? 12 : 8);
     if (score < bestScore) {
       bestScore = score;
       best = c;

@@ -313,6 +313,24 @@ interface Errand {
   leaving: boolean;
 }
 
+/** A pirate still to come with a pack. */
+interface Joining {
+  style: Style;
+  counter: boolean;
+}
+
+/** A pack on its way in. */
+interface Arriving {
+  /** Those already here, the leader first. */
+  pack: string[];
+  joining: Joining[];
+  budget: number;
+  at: Point;
+  mark: string;
+  hunting: boolean;
+  scouted: boolean;
+}
+
 interface Brain {
   /** What it was sent to look at, for a Scout. */
   errand: Errand | null;
@@ -407,6 +425,7 @@ export class Pirates {
   private nextRaidAt = 0;
   private packs = 0;
   private nextScoutAt = 0;
+  private arriving: Arriving | null = null;
   /** What Scouts found would beat each pilot, until a pack has used it. */
   private readonly intel = new Map<string, Style>();
   private tick = 0;
@@ -445,6 +464,7 @@ export class Pirates {
     const { state } = this.host;
     const now = state.serverTime;
     const pilots = this.pilots();
+    if (this.arriving) this.bringIn(this.arriving);
     if (pilots.length === 0) this.nextSpawnAt = 0;
     else if (this.nextSpawnAt === 0) this.nextSpawnAt = now + FIRST_SPAWN_SECONDS * 1000;
     else if (now >= this.nextSpawnAt) {
@@ -608,17 +628,32 @@ export class Pirates {
     const leader = this.spawn(Math.round(budget), style, at);
     if (leader && counter) this.brains.get(leader)!.counter = true;
     if (!leader || crew === 1) return;
-    const pack = [leader];
+    // The rest come one a tick: building a big one takes a few ms.
+    const joining: Joining[] = [];
     for (let i = 1; i < crew; i++) {
-      const spot = this.beside(at, mark);
-      if (!spot) continue;
       const kind = level >= WARDENS_FROM && i === crew - 1 ? WARDEN : counter && i % 2 === 0 ? counter : level >= AMBUSHERS_FROM && this.random() < MATE_AMBUSHER ? AMBUSHER : any();
-      const id = this.spawn(Math.round(Math.max(MIN_BUDGET, budget * MATE_SHARE)), kind, spot);
-      if (!id) continue;
-      if (kind === counter) this.brains.get(id)!.counter = true;
-      pack.push(id);
+      joining.push({ style: kind, counter: kind === counter });
     }
-    if (pack.length > 1) this.band(pack, hunting ? mark : null, !!counter);
+    this.arriving = { pack: [leader], joining, budget: Math.round(Math.max(MIN_BUDGET, budget * MATE_SHARE)), at, mark: mark.id, hunting, scouted: !!counter };
+  }
+
+  /** Bring in the next of a pack, or set them off once they are all here. */
+  private bringIn(arriving: Arriving) {
+    const { state } = this.host;
+    const mark = state.players.get(arriving.mark);
+    const next = arriving.joining.shift();
+    if (next) {
+      const spot = mark && this.host.freeSlots() > RESERVED_SLOTS ? this.beside(arriving.at, mark) : null;
+      const id = spot && this.spawn(arriving.budget, next.style, spot);
+      if (!id) return;
+      this.brains.get(id)!.counter = next.counter;
+      arriving.pack.push(id);
+      return;
+    }
+    this.arriving = null;
+    const pack = arriving.pack.filter((id) => this.brains.has(id));
+    const alive = mark && mark.hp > 0 ? mark : null;
+    if (pack.length > 1) this.band(pack, arriving.hunting ? alive : null, arriving.scouted && alive !== null);
   }
 
   /** Have somebody look at this pilot's ship first, now and then. */
