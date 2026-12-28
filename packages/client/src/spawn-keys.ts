@@ -1,0 +1,90 @@
+import { UNIT_KIND_META, UNIT_SPAWN_COOLDOWN_MS } from "@openspace/shared";
+import { capitalized } from "./build-notes.js";
+import { isTouch } from "./hud/device.js";
+import { type BlockReason, hud } from "./hud/hudState.svelte.js";
+import { refuse } from "./notices.js";
+import type { World } from "./world.js";
+
+/** Minimum gap between spawn-refused notices across repeated presses. */
+const SPAWN_NOTICE_COOLDOWN_MS = 1500;
+
+/** The keys that buy drones, and with Shift or while recycling, scrap them. */
+export function createSpawnKeys(w: World, recycling: () => boolean) {
+  const { input, net } = w;
+  // Hold-to-spawn: bindings checked per frame in the ticker. Tapping fires
+  // immediately (first frame the key goes down); holding repeats at the
+  // server cooldown cadence so the message rate matches what the server
+  // will accept — no point firing 60Hz worth of message just to be dropped.
+  const SPAWN_BINDINGS: ReadonlyArray<readonly [string, string]> = [
+    ["KeyA", "rammer"],
+    ["KeyS", "miner"],
+    ["KeyD", "gunner"],
+    ["KeyF", "laser"],
+    ["KeyG", "repair"],
+    ["KeyH", "shielder"],
+  ];
+  /** Keys whose current press scrapped a drone, so holding them buys none. */
+  const scrapKeys = new Set<string>();
+  // Shift and its key scraps one, and so does the key alone while recycling.
+  for (const [key, kind] of SPAWN_BINDINGS) {
+    input.onKeyTap(key, () => {
+      scrapKeys.delete(key);
+      if (!recycling() && !input.isKeyDown("ShiftLeft") && !input.isKeyDown("ShiftRight")) return;
+      scrapKeys.add(key);
+      if (!w.local || w.local.hp <= 0) return;
+      if (!hud.unitCounts[kind]) return refuse(`You have no ${kind} drones to scrap.`);
+      net.scrapDrone(kind);
+    });
+  }
+  const lastSpawnSentAt = new Map<string, number>();
+  /** Spawn keys whose current press has already explained why it's refused. */
+  const spawnNoticed = new Set<string>();
+  let lastSpawnNoticeAt = -Infinity;
+
+  return {
+    tick(now: number) {
+      // Held-key spawn: tap fires immediately (lastSent at 0); holding repeats
+      // at server cooldown cadence so we don't flood with messages the server
+      // would just drop.
+      for (const [key, kind] of SPAWN_BINDINGS) {
+        if (!input.isKeyDown(key)) {
+          spawnNoticed.delete(key);
+          continue;
+        }
+        if (scrapKeys.has(key)) continue;
+        const last = lastSpawnSentAt.get(key) ?? 0;
+        if (now - last < UNIT_SPAWN_COOLDOWN_MS) continue;
+        const refusal = spawnRefusal(kind, hud.blocked[kind]);
+        if (refusal) {
+          // The card only dims for these; say why once per press, and not
+          // again for a moment if the player keeps tapping.
+          if (!spawnNoticed.has(key) && now - lastSpawnNoticeAt > SPAWN_NOTICE_COOLDOWN_MS) {
+            refuse(refusal);
+            lastSpawnNoticeAt = now;
+          }
+          spawnNoticed.add(key);
+          lastSpawnSentAt.set(key, now);
+          continue;
+        }
+        net.spawnUnit(kind);
+        lastSpawnSentAt.set(key, now);
+      }
+    },
+  };
+}
+
+/** The on-screen explanation for a unit spawn the server would refuse for
+ *  lack of supply or minerals, or "" when the spawn should just be sent. */
+function spawnRefusal(kind: string, reason: BlockReason | undefined): string {
+  if (reason === "supply") {
+    return isTouch
+      ? "Out of supply. Build Hull for more drones."
+      : "Out of supply. Build Hull (Q) for more drones.";
+  }
+  if (reason === "credits") {
+    const cost = UNIT_KIND_META[kind]?.cost ?? 0;
+    const name = capitalized(kind);
+    return `Not enough minerals. ${name} costs ${cost}.`;
+  }
+  return "";
+}

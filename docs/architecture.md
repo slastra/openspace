@@ -56,7 +56,17 @@ packages/server/
 
 packages/client/
   main.ts             bootstrap: renderer, net, HUD, join overlay
-  game.ts             frame loop, input, placement, FX wiring, event handler
+  game.ts             what the server's snapshots change, and the frame loop
+  world.ts            everything in the arena, shared by the parts of the game below
+  building.ts         a part in hand, or a tool: keys, clicks, the ghost and its notes
+  arena-events.ts     what the server says happened: feed, sound, and where it was
+  impacts.ts          shots, hits, crashes and things falling apart
+  jumps.ts            a jump's charge, landing marker, cooldown and flash
+  pointers.ts         arrows to things off the screen
+  spawn-keys.ts       the keys that buy drones, and scrap them
+  steering.ts         where the ship is steered to
+  notices.ts          why something can't be done
+  server-clock.ts     the server's time, judged by when snapshots arrive
   build-notes.ts      what the cursor says while building: prices, speed, cover, why not
   bubble-stop.ts      where a beam meets a shielder's dome
   arena-edge.ts       how near the lethal edge a hull is, and the one warning per approach

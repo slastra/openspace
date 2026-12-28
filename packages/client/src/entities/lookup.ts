@@ -21,9 +21,9 @@ export function resolveRenderedPosition(
   id: string,
   local: LocalPlayer | null,
   localSessionId: string,
-  remotes: Map<string, RemotePlayer>,
-  units: Map<string, Unit>,
-  modules: Map<string, Module>,
+  remotes: ReadonlyMap<string, RemotePlayer>,
+  units: ReadonlyMap<string, Unit>,
+  modules: ReadonlyMap<string, Module>,
 ): { x: number; y: number } | null {
   if (local && id === localSessionId) {
     return { x: local.prediction.position.x, y: local.prediction.position.y };

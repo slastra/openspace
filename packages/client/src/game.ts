@@ -1,113 +1,76 @@
 import {
-  EmoteKind,
-  HullCell,
+  BUILD_INFO,
   MODULE_CELL,
   MODULE_RADIUS,
-  JUMP_CRASH_WIDTH,
   PLAYER_CONTACT_RADIUS,
-  hullUnder,
   coreBonus,
   modulePower,
-  upgradeCost,
-  withBuilt,
-  cellToWorld,
-  type HullPart,
-  liveCores,
   moduleName,
-  CORE_TYPES,
   CORE_TYPE_META,
-  subCoreReach,
-  type CoreType,
   isCoreType,
-  MAX_CORE_LEVEL,
-  firstCellHit,
-  AOI_RADIUS_U,
   salvageValue,
-  worldToCell,
   MODULE_KIND_META,
-  UNIT_SPAWN_COOLDOWN_MS,
-  ModuleKindName,
   UNIT_KIND_META,
   hullRadius,
-  hullWeight,
-  hullDragFactor,
-  LIMP_WEIGHT,
-  jumpCooldownTicks,
-  isGun,
-  isFixedGun,
   isSaw,
   gunHeading,
   SAW_OFFSET,
-  FACINGS,
-  type CoreBlastEvent,
-  type StrikeEvent,
-  type ThreatEvent,
-  type DerelictEvent,
-  type WantedEvent,
   isDerelict,
-  openShare,
-  WORLD_HEIGHT,
-  WORLD_WIDTH,
 } from "@openspace/shared";
+import { createArenaEvents } from "./arena-events.js";
+import { createBuilding } from "./building.js";
+import { createImpacts } from "./impacts.js";
+import { createJumps } from "./jumps.js";
+import { refuse } from "./notices.js";
+import { createPointers } from "./pointers.js";
+import { ServerClock } from "./server-clock.js";
+import { createSpawnKeys } from "./spawn-keys.js";
+import { steerTarget } from "./steering.js";
+import type { World } from "./world.js";
 import { Renderer } from "./render/renderer.js";
 import { InputState } from "./input.js";
 import { createAllies } from "./allies.js";
 import { createModuleRemovals } from "./module-removals.js";
-import { shipValue, MINER_LOAD, holdsOthers, canUpgrade, coreUses, dependents } from "./ship-facts.js";
+import { shipValue, coreUses } from "./ship-facts.js";
 import { pilotState, pushLeaderboard, sameRecord, pushHudUpdates } from "./hud-sync.js";
-import { type PlaceBlock, NO_CORE_TEXT, PLACE_BLOCK_TEXT, placeBlock, rockObstacles } from "./placing.js";
+import { rockObstacles } from "./placing.js";
 import { pickTarget } from "./picking.js";
 import { collectDebugMetrics, pushBounded } from "./debug-metrics.js";
-import { type PartKill, type Reward, mergeKills, mergeRewards } from "./rewards.js";
 import { NetClient } from "./net/client.js";
 import { LocalPlayer, RemotePlayer, spawnInvulnAlpha } from "./entities/players.js";
 import { Unit, renderUnits } from "./entities/units.js";
-import { InterpolationDelay } from "./interpolation.js";
 import { Asteroid, tickAsteroids } from "./entities/asteroids.js";
 import { Projectile, renderProjectiles } from "./entities/projectiles.js";
 import { Hulls, Module } from "./entities/modules.js";
 import { Wreckage, tickWreckages } from "./entities/wreckages.js";
 import { resolveRenderedPosition } from "./entities/lookup.js";
-import { type BuildDrag, createBuildDrag } from "./build-drag.js";
-import { createPlacementGhost } from "./render/modules.js";
 import { EffectManager } from "./effects/manager.js";
 import { createRespawnPulse } from "./effects/respawn.js";
-import { createBeam } from "./effects/beam.js";
-import { createJumpEffect } from "./effects/jump.js";
 import { createHaul } from "./effects/haul.js";
 import { type Tip, type TipStorage, Tips } from "./onboarding.js";
-import { createCrashEffect } from "./effects/crash.js";
-import type { PlayerSnapshot } from "./net/client.js";
 import type { MovingShip } from "./prediction.js";
-import { JUMP_SIGHT, createJumpMarker } from "./render/jump-marker.js";
 import { createBulletPop } from "./effects/bullet-pop.js";
 import { createEdgeWatch } from "./arena-edge.js";
-import { bubbleStop } from "./bubble-stop.js";
 import { createRun } from "./run-score.js";
-import { FACING_NAMES, blockedNote, costOf, coverNote, gunFields, recycleNote, speedNote, upgradeOffer } from "./build-notes.js";
-import { createEmoteBubble } from "./effects/emote-bubble.js";
-import { bestThreat, saveBestThreat, threatNote } from "./threat-notes.js";
-import { createBeamStrike } from "./effects/strike.js";
+import { bestThreat, saveBestThreat } from "./threat-notes.js";
 import { renderWards } from "./render/wards.js";
-import { createCoreBlast, createCoreFuse, createExplosion } from "./effects/explosion.js";
+import { createCoreBlast, createExplosion } from "./effects/explosion.js";
 import { createBoardingTally, type BoardingTally } from "./effects/boarding-tally.js";
 import { createCreditPopup } from "./effects/credit-popup.js";
 import { createTargetCrosshair, type TargetCrosshair } from "./effects/target-crosshair.js";
-import { lighten, parseHexColor, shieldTint } from "./render/colors.js";
-import { CORE_COLOR, INK, VAGUE } from "./render/palette.js";
-import { type NotePart, coreCovers, coreEffect, coreNote } from "./core-notes.js";
+import { parseHexColor, shieldTint } from "./render/colors.js";
+import { INK, VAGUE } from "./render/palette.js";
 import { pollBuildInfo } from "./net/build-info-poll.js";
 import { isTouch } from "./hud/device.js";
 import { Reporter } from "./telemetry.js";
 import { sfx } from "./audio.js";
-import { BUILD_INFO } from "@openspace/shared";
 import { DebugOverlay } from "./debug/overlay.js";
 import { HealTetherLayer } from "./render/heal-tether.js";
 import { MiningParticleLayer } from "./render/mining-particles.js";
 import { Minimap } from "./render/minimap.js";
-import { DERELICT_REACH, DerelictSign, derelictStatus } from "./render/derelict.js";
+import { DerelictSign } from "./render/derelict.js";
 import { Threats } from "./render/threats.js";
-import { hud, type BlockReason, type DerelictPointer, type WreckPointer } from "./hud/hudState.svelte.js";
+import { hud } from "./hud/hudState.svelte.js";
 
 export interface GameDeps {
   renderer: Renderer;
@@ -117,8 +80,6 @@ export interface GameDeps {
 
 /** Size of the pop as a ship breaks up, before its core goes. */
 const SHIP_POP = 70;
-/** How far off a blast still shakes the view. */
-const RUMBLE_REACH = 900;
 /** A ship this near to a wreck that goes (from its hull) is who took it. */
 const CLAIM_REACH = 90;
 
@@ -146,26 +107,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
   const unfinished = new Set<Module>();
   const wreckages = new Map<string, Wreckage>();
   let local: LocalPlayer | null = null;
-  /** Active build mode: module kind name to place on next click, or null. */
-  let placing: ModuleKindName | null = null;
-  /** True while the player is in recycle mode (X). Click an owned module
-   *  to reclaim it for a partial refund. Esc / right-click cancels. */
-  let recycling = false;
-  /** What the core being placed is repaired into. Set while `placing` one. */
-  let coreType: CoreType = "bastion";
   /** What the core panel was last told. */
   let lastCoreKey = "null";
-  /** Picking which sub core to drop the broken one aboard onto. */
-  let upgrading = false;
-  /** Turning cannons (V): each click on one points it to the next side. */
-  let turning = false;
-  /** Where the next cannon placed will point (gunHeading). */
-  let facing = 0;
-  /** Modules being laid by holding the button down (see build-drag.ts). */
-  let drag: BuildDrag | null = null;
-  /** Asked of the server and not on the ship yet. They count as built for the
-   *  next placement, which is why each has a time to give up on it. */
-  const ordered: (HullPart & { until: number })[] = [];
 
   // Modules owned by kind, kept up to date as they come and go.
   const localModuleCounts: Record<string, number> = {};
@@ -186,53 +129,22 @@ export function startGame({ renderer, input, net }: GameDeps) {
   // and spawn pulses pan with the camera.
   const effects = new EffectManager(renderer.world);
   const { fx } = renderer;
-  // Impact sparks + tick sound for anything taking damage, capped per
-  // frame so a 200-drone brawl stays readable (and cheap).
-  const MAX_SPARKS_PER_FRAME = 10;
-  let sparksThisFrame = 0;
-  const hitFeedback = (x: number, y: number, color: string) => {
-    if (sparksThisFrame >= MAX_SPARKS_PER_FRAME) return;
-    sparksThisFrame++;
-    // The struck part lights up for an instant.
-    const tint = parseHexColor(color);
-    fx.emit({ x, y, life: 0.1, size: 19, endSize: 13, color: lighten(tint, 0.6), alpha: 0.75 });
-    fx.sparks(x, y, 4, lighten(tint, 0.4), 170);
-    sfx.play("hit", { x, y, volume: 0.5 });
-  };
   const healTethers = new HealTetherLayer(fx);
   hud.bestThreat = bestThreat();
   const miningParticles = new MiningParticleLayer(fx);
   const run = createRun(browserStorage(), performance.now());
   const edge = createEdgeWatch();
   const threats = new Threats(renderer.app);
-  /** Whether the pilot has been told what to do with this derelict. */
-  let toldToShoot = false;
   const derelictSign = new DerelictSign(renderer.entities);
   const minimap = new Minimap(renderer.app);
-  // Placement ghost lives in world space; visibility tracks `placing` state.
-  const placementGhost = createPlacementGhost();
-  placementGhost.container.visible = false;
-  renderer.world.addChild(placementGhost.container);
-  // Debug overlay sits on top of effects; F1 toggles it.
-  const debug = new DebugOverlay(renderer.world);
-
-  // Track an estimate of (clientNow - serverNow) so we can timestamp samples
-  // and render in the same clock domain. Both directions are smoothed so a
-  // single jittery sample doesn't snap the world relative to the camera-
-  // followed local ship: attack at ~10%/sample (catches up to a sustained
-  // change in ~5 samples / 250ms), decay at ~1%/sample. Late samples that
-  // briefly fall behind the buffer are absorbed by capped extrapolation in
-  // RemoteInterpolator. The older "forever min" approach pinned to the
-  // lowest-RTT sample seen and froze entities whenever transit exceeded it.
-  let serverOffset: number | null = null;
-  // Diagnostic side-tables for the F1 debug panel. Cheap rolling windows;
-  // sized for ~2s of history at the relevant rate.
-  const offsetSamples: number[] = [];
+  const world: World = {
+    renderer, input, net, effects, minimap, remotes, units, asteroids, modules, hulls, wreckages,
+    get local() {
+      return local;
+    },
+  };
+  const impacts = createImpacts(world);
   const frameDtSamples: number[] = [];
-  const snapshotIntervals: number[] = [];
-  const snapshotArrivalTimes: number[] = [];
-  let lastSeenServerTime = 0;
-  let lastSnapshotAt = 0;
   // The record of play the server keeps (telemetry.ts): how it runs here,
   // what throws, and F2 for "that looked wrong".
   const reporter = new Reporter((msg) => net.telemetry(msg));
@@ -251,79 +163,33 @@ export function startGame({ renderer, input, net }: GameDeps) {
     units: units.size,
     pilots: remotes.size + (local ? 1 : 0),
     parts: hulls.of(net.sessionId).length,
-    interpDelayMs: interpDelay.delayMs,
+    interpDelayMs: clock.delay.delayMs,
     pending: local?.prediction.pendingInputCount ?? 0,
   });
-  const interpDelay = new InterpolationDelay();
-  const updateOffset = (snapServerTime: number) => {
-    // Colyseus delivers each changed entity in a snapshot through its own
-    // callback, so this runs once per entity with the same `now` and
-    // `snapServerTime`. Filter to one sample per distinct snapshot: running
-    // the EMA per entity compounds the gain (1 - 0.9^K for K changed
-    // entities), so with a big swarm the offset tracked raw packet jitter
-    // and every interpolated entity wobbled against the predicted ship.
-    if (snapServerTime === lastSeenServerTime) return;
-    const now = performance.now();
-    if (lastSnapshotAt !== 0) reporter.snapshot(now - lastSnapshotAt);
-    lastSnapshotAt = now;
-    const offset = now - snapServerTime;
-    if (serverOffset === null) {
-      serverOffset = offset;
-    } else {
-      interpDelay.observe(offset - serverOffset);
-      if (offset > serverOffset) {
-        serverOffset = serverOffset * 0.9 + offset * 0.1;
-      } else {
-        serverOffset = serverOffset * 0.99 + offset * 0.01;
-      }
-    }
-    if (lastSeenServerTime !== 0) {
-      pushBounded(snapshotIntervals, snapServerTime - lastSeenServerTime, 60);
-    }
-    lastSeenServerTime = snapServerTime;
-    pushBounded(snapshotArrivalTimes, now, 60);
-    pushBounded(offsetSamples, offset, 60);
-  };
+  const clock = new ServerClock((gapMs) => reporter.snapshot(gapMs));
 
-  // Hold-to-spawn: bindings checked per frame in the ticker. Tapping fires
-  // immediately (first frame the key goes down); holding repeats at the
-  // server cooldown cadence so the message rate matches what the server
-  // will accept — no point firing 60Hz worth of message just to be dropped.
-  const SPAWN_BINDINGS: ReadonlyArray<readonly [string, string]> = [
-    ["KeyA", "rammer"],
-    ["KeyS", "miner"],
-    ["KeyD", "gunner"],
-    ["KeyF", "laser"],
-    ["KeyG", "repair"],
-    ["KeyH", "shielder"],
-  ];
-  /** Keys whose current press scrapped a drone, so holding them buys none. */
-  const scrapKeys = new Set<string>();
-  // Shift and its key scraps one, and so does the key alone while recycling.
-  for (const [key, kind] of SPAWN_BINDINGS) {
-    input.onKeyTap(key, () => {
-      scrapKeys.delete(key);
-      if (!recycling && !input.isKeyDown("ShiftLeft") && !input.isKeyDown("ShiftRight")) return;
-      scrapKeys.add(key);
-      if (!local || local.hp <= 0) return;
-      if (!hud.unitCounts[kind]) return refuse(`You have no ${kind} drones to scrap.`);
-      net.scrapDrone(kind);
-    });
-  }
-  const lastSpawnSentAt = new Map<string, number>();
-  /** Spawn keys whose current press has already explained why it's refused. */
-  const spawnNoticed = new Set<string>();
-  let lastSpawnNoticeAt = -Infinity;
+  const spawnKeys = createSpawnKeys(world, () => build.recycling);
   input.onKeyTap("F1", () => debug.toggle());
   input.onKeyTap("F2", () => {
     reporter.mark(playFacts());
     hud.pushFeedEntry({ kind: "notice", text: "Marked. The last few seconds are saved for a look", good: true });
   });
+  const leaving = createModuleRemovals({
+    net,
+    renderer,
+    effects,
+    hulls,
+    shipOf: (id) => (id === net.sessionId ? local : remotes.get(id)),
+  });
+  const build = createBuilding(world, leaving);
+  // On top of all that is in the world; F1 toggles it.
+  const debug = new DebugOverlay(renderer.world);
+
   // Hold Space to charge a jump, let go to make it (see shared/jump.ts).
   // Charging also calls the drones in.
   input.onKeyTap("Space", () => {
     if (!local || local.hp <= 0) return;
-    cancelModes();
+    build.cancel();
     if (hud.speed.limping) return refuse("No engine to jump with. Build one.");
     local.prediction.pressJump();
   });
@@ -331,97 +197,6 @@ export function startGame({ renderer, input, net }: GameDeps) {
   // Losing focus lets go of every key, and shouldn't fling the ship. Added
   // after the listener in input.ts, so it has the last word.
   window.addEventListener("blur", () => local?.prediction.cancelJump());
-  const BUILD_BINDINGS: ReadonlyArray<readonly [string, ModuleKindName]> = [
-    ["KeyQ", "hull"],
-    ["KeyW", "armor"],
-    ["KeyE", "turret"],
-    ["KeyR", "bay"],
-    ["KeyT", "medbay"],
-    ["KeyY", "engine"],
-    ["KeyU", "cannon"],
-    ["KeyO", "shield"],
-    ["KeyP", "saw"],
-  ];
-  const refuse = (text: string) => {
-    hud.pushFeedEntry({ kind: "notice", text });
-    sfx.play("deny");
-  };
-  for (const [key, kind] of BUILD_BINDINGS) {
-    input.onKeyTap(key, () => {
-      placing = placing === kind ? null : kind;
-      drag = null;
-      if (placing) {
-        local?.prediction.cancelJump();
-        recycling = false;
-        upgrading = false;
-        turning = false;
-      }
-      placementGhost.container.visible = placing !== null;
-    });
-  }
-  CORE_TYPES.forEach((type, i) => {
-    input.onKeyTap(`Digit${i + 1}`, () => {
-      if (!local || local.hp <= 0) return;
-      const again = placing === "subcore" && coreType === type;
-      cancelModes();
-      if (again) return;
-      if (!local.hasCore) return refuse(NO_CORE_TEXT);
-      if (hud.core?.place === "limit") return refuse("Your ship can't hold more cores. Upgrade one instead.");
-      if (hud.core?.place === "credits") return refuse(`Repairing a core takes ${hud.core.short} more minerals.`);
-      placing = "subcore";
-      coreType = type;
-      placementGhost.container.visible = true;
-    });
-  });
-  input.onKeyTap("KeyI", () => {
-    if (!local || local.hp <= 0) return;
-    const again = upgrading;
-    cancelModes();
-    if (again) return;
-    if (!local.hasCore) return refuse(NO_CORE_TEXT);
-    if (!hud.core?.upgradable) {
-      return refuse(hud.core?.placed ? "Your cores can't go any higher right now." : "No core to upgrade. Repair this one and place it first.");
-    }
-    upgrading = true;
-  });
-  input.onKeyTap("KeyC", () => {
-    if (!local || local.hp <= 0) return;
-    if (!local.hasCore) return refuse(NO_CORE_TEXT);
-    if (!hud.core?.mends) return refuse("Nothing to heal. The core stays aboard.");
-    if (placing === "subcore" || upgrading) cancelModes();
-    net.useCore();
-  });
-  input.onKeyTap("KeyX", () => {
-    recycling = !recycling;
-    upgrading = false;
-    turning = false;
-    local?.prediction.cancelJump();
-    placing = null;
-    drag = null;
-    placementGhost.container.visible = false;
-  });
-  input.onKeyTap("KeyV", () => {
-    if (!local || local.hp <= 0) return;
-    if (placing && isFixedGun(placing)) {
-      facing = (facing + 1) % FACINGS;
-      return;
-    }
-    const again = turning;
-    cancelModes();
-    if (again) return;
-    if (!hulls.of(net.sessionId).some((m) => isFixedGun(m.kind))) return refuse("No cannon or saw to turn. Turrets aim by themselves.");
-    turning = true;
-  });
-  const cancelModes = () => {
-    placing = null;
-    upgrading = false;
-    turning = false;
-    drag = null;
-    placementGhost.container.visible = false;
-    recycling = false;
-    local?.prediction.cancelJump();
-  };
-  input.onKeyTap("Escape", cancelModes);
   // Scroll to zoom (clamped to what the server streams; see camera.ts).
   renderer.app.canvas.addEventListener(
     "wheel",
@@ -440,7 +215,6 @@ export function startGame({ renderer, input, net }: GameDeps) {
     sfx.toggle("fx");
     hud.sound.fx = sfx.level("fx");
   });
-  input.onRightClick(cancelModes);
   // Right-button DOWN also opens the radial emote menu at the click
   // point. Cancel + menu-open are non-conflicting: tap with no drag
   // closes the menu silently AND fires cancel; drag-and-release fires
@@ -460,323 +234,24 @@ export function startGame({ renderer, input, net }: GameDeps) {
     for (const r of remotes.values()) {
       if (r.hp <= 0) continue;
       const reach = own + hullRadius(hulls.of(r.id)) + CRASH_LOOKOUT;
-      if (Math.hypot(r.renderedX - at.x, r.renderedY - at.y) < reach) out.push(r.solid(lastSeenServerTime));
+      if (Math.hypot(r.renderedX - at.x, r.renderedY - at.y) < reach) out.push(r.solid(clock.latest));
     }
     return out;
   };
 
-  /** Two ships hit each other. Both report it; one report is enough. */
-  let lastCrash = "";
-  const showCrash = (snap: PlayerSnapshot, own: boolean) => {
-    const force = Math.min(1, snap.crashSpeed / CRASH_HARDEST);
-    if (own) renderer.camera.shake(5 + 9 * force);
-    const key = `${snap.crashX},${snap.crashY},${snap.serverTime}`;
-    if (key === lastCrash) return;
-    lastCrash = key;
-    effects.add(createCrashEffect(fx, snap.crashX, snap.crashY, force));
-    sfx.play("crash", { x: snap.crashX, y: snap.crashY, volume: 0.5 + 0.7 * force });
-  };
-
-  const jumpMarker = createJumpMarker();
-  renderer.entities.addChild(jumpMarker.graphic);
-  let jumpWasCooling = false;
-
-  const showJump = (
-    from: { x: number; y: number },
-    to: { x: number; y: number },
-    hull: readonly HullCell[],
-    color: string,
-  ) => {
-    effects.add(createJumpEffect(fx, from, to, hullRadius(hull), color));
-    minimap.jumped(from, to, color);
-    sfx.play("jump", { x: to.x, y: to.y });
-  };
-
-  /** Whether your hull, landing at `spot`, would come down inside a ship it
-   *  can crash into (the server's `jumpCrash`). */
-  const landsInShip = (ship: LocalPlayer, hull: readonly HullCell[], spot: { x: number; y: number }): boolean => {
-    if (ship.invulnerableUntil > lastSeenServerTime) return false;
-    const at = { ...spot, rotation: ship.pose.rotation };
-    const own = [{ gx: 0, gy: 0 }, ...hull].map((c) => cellToWorld(at, c.gx, c.gy));
-    const reach = hullRadius(hull);
-    const touch = 2 * MODULE_RADIUS * JUMP_CRASH_WIDTH;
-    for (const r of remotes.values()) {
-      if (r.hp <= 0 || r.ally || r.invulnerableUntil > lastSeenServerTime || allies.inTruce(r.id)) continue;
-      const theirs = hulls.of(r.id);
-      if (Math.hypot(r.pose.x - spot.x, r.pose.y - spot.y) >= reach + hullRadius(theirs)) continue;
-      for (const cell of [{ gx: 0, gy: 0 }, ...theirs]) {
-        const p = cellToWorld(r.pose, cell.gx, cell.gy);
-        if (own.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < touch)) return true;
-      }
-    }
-    return false;
-  };
-
-  /** Your own jump's charge, landing marker and cooldown. */
-  const showCharge = (ship: LocalPlayer, target: { x: number; y: number }) => {
-    const { prediction } = ship;
-    const hull = hulls.of(ship.id);
-    const weight = hullWeight(hull);
-    const limping = weight >= LIMP_WEIGHT;
-    if (limping) prediction.cancelJump();
-    const percent = Math.round(hullDragFactor(weight) * 100);
-    if (percent !== hud.speed.percent || limping !== hud.speed.limping) hud.speed = { percent, limping };
-    if (prediction.jumping) {
-      const preview = prediction.jumpPreview(target);
-      const heading = Math.atan2(target.y - ship.pose.y, target.x - ship.pose.x);
-      // The view stays on the ship, so a landing off the screen is out of sight
-      // too: from there on the marker only shows the way, and the map the spot
-      // it is aimed at.
-      const spot = preview.landing;
-      const blind = preview.range > JUMP_SIGHT || (spot !== null && !renderer.camera.sees(spot.x, spot.y));
-      jumpMarker.show(ship.pose, hull, preview, heading, blind, !blind && spot !== null && landsInShip(ship, hull, spot));
-      const landing = blind
-        ? {
-            x: Math.min(WORLD_WIDTH, Math.max(0, ship.pose.x + Math.cos(heading) * preview.range)),
-            y: Math.min(WORLD_HEIGHT, Math.max(0, ship.pose.y + Math.sin(heading) * preview.range)),
-          }
-        : spot;
-      minimap.jump = landing ? { ...landing, ready: preview.ready } : null;
-      ship.ship.setCharge(preview.ready ? preview.charge : null);
-      sfx.charge(preview.ready ? preview.charge : null);
-    } else {
-      jumpMarker.hide();
-      minimap.jump = null;
-      ship.ship.setCharge(null);
-      sfx.charge(null);
-    }
-    const cooling = prediction.jumpCooldown > 0;
-    if (jumpWasCooling && !cooling) sfx.play("jumpReady");
-    jumpWasCooling = cooling;
-    hud.jumpCooldown = Math.min(1, prediction.jumpCooldown / jumpCooldownTicks(weight));
-  };
-
-  /** Draw an instant shot. It ends on the first cell of the target's ship in
-   *  its way, which is also what the server damaged. */
-  function fireBeam(
-    from: { x: number; y: number },
-    targetId: string,
-    range: number,
-    color: string,
-    volume: number,
-    power = 1,
-  ): { x: number; y: number } | null {
-    const target = resolveRenderedPosition(targetId, local, net.sessionId, remotes, units, modules);
-    if (!target) return null;
-    const shipId = modules.get(targetId)?.ownerId ?? units.get(targetId)?.ownerId ?? targetId;
-    const ship = shipId === net.sessionId ? local : remotes.get(shipId);
-    let end = (ship && ship.hp > 0 && firstCellHit(ship.pose, hulls.of(shipId), from, target)) || target;
-    // A bubble over the target stops it at the dome, where it shows.
-    const stop = bubbleStop(domesOf(shipId), from, end);
-    if (stop) {
-      end = stop;
-      const glare = shieldTint(parseHexColor(stop.color));
-      fx.emit({ x: stop.x, y: stop.y, life: 0.22, size: 34, endSize: 14, color: glare, alpha: 0.75 });
-      fx.sparks(stop.x, stop.y, 3, glare, 110, stop.out, 1.3);
-    }
-    // Long shots look wispy, but never so faint they can't be seen.
-    const dist = Math.hypot(end.x - from.x, end.y - from.y);
-    const intensity = range > 0 ? Math.max(0.3, 1 - 0.7 * (dist / range)) : 1;
-    effects.add(createBeam(fx, from.x, from.y, end.x, end.y, color, intensity, power));
-    sfx.play("laser", { x: from.x, y: from.y, volume });
-    return end;
-  }
-
-  /** The bubbles `side` has up, where they are drawn. */
-  function* domesOf(side: string) {
-    for (const u of units.values()) {
-      if (u.bubbleUp && u.ownerId === side) yield { x: u.view.container.x, y: u.view.container.y, reach: u.reach, color: u.color };
-    }
-  }
-
-  /** Whether something removed at (x, y) just went out of view: the server
-   *  stops streaming things this far away, and they shouldn't go bang. */
-  function leftView(x: number, y: number): boolean {
-    const { camera } = renderer;
-    return Math.hypot(x - camera.x, y - camera.y) > AOI_RADIUS_U - VIEW_EDGE_MARGIN;
-  }
-
-  /** A blast felt from where the pilot is: less the farther off. */
-  function rumble(x: number, y: number, strength: number) {
-    if (!local) return;
-    const near = 1 - Math.hypot(x - local.pose.x, y - local.pose.y) / RUMBLE_REACH;
-    if (near > 0) renderer.camera.shake(strength * near);
-  }
-
-  /** A core is going up: a ship's own after a moment's warning. */
-  function hearCoreBlast({ ownerId, x, y, radius, color, fuseMs }: CoreBlastEvent) {
-    const blow = () => {
-      effects.add(createCoreBlast(fx, x, y, color, radius));
-      rumble(x, y, 12 + radius / 18);
-      sfx.play("bigExplode", { x, y, volume: Math.min(1.5, 0.8 + radius / 500) });
-    };
-    if (fuseMs <= 0) return blow();
-    const threat = ownerId !== net.sessionId && !remotes.get(ownerId)?.ally && !allies.inTruce(ownerId);
-    effects.add(createCoreFuse(fx, { x, y }, radius, color, fuseMs / 1000, threat, blow));
-    if (threat && local && local.hp > 0 && Math.hypot(local.pose.x - x, local.pose.y - y) < radius + 60) sfx.play("alarm");
-  }
-
-  /** A named boss is about to strike. */
-  function hearStrike({ ownerId, shape, x, y, radius, angle, length, fuseMs }: StrikeEvent) {
-    const boss = () => {
-      const r = remotes.get(ownerId);
-      return r && r.hp > 0 ? { x: r.renderedX, y: r.renderedY } : null;
-    };
-    // Out of sight of the boss, a pilot is out of its reach too.
-    const color = remotes.get(ownerId)?.color;
-    if (!color) return;
-    if (shape === "beam") {
-      sfx.play("alarm");
-      effects.add(
-        createBeamStrike(fx, boss, { angle, length, radius, color, seconds: fuseMs / 1000 }, () => {
-          const at = boss();
-          if (!at) return;
-          sfx.play("bigExplode", { ...at, volume: 1.2 });
-          sfx.play("cannon", { ...at, volume: 1.5 });
-          rumble(at.x, at.y, 16);
-        }),
-      );
-      return;
-    }
-    effects.add(
-      createCoreFuse(fx, { x, y }, radius, color, fuseMs / 1000, true, () => {
-        if (!boss()) return;
-        effects.add(createExplosion(fx, x, y, radius, color));
-        rumble(x, y, 9);
-        sfx.play("explode", { x, y, volume: 1.4 });
-      }),
-    );
-  }
-
-  function hearThreat({ level, up, name }: ThreatEvent) {
-    const best = up && level > hud.bestThreat && hud.bestThreat > 1 ? [threatNote(level), "A new best"] : [threatNote(level)];
-    hud.pushFeedEntry({ kind: "threat", level, up, name, note: up ? best.join(". ") : "Pirates ease off" });
-    sfx.play(up ? "alarm" : "claim");
-  }
-
-  /** A rock mined out: what is left of it falls apart. */
-  function rockCrumbles(x: number, y: number, radius: number) {
-    fx.smoke(x, y, 7, Math.min(40, radius * 0.7), radius * 0.6);
-    fx.sparks(x, y, 10, VAGUE.fg, 60 + radius * 2);
-    fx.chips(x, y, Math.min(16, 6 + Math.round(radius / 6)), INK.mineral, 60 + radius * 1.6, 5);
-    sfx.play("rockBreak", { x, y, volume: Math.min(1.3, 0.7 + radius / 160) });
-  }
-
   /** Living drones the player owns, in and out of the ship, as of last frame. */
   let fleet = 0;
-
-  /** Effects for things removed since the last frame. They wait for the camera:
-   *  the patch that respawns the player far away also removes everything
-   *  around the wreck, which would look like it all just died in view. */
-  const removals: { x: number; y: number; show: () => void }[] = [];
-
-  function onRemoved(x: number, y: number, show: () => void) {
-    // No frames run in a hidden tab, so these would pile up.
-    if (!document.hidden) removals.push({ x, y, show });
-  }
-
-  function showRemovals() {
-    for (const r of removals) if (!leftView(r.x, r.y)) r.show();
-    removals.length = 0;
-  }
-
-  /** What destroyed parts paid since the last frame. */
-  const partRewards: Reward[] = [];
-  const partKills: PartKill[] = [];
-
-  const leaving = createModuleRemovals({
-    net,
-    renderer,
-    effects,
-    hulls,
-    shipOf: (id) => (id === net.sessionId ? local : remotes.get(id)),
-  });
-
-  /** Which way the pilot's own richest wreck lies, while it is off screen. */
-  function pointToWreck(from: { x: number; y: number }, serverNow: number): WreckPointer | null {
-    let wreck: Wreckage | null = null;
-    for (const w of wreckages.values()) {
-      if (w.ownerId === net.sessionId && w.expiresAt > serverNow && (w.core || w.credits > MINER_LOAD) && w.credits > (wreck?.credits ?? -1)) wreck = w;
-    }
-    if (!wreck) return null;
-    const way = wayTo(from, wreck.view.container);
-    return way && { ...way, secondsLeft: Math.ceil((wreck.expiresAt - serverNow) / 1000) };
-  }
-
-  function pointToDerelict(from: { x: number; y: number }): DerelictPointer | null {
-    const wreck = derelictSign.current;
-    if (!wreck || Math.hypot(wreck.x - from.x, wreck.y - from.y) < DERELICT_REACH) return null;
-    const way = wayTo(from, wreck);
-    return way && { ...way, status: derelictStatus(wreck) };
-  }
 
   function showTip(tip: Tip | null) {
     const shown = hud.tip;
     if (tip?.id !== shown?.id || tip?.done !== shown?.done) hud.tip = tip;
-    hud.rockPointer = local && tip?.id === "rock" && !tip.done ? pointToRock(local.pose) : null;
+    hud.rockPointer = local && tip?.id === "rock" && !tip.done ? pointers.toRock(local.pose) : null;
   }
 
-  /** The way to the nearest asteroid, unless one is on the screen. */
-  function pointToRock(from: { x: number; y: number }) {
-    let nearest: { x: number; y: number } | null = null;
-    let best = Infinity;
-    for (const a of asteroids.values()) {
-      const { x, y } = a.view.container;
-      const d = Math.hypot(x - from.x, y - from.y) - a.radius;
-      if (d < best) {
-        best = d;
-        nearest = { x, y };
-      }
-    }
-    return nearest && wayTo(from, nearest);
-  }
-
-  const allies = createAllies({ hud, net, input, remotes, minimap, wayTo, play: (sound) => sfx.play(sound) });
-
-  /** Direction and distance to a point off the screen; null when it's on it. */
-  function wayTo(from: { x: number; y: number }, { x, y }: { x: number; y: number }) {
-    const { camera } = renderer;
-    const { width, height } = renderer.app.screen;
-    const onScreen =
-      Math.abs(x - camera.x) * camera.zoom < width / 2 - 40 && Math.abs(y - camera.y) * camera.zoom < height / 2 - 40;
-    if (onScreen) return null;
-    return {
-      angle: Math.atan2(y - from.y, x - from.x),
-      distance: Math.round(Math.hypot(x - from.x, y - from.y) / 10) * 10,
-    };
-  }
-
-  /** The bounty: say when it starts and ends, and keep the map up to date. */
-  function hearWanted(event: WantedEvent) {
-    const { phase, id, name, color, reward, by } = event;
-    const own = id === net.sessionId;
-    const standing = phase === "on" || phase === "here";
-    minimap.wanted = standing ? { x: event.x, y: event.y, own, at: performance.now() } : null;
-    const known = hud.wanted?.id === id;
-    if (!standing) hud.wanted = null;
-    else if (!known || hud.wanted?.reward !== reward) hud.wanted = { id, reward };
-    if (phase === "here") return;
-    hud.pushFeedEntry({ kind: "wanted", phase, own, name, color, reward, by: by && { name: by.id === net.sessionId ? "You" : by.name, color: by.color } });
-    if (phase === "on") sfx.play("alarm");
-    if (phase === "claimed" && by?.id === net.sessionId) effects.add(createCreditPopup(event.x, event.y, reward));
-    // Collected by a ship that is gone already, by its core's blast for one.
-    if (phase === "claimed" && by?.id === net.sessionId && hud.isDead) {
-      hud.pushFeedEntry({ kind: "notice", text: "Your share of the bounty comes with your next ship", good: true });
-    }
-  }
-
-  /** Say when the derelict comes and goes, and pass the report on. */
-  function hearDerelict(event: DerelictEvent) {
-    derelictSign.hear(event);
-    const say = (text: string) => hud.pushFeedEntry({ kind: "notice", text });
-    if (event.fresh) {
-      toldToShoot = false;
-      say("A derelict ship has drifted in, full of minerals. It's marked on your map");
-      sfx.play("derelict");
-    } else if (event.phase === "over") {
-      say("The derelict is broken up. Its core is adrift for whoever gets there first");
-    }
-  }
+  const pointers = createPointers(world, derelictSign);
+  const allies = createAllies({ hud, net, input, remotes, minimap, wayTo: pointers.wayTo, play: (sound) => sfx.play(sound) });
+  const jumps = createJumps(world, allies.inTruce, () => clock.latest);
+  const events = createArenaEvents(world, { allies, derelictSign, impacts, scored: () => run.kills++ });
 
   /** Reconcile the active crosshair to the server's focusTargetId.
    *  Called from each `onLocalUpdate` snapshot. Spawns a new crosshair
@@ -818,142 +293,28 @@ export function startGame({ renderer, input, net }: GameDeps) {
   }
 
   input.onClick((sx, sy) => {
-    const world = renderer.camera.screenToWorld(sx, sy);
-    if (recycling) {
-      if (!local) return;
-      const cell = worldToCell(local.pose, world.x, world.y);
-      // Leaves out what is already on its way off, so a branch can be taken
-      // apart faster than the server answers.
-      const own = hulls.of(net.sessionId).filter((m) => !leaving.isRecycled(m.id));
-      const target = own.find((m) => m.gx === cell.gx && m.gy === cell.gy);
-      if (!target) return;
-      // The server refuses this too; say why instead of doing nothing.
-      if (holdsOthers(target, own)) {
-        hud.pushFeedEntry({ kind: "notice", text: "Other modules hang from that one. Recycle those first." });
-        placementGhost.reject();
-        sfx.play("deny");
-        return;
-      }
-      // Stays in recycle mode, so taking a branch apart is a run of clicks.
-      net.recycleModule(target.id);
-      leaving.recycle(target.id, performance.now());
-      return;
-    }
-    if (upgrading) {
-      if (!local) return;
-      const cell = worldToCell(local.pose, world.x, world.y);
-      const target = hulls.of(net.sessionId).find((m) => m.gx === cell.gx && m.gy === cell.gy);
-      if (!target || !canUpgrade(target)) return refuse(target?.level === MAX_CORE_LEVEL ? "That core is at its highest level." : "Pick one of your finished cores.");
-      net.upgradeCore(target.id);
-      cancelModes();
-      return;
-    }
-    if (turning) {
-      if (!local) return;
-      const cell = worldToCell(local.pose, world.x, world.y);
-      const target = hulls.of(net.sessionId).find((m) => m.gx === cell.gx && m.gy === cell.gy && isFixedGun(m.kind));
-      if (!target) return refuse("Pick one of your cannons or saws.");
-      const next = (target.facing + 1) % FACINGS;
-      net.turnGun(target.id, next);
-      // At once, so quick clicks add up.
-      target.face(next);
-      sfx.play("place");
-      return;
-    }
-    if (placing) return; // see onPress
+    const at = renderer.camera.screenToWorld(sx, sy);
+    if (build.click(at)) return;
     // Default click: designate a focus target. Picks the topmost enemy
     // entity (unit > module > remote player) under the cursor, then
     // falls through to asteroids. Empty pick clears the focus.
-    const picked = pickTarget(world.x, world.y, units, modules, remotes, asteroids, net.sessionId);
+    const picked = pickTarget(at.x, at.y, units, modules, remotes, asteroids, net.sessionId);
     const owner = picked && (units.get(picked.id)?.ownerId ?? modules.get(picked.id)?.ownerId ?? picked.id);
     if (owner && remotes.get(owner)?.ally) return refuse(`${remotes.get(owner)!.name} is your ally.`);
     if (owner && allies.inTruce(owner)) return refuse("You have a truce for a few more seconds.");
     net.designateTarget(picked?.id ?? "");
   });
 
-  const blockAt = (kind: ModuleKindName, cell: HullCell, run: readonly HullCell[]): PlaceBlock | null => {
-    if (!local) return "blocked";
-    const own = withBuilt<HullPart, HullPart>(hulls.of(net.sessionId), [...ordered, ...run.map((c) => ({ ...c, kind }))]);
-    // A drag either replaces hull or adds to the ship, as it began.
-    if (run[0] && isHullAt(kind, run[0]) !== isHullAt(kind, cell)) return "occupied";
-    // One core aboard at most, so one sub core at a time.
-    if (kind === "subcore" && (!local.hasCore || run.length > 0 || ordered.some((o) => o.kind === kind))) return "core";
-    let spent = run.length * costOf(kind);
-    for (const o of ordered) spent += costOf(o.kind);
-    return placeBlock(kind, cell, own, local.credits - spent, local, remotes.values(), hulls, asteroids.values());
-  };
-  const isHullAt = (kind: string, c: HullCell) => hullUnder(hulls.of(net.sessionId), kind, c.gx, c.gy) !== undefined;
-  /** The module a click with `kind` in hand would upgrade: one of the same. */
-  const upgradeTarget = (kind: string, c: HullCell) =>
-    MODULE_KIND_META[kind]?.upgradable
-      ? hulls.of(net.sessionId).find((m) => m.kind === kind && m.gx === c.gx && m.gy === c.gy)
-      : undefined;
-  /** Whether the drag under way began on one of those. It then upgrades every
-   *  one of that kind it crosses, as far as the minerals go, and builds nothing. */
-  let raising = false;
-  const raiseFits = (kind: string) => (c: HullCell, run: readonly HullCell[]) => {
-    const m = upgradeTarget(kind, c);
-    if (!m) return false;
-    let spent = 0;
-    for (const o of ordered) spent += costOf(o.kind);
-    for (const r of run) spent += upgradeCost(upgradeTarget(kind, r) ?? m) ?? 0;
-    return upgradeOffer(m, (local?.credits ?? 0) - spent).ok;
-  };
-  const cellAt = (sx: number, sy: number): HullCell => {
-    const world = renderer.camera.screenToWorld(sx, sy);
-    return worldToCell(local?.pose ?? { x: 0, y: 0, rotation: 0 }, world.x, world.y);
-  };
-  input.onPress((sx, sy, touch) => {
-    const kind = placing;
-    if (!kind || !local || local.hp <= 0) return;
-    const cell = cellAt(sx, sy);
-    const onShip = (cell.gx === 0 && cell.gy === 0) || hulls.of(net.sessionId).some((m) => m.gx === cell.gx && m.gy === cell.gy);
-    raising = upgradeTarget(kind, cell) !== undefined;
-    if (raising) {
-      drag = createBuildDrag(cell, false, raiseFits(kind));
-      return;
-    }
-    const aim = touch && !onShip && blockAt(kind, cell, []) !== null;
-    // One that starts on some other part of the ship runs outward, over the hull.
-    const outward = onShip && !isHullAt(kind, cell);
-    drag = createBuildDrag(cell, aim, (c, run) => !(outward && isHullAt(kind, c)) && blockAt(kind, c, run) === null);
-  });
-  input.onRelease((sx, sy, canceled) => {
-    const done = drag;
-    drag = null;
-    if (!done || !placing || canceled) return;
-    done.moveTo(cellAt(sx, sy));
-    if (done.cells.length === 0) {
-      placementGhost.reject();
-      sfx.play("deny");
-      return;
-    }
-    if (raising) {
-      for (const c of done.cells) {
-        const m = upgradeTarget(placing, c);
-        if (m) net.upgradeModule(m.id);
-      }
-      sfx.play("place");
-      return;
-    }
-    // Stays in placement mode, for the next click or drag.
-    for (const { gx, gy } of done.cells) {
-      net.buildModule(placing, gx, gy, placing === "subcore" ? coreType : undefined, isFixedGun(placing) ? facing : undefined);
-      ordered.push({ kind: placing, gx, gy, facing, until: performance.now() + ORDER_WAIT_MS });
-    }
-    if (placing === "subcore") cancelModes(); // that was the only one
-  });
-
   net.setHandlers({
     onLocalSpawn(snap) {
-      updateOffset(snap.serverTime);
+      clock.observe(snap.serverTime);
       // Prediction moves the hull out of rocks exactly as the server does;
       // without them, every contact would end in a correction.
       local = new LocalPlayer(snap, renderer, hulls, () => rockObstacles(asteroids.values()), solidShips);
       renderer.camera.setTarget(snap.x, snap.y);
     },
     onLocalUpdate(snap) {
-      updateOffset(snap.serverTime);
+      clock.observe(snap.serverTime);
       if (!local) return;
       // Split the death and respawn moments. Death fires the moment HP
       // hits zero (so the ship blows up immediately, not later when the
@@ -974,13 +335,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
         sfx.play("explode", { volume: 1.6 });
         renderer.camera.shake(14);
         local.ship.container.visible = false;
-        jumpMarker.hide();
-        minimap.jump = null;
-        hud.jumpCooldown = 0;
-        jumpWasCooling = false;
+        jumps.reset();
         // Placing holds the ship still; don't carry that into the next one.
-        sfx.charge(null);
-        cancelModes();
+        build.cancel();
         // The kill event follows this patch and fills in killedBy.
         hud.killedBy = null;
         hud.lastRun = run.end(performance.now());
@@ -993,42 +350,42 @@ export function startGame({ renderer, input, net }: GameDeps) {
         sfx.play("core");
       }
       if (justRespawned) {
-        cancelModes(); // a build key pressed while dead
+        build.cancel(); // a build key pressed while dead
         run.start(performance.now());
         edge.reset();
         effects.add(createRespawnPulse(fx, snap.x, snap.y, snap.color));
         local.ship.container.visible = true;
         sfx.play("respawn");
       }
-      if (snap.crashCount !== local.crashCount && !justRespawned) showCrash(snap, true);
+      if (snap.crashCount !== local.crashCount && !justRespawned) impacts.crash(snap, true);
       local.applyServerUpdate(snap);
       syncFocusCrosshair(snap.focusTargetId, snap.color);
     },
     onRemoteAdd(snap) {
-      updateOffset(snap.serverTime);
+      clock.observe(snap.serverTime);
       remotes.set(snap.id, new RemotePlayer(snap, renderer, hulls, net.sessionId));
     },
     onRemoteUpdate(snap) {
-      updateOffset(snap.serverTime);
+      clock.observe(snap.serverTime);
       const r = remotes.get(snap.id);
       if (!r) return;
       const justDied = r.hp > 0 && snap.hp <= 0;
       const justRespawned = snap.deathCount > r.deathCount;
-      if (snap.hp < r.hp && !justDied) hitFeedback(r.renderedX, r.renderedY, r.color);
+      if (snap.hp < r.hp && !justDied) impacts.hit(r.renderedX, r.renderedY, r.color);
       if (justDied) {
         effects.add(createExplosion(fx, r.renderedX, r.renderedY, SHIP_POP, r.color));
-        rumble(r.renderedX, r.renderedY, 6);
+        impacts.rumble(r.renderedX, r.renderedY, 6);
         sfx.play("explode", { x: r.renderedX, y: r.renderedY, volume: 1.6 });
         r.ship.container.visible = false;
       }
       if (snap.jumpCount !== r.jumpCount && !justRespawned) {
-        showJump({ x: r.renderedX, y: r.renderedY }, snap, hulls.of(r.id), r.color);
+        jumps.show({ x: r.renderedX, y: r.renderedY }, snap, hulls.of(r.id), r.color);
       }
       if (justRespawned) {
         effects.add(createRespawnPulse(fx, snap.x, snap.y, snap.color));
         r.ship.container.visible = true;
       }
-      if (snap.crashCount !== r.crashCount && !justRespawned) showCrash(snap, false);
+      if (snap.crashCount !== r.crashCount && !justRespawned) impacts.crash(snap, false);
       r.applyServerUpdate(snap);
     },
     onRemoteRemove(sessionId) {
@@ -1036,7 +393,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       if (!r) return;
       // The player left the game: fire one death burst at last seen pos.
       if (r.hp > 0) {
-        onRemoved(r.renderedX, r.renderedY, () =>
+        impacts.onRemoved(r.renderedX, r.renderedY, () =>
           effects.add(createCoreBlast(fx, r.renderedX, r.renderedY, r.color, 210)),
         );
       }
@@ -1046,11 +403,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
     onSnapshot(serverTime) {
       // Advances the snapshot clock even when nothing in view changed, so
       // interpolators can tell a still entity from a late stream.
-      updateOffset(serverTime);
+      clock.observe(serverTime);
       local?.reconcile();
     },
     onUnitAdd(snap) {
-      updateOffset(snap.serverTime);
+      clock.observe(snap.serverTime);
       units.set(snap.id, new Unit(snap, renderer));
       if (snap.ownerId === net.sessionId) {
         sfx.play("spawn", { volume: 0.7 });
@@ -1058,7 +415,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
           boarding = createBoardingTally(snap.kind, () => {
             const at = local?.pose ?? { x: snap.x, y: snap.y };
             // Open cells are outlined around the hull while placing.
-            const clear = hullRadius(hulls.of(net.sessionId)) + (placing ? MODULE_CELL : 0) + 14;
+            const clear = hullRadius(hulls.of(net.sessionId)) + (build.placing ? MODULE_CELL : 0) + 14;
             return { x: at.x, y: at.y - clear };
           });
           effects.add(boarding);
@@ -1066,7 +423,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       }
     },
     onUnitUpdate(snap) {
-      updateOffset(snap.serverTime);
+      clock.observe(snap.serverTime);
       let u = units.get(snap.id);
       if (!u) return;
       if (u.ownerId !== snap.ownerId) {
@@ -1097,9 +454,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const meta = UNIT_KIND_META[u.kind];
       const isHitscan = !!meta && meta.abilityRange !== undefined && !meta.projectileSpeed;
       if (isHitscan && snap.fireCount !== u.lastFireCount && snap.targetId) {
-        fireBeam(u.view.container, snap.targetId, meta.abilityRange ?? 0, u.color, 1);
+        impacts.beam(u.view.container, snap.targetId, meta.abilityRange ?? 0, u.color, 1);
       }
-      if (snap.hp < u.hp) hitFeedback(u.view.container.x, u.view.container.y, u.color);
+      if (snap.hp < u.hp) impacts.hit(u.view.container.x, u.view.container.y, u.color);
       u.applyServerUpdate(snap);
       u.lastFireCount = snap.fireCount;
     },
@@ -1111,7 +468,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const radius = UNIT_KIND_META[u.kind]?.explodeRadius ?? 0;
       const { x, y } = u.view.container;
       if (!u.docked) {
-        onRemoved(x, y, () => {
+        impacts.onRemoved(x, y, () => {
           effects.add(createExplosion(fx, x, y, radius, u.color));
           sfx.play("explode", { x, y, volume: radius > 0 ? 1 : 0.5 });
         });
@@ -1120,11 +477,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
       units.delete(id);
     },
     onAsteroidAdd(snap) {
-      updateOffset(snap.serverTime);
+      clock.observe(snap.serverTime);
       asteroids.set(snap.id, new Asteroid(snap, renderer));
     },
     onAsteroidUpdate(snap) {
-      updateOffset(snap.serverTime);
+      clock.observe(snap.serverTime);
       asteroids.get(snap.id)?.applyServerUpdate(snap);
     },
     onAsteroidRemove(id) {
@@ -1134,12 +491,12 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // earthy hex so the burst looks like dust+rock, not team paint.
       const { x, y } = a.view.container;
       const r = a.fullRadius;
-      onRemoved(x, y, () => rockCrumbles(x, y, r));
+      impacts.onRemoved(x, y, () => impacts.rockCrumbles(x, y, r));
       a.destroy(renderer);
       asteroids.delete(id);
     },
     onProjectileAdd(snap) {
-      updateOffset(snap.serverTime);
+      clock.observe(snap.serverTime);
       const shot = new Projectile(snap);
       projectiles.set(snap.id, shot);
       sfx.play(shot.heavy ? "cannon" : "gun", { x: snap.x, y: snap.y });
@@ -1147,7 +504,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       if (shot.heavy) fx.smoke(snap.x, snap.y, 3, 9, 30);
     },
     onProjectileUpdate(snap) {
-      updateOffset(snap.serverTime);
+      clock.observe(snap.serverTime);
       projectiles.get(snap.id)?.applyServerUpdate(snap);
     },
     onProjectileRemove(id) {
@@ -1156,11 +513,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // Compute position at the current server time so the pop lands where
       // the server actually killed the projectile (the view's x/y is from
       // the previous render frame and could be a tick behind).
-      const serverNow = serverOffset !== null ? performance.now() - serverOffset : performance.now();
-      const pos = p.positionAt(serverNow);
+      const pos = p.positionAt(clock.at(performance.now()));
       if (p.heavy) {
         fx.blast(pos.x, pos.y, 34, VAGUE.amber);
-        rumble(pos.x, pos.y, 3);
+        impacts.rumble(pos.x, pos.y, 3);
         sfx.play("explode", { x: pos.x, y: pos.y, volume: 0.7 });
       } else {
         fx.emit({ x: pos.x, y: pos.y, life: 0.12, size: 11, endSize: 5, color: VAGUE.amber });
@@ -1214,7 +570,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       }
       if (snap.fireCount !== s.lastFireCount && snap.targetId) {
         const meta = MODULE_KIND_META[s.kind];
-        const end = fireBeam({ x: s.worldX, y: s.worldY }, snap.targetId, meta?.abilityRange ?? 0, s.color, 1.3 * modulePower(s), modulePower(s));
+        const end = impacts.beam({ x: s.worldX, y: s.worldY }, snap.targetId, meta?.abilityRange ?? 0, s.color, 1.3 * modulePower(s), modulePower(s));
         // Among drones the shot bursts: show how far it reaches.
         if (end && meta?.burstRadius && units.has(snap.targetId)) {
           effects.add(createBulletPop(end.x, end.y, s.color, meta.burstRadius));
@@ -1226,7 +582,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         fx.emit({ x: s.worldX, y: s.worldY, life: 0.28, size: 30, endSize: 20, color: glare, alpha: 0.65 });
         sfx.play("shield", { x: s.worldX, y: s.worldY });
       }
-      if (snap.hp < s.hp) hitFeedback(s.worldX, s.worldY, s.color);
+      if (snap.hp < s.hp) impacts.hit(s.worldX, s.worldY, s.color);
       s.applyServerUpdate(snap);
       s.lastFireCount = snap.fireCount;
     },
@@ -1289,107 +645,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     onError(code, message) {
       console.error("[room error]", code, message);
     },
-    onEvent(event) {
-      // Translate the wire event into a feed entry. The local-player
-      // highlight is computed here (NetClient handler is the only place
-      // we both have the event AND know the local sessionId).
-      if (event.kind === "kill") {
-        if (event.killerId === net.sessionId) run.kills++;
-        hud.pushFeedEntry({
-          kind: "kill",
-          killerName: event.killerName,
-          killerColor: event.killerColor,
-          victimName: event.victimName,
-          victimColor: event.victimColor,
-          byEdge: event.byEdge,
-          involvesLocal:
-            event.killerId === net.sessionId ||
-            event.victimId === net.sessionId,
-        });
-        if (event.victimId === net.sessionId) {
-          if (event.killerName) hud.killedBy = { name: event.killerName, color: event.killerColor };
-          // Nobody did it: say what did.
-          else if (event.byEdge) hud.killedBy = { name: "the edge of the arena", color: "var(--danger)" };
-        }
-      } else if (event.kind === "core-blast") {
-        hearCoreBlast(event);
-      } else if (event.kind === "strike") {
-        hearStrike(event);
-      } else if (event.kind === "threat") {
-        hearThreat(event);
-      } else if (event.kind === "emote") {
-        hud.pushFeedEntry({
-          kind: "emote",
-          senderName: event.senderName,
-          senderColor: event.senderColor,
-          emote: event.emote,
-        });
-        // World-space bubble above the sender's ship — only renders if
-        // the sender is in our AOI (we have their ship position). When
-        // they're not, the toast in the feed is the universal cue.
-        const glyph = EMOTE_GLYPHS[event.emote];
-        if (glyph) {
-          const senderId = event.senderId;
-          const anchor = () => {
-            if (senderId === net.sessionId && local) {
-              return { x: local.ship.container.x, y: local.ship.container.y };
-            }
-            const r = remotes.get(senderId);
-            if (r) return { x: r.renderedX, y: r.renderedY };
-            return null;
-          };
-          const at = anchor();
-          if (at) {
-            effects.add(createEmoteBubble(glyph, anchor));
-            sfx.play("emote", at);
-          }
-        }
-      } else if (event.kind === "module-kill") {
-        partKills.push({ label: moduleName(event.moduleKind), victimId: event.victimId, victimName: event.victimName, victimColor: event.victimColor, reward: event.reward });
-        partRewards.push({ x: event.x, y: event.y, amount: event.reward });
-      } else if (event.kind === "core-used") {
-        const own = event.playerId === net.sessionId;
-        const r = remotes.get(event.playerId);
-        const at = own && local ? local.pose : r && { x: r.renderedX, y: r.renderedY };
-        if (at) {
-          effects.add(createRespawnPulse(fx, at.x, at.y, own && local ? local.color : r!.color));
-          sfx.play("respawn", at);
-        }
-      } else if (event.kind === "hunted") {
-        hud.pushFeedEntry({ kind: "hunted", name: event.name, color: event.color, ramming: event.ramming, bounty: event.bounty, pack: event.pack, called: event.called, scouted: event.scouted });
-        sfx.play("alarm");
-      } else if (event.kind === "scout") {
-        const text = {
-          here: "A Scout is sizing up your ship. Sink it before it gets away",
-          away: "The Scout got away. The next pack will be built to beat your ship",
-          sunk: "The Scout is sunk, and what it saw with it",
-        }[event.phase];
-        hud.pushFeedEntry({ kind: "notice", good: event.phase === "sunk", text });
-        if (event.phase !== "sunk") sfx.play("alarm");
-      } else if (event.kind === "fury") {
-        hud.pushFeedEntry({ kind: "notice", good: false, text: `The ${event.name} is furious and attacks faster` });
-        sfx.play("alarm");
-      } else if (event.kind === "scrapped") {
-        const name = `${capitalized(event.unitKind)} drone`;
-        hud.pushFeedEntry({ kind: "notice", good: true, text: event.refund > 0 ? `${name} scrapped, +${event.refund} mineral${event.refund === 1 ? "" : "s"}` : `${name} scrapped` });
-      } else if (event.kind === "wanted") {
-        hearWanted(event);
-      } else if (event.kind === "boss") {
-        minimap.markBoss(event.x, event.y, event.cores);
-        if (event.arrived) {
-          hud.pushFeedEntry({ kind: "boss", name: event.name, color: event.color, cores: event.cores, named: event.named });
-          sfx.play("alarm");
-        }
-      } else if (event.kind === "derelict") {
-        hearDerelict(event);
-      } else if (event.kind === "ally-invited") {
-        allies.hearInvite(event);
-      } else if (event.kind === "ally-news") {
-        allies.hearNews(event);
-      } else if (event.kind === "ally-where") {
-        allies.hearWhere(event);
-      }
-    },
+    onEvent: events.hear,
   });
 
   let lastFrame = performance.now();
@@ -1400,37 +656,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
   renderer.app.ticker.add(() => {
     const now = performance.now();
     const dt = Math.min(0.1, (now - lastFrame) / 1000);
-    sparksThisFrame = 0;
+    impacts.nextFrame();
     lastFrame = now;
-    const serverNow = serverOffset !== null ? now - serverOffset : now;
+    const serverNow = clock.at(now);
 
-    // Held-key spawn: tap fires immediately (lastSent at 0); holding repeats
-    // at server cooldown cadence so we don't flood with messages the server
-    // would just drop.
-    for (const [key, kind] of SPAWN_BINDINGS) {
-      if (!input.isKeyDown(key)) {
-        spawnNoticed.delete(key);
-        continue;
-      }
-      if (scrapKeys.has(key)) continue;
-      const last = lastSpawnSentAt.get(key) ?? 0;
-      if (now - last < UNIT_SPAWN_COOLDOWN_MS) continue;
-      const refusal = spawnRefusal(kind, hud.blocked[kind]);
-      if (refusal) {
-        // The card only dims for these; say why once per press, and not
-        // again for a moment if the player keeps tapping.
-        if (!spawnNoticed.has(key) && now - lastSpawnNoticeAt > SPAWN_NOTICE_COOLDOWN_MS) {
-          hud.pushFeedEntry({ kind: "notice", text: refusal });
-          sfx.play("deny");
-          lastSpawnNoticeAt = now;
-        }
-        spawnNoticed.add(key);
-        lastSpawnSentAt.set(key, now);
-        continue;
-      }
-      net.spawnUnit(kind);
-      lastSpawnSentAt.set(key, now);
-    }
+    spawnKeys.tick(now);
 
     if (local) {
       if (local.hp > 0) {
@@ -1438,7 +668,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         // reticle, not a steering input; freeze the ship by pointing input
         // at its own current location (inside the input deadzone → zero
         // desired velocity).
-        const target = placing || recycling || upgrading || turning
+        const target = build.busy
           ? local.prediction.position
           : steerTarget(local, input, renderer);
         const stepped = local.step(dt, target, serverNow);
@@ -1447,9 +677,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
         if (jumped) {
           renderer.camera.glide(jumped.to.x - jumped.from.x, jumped.to.y - jumped.from.y);
           renderer.camera.shake(5);
-          showJump(jumped.from, jumped.to, hulls.of(local.id), local.color);
+          jumps.show(jumped.from, jumped.to, hulls.of(local.id), local.color);
         }
-        showCharge(local, target);
+        jumps.charge(local, target);
         renderer.camera.setTarget(stepped.x, stepped.y);
       } else {
         // Dead: keep the camera anchored on the wreckage so the player can
@@ -1458,14 +688,14 @@ export function startGame({ renderer, input, net }: GameDeps) {
         renderer.camera.setTarget(local.prediction.position.x, local.prediction.position.y);
       }
     }
-    renderer.camera.setCloseUp(isTouch && (placing !== null || recycling || upgrading || turning));
+    renderer.camera.setCloseUp(isTouch && build.busy);
     renderer.camera.apply();
     sfx.setListener(renderer.camera.x, renderer.camera.y, renderer.app.screen.width);
 
     renderer.vignette.tick(dt, local && local.hp > 0 ? (local.hp / local.maxHp < LOW_CORE ? 1 - 0.6 * (local.hp / local.maxHp / LOW_CORE) : 0) : 0);
-    interpDelay.advance(dt);
-    const renderTime = serverNow - interpDelay.delayMs;
-    for (const r of remotes.values()) r.render(renderTime, serverNow, dt, lastSeenServerTime);
+    clock.delay.advance(dt);
+    const renderTime = serverNow - clock.delay.delayMs;
+    for (const r of remotes.values()) r.render(renderTime, serverNow, dt, clock.latest);
     if (local) {
       hulls.setPose(local.id, local.pose, spawnInvulnAlpha(local.invulnerableUntil, serverNow), local.hp > 0);
     }
@@ -1473,24 +703,13 @@ export function startGame({ renderer, input, net }: GameDeps) {
       if (local && local.hp > 0 && r.hp > 0) r.keepClearOf(local.pose, hulls.of(local.id));
       hulls.setPose(r.id, r.pose, spawnInvulnAlpha(r.invulnerableUntil, serverNow), r.hp > 0);
     }
-    showRemovals();
+    impacts.showRemovals();
     leaving.show();
-    // One sum for the parts that went together, in a crash or a blast.
-    for (const sum of mergeRewards(partRewards, REWARD_MERGE)) {
-      effects.add(createCreditPopup(sum.x, sum.y, sum.amount, sum.count > 1 ? 1.25 : 1));
-    }
-    partRewards.length = 0;
-    for (const { label, count, ...kill } of mergeKills(partKills)) hud.pushFeedEntry({ kind: "bounty", moduleLabel: label, count, ...kill });
-    partKills.length = 0;
-    for (let i = ordered.length - 1; i >= 0; i--) {
-      const o = ordered[i]!;
-      const built = hulls.of(net.sessionId).some((m) => m.kind === o.kind && m.gx === o.gx && m.gy === o.gy);
-      if (built || now > o.until || !local || local.hp <= 0) ordered.splice(i, 1);
-    }
-    if (!local || local.hp <= 0) drag = null;
+    events.sumUpParts();
+    build.settle(now);
     renderer.camera.setHull(hullRadius(hulls.of(net.sessionId)));
     leaving.forget(now);
-    renderUnits(units, renderTime, lastSeenServerTime, dt, fx);
+    renderUnits(units, renderTime, clock.latest, dt, fx);
     renderProjectiles(projectiles, serverNow, fx);
     hulls.tick(dt, fx);
     tickAsteroids(asteroids, dt, fx);
@@ -1502,10 +721,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     sfx.loop("repair", healTethers.work.strength, healTethers.work.x, healTethers.work.y);
     sfx.loop("engine", local && local.hp > 0 ? local.ship.burn : 0);
     const wreck = derelictSign.current;
-    if (wreck && !toldToShoot && local && local.hp > 0 && Math.hypot(wreck.x - local.pose.x, wreck.y - local.pose.y) < DERELICT_REACH + NEAR_DERELICT) {
-      toldToShoot = true;
-      hud.pushFeedEntry({ kind: "notice", text: "Click the derelict to open fire, or cut in with a saw. Your miners fetch what breaks off" });
-    }
+    if (wreck && local && local.hp > 0) events.nearDerelict(wreck, local.pose);
     derelictSign.render(isDerelict(modules.get(lastFocusId)?.ownerId ?? lastFocusId));
     minimap.derelict = wreck;
     allies.track(now, dt, local?.pose ?? null);
@@ -1532,11 +748,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
         lastDebugPush = now;
         hud.debug = collectDebugMetrics({
           frameDtSamples,
-          snapshotIntervals,
-          snapshotArrivalTimes: snapshotArrivalTimes.slice(),
-          offsetSamples,
-          serverOffset,
-          interpDelayMs: interpDelay.delayMs,
+          snapshotIntervals: clock.intervals,
+          snapshotArrivalTimes: clock.arrivals.slice(),
+          offsetSamples: clock.offsets,
+          serverOffset: clock.offset,
+          interpDelayMs: clock.delay.delayMs,
           local,
           unitsCount: units.size,
           asteroidsCount: asteroids.size,
@@ -1558,151 +774,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
       lastCredits = local.credits;
     }
 
-    placementGhost.showCore(null);
-    let coreField: Parameters<typeof placementGhost.showCore>[0] = null;
-    if (placing && local) {
-      const cursor = cursorTarget(local, input, renderer);
-      const under = worldToCell(local.pose, cursor.x, cursor.y);
-      const own = hulls.of(net.sessionId);
-      if (input.active) drag?.moveTo(under);
-      const kind = placing;
-      const raised = raising && drag ? drag.cells : [];
-      // A run of upgrades ends where the last one is, wherever the cursor went.
-      const cell = raised.at(-1) ?? under;
-      placementGhost.update(local.pose, own, cell);
-      const target = upgradeTarget(kind, cell);
-      const run = raising ? [] : (drag?.cells ?? []);
-      const planned = run.map((c) => ({ ...c, kind, facing }));
-      const inRun = run.some((c) => c.gx === cell.gx && c.gy === cell.gy);
-      const block = inRun ? null : blockAt(kind, cell, run);
-      const next = inRun || block !== null ? planned : [...planned, { ...cell, kind, facing }];
-      placementGhost.showOpenCells(true);
-      placementGhost.showPlan(raised.length > 0 ? raised : planned, liveCores(withBuilt(own, next)), dependents(own, cell));
-      placementGhost.showFields(gunFields(own, next));
-      const blind = isGun(MODULE_KIND_META[kind]) && openShare({ ...cell, kind, facing }, withBuilt(own, next)) < BLIND_BELOW;
-      placementGhost.showFacing(isFixedGun(kind) && !target ? facing : null);
-      const count = run.length > 1 ? `${run.length} for ${run.length * costOf(kind)}` : "";
-      const swaps = next.filter((c) => isHullAt(kind, c)).length;
-      const swapNote = swaps ? `Replaces hull, −${swaps * MODULE_KIND_META.hull!.supplyContribution} supply` : "";
-      const total = [count, swapNote, block ? "" : coverNote(own, next), block ? "" : speedNote(own, next)].filter(Boolean).join(" · ");
-      placementGhost.setNote(
-        block === null || run.length > 1,
-        block && run.length <= 1 ? PLACE_BLOCK_TEXT[block] : blind ? (isFixedGun(kind) ? `${blockedNote(kind)}${isTouch ? "" : ", V turns it"}` : "Armor or guns block its shots") : total,
-      );
-      if (raised.length > 1) {
-        let price = 0;
-        for (const c of raised) price += upgradeCost(upgradeTarget(kind, c) ?? { kind }) ?? 0;
-        placementGhost.setNote(true, `${raised.length} upgrades for ${price}`);
-      } else if (target && run.length === 0) {
-        const offer = upgradeOffer(target, local.credits);
-        placementGhost.setNote(offer.ok || offer.busy === true, offer.text);
-      } else if (raised.length === 1) {
-        const first = upgradeTarget(kind, raised[0]!);
-        if (first) placementGhost.setNote(true, upgradeOffer(first, local.credits).text);
-      }
-      if (kind === "subcore" && block === null) {
-        const added = { ...cell, kind, core: coreType, level: 1 };
-        const after = withBuilt<NotePart, NotePart>(own, [added]);
-        const note = coreNote(coreType, 1, own, after);
-        placementGhost.setNote(note.ok, note.text, true);
-        coreField = { ...cell, reach: subCoreReach(1), color: CORE_COLOR[coreType], covers: coreCovers(coreType, own, after) };
-      }
-    }
-    if (recycling && local) {
-      const own = hulls.of(net.sessionId);
-      const cursor = cursorTarget(local, input, renderer);
-      const cell = worldToCell(local.pose, cursor.x, cursor.y);
-      const target = own.find((m) => m.gx === cell.gx && m.gy === cell.gy);
-      placementGhost.container.visible = target !== undefined;
-      if (target) {
-        const holds = holdsOthers(target, own);
-        placementGhost.update(local.pose, own, cell);
-        placementGhost.showOpenCells(false);
-        placementGhost.showFields([]);
-        placementGhost.showPlan([], liveCores(own), dependents(own, cell));
-        placementGhost.setNote(!holds, holds ? "Holds others" : recycleNote(target, local.hasCore));
-      }
-    }
-    if (upgrading && local) {
-      // How much farther the core under the cursor would reach.
-      const own = hulls.of(net.sessionId);
-      const cursor = cursorTarget(local, input, renderer);
-      const cell = worldToCell(local.pose, cursor.x, cursor.y);
-      const target = own.find((m) => m.gx === cell.gx && m.gy === cell.gy && canUpgrade(m));
-      placementGhost.container.visible = target !== undefined;
-      if (target) {
-        const level = target.level + 1;
-        const raised = own.map((m): NotePart => ({ kind: m.kind, gx: m.gx, gy: m.gy, hp: m.hp, maxHp: m.maxHp, completesAt: m.completesAt, core: m.core, level: m === target ? level : m.level }));
-        placementGhost.update(local.pose, raised, cell);
-        placementGhost.showOpenCells(true);
-        placementGhost.showFields([]);
-        placementGhost.showPlan([], liveCores(raised), []);
-        if (isCoreType(target.core)) {
-          const note = coreNote(target.core, level, own, raised);
-          placementGhost.setNote(true, `Level ${level} · ${note.ok ? note.text : coreEffect(target.core, level)}`);
-          coreField = { ...cell, reach: subCoreReach(level), color: CORE_COLOR[target.core], covers: coreCovers(target.core, own, raised) };
-        }
-      }
-    }
-    if (turning && local) {
-      const own = hulls.of(net.sessionId);
-      const cursor = cursorTarget(local, input, renderer);
-      const cell = worldToCell(local.pose, cursor.x, cursor.y);
-      const target = own.find((m) => m.gx === cell.gx && m.gy === cell.gy && isFixedGun(m.kind));
-      placementGhost.container.visible = target !== undefined;
-      if (target) {
-        placementGhost.update(local.pose, own, cell);
-        placementGhost.showOpenCells(false);
-        placementGhost.showPlan([], [], []);
-        placementGhost.showFields(gunFields(own, [], target));
-        const blind = openShare(target, own) < BLIND_BELOW;
-        placementGhost.setNote(!blind, blind ? blockedNote(target.kind) : `${isSaw(target.kind) ? "Cuts" : "Fires"} ${FACING_NAMES[target.facing] ?? "ahead"}`, true);
-      }
-    }
-    if (!(placing && isFixedGun(placing))) placementGhost.showFacing(null);
-    placementGhost.showCore(coreField);
-    placementGhost.tick(dt);
-    if (upgrading && !local?.hasCore) upgrading = false;
-    input.releaseClicks = placing !== null || recycling || upgrading || turning;
-    hud.inMode = placing !== null || recycling || upgrading || turning;
-    hud.canTurn = turning || (placing !== null && isFixedGun(placing)) || hulls.of(net.sessionId).some((m) => isFixedGun(m.kind));
-    hud.coreMode = upgrading ? "upgrade" : placing === "subcore" ? coreType : null;
-
+    build.render(dt, now);
     for (const s of unfinished) s.tickConstruction(serverNow);
-
-    // Recycle-mode visuals: pulse owned modules to make them obvious targets.
-    // Pulse uses a sin wave so it's a soft strobe rather than a hard flash.
-    if (recycling || upgrading || turning) {
-      // The few cores to pick from have to stand out from the rest of the ship.
-      const pulse = upgrading || turning ? 0.88 + 0.12 * Math.sin(now / 140) : 0.55 + 0.35 * Math.sin(now / 140);
-      const own = hulls.of(net.sessionId);
-      for (const s of modules.values()) {
-        const able = s.ownerId === net.sessionId && (upgrading ? canUpgrade(s) : turning ? isFixedGun(s.kind) : !holdsOthers(s, own));
-        s.view.container.alpha = able ? pulse : 0.35;
-      }
-    } else {
-      // Restore default alpha on exit. Cheap to set every frame; only matters
-      // for one frame after the mode flips off.
-      for (const s of modules.values()) s.view.container.alpha = 1;
-    }
-    const raises = hulls.of(net.sessionId).some((m) => m.kind === placing && m.finished && m.upgradesAt <= 0 && upgradeCost(m) !== null);
-    hud.modeHint = recycling
-      ? isTouch
-        ? "Recycle · tap a part or a drone card"
-        : "Recycle · [Click] a part or press a drone's key · [Esc] done"
-      : turning
-        ? isTouch
-          ? "Turn · tap a cannon or saw"
-          : "Turn · [Click] a cannon or saw · [Esc] done"
-      : placing === "subcore"
-        ? `${CORE_TYPE_META[coreType].name} core · ${isTouch ? "tap a cell" : "[Click] a cell · [Esc] keep it for later"}`
-        : upgrading
-        ? `Upgrade · ${isTouch ? "tap" : "[Click]"} a core${isTouch ? "" : " · [Esc] keep it for later"}`
-        : placing
-        ? isTouch
-          ? `${capitalized(moduleName(placing))} · ${raises ? "tap a cell to build, tap or drag yours to upgrade" : "tap or drag to build"}`
-          : `${capitalized(moduleName(placing))} · [Click] or drag to build${raises ? ", click or drag yours to upgrade" : ""}${isFixedGun(placing) ? " · [V] turn" : ""} · [Esc] done`
-        : "";
 
     const owned: Record<string, number> = {};
     const launched: Record<string, number> = {};
@@ -1714,17 +787,16 @@ export function startGame({ renderer, input, net }: GameDeps) {
       if (!u.docked) launched[u.kind] = (launched[u.kind] ?? 0) + 1;
     }
     if (!sameRecord(hud.launchedCounts, launched)) hud.launchedCounts = launched;
-    pushHudUpdates(owned, localModuleCounts, fleet, local, placing);
+    pushHudUpdates(owned, localModuleCounts, fleet, local, build.placing);
     const core = local && local.hp > 0 && local.hasCore ? coreUses(local, hulls.of(net.sessionId)) : null;
     const coreKey = JSON.stringify(core);
     if (coreKey !== lastCoreKey) {
       lastCoreKey = coreKey;
       hud.core = core;
     }
-    hud.wreckPointer = local && local.hp > 0 ? pointToWreck(local.pose, serverNow) : null;
-    hud.derelictPointer = local && local.hp > 0 ? pointToDerelict(local.pose) : null;
-    const busy = placing !== null || recycling || upgrading || turning;
-    showTip(tips.next(local && local.hp > 0 && !busy ? pilotState(local, hulls.of(net.sessionId), owned, launched) : null, now));
+    hud.wreckPointer = local && local.hp > 0 ? pointers.toWreck(local.pose, serverNow) : null;
+    hud.derelictPointer = local && local.hp > 0 ? pointers.toDerelict(local.pose) : null;
+    showTip(tips.next(local && local.hp > 0 && !build.busy ? pilotState(local, hulls.of(net.sessionId), owned, launched) : null, now));
     if (local && local.hp > 0) run.track(shipValue(hulls.of(net.sessionId), owned));
     if (local && local.hp > 0 && edge.check(local.pose, hullRadius(hulls.of(net.sessionId)))) {
       hud.pushFeedEntry({ kind: "notice", text: "Turn back. The edge of the arena destroys whatever touches it." });
@@ -1741,31 +813,6 @@ export function startGame({ renderer, input, net }: GameDeps) {
   });
 }
 
-/** The same for a module that was asked for and hasn't shown up. */
-const ORDER_WAIT_MS = 1500;
-
-/** Minimum gap between spawn-refused notices across repeated presses. */
-const SPAWN_NOTICE_COOLDOWN_MS = 1500;
-
-const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-
-/** The on-screen explanation for a unit spawn the server would refuse for
- *  lack of supply or minerals, or "" when the spawn should just be sent. */
-function spawnRefusal(kind: string, reason: BlockReason | undefined): string {
-  if (reason === "supply") {
-    return isTouch
-      ? "Out of supply. Build Hull for more drones."
-      : "Out of supply. Build Hull (Q) for more drones.";
-  }
-  if (reason === "credits") {
-    const cost = UNIT_KIND_META[kind]?.cost ?? 0;
-    const name = capitalized(kind);
-    return `Not enough minerals. ${name} costs ${cost}.`;
-  }
-  return "";
-}
-
-
 function browserStorage(): TipStorage | null {
   try {
     return localStorage;
@@ -1774,56 +821,6 @@ function browserStorage(): TipStorage | null {
   }
 }
 
-
-/** Wire emote enums to their world-space glyph. The HUD feed uses its
- *  own copy with labels; this one is just the glyph-by-kind lookup
- *  used to spawn the floating bubble effect. */
-const EMOTE_GLYPHS: Record<EmoteKind, string> = {
-  greet: "👋",
-  help: "⚠️",
-  attack: "⚔️",
-  truce: "🤝",
-  thanks: "👍",
-  love: "❤️",
-  laugh: "😂",
-  cry: "😢",
-  rip: "💀",
-};
-
-
-/** The cursor in the world, or for a thumb on the Jump button with no finger
- *  steering, a point off the bow. */
-function steerTarget(local: LocalPlayer, input: InputState, renderer: Renderer): { x: number; y: number } {
-  if (isTouch && !input.active && local.prediction.jumping) {
-    const { x, y, rotation } = local.pose;
-    return { x: x + Math.cos(rotation) * 400, y: y + Math.sin(rotation) * 400 };
-  }
-  return cursorTarget(local, input, renderer);
-}
-
-function cursorTarget(
-  local: LocalPlayer,
-  input: InputState,
-  renderer: Renderer,
-): { x: number; y: number } {
-  if (!input.active) return local.prediction.position;
-  return renderer.camera.screenToWorld(input.screenX, input.screenY);
-}
-
-
 /** How much farther than touching a ship can be and still matter to the next
  *  few predicted steps. */
 const CRASH_LOOKOUT = 250;
-/** Closing speed of the hardest crash there is to show. */
-const CRASH_HARDEST = 500;
-/** A gun that can use less of its field than this is as good as walled in. */
-const BLIND_BELOW = 0.08;
-
-/** Rewards for parts destroyed this close together are shown as one sum. */
-const REWARD_MERGE = 110;
-
-/** Told how to take the derelict apart this far from its ends. */
-const NEAR_DERELICT = 350;
-/** Removals this close to the streaming range count as leaving view. It is
- *  more than anything moves between two patches, and well off screen. */
-const VIEW_EDGE_MARGIN = 80;

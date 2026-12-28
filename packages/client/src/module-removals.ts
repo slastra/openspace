@@ -112,3 +112,5 @@ export function createModuleRemovals({ net, renderer, effects, hulls, shipOf }: 
     },
   };
 }
+
+export type ModuleRemovals = ReturnType<typeof createModuleRemovals>;

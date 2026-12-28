@@ -127,3 +127,5 @@ export function createAllies({ hud, net, input, remotes, minimap, play, wayTo }:
     },
   };
 }
+
+export type Allies = ReturnType<typeof createAllies>;

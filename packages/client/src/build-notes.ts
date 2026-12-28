@@ -28,6 +28,8 @@ import type { GunField } from "./render/modules.js";
 /** As much of a module as these need. */
 export type BuiltPart = Pick<Module, "kind" | "gx" | "gy" | "level" | "finished" | "upgradesAt" | "hp" | "maxHp">;
 
+export const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 export function costOf(kind: string): number {
   return MODULE_KIND_META[kind]?.cost ?? 0;
 }
