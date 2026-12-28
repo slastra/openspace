@@ -134,14 +134,17 @@ export class Minimap {
     // The deadly edge, where it is in reach.
     d.rect(mx(0), my(0), WORLD_WIDTH * s, WORLD_HEIGHT * s).stroke({ color: INK.danger, width: 2, alpha: 0.8 });
 
+    let anyRock = false;
     for (const a of asteroids) {
       // A long jump streams rocks from beyond the pilot's sight, so prediction
       // lands where the server does. They would give the place away.
       if (local && Math.hypot(a.view.container.x - local.pose.x, a.view.container.y - local.pose.y) > AOI_RADIUS_U + a.radius) continue;
       const r = Math.max(1, a.radius * s * 1.1);
       d.circle(mx(a.view.container.x), my(a.view.container.y), r);
+      anyRock = true;
     }
-    d.fill({ color: ASTEROID_COLOR, alpha: 0.8 });
+    // With nothing to fill, Pixi fills the shape before: the whole arena.
+    if (anyRock) d.fill({ color: ASTEROID_COLOR, alpha: 0.8 });
 
     // Own fleet: one batched fill of tiny squares.
     let fleetColor: number = VAGUE.fg;
