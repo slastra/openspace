@@ -94,6 +94,18 @@ function report(which) {
   console.log(`\nERRORS  ${errors.length}`);
   for (const [message, ls] of Map.groupBy(errors, (l) => l.message)) console.log(`  ${ls.length}x ${message}  ${ls[0].where ?? ""}`.slice(0, 200));
 
+  const careers = of(lines, "pirate");
+  if (careers.length > 0) {
+    console.log(`\nPIRATES  ${careers.length} came and went`);
+    const styles = Map.groupBy(careers, (c) => (c.counter ? `${c.style} (scouted)` : c.style));
+    const about = (list, key) => (list.length ? Math.round(mean(list.map((c) => c[key]))) : "-");
+    console.log(table([["style", "came", "sunk", "threat", "budget", "fought s", "lived s if sunk"],
+      ...[...styles].map(([style, all]) => {
+        const sunk = all.filter((c) => c.sunk);
+        return [style, all.length, sunk.length, about(all, "threat"), about(all, "budget"), about(all, "fought"), about(sunk, "lived")];
+      })]));
+  }
+
   const kills = of(lines, "kill");
   console.log(`\nKILLS  ${kills.length}, ${kills.filter((k) => k.edge).length} by the edge`);
 

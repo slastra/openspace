@@ -3,11 +3,13 @@ import {
   DERELICT_PARTS,
   NAMED_EVERY,
   PACKS_FROM,
+  SCOUTS_FROM,
   WARDENS_FROM,
   namedBossAt,
   type ArenaState,
   type Asteroid,
   type GameEvent,
+  type Module,
   JUMP_FULL_CHARGE_TICKS,
   JUMP_MIN_CHARGE_TICKS,
   JUMP_RANGE_MIN,
@@ -32,7 +34,9 @@ import {
   isGun,
   isPilot,
   isPirate,
+  isShadowed,
   jumpRange,
+  shadowsOn,
   shortestAngleDelta,
 } from "@openspace/shared";
 import { shipWorth } from "./core-blast.js";
@@ -47,9 +51,11 @@ import {
   NAMED_BOSSES,
   type NamedBoss,
   PIRATE_STYLES,
+  SCOUT,
   type Style,
   WARDEN,
   bossTier,
+  counterTo,
   designPirate,
   drawnDesign,
   rankOf,
@@ -106,6 +112,24 @@ export interface PirateHost {
   rocksNear(x: number, y: number, radius: number, each: (rock: Asteroid) => void): void;
   /** Announce a named boss's blow, which lands when it says (strikes.ts). */
   strike(strike: Strike): void;
+  /** One is gone: note how it did, for the record of play. */
+  ended(career: PirateCareer): void;
+}
+
+/** How a pirate did, from its arrival to its end. */
+export interface PirateCareer {
+  id: string;
+  name: string;
+  style: string;
+  budget: number;
+  /** The threat level it came at. */
+  threat: number;
+  /** A Scout's report picked it. */
+  counter: boolean;
+  /** Seconds it was here, and of those it was after a pilot. */
+  lived: number;
+  fought: number;
+  sunk: boolean;
 }
 
 const BOSS_FIRST_SECONDS = 90;
@@ -163,6 +187,18 @@ const HUNT_SIGHT = 2200;
 const RAID_WORTH = 200;
 /** What the rest of a pack has to spend, next to its leader. */
 const MATE_SHARE = 0.6;
+/** Seconds between two Scouts. */
+const SCOUT_AGAIN_SECONDS = 110;
+const SCOUT_BUDGET = 46;
+/** Minerals in its wreck, for whoever stops it. */
+const SCOUT_PRIZE = 60;
+/** It has to be this near its mark's hull, this long in all, to see enough, */
+const SCOUT_SIGHT = 620;
+const SCOUT_LOOK_SECONDS = 13;
+/** and circles this far out from it meanwhile, shot at or not. */
+const SCOUT_CIRCLE = 380;
+/** Loaded with what it saw, it is slower on its way out: drones can catch it. */
+const SCOUT_LEAVES_AT = 0.7;
 /** They arrive about this far from each other. */
 const MATE_DISTANCE = 520;
 /** Odds that one arriving alone is an Ambusher, and that a mate is. */
@@ -209,6 +245,16 @@ const BLOCKED_TICKS = 50;
 const SPIN_SECONDS = 8;
 /** A run starts this many ranges out, and breaks off at the range itself. */
 const RUN_FROM = 2.4;
+/** On a run it eases off this far out, just inside its cannons' reach, and
+ *  keeps its bow on its prey while they fire, this slowly at the least. */
+const RUN_FIRE_AT = 520;
+const RUN_CREEP = 0.08;
+/** How much an orbiting ship cares to turn the side to its prey that has the
+ *  most turrets in view, within this of it. */
+const BROADSIDE = 0.6;
+const BROADSIDE_WITHIN = 560;
+/** Bearings that is worked out for. */
+const BEARINGS = 48;
 
 /** Pirates below this budget (Scrappers) never jump. */
 const JUMPER_BUDGET = 40;
@@ -255,7 +301,30 @@ interface Point {
   y: number;
 }
 
+/** A Scout's errand. */
+interface Errand {
+  /** The pilot it was sent to look at. */
+  mark: string;
+  /** Seconds it has had them in sight. */
+  seen: number;
+  /** The mark has been told of it. */
+  noticed: boolean;
+  /** On its way out with what it saw. */
+  leaving: boolean;
+}
+
 interface Brain {
+  /** What it was sent to look at, for a Scout. */
+  errand: Errand | null;
+  bornAt: number;
+  bornThreat: number;
+  counter: boolean;
+  foughtTicks: number;
+  /** Its end is on record. */
+  ended: boolean;
+  /** What its turrets can see, and of how many parts that is true. */
+  view: readonly number[] | null;
+  viewParts: number;
   /** Has been given miners for the derelict. */
   hasMiners: boolean;
   id: string;
@@ -337,6 +406,9 @@ export class Pirates {
   private nextHuntAt = 0;
   private nextRaidAt = 0;
   private packs = 0;
+  private nextScoutAt = 0;
+  /** What Scouts found would beat each pilot, until a pack has used it. */
+  private readonly intel = new Map<string, Style>();
   private tick = 0;
   private readonly threat: Threat;
 
@@ -381,6 +453,7 @@ export class Pirates {
     }
 
     this.threat.update(pilots);
+    for (const id of this.intel.keys()) if (!pilots.some((p) => p.id === id && p.hp > 0)) this.intel.delete(id);
     this.runBoss(pilots, now);
     if (this.tick % RETHINK_TICKS === 0) this.shieldPacks();
     this.pickClaimant();
@@ -394,6 +467,7 @@ export class Pirates {
         continue;
       }
       if (ship.hp <= 0) {
+        this.end(brain, true);
         // Keeps its slot while its wreck does: the drones there are its own
         // until somebody claims them.
         if (![...state.wreckages.values()].some((w) => w.ownerId === brain.id)) this.remove(brain.id);
@@ -409,6 +483,7 @@ export class Pirates {
       } else brain.lonelySince = 0;
       if ((this.tick + brain.phase) % RETHINK_TICKS === 0) this.rethink(brain, ship, pilots, now);
       if (!this.brains.has(brain.id)) continue;
+      if (brain.preyId) brain.foughtTicks++;
       this.fly(brain, ship, now);
     }
   }
@@ -426,7 +501,7 @@ export class Pirates {
     let claimant: Player | null = null;
     for (const brain of this.brains.values()) {
       const ship = this.host.state.players.get(brain.id);
-      if (!ship || ship.hp <= 0 || brain.post || brain.sated || brain.preyId || brain.raid) continue;
+      if (!ship || ship.hp <= 0 || brain.post || brain.errand || brain.sated || brain.preyId || brain.raid) continue;
       const d = Math.hypot(ship.x - wreck.x, ship.y - wreck.y);
       if (d >= closest) continue;
       closest = d;
@@ -461,7 +536,7 @@ export class Pirates {
     let closest = CLAIM_RANGE;
     for (const brain of this.brains.values()) {
       const ship = this.host.state.players.get(brain.id);
-      if (!ship || ship.hp <= 0 || brain.post || brain.sated || brain.preyId || brain.raid || brain.id === this.claimantId) continue;
+      if (!ship || ship.hp <= 0 || brain.post || brain.errand || brain.sated || brain.preyId || brain.raid || brain.id === this.claimantId) continue;
       const d = Math.hypot(ship.x - mark.x, ship.y - mark.y);
       if (d >= closest) continue;
       closest = d;
@@ -474,9 +549,29 @@ export class Pirates {
   }
 
   private remove(id: string) {
+    const brain = this.brains.get(id);
+    if (brain) this.end(brain, false);
     this.brains.delete(id);
     this.host.ram(id, null);
     this.host.removeShip(id);
+  }
+
+  private end(brain: Brain, sunk: boolean) {
+    if (brain.ended) return;
+    brain.ended = true;
+    const { id, style, budget, counter, bornThreat: threat } = brain;
+    if (sunk && brain.errand?.noticed) this.host.tell(brain.errand.mark, { kind: "scout", phase: "sunk" });
+    this.host.ended({
+      id,
+      name: this.host.state.players.get(id)?.name ?? "",
+      style: style.id,
+      budget,
+      threat,
+      counter,
+      lived: Math.round((this.host.state.serverTime - brain.bornAt) / 1000),
+      fought: Math.round(brain.foughtTicks * TICK_DT),
+      sunk,
+    });
   }
 
   private between([low, high]: [number, number]): number {
@@ -496,9 +591,14 @@ export class Pirates {
     const at = this.arrival(mark);
     if (!at) return;
     const worth = shipWorth(this.host.state, mark.id);
+    if (this.sendScout(mark, worth, at)) return;
     const crew = worth > PACK_WORTH ? Math.min(packSize(level), room - roaming, this.host.freeSlots() - RESERVED_SLOTS) : 1;
     const any = () => PIRATE_STYLES[Math.floor(this.random() * PIRATE_STYLES.length)]!;
-    const style = crew === 1 && worth > PACK_WORTH && level >= AMBUSHERS_FROM && this.random() < LONE_AMBUSHER ? AMBUSHER : any();
+    // What a Scout saw goes to the leader and every other one of a pack that is
+    // set to hunt, so there is always something in it they can beat.
+    const hunting = level >= PACKS_FROM && worth >= RAID_WORTH && crew > 1;
+    const counter = hunting ? this.intel.get(mark.id) : undefined;
+    const style = counter ? counter : crew === 1 && worth > PACK_WORTH && level >= AMBUSHERS_FROM && this.random() < LONE_AMBUSHER ? AMBUSHER : any();
     const seasoned = Math.min(1, worth / VETERAN_WORTH);
     const easy = this.between(BUDGET_SHARE);
     const share = (easy + (this.between(VETERAN_SHARE) - easy) * seasoned) * (style.handicap ?? 1);
@@ -506,23 +606,45 @@ export class Pirates {
     const harder = 1 + (budgetFactor(level) - 1) * seasoned;
     const budget = Math.min(budgetCap(level), Math.max(MIN_BUDGET, worth * share * harder));
     const leader = this.spawn(Math.round(budget), style, at);
+    if (leader && counter) this.brains.get(leader)!.counter = true;
     if (!leader || crew === 1) return;
     const pack = [leader];
     for (let i = 1; i < crew; i++) {
       const spot = this.beside(at, mark);
       if (!spot) continue;
-      const kind = level >= WARDENS_FROM && i === crew - 1 ? WARDEN : level >= AMBUSHERS_FROM && this.random() < MATE_AMBUSHER ? AMBUSHER : any();
+      const kind = level >= WARDENS_FROM && i === crew - 1 ? WARDEN : counter && i % 2 === 0 ? counter : level >= AMBUSHERS_FROM && this.random() < MATE_AMBUSHER ? AMBUSHER : any();
       const id = this.spawn(Math.round(Math.max(MIN_BUDGET, budget * MATE_SHARE)), kind, spot);
-      if (id) pack.push(id);
+      if (!id) continue;
+      if (kind === counter) this.brains.get(id)!.counter = true;
+      pack.push(id);
     }
-    if (pack.length > 1) this.band(pack, level >= PACKS_FROM && worth >= RAID_WORTH ? mark : null);
+    if (pack.length > 1) this.band(pack, hunting ? mark : null, !!counter);
+  }
+
+  /** Have somebody look at this pilot's ship first, now and then. */
+  private sendScout(mark: Player, worth: number, at: Point): boolean {
+    const now = this.host.state.serverTime;
+    if (this.threat.level < SCOUTS_FROM || worth < RAID_WORTH || now < this.nextScoutAt || this.intel.has(mark.id)) return false;
+    if ([...this.brains.values()].some((b) => b.errand)) return false;
+    return this.scout(mark, at) !== null;
+  }
+
+  /** Send a Scout to look at this pilot. */
+  scout(mark: Player, at: Point): string | null {
+    const id = this.spawn(SCOUT_BUDGET, SCOUT, at);
+    if (!id) return null;
+    this.nextScoutAt = this.host.state.serverTime + SCOUT_AGAIN_SECONDS * 1000;
+    this.brains.get(id)!.errand = { mark: mark.id, seen: 0, noticed: false, leaving: false };
+    this.host.state.players.get(id)!.credits = SCOUT_PRIZE;
+    return id;
   }
 
   /** These fly together: they stand up for each other, and maybe came for
    *  somebody. */
-  band(ids: string[], mark: Player | null) {
+  band(ids: string[], mark: Player | null, scouted = false) {
     const now = this.host.state.serverTime;
-    const raid = mark && now >= this.nextRaidAt ? mark.id : "";
+    // One that knows what it came for doesn't wait its turn.
+    const raid = mark && (scouted || now >= this.nextRaidAt) ? mark.id : "";
     const pack = `pirates${++this.packs}`;
     for (const id of ids) {
       const brain = this.brains.get(id);
@@ -533,9 +655,10 @@ export class Pirates {
       ship.alliance = pack;
     }
     if (!raid) return;
+    if (scouted) this.intel.delete(raid);
     this.nextRaidAt = now + raidSeconds(this.threat.level) * 1000;
     const leader = this.host.state.players.get(ids[0]!)!;
-    this.host.tell(raid, { kind: "hunted", name: leader.name, color: leader.color, ramming: false, bounty: false, pack: ids.length, called: false });
+    this.host.tell(raid, { kind: "hunted", name: leader.name, color: leader.color, ramming: false, bounty: false, pack: ids.length, called: false, scouted });
   }
 
   /** Room for another ship near `at`, no nearer to the pilot than that is. */
@@ -638,7 +761,7 @@ export class Pirates {
 
   /** Bring one in. Returns its id, or null when the arena is full. */
   spawn(budget: number, style: Style, at: { x: number; y: number }): string | null {
-    return this.enter(style.name ?? rankOf(budget), budget, style, designPirate(style, budget), at);
+    return this.enter(style.name ?? rankOf(budget), budget, style, designPirate(style, budget), at, style.color);
   }
 
   private enter(name: string, budget: number, style: Style, design: Design, at: { x: number; y: number }, color = PIRATE_COLOR): string | null {
@@ -654,7 +777,8 @@ export class Pirates {
       style,
       budget,
       preyId: "",
-      spin: this.random() < 0.5 ? 1 : -1,
+      // Its prey to starboard, if that is where its guns are.
+      spin: style.broadside || this.random() < 0.5 ? -1 : 1,
       heading: 0,
       course: 0,
       blockedTicks: 0,
@@ -691,6 +815,14 @@ export class Pirates {
       post: null,
       phase: this.counter,
       hasMiners: false,
+      errand: null,
+      bornAt: this.host.state.serverTime,
+      bornThreat: this.threat.level,
+      counter: false,
+      foughtTicks: 0,
+      ended: false,
+      view: null,
+      viewParts: -1,
       seq: 0,
     });
     return id;
@@ -726,6 +858,10 @@ export class Pirates {
 
   /** Pick prey and moods, a few times a second. */
   private rethink(brain: Brain, ship: Player, pilots: Player[], now: number) {
+    if (brain.errand) {
+      this.runErrand(brain, brain.errand, ship, pilots);
+      return;
+    }
     const { state } = this.host;
     const before = brain.preyId;
     const wasDesperate = brain.desperate;
@@ -743,8 +879,41 @@ export class Pirates {
     const called = brain.id !== this.bossId && !!this.brains.get(this.bossId)?.calledOn.has(brain.preyId);
     const expected = (brain.raid === brain.preyId || called) && !brain.desperate;
     if (prey && !expected && (brain.preyId !== before || brain.desperate !== wasDesperate)) {
-      this.host.tell(brain.preyId, { kind: "hunted", name: ship.name, color: ship.color, ramming: brain.desperate, bounty: brain.id === this.hunterId && prey.id === this.hunted, pack: 0, called: false });
+      this.host.tell(brain.preyId, { kind: "hunted", name: ship.name, color: ship.color, ramming: brain.desperate, bounty: brain.id === this.hunterId && prey.id === this.hunted, pack: 0, called: false, scouted: false });
     }
+  }
+
+  /** A Scout's mind: circle its mark until it has seen enough, then
+   *  get out of everybody's sight with it. */
+  private runErrand(brain: Brain, errand: Errand, ship: Player, pilots: Player[]) {
+    const mark = this.host.state.players.get(errand.mark);
+    const near = nearest(ship, pilots);
+    if (!mark || mark.hp <= 0) errand.leaving = true;
+    else if (!errand.leaving) {
+      const d = Math.hypot(ship.x - mark.x, ship.y - mark.y);
+      const hull = this.host.hullOf(mark.id);
+      if (d < hull.radius + SCOUT_SIGHT) {
+        errand.seen += RETHINK_TICKS * TICK_DT;
+        if (!errand.noticed) this.host.tell(mark.id, { kind: "scout", phase: "here" });
+        errand.noticed = true;
+      }
+      if (errand.seen >= SCOUT_LOOK_SECONDS) errand.leaving = true;
+      const angle = Math.atan2(ship.y - mark.y, ship.x - mark.x) + brain.spin * 0.6;
+      const out = hull.radius + SCOUT_CIRCLE;
+      brain.goal = { x: mark.x + Math.cos(angle) * out, y: mark.y + Math.sin(angle) * out };
+    }
+    if (!errand.leaving) return;
+    if (!near.ship || near.distance > SATED_LEAVES_AT) {
+      if (mark && mark.hp > 0 && errand.noticed) {
+        const fighters = [...this.host.state.units.values()].filter((u) => u.ownerId === mark.id && u.hp > 0 && UNIT_KIND_META[u.kind]?.role === "attack").length;
+        this.intel.set(mark.id, counterTo(fighters, this.host.hullOf(mark.id).modules.length));
+        this.host.tell(mark.id, { kind: "scout", phase: "away" });
+      }
+      this.remove(brain.id);
+      return;
+    }
+    const d = near.distance || 1;
+    brain.goal = { x: ship.x + ((ship.x - near.ship.x) / d) * 1500, y: ship.y + ((ship.y - near.ship.y) / d) * 1500 };
   }
 
   /** Whoever hurt one of a pack has all of it to deal with. */
@@ -844,7 +1013,7 @@ export class Pirates {
     if (next && next.id !== brain.preyId) {
       // All go round the same way, or they would keep meeting head on.
       const mate = this.packOn(next.id)[0];
-      if (mate) brain.spin = mate.spin;
+      if (mate && !brain.style.broadside) brain.spin = mate.spin;
     }
     brain.preyId = next?.id ?? "";
     if (next) return;
@@ -895,7 +1064,7 @@ export class Pirates {
     const { players } = this.host.state;
     const heard = [...this.brains.values()].filter((b) => {
       const other = players.get(b.id);
-      return b !== brain && !b.sated && !!other && other.hp > 0 && Math.hypot(other.x - ship.x, other.y - ship.y) <= CALL_RANGE;
+      return b !== brain && !b.sated && !b.errand && !!other && other.hp > 0 && Math.hypot(other.x - ship.x, other.y - ship.y) <= CALL_RANGE;
     });
     if (heard.length === 0) return;
     for (const foe of foes) {
@@ -903,7 +1072,7 @@ export class Pirates {
       for (const b of heard) this.host.provoke(b.id, foe.id);
       if (brain.calledOn.has(foe.id)) continue;
       brain.calledOn.add(foe.id);
-      this.host.tell(foe.id, { kind: "hunted", name: ship.name, color: ship.color, ramming: false, bounty: false, pack: heard.length, called: true });
+      this.host.tell(foe.id, { kind: "hunted", name: ship.name, color: ship.color, ramming: false, bounty: false, pack: heard.length, called: true, scouted: false });
     }
   }
 
@@ -1036,6 +1205,7 @@ export class Pirates {
       vx = (dx / d) * pull - (dy / d) * circle;
       vy = (dy / d) * pull + (dx / d) * circle;
     }
+    const running = prey && !brain.desperate && !wedged && brain.style.tactic === "runs" && brain.closing && now >= brain.fleeUntil;
     const ward = prey && brain.style.warden && !brain.desperate && !wedged ? this.charge(brain, ship) : null;
     if (ward && prey) {
       // On the far side of the one it shields, from where their prey is.
@@ -1045,7 +1215,8 @@ export class Pirates {
       vy = ward.y + Math.sin(away) * d - ship.y;
     }
     const want = Math.atan2(vy, vx);
-    const heading = this.steer(brain, ship, want, prey);
+    const orbits = !!prey && !brain.desperate && !wedged && brain.style.tactic === "orbit" && now >= brain.fleeUntil;
+    const heading = this.steer(brain, ship, want, prey, orbits ? this.turretView(brain) : null);
     // Something keeps it from circling this way, or its guns are on the far side
     // of its own ship: go round the other way.
     const orbiting = prey && !ward && !brain.desperate && brain.style.tactic === "orbit";
@@ -1063,11 +1234,13 @@ export class Pirates {
 
     // A rammer eases off to turn onto its prey and to stay on it, where at
     // full speed it would sail past and have to come round again.
-    let throttle = prey || brain.sated || brain.raid || brain.id === this.hunterId ? 1 : CRUISE;
+    let throttle = prey || brain.errand || brain.sated || brain.raid || brain.id === this.hunterId ? 1 : CRUISE;
+    if (brain.errand?.leaving) throttle = SCOUT_LEAVES_AT;
     if (now < brain.steadyUntil) throttle = 0;
     else if (ward) throttle = clamp(Math.hypot(vx, vy) / 200, 0, 1);
     const wreck = brain.id === this.claimantId && !prey ? this.host.derelict() : null;
     if (wreck) throttle = this.isAt(wreck, ship) ? CLAIMANT_THROTTLE : 1;
+    if (running) throttle = clamp((Math.hypot(prey.x - ship.x, prey.y - ship.y) - RUN_FIRE_AT) / 160, RUN_CREEP, 1);
     if (prey && !wedged && !brain.desperate && brain.style.tactic === "ram" && now >= brain.fleeUntil) {
       const d = Math.hypot(prey.x - ship.x, prey.y - ship.y);
       const near = clamp((d - brain.style.range) / 200, 0, 1);
@@ -1098,6 +1271,16 @@ export class Pirates {
     return nearest(ship, mates).ship;
   }
 
+  /** Its turrets' view, worked out again only when a part is lost. */
+  private turretView(brain: Brain): readonly number[] | null {
+    const live = this.host.hullOf(brain.id).modules.filter((m) => m.hp > 0);
+    if (live.length !== brain.viewParts) {
+      brain.view = turretView(live);
+      brain.viewParts = live.length;
+    }
+    return brain.view;
+  }
+
   /** Whether it has turrets close enough to fire, and none that sees a target. */
   private gunsBlind(brain: Brain, ship: Player, prey: Point): boolean {
     const turrets = this.host.hullOf(brain.id).modules.filter((m) => m.kind === "turret" && m.hp > 0);
@@ -1113,7 +1296,7 @@ export class Pirates {
    * dithering between two ways round a rock; so does sticking to a course
    * until another is clearly better.
    */
-  private steer(brain: Brain, ship: Player, want: number, prey: Point | undefined): number {
+  private steer(brain: Brain, ship: Player, want: number, prey: Point | undefined, view: readonly number[] | null): number {
     const reach = this.host.hullOf(brain.id).radius;
     // What lies behind the prey isn't in the way.
     const look = prey ? Math.min(LOOK_AHEAD, Math.hypot(prey.x - ship.x, prey.y - ship.y)) : LOOK_AHEAD;
@@ -1140,10 +1323,12 @@ export class Pirates {
     const wreck = this.host.derelict();
     if (wreck) consider(wreck, reach + this.host.hullOf(wreck.id).radius + ROCK_SPACING, 3);
 
+    const toPrey = prey && view && Math.hypot(prey.x - ship.x, prey.y - ship.y) < BROADSIDE_WITHIN ? Math.atan2(prey.y - ship.y, prey.x - ship.x) : null;
     const rate = (angle: number): number => {
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
       let score = Math.cos(angle - want) + 0.35 * Math.cos(angle - brain.heading);
+      if (view && toPrey !== null) score += BROADSIDE * view[bearingIndex(toPrey - angle)]!;
       for (const o of obstacles) {
         const along = o.dx * cos + o.dy * sin;
         if (along <= 0) continue;
@@ -1242,6 +1427,18 @@ export class Pirates {
 /** Unsigned angle between two headings. */
 function turnBetween(a: number, b: number): number {
   return Math.abs(shortestAngleDelta(a, b));
+}
+
+function bearingIndex(angle: number): number {
+  return ((Math.round((angle / (Math.PI * 2)) * BEARINGS) % BEARINGS) + BEARINGS) % BEARINGS;
+}
+
+/** What share of its turrets sees out at each bearing from the bow, or null
+ *  without any. */
+function turretView(live: readonly Module[]): readonly number[] | null {
+  const shadows = live.filter((m) => m.kind === "turret").map((m) => shadowsOn(m, live));
+  if (shadows.length === 0) return null;
+  return Array.from({ length: BEARINGS }, (_, i) => shadows.filter((s) => !isShadowed(s, (i / BEARINGS) * Math.PI * 2)).length / shadows.length);
 }
 
 /** Ticks of charge that carry a ship `range` units. */

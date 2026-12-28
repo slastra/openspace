@@ -80,7 +80,7 @@ export interface DesignateTargetMessage {
  * Discriminated union on `kind`. Add new event kinds here as features
  * land (killstreaks, etc.).
  */
-export type GameEvent = KillEvent | CoreBlastEvent | EmoteEvent | ModuleKillEvent | CoreUsedEvent | HuntedEvent | FuryEvent | ScrappedEvent | WantedEvent | BossEvent | ThreatEvent | StrikeEvent | DerelictEvent | AllyInvitedEvent | AllyNewsEvent | AllyWhereEvent;
+export type GameEvent = KillEvent | CoreBlastEvent | EmoteEvent | ModuleKillEvent | CoreUsedEvent | HuntedEvent | FuryEvent | ScoutEvent | ScrappedEvent | WantedEvent | BossEvent | ThreatEvent | StrikeEvent | DerelictEvent | AllyInvitedEvent | AllyNewsEvent | AllyWhereEvent;
 
 export interface KillEvent {
   kind: "kill";
@@ -152,6 +152,15 @@ export interface HuntedEvent {
   pack: number;
   /** It is a boss, and called those `pack` pirates on you. */
   called: boolean;
+  /** A Scout told that pack what your ship is weak against. */
+  scouted: boolean;
+}
+
+/** Routed PRIVATELY to the pilot a Scout was sent to look at: it has come near,
+ *  it got away with what it saw, or it was sunk first. */
+export interface ScoutEvent {
+  kind: "scout";
+  phase: "here" | "away" | "sunk";
 }
 
 /** Routed PRIVATELY to those near a named boss that is half destroyed, and

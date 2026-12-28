@@ -27,7 +27,7 @@ export function threatNote(level: number): string {
     level === PACKS_FROM
       ? "Pirates fly in packs now, and some will hunt you down"
       : level === AMBUSHERS_FROM
-        ? "Ambushers jump at you from out of sight"
+        ? "Ambushers jump at you from out of sight, and Scouts come to look at your ship"
         : level === WARDENS_FROM
           ? "Wardens shield their pack. Sink them first"
           : boss === null

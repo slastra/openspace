@@ -1356,8 +1356,16 @@ export function startGame({ renderer, input, net }: GameDeps) {
           sfx.play("respawn", at);
         }
       } else if (event.kind === "hunted") {
-        hud.pushFeedEntry({ kind: "hunted", name: event.name, color: event.color, ramming: event.ramming, bounty: event.bounty, pack: event.pack, called: event.called });
+        hud.pushFeedEntry({ kind: "hunted", name: event.name, color: event.color, ramming: event.ramming, bounty: event.bounty, pack: event.pack, called: event.called, scouted: event.scouted });
         sfx.play("alarm");
+      } else if (event.kind === "scout") {
+        const text = {
+          here: "A Scout is sizing up your ship. Sink it before it gets away",
+          away: "The Scout got away. The next pack will be built to beat your ship",
+          sunk: "The Scout is sunk, and what it saw with it",
+        }[event.phase];
+        hud.pushFeedEntry({ kind: "notice", good: event.phase === "sunk", text });
+        if (event.phase !== "sunk") sfx.play("alarm");
       } else if (event.kind === "fury") {
         hud.pushFeedEntry({ kind: "notice", good: false, text: `The ${event.name} is furious and attacks faster` });
         sfx.play("alarm");

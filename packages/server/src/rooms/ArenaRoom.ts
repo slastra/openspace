@@ -259,6 +259,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     tell: (playerId, event) => this.clients.find((c) => c.sessionId === playerId)?.send("event", event),
     rocksNear: (x, y, radius, each) => this.simCtx.grids.asteroids.forEachInRadius(x, y, radius, each),
     strike: (strike) => armStrike(this.state, this.simCtx, strike),
+    ended: (career) => this.telemetry.log("pirate", { ...career }),
   });
 
   private alliances = new Alliances({

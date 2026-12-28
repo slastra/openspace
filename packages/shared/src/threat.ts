@@ -11,6 +11,8 @@ export const NAMED_BOSS_NAMES = ["Sunlance", "Hailmaker", "Broodmother"] as cons
 export const PACKS_FROM = 3;
 /** jump at them from out of sight, */
 export const AMBUSHERS_FROM = 4;
+/** send Scouts to size them up, */
+export const SCOUTS_FROM = 4;
 /** and bring one along that shields the rest. */
 export const WARDENS_FROM = 5;
 

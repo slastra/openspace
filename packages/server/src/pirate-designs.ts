@@ -26,6 +26,8 @@ import {
 
 /** How a design likes to fight. */
 export interface Style {
+  /** What the record of play calls it (telemetry.ts). */
+  id: string;
   /** Bought in this order, round and round, until the budget is spent. */
   modules: ModuleKindName[];
   drones: string[];
@@ -37,24 +39,32 @@ export interface Style {
   range: number;
   /** Budget handicap for designs that punch above their price. */
   handicap?: number;
+  /** All its turrets are on its starboard side, which it keeps toward its
+   *  prey as it circles. Its other side is blind. */
+  broadside?: boolean;
   /** What it is called, for one that isn't known by its rank. */
   name?: string;
+  /** Its color, for one that should stand out from the rest. */
+  color?: string;
   /** How far it jumps at its prey, and the odds each time it could, where they
    *  aren't a common pirate's. */
   leap?: { max: number; chance: number };
   /** It stays behind its pack and shields it (pirates.ts). */
   warden?: boolean;
+  /** It only comes to look (`Errand` in pirates.ts). */
+  scout?: boolean;
 }
 
 const STYLES: Style[] = [
-  { modules: ["armor", "turret", "engine", "armor", "turret", "medbay"], drones: ["repair"], hullShare: 0.9, tactic: "orbit", range: 300, handicap: 0.9 },
-  { modules: ["bay", "hull", "hull", "armor", "hull", "hull", "engine"], drones: ["gunner", "laser", "gunner", "shielder"], hullShare: 0.5, tactic: "orbit", range: 480 },
-  { modules: ["armor", "saw", "hull", "engine", "armor", "hull", "bay"], drones: ["rammer", "rammer", "rammer", "gunner"], hullShare: 0.65, tactic: "ram", range: 130 },
-  { modules: ["armor", "cannon", "armor", "engine", "armor"], drones: ["gunner", "repair"], hullShare: 0.85, tactic: "runs", range: 380 },
+  { id: "turrets", modules: ["armor", "turret", "engine", "armor", "turret", "medbay"], drones: ["repair"], hullShare: 0.9, tactic: "orbit", range: 300, handicap: 0.9, broadside: true },
+  { id: "carrier", modules: ["bay", "hull", "hull", "armor", "hull", "hull", "engine"], drones: ["gunner", "laser", "gunner", "shielder"], hullShare: 0.5, tactic: "orbit", range: 480 },
+  { id: "saws", modules: ["armor", "saw", "hull", "engine", "armor", "hull", "bay"], drones: ["rammer", "rammer", "rammer", "gunner"], hullShare: 0.65, tactic: "ram", range: 130 },
+  { id: "cannons", modules: ["armor", "cannon", "armor", "engine", "armor"], drones: ["gunner", "repair"], hullShare: 0.85, tactic: "runs", range: 380 },
 ];
 
 /** Jumps right onto its prey from out of sight, saws first. */
 export const AMBUSHER: Style = {
+  id: "ambusher",
   modules: ["armor", "saw", "hull", "engine", "saw", "armor", "engine"],
   drones: ["rammer", "gunner"],
   hullShare: 0.8,
@@ -63,8 +73,21 @@ export const AMBUSHER: Style = {
   name: "Ambusher",
   leap: { max: 2400, chance: 1 },
 };
+/** Unarmed, small and quick: it looks a pilot's ship over and runs. */
+export const SCOUT: Style = {
+  id: "scout",
+  modules: ["engine", "hull", "engine", "hull"],
+  drones: [],
+  hullShare: 1,
+  tactic: "orbit",
+  range: 0,
+  name: "Scout",
+  color: "#e6e07a",
+  scout: true,
+};
 /** Little of a fighter, but while it lives its pack hardly takes a scratch. */
 export const WARDEN: Style = {
+  id: "warden",
   modules: ["armor", "hull", "shield", "medbay", "armor", "engine", "bay"],
   drones: ["shielder", "repair", "shielder"],
   hullShare: 0.65,
@@ -96,7 +119,7 @@ function mirrored(middle: string, side: string[]): string[] {
 }
 
 const crew = (counts: Record<string, number>) => Object.entries(counts).flatMap(([kind, n]) => Array<string>(n).fill(kind));
-const bossStyle = (range: number): Style => ({ modules: [], drones: [], hullShare: 1, tactic: "orbit", range });
+const bossStyle = (range: number): Style => ({ id: "boss", modules: [], drones: [], hullShare: 1, tactic: "orbit", range });
 
 /**
  * The Dreadnought: one ship everybody can see on the map, too tough for a lone
@@ -295,9 +318,13 @@ export interface Design {
   drones: string[];
 }
 
+/** How strongly the guns of a ship with a broadside go to that side, and its
+ *  armor to the other. */
+const BROADSIDE_PULL = 1.6;
+
 /** Where a design puts its next module: near the core, armor toward the bow,
  *  in mirrored pairs, and guns where they can see. */
-function bestCell(kind: string, modules: Design["modules"]): { gx: number; gy: number } | null {
+function bestCell(kind: string, modules: Design["modules"], broadside = false): { gx: number; gy: number } | null {
   const cores = liveCores(modules);
   const gun = isGun(MODULE_KIND_META[kind]);
   const bow = isSaw(kind) ? 2.5 : kind === "armor" || kind === "cannon" ? 1 : kind === "bay" || kind === "engine" ? -1 : 0;
@@ -314,7 +341,8 @@ function bestCell(kind: string, modules: Design["modules"]): { gx: number; gy: n
           modules.filter((m) => m.kind === "subcore" && Math.sign(m.gy) === Math.sign(c.gy)).length * 20
         : Math.min(...cores.map((core, i) => Math.hypot(c.gx - core.gx, (c.gy - core.gy) * 1.1) + (i > 0 ? 0.6 : 0))) -
           bow * c.gx * 0.55;
-    if (c.gy !== 0 && modules.some((m) => m.kind === kind && m.gx === c.gx && m.gy === -c.gy)) score -= 1.5;
+    if (broadside && kind === "turret") score -= c.gy * BROADSIDE_PULL;
+    else if (c.gy !== 0 && modules.some((m) => m.kind === kind && m.gx === c.gx && m.gy === -c.gy)) score -= 1.5;
     if (gun) {
       score += (1 - openShare({ ...c, kind }, modules)) * (isFixedGun(kind) ? 12 : 8);
     }
@@ -378,7 +406,7 @@ export function designPirate(style: Style, budget: number): Design {
   for (let i = 0; i < subCores; i++) order.splice(SUB_CORE_AFTER + i * 4, 0, "subcore");
   order.splice(Math.ceil(order.length * GUNS_AFTER), 0, ...guns);
   for (const kind of order) {
-    const cell = bestCell(kind, design.modules);
+    const cell = bestCell(kind, design.modules, style.broadside);
     if (cell) design.modules.push({ kind, ...cell });
   }
   // A big one buys more guns than it has clear spots for. Those walled in are
@@ -456,6 +484,13 @@ export function bossTier(pilots: number, roll: number): number {
   }
   return 1;
 }
+
+/** What beats a ship with this many fighting drones to its parts. In simulated
+ *  fights saws did best against a swarm, and drones against everything else. */
+export function counterTo(fighters: number, parts: number): Style {
+  return fighters >= parts * SWARM_SHARE ? STYLES[2]! : STYLES[1]!;
+}
+const SWARM_SHARE = 0.4;
 
 /** For tests and tuning. */
 export const PIRATE_STYLES: readonly Style[] = STYLES;

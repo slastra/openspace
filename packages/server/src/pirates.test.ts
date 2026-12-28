@@ -46,6 +46,7 @@ function hire(w: TestWorld, derelict: Player | null = null, wanted: () => Player
     ram: (pirateId, preyId) => void (preyId ? w.ctx.rams.set(pirateId, preyId) : w.ctx.rams.delete(pirateId)),
     rocksNear: (x, y, radius, each) => w.ctx.grids.asteroids.forEachInRadius(x, y, radius, each),
     strike: (strike) => armStrike(w.state, w.ctx, strike),
+    ended: () => {},
   });
   const run = (seconds: number) => {
     for (let i = 0; i < seconds * 30; i++) {

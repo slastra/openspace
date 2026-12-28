@@ -12,8 +12,8 @@ import {
   LIMP_WEIGHT,
   isPirate,
 } from "@openspace/shared";
-import { AMBUSHER, BOSS_CORE_HP, BOSS_DRONES, NAMED_BOSSES, PIRATE_STYLES, WARDEN, designPirate, drawnDesign } from "./pirate-designs.js";
-import { Pirates } from "./pirates.js";
+import { AMBUSHER, BOSS_CORE_HP, BOSS_DRONES, NAMED_BOSSES, PIRATE_STYLES, WARDEN, counterTo, designPirate, drawnDesign } from "./pirate-designs.js";
+import { type PirateCareer, Pirates } from "./pirates.js";
 import { WARD_LETS, damage, hullOf, setModuleLevel } from "./simulation.js";
 import { armStrike } from "./strikes.js";
 import { bossToughness } from "./threat.js";
@@ -23,6 +23,7 @@ import { provoke } from "./grudges.js";
 
 function hire(w: TestWorld, random = Math.random) {
   const heard: { to: string; event: GameEvent }[] = [];
+  const careers: PirateCareer[] = [];
   const pirates = new Pirates(
     {
       state: w.state,
@@ -42,6 +43,7 @@ function hire(w: TestWorld, random = Math.random) {
       ram: () => {},
       rocksNear: (x, y, radius, each) => w.ctx.grids.asteroids.forEachInRadius(x, y, radius, each),
       strike: (strike) => armStrike(w.state, w.ctx, strike),
+      ended: (career) => void careers.push(career),
     },
     random,
   );
@@ -53,7 +55,7 @@ function hire(w: TestWorld, random = Math.random) {
     }
   };
   const roaming = () => [...w.state.players.values()].filter((p) => isPirate(p.id) && p.hp > 0);
-  return { pirates, heard, run, roaming };
+  return { pirates, heard, run, roaming, careers };
 }
 
 /** A pilot with a ship worth fighting for, who doesn't die of it. */
@@ -385,5 +387,112 @@ describe("a strike", () => {
     boss.hp = 0;
     for (let i = 0; i < 15; i++) w.tick();
     expect(me.hp).toBe(me.maxHp);
+  });
+});
+
+describe("a Scout", () => {
+  const phases = (heard: { event: GameEvent }[]) => heard.flatMap((h) => (h.event.kind === "scout" ? [h.event.phase] : []));
+
+  it("looks a ship over, gets away, and has the next pack built to beat it", async () => {
+    const w = await createTestWorld();
+    const { pirates, heard, run, roaming, careers } = hire(w);
+    const me = veteran(w, "a", 20_000, 20_000);
+    w.state.threat = 4;
+    const id = pirates.scout(me, { x: 21_900, y: 20_000 })!;
+    let nearest = Infinity;
+    for (let i = 0; i < 60 && !phases(heard).includes("away"); i++) {
+      run(1);
+      const ship = w.state.players.get(id);
+      if (ship) nearest = Math.min(nearest, Math.hypot(ship.x - me.x, ship.y - me.y));
+    }
+    expect(phases(heard)).toEqual(["here", "away"]);
+    // It came to look, and not to touch.
+    expect(nearest).toBeGreaterThan(250);
+    expect(nearest).toBeLessThan(900);
+    expect(w.state.players.has(id)).toBe(false);
+    expect(careers.find((c) => c.id === id)).toMatchObject({ style: "scout", sunk: false, fought: 0 });
+
+    for (let i = 0; i < 60 && !heard.some((h) => h.event.kind === "hunted" && h.event.scouted); i++) run(1);
+    expect(heard.some((h) => h.event.kind === "hunted" && h.event.scouted && h.event.pack > 1)).toBe(true);
+    // The pack it was for is the last to have come.
+    const pack = roaming().at(-1)!.alliance;
+    const leader = roaming().find((p) => p.alliance === pack)!;
+    // No drones to speak of, so drones are what they bring.
+    expect([...w.state.modules.values()].some((m) => m.ownerId === leader.id && m.kind === "bay")).toBe(true);
+  });
+
+  it("keeps looking while it is shot at, and tells nobody once it is sunk", async () => {
+    const w = await createTestWorld();
+    const { pirates, heard, run, careers } = hire(w);
+    const me = veteran(w, "a", 20_000, 20_000);
+    w.state.threat = 4;
+    const id = pirates.scout(me, { x: 21_000, y: 20_000 })!;
+    for (let i = 0; i < 20 && phases(heard).length === 0; i++) run(0.5);
+    const ship = w.state.players.get(id)!;
+    provoke(w.state, w.ctx, id, "a");
+    run(6);
+    expect(Math.hypot(ship.x - me.x, ship.y - me.y)).toBeLessThan(900);
+    ship.hp = 0;
+    run(0.5);
+    expect(phases(heard)).toEqual(["here", "sunk"]);
+    expect(careers.filter((c) => c.id === id)).toMatchObject([{ sunk: true }]);
+    expect(heard.some((h) => h.event.kind === "hunted")).toBe(false);
+  });
+
+  it("isn't sent for a beginner, nor before level 4", async () => {
+    for (const [level, big, comes] of [[3, true, false], [4, false, false], [4, true, true]] as const) {
+      const w = await createTestWorld();
+      const { run, roaming } = hire(w);
+      if (big) veteran(w, "a", 20_000, 20_000);
+      else w.addPilot("a", 20_000, 20_000);
+      w.state.threat = level;
+      run(17);
+      expect(roaming().some((p) => p.name === "Scout"), `level ${level}`).toBe(comes);
+    }
+  });
+
+  it("asks for saws against a swarm and for drones against guns", () => {
+    expect(counterTo(80, 100).modules).toContain("saw");
+    expect(counterTo(5, 100).modules).toContain("bay");
+  });
+});
+
+describe("how a pirate brings its guns to bear", () => {
+  it("has its turrets on the side it keeps toward its prey", async () => {
+    for (const budget of [180, 300, 660]) {
+      const turrets = designPirate(PIRATE_STYLES[0]!, budget).modules.filter((m) => m.kind === "turret");
+      expect(turrets.filter((m) => m.gy > 0).length, `budget ${budget}`).toBeGreaterThan(turrets.length / 2);
+    }
+    const w = await createTestWorld();
+    const { pirates, run } = hire(w);
+    const me = veteran(w, "a", 20_000, 20_000);
+    const id = pirates.spawn(200, PIRATE_STYLES[0]!, { x: 20_600, y: 20_000 })!;
+    provoke(w.state, w.ctx, id, "a");
+    let starboard = 0;
+    run(3);
+    run(12, () => {
+      const p = w.state.players.get(id)!;
+      me.x = 20_000;
+      const bearing = Math.atan2(me.y - p.y, me.x - p.x) - p.rotation;
+      if (Math.sin(bearing) > 0) starboard++;
+    });
+    expect(starboard / 360).toBeGreaterThan(0.7);
+  });
+
+  it("holds its bow on its prey within reach of its cannons", async () => {
+    const w = await createTestWorld();
+    const { pirates, run } = hire(w);
+    const me = veteran(w, "a", 20_000, 20_000);
+    const id = pirates.spawn(120, PIRATE_STYLES[3]!, { x: 21_000, y: 20_000 })!;
+    provoke(w.state, w.ctx, id, "a");
+    let aimed = 0;
+    run(15, () => {
+      const p = w.state.players.get(id)!;
+      const d = Math.hypot(p.x - me.x, p.y - me.y);
+      const off = Math.cos(Math.atan2(me.y - p.y, me.x - p.x) - p.rotation);
+      if (d < 640 && off > Math.cos(0.3)) aimed++;
+    });
+    // A run straight through would give it about a second.
+    expect(aimed / 30).toBeGreaterThan(4);
   });
 });

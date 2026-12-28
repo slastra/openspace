@@ -93,7 +93,7 @@
           <span class="name" style="color: {entry.color}">{entry.name}</span>
           <span>called {entry.pack === 1 ? "another pirate" : `${entry.pack} other pirates`} to attack you</span>
         {:else if entry.pack > 0}
-          <span>A pack of {entry.pack} is hunting you, led by a</span>
+          <span>A pack of {entry.pack}{entry.scouted ? " built to beat your ship" : ""} is hunting you, led by a</span>
           <span class="name" style="color: {entry.color}">{entry.name}</span>
         {:else if entry.bounty}
           <span>A</span>

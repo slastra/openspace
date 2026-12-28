@@ -293,6 +293,8 @@ export interface HuntedFeedEntry {
   pack: number;
   /** A boss called them on you. */
   called: boolean;
+  /** A Scout told them what to bring. */
+  scouted: boolean;
   pushedAt: number;
 }
 

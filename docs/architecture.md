@@ -415,6 +415,15 @@ loses a ship worth `THREAT_LOSS_WORTH` (`Threat` in `threat.ts`, which also has
 the curves: budgets, pack sizes, how many roam, how tough a boss is). What comes
 from which level is in `shared/threat.ts`, because the client announces it.
 
+- A Scout (`SCOUT`, `runErrand`) comes for a pilot worth `RAID_WORTH` from threat 4.
+  It circles until it has seen enough, shot at or not, then leaves slower than
+  it came. If it gets out of sight, `intel` holds what beats that ship
+  (`counterTo`), and the next pack set to hunt it has that style as its leader and
+  every other mate.
+- Turret ships carry their guns on one side (`Style.broadside`) and circle
+  with it toward their prey; `steer` also leans to whichever heading has more turrets
+  in view (`turretView`). Cannon ships slow down inside their reach with the bow
+  on their prey before they break off.
 - A pack (`Pirates.band`) shares an `alliance`, so its ships don't hurt each other
   and one's grudge is everyone's. One whose `raid` is set attacks unprovoked.
 - A Warden sets `Player.ward` on the rest of its pack within `WARD_REACH`, and
@@ -441,6 +450,7 @@ Without it nothing is written. The kinds:
 | `room`, `join`, `leave` | as they happen | who, and on leaving how long they stayed and what they had |
 | `server` | every minute | tick time (middle, p99, longest), how much is in the arena, memory |
 | `client-hello` | on joining | browser, screen, touch or mouse |
+| `pirate` | a pirate is sunk or leaves | its style, budget and threat level, whether a Scout's report picked it, seconds alive and in a fight (`PirateCareer`) |
 | `client-perf` | every 15 s of play | fps, slow frames, how far the server corrected the predicted ship, late snapshots (`Reporter`, client `telemetry.ts`) |
 | `client-error` | as they happen, five a visit | what threw and where |
 | `kill`, `core-used` | as they happen | |

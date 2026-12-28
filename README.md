@@ -101,7 +101,10 @@ near an asteroid, and spend what they bring in on modules and drones.
   Dreadnought or named boss you sink. Pirates get bigger and arrive faster with
   it. From threat 3 they fly in packs, and some packs come hunting for the
   pilots with the most to lose. From 4 Ambushers jump at you from out of sight
-  and start sawing. From 5 a Warden flies behind its pack and shields it, and
+  and start sawing. Scouts come too, small and unarmed, to look your ship over.
+  Sink one within a few seconds and that is the end of it. If it gets away, the next pack
+  is built to beat your ship: saws against a swarm of drones, drones against
+  anything else. From 5 a Warden flies behind its pack and shields it, and
   the others hardly take a scratch until it is gone. Losing a real ship lowers
   the threat, and it starts over once the arena is empty. Your best is kept
   in your browser.
