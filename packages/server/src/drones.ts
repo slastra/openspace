@@ -22,7 +22,7 @@ import {
   WORLD_WIDTH,
 } from "@openspace/shared";
 import { leadPoint, lineOfFire } from "./aim.js";
-import { KindBehavior, lookupKind } from "./behaviors.js";
+import { KindBehavior, lookupKind, type Target } from "./behaviors.js";
 import { homeTarget, isLateHome } from "./carrier.js";
 import { hullOf, type SimContext } from "./context.js";
 import { damage } from "./damage.js";
@@ -142,13 +142,13 @@ function currentTarget(
   meta: UnitKindMeta,
   state: ArenaState,
   ctx: SimContext,
-): Combatant | null {
+): Target | null {
   const due = (ctx.tickIndex + unit.slotIndex) % 3 === 0;
   if (!unit.targetId && !due) return null;
   if (!due) {
-    const held =
-      lookupCombatant(state, unit.targetId) ??
-      ((state.asteroids.get(unit.targetId) as unknown as Combatant) || null);
+    const rock = state.asteroids.get(unit.targetId);
+    if (rock && rock.hp > 0) return rock;
+    const held = lookupCombatant(state, unit.targetId);
     // Projectiles skip inert units, so a gunner held on one would fire at a
     // ghost forever.
     if (held && held.hp > 0 && !isInert(held)) return held;

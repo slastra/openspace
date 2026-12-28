@@ -23,6 +23,9 @@ import { inControlRange } from "./carrier.js";
 import { mayAttack } from "./grudges.js";
 import { isPatient, isSite, nearestWork, workRank } from "./repairs.js";
 
+/** What a drone can be after: miners go for rocks. */
+export type Target = Combatant | Asteroid;
+
 /**
  * What one unit kind goes after. That is all a behavior says: how a drone moves
  * once it has a target is the same for every kind (server/src/fronts.ts).
@@ -33,7 +36,7 @@ export interface KindBehavior {
     state: ArenaState,
     meta: UnitKindMeta,
     grids: TickGrids,
-  ): Combatant | null;
+  ): Target | null;
 }
 
 /**
@@ -157,18 +160,14 @@ const MINER: KindBehavior = {
     // Player click-order: explicit focus on an asteroid beats nearest-
     // rock pick, with no range cap so miners pursue a far-edge target.
     const focus = focusAsteroidFor(unit, state);
-    if (focus) return focus as unknown as Combatant;
+    if (focus) return focus;
     if (unit.targetId) {
       const held = state.asteroids.get(unit.targetId);
       if (held && held.hp > 0 && (lengthOf(held.x - unit.x, held.y - unit.y) <= range || shipReaches(unit, held, state, range))) {
-        // Adapt to the Combatant return shape — the simulator only reads .id
-        // off the result to assign targetId. nearestAsteroid + Asteroid both
-        // have `id`, so reuse the same channel without widening the union.
-        return held as unknown as Combatant;
+        return held;
       }
     }
-    const found = gridNearestAsteroid(grids.asteroids, unit.x, unit.y, range);
-    return (found as unknown as Combatant) ?? null;
+    return gridNearestAsteroid(grids.asteroids, unit.x, unit.y, range);
   },
 };
 
