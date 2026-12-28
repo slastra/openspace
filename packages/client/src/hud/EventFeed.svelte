@@ -88,6 +88,10 @@
         {#if entry.ramming}
           <span class="name" style="color: {entry.color}">{entry.name}</span>
           <span>has no weapons left and is going to ram you</span>
+        {:else if entry.called}
+          <span>The</span>
+          <span class="name" style="color: {entry.color}">{entry.name}</span>
+          <span>called {entry.pack === 1 ? "another pirate" : `${entry.pack} other pirates`} to attack you</span>
         {:else if entry.pack > 0}
           <span>A pack of {entry.pack} is hunting you, led by a</span>
           <span class="name" style="color: {entry.color}">{entry.name}</span>

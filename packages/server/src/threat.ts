@@ -28,8 +28,12 @@ export const budgetCap = (level: number) => Math.min(1100, 480 + 70 * (level - 1
 export const packSize = (level: number) => (level < PACKS_FROM ? 1 : Math.min(4, 1 + Math.floor(level / 3)));
 /** How many may roam at once. */
 export const roamersCap = (level: number) => Math.min(8, 5 + Math.floor(level / 3));
+/** Past this one it gets harder faster, for those who have learned how. */
+const STEEP_FROM = 6;
 /** How much more a boss's parts and core take than at level 1. */
-export const bossToughness = (level: number) => Math.min(2.5, 1 + 0.08 * (level - 1));
+export const bossToughness = (level: number) => Math.min(3.5, 1 + 0.08 * (level - 1) + 0.06 * Math.max(0, level - STEEP_FROM));
+/** Seconds between two packs that come hunting. */
+export const raidSeconds = (level: number) => Math.max(40, 75 - 5 * Math.max(0, level - STEEP_FROM));
 /** Levels bring the higher tiers of Dreadnought as more pilots would. */
 export const tierBonus = (level: number) => Math.floor((level - 1) / 3);
 

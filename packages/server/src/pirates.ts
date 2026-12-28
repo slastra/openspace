@@ -61,6 +61,7 @@ import {
   budgetCap,
   budgetFactor,
   packSize,
+  raidSeconds,
   roamersCap,
   tierBonus,
 } from "./threat.js";
@@ -160,7 +161,6 @@ const HUNT_SIGHT = 2200;
 /** A pack goes hunting on its own only for a ship worth this much, and not
  *  this soon after the last one set out. */
 const RAID_WORTH = 200;
-const RAID_AGAIN_SECONDS = 75;
 /** What the rest of a pack has to spend, next to its leader. */
 const MATE_SHARE = 0.6;
 /** They arrive about this far from each other. */
@@ -178,6 +178,12 @@ const WARD_BEHIND = 240;
 const SPECIAL_SECONDS: [first: number, least: number] = [9, 5.5];
 /** It has a foe this near to use one on. */
 const SPECIAL_RANGE = 1500;
+/** With less than this share of its parts or its core left it is furious, and
+ *  waits only this much of the time between two blows. */
+const FURY_LEFT = 0.5;
+const FURY_WAIT = 0.65;
+/** A boss that calls for help is heard this far. */
+const CALL_RANGE = 3500;
 const BEAM = { fuse: 1.7, length: 1700, halfWidth: 46, damage: 110 };
 const BARRAGE = { shots: 6, fuse: 1.5, apart: 0.18, radius: 150, spread: 420, damage: 60 };
 const BROOD = { rammer: 12, gunner: 5, most: 130 };
@@ -292,11 +298,20 @@ interface Brain {
   pack: string;
   /** The pilot its pack has come for, unprovoked. */
   raid: string;
-  /** A named boss's blow, when the next is due, and until when it lies still
-   *  to deliver one. */
-  special: BossSpecial | null;
+  /** A named boss's blows, how many it has struck, when the next is due, and
+   *  until when it lies still to deliver one. */
+  blows: NamedBoss["blows"];
+  blowsStruck: number;
   specialAt: number;
   steadyUntil: number;
+  /** What it does once it is furious, how many parts it came with, and
+   *  whether it is. */
+  fury: NamedBoss["blows"];
+  parts: number;
+  furious: boolean;
+  /** A boss that calls for help: the pilots it has set the others on. */
+  calls: boolean;
+  calledOn: Set<string>;
   /** Got its kill: on its way out, which leaves the wreck to its owner. */
   sated: boolean;
   goal: { x: number; y: number };
@@ -518,9 +533,9 @@ export class Pirates {
       ship.alliance = pack;
     }
     if (!raid) return;
-    this.nextRaidAt = now + RAID_AGAIN_SECONDS * 1000;
+    this.nextRaidAt = now + raidSeconds(this.threat.level) * 1000;
     const leader = this.host.state.players.get(ids[0]!)!;
-    this.host.tell(raid, { kind: "hunted", name: leader.name, color: leader.color, ramming: false, bounty: false, pack: ids.length });
+    this.host.tell(raid, { kind: "hunted", name: leader.name, color: leader.color, ramming: false, bounty: false, pack: ids.length, called: false });
   }
 
   /** Room for another ship near `at`, no nearer to the pilot than that is. */
@@ -605,7 +620,11 @@ export class Pirates {
     this.host.stowCores(id, cores - 1);
     const brain = this.brains.get(id)!;
     brain.post = { ...at };
-    if (typeof boss !== "number") brain.special = boss.special;
+    if (typeof boss !== "number") {
+      brain.blows = boss.blows;
+      brain.fury = boss.fury ?? boss.blows;
+      brain.calls = !!boss.calls;
+    }
     this.bossId = id;
     this.bossCores = cores;
     this.report(ship, this.pilots(), true);
@@ -613,7 +632,7 @@ export class Pirates {
   }
 
   private report(boss: Player, pilots: Player[], arrived: boolean) {
-    const event: GameEvent = { kind: "boss", name: boss.name, color: boss.color, x: Math.round(boss.x), y: Math.round(boss.y), cores: this.bossCores, arrived, named: !!this.brains.get(boss.id)?.special };
+    const event: GameEvent = { kind: "boss", name: boss.name, color: boss.color, x: Math.round(boss.x), y: Math.round(boss.y), cores: this.bossCores, arrived, named: !!this.brains.get(boss.id)?.blows.length };
     for (const p of pilots) this.host.tell(p.id, event);
   }
 
@@ -658,7 +677,13 @@ export class Pirates {
       lonelySince: 0,
       pack: "",
       raid: "",
-      special: null,
+      blows: [],
+      blowsStruck: 0,
+      fury: [],
+      parts: design.modules.length,
+      furious: false,
+      calls: false,
+      calledOn: new Set(),
       specialAt: 0,
       steadyUntil: 0,
       sated: false,
@@ -714,10 +739,11 @@ export class Pirates {
     this.host.ram(brain.id, brain.desperate && brain.preyId ? brain.preyId : null);
     const prey = state.players.get(brain.preyId);
     this.takeAim(brain, ship, prey, now);
-    // Its pack was announced as it set out.
-    const expected = brain.raid === brain.preyId && !brain.desperate;
+    // Its pack was announced as it set out, and so was a boss's call.
+    const called = brain.id !== this.bossId && !!this.brains.get(this.bossId)?.calledOn.has(brain.preyId);
+    const expected = (brain.raid === brain.preyId || called) && !brain.desperate;
     if (prey && !expected && (brain.preyId !== before || brain.desperate !== wasDesperate)) {
-      this.host.tell(brain.preyId, { kind: "hunted", name: ship.name, color: ship.color, ramming: brain.desperate, bounty: brain.id === this.hunterId && prey.id === this.hunted, pack: 0 });
+      this.host.tell(brain.preyId, { kind: "hunted", name: ship.name, color: ship.color, ramming: brain.desperate, bounty: brain.id === this.hunterId && prey.id === this.hunted, pack: 0, called: false });
     }
   }
 
@@ -849,34 +875,76 @@ export class Pirates {
   /** The boss's mind: hold the post, and see off whoever attacks it. */
   private guard(brain: Brain, ship: Player, foes: Player[], post: { x: number; y: number }) {
     const before = brain.preyId;
-    const prey = foes.find((p) => p.hp > 0 && Math.hypot(p.x - post.x, p.y - post.y) <= BOSS_POST_RANGE);
+    const near = foes.filter((p) => p.hp > 0 && Math.hypot(p.x - post.x, p.y - post.y) <= BOSS_POST_RANGE);
+    const prey = near[0];
+    if (brain.calls) this.callForHelp(brain, ship, near);
     brain.preyId = prey?.id ?? "";
     if (!prey && before) brain.goal = { ...post };
-    if (prey && brain.special) this.strikeWhenDue(brain, ship, prey);
+    if (prey && brain.blows.length > 0) this.strikeWhenDue(brain, ship, prey);
     if (!brain.preyId && Math.hypot(brain.goal.x - ship.x, brain.goal.y - ship.y) < 200) {
       const angle = this.random() * Math.PI * 2;
       brain.goal = { x: post.x + Math.cos(angle) * 500, y: post.y + Math.sin(angle) * 500 };
     }
   }
 
-  /** A named boss's own blow, every few seconds in a fight. */
+  /** Set every pirate in earshot on whoever attacks this one, those that turn
+   *  up during the fight too. */
+  private callForHelp(brain: Brain, ship: Player, foes: Player[]) {
+    for (const id of brain.calledOn) if (!foes.some((p) => p.id === id)) brain.calledOn.delete(id);
+    if (foes.length === 0) return;
+    const { players } = this.host.state;
+    const heard = [...this.brains.values()].filter((b) => {
+      const other = players.get(b.id);
+      return b !== brain && !b.sated && !!other && other.hp > 0 && Math.hypot(other.x - ship.x, other.y - ship.y) <= CALL_RANGE;
+    });
+    if (heard.length === 0) return;
+    for (const foe of foes) {
+      // Again and again, or their grudges would cool.
+      for (const b of heard) this.host.provoke(b.id, foe.id);
+      if (brain.calledOn.has(foe.id)) continue;
+      brain.calledOn.add(foe.id);
+      this.host.tell(foe.id, { kind: "hunted", name: ship.name, color: ship.color, ramming: false, bounty: false, pack: heard.length, called: true });
+    }
+  }
+
+  /** A named boss's next blow, every few seconds in a fight. */
   private strikeWhenDue(brain: Brain, ship: Player, prey: Player) {
     const now = this.host.state.serverTime;
     const [first, least] = SPECIAL_SECONDS;
     const { level } = this.threat;
-    const wait = Math.max(least, first - 0.25 * Math.max(0, level - NAMED_EVERY)) * 1000;
+    if (!brain.furious && this.isHalfGone(brain, ship)) {
+      brain.furious = true;
+      brain.blowsStruck = 0;
+      brain.specialAt = Math.min(brain.specialAt, now + 1000);
+      for (const p of this.pilots()) {
+        if (Math.hypot(p.x - ship.x, p.y - ship.y) <= CALL_RANGE) this.host.tell(p.id, { kind: "fury", name: ship.name, color: ship.color });
+      }
+    }
+    const wait = Math.max(least, first - 0.25 * Math.max(0, level - NAMED_EVERY)) * (brain.furious ? FURY_WAIT : 1) * 1000;
     // Not the moment the fight begins.
     if (brain.specialAt === 0) brain.specialAt = now + wait / 2;
     if (now < brain.specialAt || Math.hypot(prey.x - ship.x, prey.y - ship.y) > SPECIAL_RANGE) return;
     brain.specialAt = now + wait;
-    const harder = 1 + 0.05 * Math.max(0, level - NAMED_EVERY);
+    const blows = brain.furious ? brain.fury : brain.blows;
+    const blow = blows[brain.blowsStruck++ % blows.length]!;
+    for (const special of blow) this.strike(special, brain, ship, prey);
+  }
+
+  private isHalfGone(brain: Brain, ship: Player): boolean {
+    const left = this.host.hullOf(ship.id).modules.filter((m) => m.hp > 0).length;
+    return left < brain.parts * FURY_LEFT || ship.hp < ship.maxHp * FURY_LEFT;
+  }
+
+  private strike(special: BossSpecial, brain: Brain, ship: Player, prey: Player) {
+    const now = this.host.state.serverTime;
+    const harder = 1 + 0.05 * Math.max(0, this.threat.level - NAMED_EVERY);
     const base = { ownerId: brain.id, angle: 0, length: 0 };
-    if (brain.special === "beam") {
+    if (special === "beam") {
       const { fuse, length, halfWidth, damage } = BEAM;
       brain.steadyUntil = now + fuse * 1000;
       const angle = Math.atan2(prey.y - ship.y, prey.x - ship.x);
       this.host.strike({ ...base, shape: "beam", x: ship.x, y: ship.y, angle, length, radius: halfWidth, damage: damage * harder, at: now + fuse * 1000 });
-    } else if (brain.special === "barrage") {
+    } else if (special === "barrage") {
       const { shots, fuse, apart, radius, spread, damage } = BARRAGE;
       for (let i = 0; i < shots; i++) {
         const angle = this.random() * Math.PI * 2;

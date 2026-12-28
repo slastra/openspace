@@ -1356,7 +1356,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
           sfx.play("respawn", at);
         }
       } else if (event.kind === "hunted") {
-        hud.pushFeedEntry({ kind: "hunted", name: event.name, color: event.color, ramming: event.ramming, bounty: event.bounty, pack: event.pack });
+        hud.pushFeedEntry({ kind: "hunted", name: event.name, color: event.color, ramming: event.ramming, bounty: event.bounty, pack: event.pack, called: event.called });
+        sfx.play("alarm");
+      } else if (event.kind === "fury") {
+        hud.pushFeedEntry({ kind: "notice", good: false, text: `The ${event.name} is furious and attacks faster` });
         sfx.play("alarm");
       } else if (event.kind === "scrapped") {
         const name = `${capitalized(event.unitKind)} drone`;

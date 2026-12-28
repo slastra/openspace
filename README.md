@@ -101,7 +101,10 @@ near an asteroid, and spend what they bring in on modules and drones.
 - **Every third level a named boss comes instead**, tougher each time around.
   The Sunlance fires a beam along the strip it lights up first. The Hailmaker
   drops blasts around you, each inside a ring that shows how long you have. The
-  Broodmother hatches more drones for as long as you let it live.
+  Broodmother hatches more drones for as long as you let it live, and has the
+  weapons of both the others. Attack it and every pirate nearby comes for you.
+  Half destroyed, any of them turns furious and strikes faster, and the Broodmother
+  uses everything at once.
 - **The arena is big**, about 70,000 across. The map shows the part around you, with
   far marks held at its border and all of the arena in the corner. New pilots
   start a jump or two from somebody else, or near an ally.

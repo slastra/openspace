@@ -182,7 +182,12 @@ export const BOSS_TIERS: readonly BossTier[] = [
 /** What a named boss does that nothing else in the arena can (pirates.ts). */
 export type BossSpecial = "beam" | "barrage" | "brood";
 export interface NamedBoss extends BossTier {
-  special: BossSpecial;
+  /** Its blows, in turn. Those listed together come at once. */
+  blows: readonly (readonly BossSpecial[])[];
+  /** What it does in its fury instead, if anything else. */
+  fury?: readonly (readonly BossSpecial[])[];
+  /** Whoever attacks it has every pirate around to deal with. */
+  calls?: boolean;
   cores: number;
 }
 
@@ -193,7 +198,7 @@ export const NAMED_BOSSES: readonly NamedBoss[] = [
     // A spear, with the emitter at its tip.
     name: NAMED_BOSS_NAMES[0],
     color: "#f0a03c",
-    special: "beam",
+    blows: [["beam"]],
     cores: 2,
     hull: mirrored("EHSHH@HHSHAAA", [
       ".HHBHHHHHHAA.",
@@ -210,7 +215,7 @@ export const NAMED_BOSSES: readonly NamedBoss[] = [
     // A round fortress, guns all the way around.
     name: NAMED_BOSS_NAMES[1],
     color: "#4fc4b0",
-    special: "barrage",
+    blows: [["barrage"]],
     cores: 3,
     hull: mirrored("EHSHH@HHSHT", [
       "EHBHHHHHBHT",
@@ -228,10 +233,13 @@ export const NAMED_BOSSES: readonly NamedBoss[] = [
     credits: 600,
   },
   {
-    // Wide and swollen, more hangar than ship.
+    // Wide and swollen, more hangar than ship. The last of them, so it has
+    // the weapons of the other two as well.
     name: NAMED_BOSS_NAMES[2],
     color: "#b06be0",
-    special: "brood",
+    blows: [["brood", "barrage"], ["brood", "beam"]],
+    fury: [["brood", "barrage", "beam"]],
+    calls: true,
     cores: 3,
     hull: mirrored(".EHSHB@HHSAA.", [
       "EHBHHHHHHBHAA",

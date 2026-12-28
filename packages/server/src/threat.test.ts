@@ -156,29 +156,38 @@ describe("a pack", () => {
 
 describe("a Warden", () => {
   it("stays behind those it shields, and rams only once they are gone", async () => {
-    const w = await createTestWorld();
-    const { pirates, heard, run } = hire(w);
-    const me = veteran(w, "a", 20_000, 20_000);
-    const mate = pirates.spawn(200, PIRATE_STYLES[0]!, { x: 20_900, y: 20_000 })!;
-    const warden = pirates.spawn(120, WARDEN, { x: 20_900, y: 20_600 })!;
-    pirates.band([mate, warden], null);
-    const [a, b] = [w.state.players.get(mate)!, w.state.players.get(warden)!];
-    // Neither dies of what they lose along the way.
-    for (const p of [a, b]) p.hp = p.maxHp = 50_000;
-    run(0.5);
-    provoke(w.state, w.ctx, mate, "a");
-    run(4);
-    // Pirates circle, so what counts is where they are most of the time.
+    // Pirates circle, so what counts is where they are most of the time, and
+    // over a few fights.
+    const fights = 4;
+    const ticks = 240;
     let behind = 0;
-    run(8, () => (behind += Math.hypot(b.x - me.x, b.y - me.y) - Math.hypot(a.x - me.x, a.y - me.y)));
-    const rammed = () => heard.some((h) => h.event.kind === "hunted" && h.event.name === "Warden" && h.event.ramming);
-    expect(rammed()).toBe(false);
-    expect(behind / 240).toBeGreaterThan(50);
-    expect(a.ward).toBe(warden);
-    a.hp = 0;
-    for (const u of [...w.state.units.values()]) if (u.ownerId === warden) w.state.units.delete(u.id);
-    run(2);
-    expect(rammed()).toBe(true);
+    let shielded = 0;
+    for (let i = 0; i < fights; i++) {
+      const w = await createTestWorld();
+      const { pirates, heard, run } = hire(w);
+      const me = veteran(w, "a", 20_000, 20_000);
+      const mate = pirates.spawn(200, PIRATE_STYLES[0]!, { x: 20_900, y: 20_000 })!;
+      const warden = pirates.spawn(120, WARDEN, { x: 20_900, y: 20_600 })!;
+      pirates.band([mate, warden], null);
+      const [a, b] = [w.state.players.get(mate)!, w.state.players.get(warden)!];
+      // Neither dies of what they lose along the way.
+      for (const p of [a, b]) p.hp = p.maxHp = 50_000;
+      run(0.5);
+      provoke(w.state, w.ctx, mate, "a");
+      run(4);
+      run(ticks / 30, () => {
+        behind += Math.hypot(b.x - me.x, b.y - me.y) - Math.hypot(a.x - me.x, a.y - me.y);
+        if (a.ward === warden) shielded++;
+      });
+      const rammed = () => heard.some((h) => h.event.kind === "hunted" && h.event.name === "Warden" && h.event.ramming);
+      expect(rammed()).toBe(false);
+      a.hp = 0;
+      for (const u of [...w.state.units.values()]) if (u.ownerId === warden) w.state.units.delete(u.id);
+      run(2);
+      expect(rammed()).toBe(true);
+    }
+    expect(behind / (ticks * fights)).toBeGreaterThan(50);
+    expect(shielded / (ticks * fights)).toBeGreaterThan(0.6);
   });
 });
 
@@ -247,7 +256,7 @@ describe("the named bosses", () => {
     }
   });
 
-  it("each use a blow of their own on whoever attacks them", async () => {
+  it("each use blows of their own on whoever attacks them", async () => {
     for (const boss of NAMED_BOSSES) {
       const w = await createTestWorld();
       const { pirates, run } = hire(w);
@@ -261,14 +270,82 @@ describe("the named bosses", () => {
       // By how many it grew in one tick: a fight takes drones off it as well.
       let hatched = 0;
       let had = before;
-      run(12, () => {
+      run(16, () => {
         for (const s of w.ctx.strikes) strikes.add(s.shape);
         const has = w.state.players.get(id)!.ownedUnitCount;
         hatched = Math.max(hatched, has - had);
         had = has;
       });
-      expect([...strikes]).toEqual({ beam: ["beam"], barrage: ["blast"], brood: [] }[boss.special]);
-      expect(hatched > 5).toBe(boss.special === "brood");
+      const expected = { Sunlance: ["beam"], Hailmaker: ["blast"], Broodmother: ["blast", "beam"] }[boss.name];
+      expect([...strikes], boss.name).toEqual(expected);
+      expect(hatched > 5).toBe(boss.name === "Broodmother");
+    }
+  });
+});
+
+describe("the Broodmother", () => {
+  it("sets every pirate around on whoever attacks it, and no other boss does", async () => {
+    for (const boss of NAMED_BOSSES) {
+      const w = await createTestWorld();
+      const { pirates, heard, run } = hire(w);
+      veteran(w, "a", 20_000, 20_000);
+      veteran(w, "b", 20_000, 21_000);
+      const id = pirates.spawnBoss({ x: 21_000, y: 20_000 }, boss)!;
+      const close = [pirates.spawn(60, PIRATE_STYLES[0]!, { x: 21_000, y: 22_000 })!, pirates.spawn(60, PIRATE_STYLES[1]!, { x: 23_000, y: 20_000 })!];
+      const far = pirates.spawn(60, PIRATE_STYLES[0]!, { x: 27_000, y: 20_000 })!;
+      const foes = (ship: string) => w.state.players.get(ship)!.foes;
+      run(1);
+      expect([...close, far].map(foes)).toEqual(["", "", ""]);
+      provoke(w.state, w.ctx, id, "a");
+      run(1);
+      const calls = boss.name === "Broodmother";
+      expect(close.map(foes), boss.name).toEqual(calls ? ["a", "a"] : ["", ""]);
+      expect(foes(far)).toBe("");
+      run(1);
+      // Said once, and not again by each of them.
+      const news = heard.filter((h) => h.event.kind === "hunted" && h.event.name !== boss.name);
+      expect(news).toEqual([]);
+      const said = heard.filter((h) => h.event.kind === "hunted" && h.event.called);
+      expect(said.map((h) => h.to)).toEqual(calls ? ["a"] : []);
+    }
+  });
+});
+
+describe("a named boss that is half destroyed", () => {
+  it("says so once, and strikes sooner", async () => {
+    for (const boss of NAMED_BOSSES) {
+      const w = await createTestWorld();
+      const { pirates, heard, run } = hire(w);
+      veteran(w, "a", 20_000, 20_000);
+      const id = pirates.spawnBoss({ x: 21_000, y: 20_000 }, boss)!;
+      const ship = w.state.players.get(id)!;
+      let seq = 0;
+      const volleys = (seconds: number) => {
+        let count = 0;
+        let had = w.ctx.strikes.length;
+        const together = new Set<string>();
+        run(seconds, () => {
+          // It holds its place: one that never steers drifts off when bumped.
+          w.inputQueues.get("a")!.push({ seq: ++seq, targetX: 20_000, targetY: 20_000, charge: false, jump: false, weight: hullOf(w.ctx, "a").weight });
+          if (w.ctx.strikes.length > had) {
+            count++;
+            together.add([...new Set(w.ctx.strikes.map((s) => s.shape))].sort().join("+"));
+          }
+          had = w.ctx.strikes.length;
+        });
+        return { count, together };
+      };
+      provoke(w.state, w.ctx, id, "a");
+      const calm = volleys(24);
+      expect(heard.filter((h) => h.event.kind === "fury")).toEqual([]);
+      ship.maxHp = 1_000_000;
+      ship.hp = 400_000;
+      provoke(w.state, w.ctx, id, "a");
+      const furious = volleys(24);
+      expect(heard.filter((h) => h.event.kind === "fury").map((h) => h.to)).toEqual(["a"]);
+      expect(furious.count, boss.name).toBeGreaterThan(calm.count);
+      expect(furious.together.has("beam+blast")).toBe(boss.name === "Broodmother");
+      expect(calm.together.has("beam+blast")).toBe(false);
     }
   });
 });

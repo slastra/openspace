@@ -80,7 +80,7 @@ export interface DesignateTargetMessage {
  * Discriminated union on `kind`. Add new event kinds here as features
  * land (killstreaks, etc.).
  */
-export type GameEvent = KillEvent | CoreBlastEvent | EmoteEvent | ModuleKillEvent | CoreUsedEvent | HuntedEvent | ScrappedEvent | WantedEvent | BossEvent | ThreatEvent | StrikeEvent | DerelictEvent | AllyInvitedEvent | AllyNewsEvent | AllyWhereEvent;
+export type GameEvent = KillEvent | CoreBlastEvent | EmoteEvent | ModuleKillEvent | CoreUsedEvent | HuntedEvent | FuryEvent | ScrappedEvent | WantedEvent | BossEvent | ThreatEvent | StrikeEvent | DerelictEvent | AllyInvitedEvent | AllyNewsEvent | AllyWhereEvent;
 
 export interface KillEvent {
   kind: "kill";
@@ -150,6 +150,16 @@ export interface HuntedEvent {
   bounty: boolean;
   /** A pack came for you on its own, and this many are in it. 0 otherwise. */
   pack: number;
+  /** It is a boss, and called those `pack` pirates on you. */
+  called: boolean;
+}
+
+/** Routed PRIVATELY to those near a named boss that is half destroyed, and
+ *  attacks faster from here on. */
+export interface FuryEvent {
+  kind: "fury";
+  name: string;
+  color: string;
 }
 
 /** Routed PRIVATELY: a drone you asked to scrap is gone. */

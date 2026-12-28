@@ -291,6 +291,8 @@ export interface HuntedFeedEntry {
   bounty: boolean;
   /** How many came for you on their own, 0 when you started it. */
   pack: number;
+  /** A boss called them on you. */
+  called: boolean;
   pushedAt: number;
 }
 

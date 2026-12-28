@@ -419,8 +419,12 @@ from which level is in `shared/threat.ts`, because the client announces it.
   and one's grudge is everyone's. One whose `raid` is set attacks unprovoked.
 - A Warden sets `Player.ward` on the rest of its pack within `WARD_REACH`, and
   `damage` lets only `WARD_LETS` of a hit through to those.
-- `NAMED_BOSSES` come in turn, every `NAMED_EVERY` levels. `strikeWhenDue` uses
-  their special. Beams and barrages go through `armStrike`, which sends a
+- `NAMED_BOSSES` come in turn, every `NAMED_EVERY` levels. `strikeWhenDue` goes
+  through their `blows` in turn; the Broodmother hatches with every one, and
+  takes turns with the barrage and the beam. While it is under attack it also
+  provokes every pirate within `CALL_RANGE` on its attackers (`callForHelp`).
+  With half its parts or core gone a boss is `furious`: less time between blows, and
+  its `fury` list instead of `blows`. Beams and barrages go through `armStrike`, which sends a
   `strike` event at once and does the damage when the fuse is up, so what the
   client draws is what will hit. A strike takes at most `STRIKE_CORE_MOST` of a core.
 - Pirates look for rocks in the grid (`rocksNear`). Looping over all of them was a
