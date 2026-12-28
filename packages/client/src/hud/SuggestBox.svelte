@@ -164,9 +164,6 @@
     resize: none;
     outline: 0;
   }
-  textarea:focus-visible {
-    border-color: var(--text-dim);
-  }
   .row {
     display: flex;
     align-items: stretch;
