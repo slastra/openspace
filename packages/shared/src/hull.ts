@@ -377,6 +377,10 @@ const TOUCH_SLACK = 6;
 const PAIR_SLACK = 2 * MODULE_CELL;
 /** Push-out passes: enough to settle a hull wedged between two rocks. */
 const RESOLVE_PASSES = 4;
+/** And the most in all. Almost every hull is clear within a few. One wedged
+ *  between two ships goes back and forth between them and never is, and with
+ *  four passes for each of their cells that could cost the browser 100 ms a snapshot. */
+const RESOLVE_PASSES_MAX = 64;
 
 /** A cell of a hull, from its core, and an obstacle it may touch. */
 interface ContactPair {
@@ -438,7 +442,8 @@ export function resolveHull(
   let slack = TOUCH_SLACK;
   let pairs = contactPairs(circles, near, from, reach, slack);
   // Each pass clears the deepest overlap; several cells may touch one rock.
-  for (let i = 0; i < RESOLVE_PASSES * near.length; i++) {
+  const passes = Math.min(RESOLVE_PASSES * near.length, RESOLVE_PASSES_MAX);
+  for (let i = 0; i < passes; i++) {
     let depth = LEAST_DEPTH;
     let nx = 0;
     let ny = 0;

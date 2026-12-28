@@ -109,9 +109,9 @@ export class LocalPlayer {
     this.latest = snap;
   }
 
-  /** Bring the prediction in line with the newest snapshot. Called once the
-   *  whole patch is in, so that ship, hull and the ships around it are all
-   *  from the same tick. */
+  /** Bring the prediction in line with the newest snapshot, if there is one
+   *  since the last call. Called between patches, never within one, so that
+   *  ship, hull and the ships around it are all from the same tick. */
   reconcile() {
     const snap = this.latest;
     if (!snap) return;

@@ -404,7 +404,6 @@ export function startGame({ renderer, input, net }: GameDeps) {
       // Advances the snapshot clock even when nothing in view changed, so
       // interpolators can tell a still entity from a late stream.
       clock.observe(serverTime);
-      local?.reconcile();
     },
     onUnitAdd(snap) {
       clock.observe(snap.serverTime);
@@ -663,6 +662,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
     spawnKeys.tick(now);
 
     if (local) {
+      // Once a frame, however many snapshots came in since the last: only the
+      // newest counts, and replaying for each made a slow frame slower still.
+      local.reconcile();
       if (local.hp > 0) {
         // While in placement or recycle mode the cursor is the targeting
         // reticle, not a steering input; freeze the ship by pointing input
