@@ -72,6 +72,9 @@ class HudState {
   /** Top speed as a share of a well-powered ship's, and whether it has no
    *  engine running. */
   speed = $state({ percent: 100, limping: false });
+  /** How hard the pirates come by now, and the most this browser has seen. */
+  threat = $state(1);
+  bestThreat = $state(1);
   /** Jump cooldown left, 1 right after a jump down to 0 when ready. */
   jumpCooldown = $state(0);
   isDead = $state(false);
@@ -227,6 +230,7 @@ export type FeedEntry =
   | HuntedFeedEntry
   | BossFeedEntry
   | WantedFeedEntry
+  | ThreatFeedEntry
   | NoticeFeedEntry;
 
 /** Input shape for `pushFeedEntry` — same union but without the
@@ -238,6 +242,7 @@ export type FeedEntryInput =
   | Omit<HuntedFeedEntry, "pushedAt">
   | Omit<BossFeedEntry, "pushedAt">
   | Omit<WantedFeedEntry, "pushedAt">
+  | Omit<ThreatFeedEntry, "pushedAt">
   | Omit<NoticeFeedEntry, "pushedAt">;
 
 export interface KillFeedEntry {
@@ -284,6 +289,8 @@ export interface HuntedFeedEntry {
   ramming: boolean;
   /** It wants the bounty on you. */
   bounty: boolean;
+  /** How many came for you on their own, 0 when you started it. */
+  pack: number;
   pushedAt: number;
 }
 
@@ -293,6 +300,20 @@ export interface BossFeedEntry {
   name: string;
   color: string;
   cores: number;
+  /** Not a Dreadnought but one of a kind. */
+  named: boolean;
+  pushedAt: number;
+}
+
+/** The threat level moved. */
+export interface ThreatFeedEntry {
+  kind: "threat";
+  level: number;
+  up: boolean;
+  /** The boss that was sunk, or the pilot who lost their ship. */
+  name: string;
+  /** What is new at this level. */
+  note: string;
   pushedAt: number;
 }
 

@@ -22,6 +22,7 @@ import {
   PlayerInput,
   MODULE_RADIUS,
   SPAWN_AREA_HALF_EXTENT,
+  SPAWN_NEAR_PILOTS,
   STARTING_CREDITS,
   cellToWorld,
   hullRadius,
@@ -32,6 +33,8 @@ import {
   SUB_CORE_BLAST_REACH,
   AOI_RADIUS_U,
   alliesOf,
+  areAllies,
+  isPilot,
   isSpared,
   isDerelict,
   UNDER_FIRE_TICKS,
@@ -103,6 +106,7 @@ import { CarrierState, homeTarget, isLateHome, runCarriers, undock } from "./car
 import { KindBehavior, lookupKind } from "./behaviors.js";
 import { FormationState, holdFormation, planFormations, detourVelocity, type SolidShip } from "./formation.js";
 import { TickGrids, rebuildTickGrids, reindexMovers } from "./spatial.js";
+import { type Strike, runStrikes } from "./strikes.js";
 import { type CoreBlast, burstPlacedCore, lightFuse, runCoreBlasts, shipWorth } from "./core-blast.js";
 import { coolGrudges, mayAttack, provoke } from "./grudges.js";
 import { separateShips, hitRock, crashesInto, jumpCrash } from "./crashes.js";
@@ -264,6 +268,10 @@ export interface SimContext {
   grudges: Map<string, Map<string, number>>;
   /** Cores about to go up (core-blast.ts). */
   coreBlasts: CoreBlast[];
+  /** Blows a named boss has announced (strikes.ts), */
+  strikes: Strike[];
+  /** and events from outside a tick, sent with the next one. */
+  queuedEvents: GameEvent[];
   /** Per ship: the tick until which its hull heals slowly. */
   underFireUntil: Map<string, number>;
   /** Per side: the shielders whose bubbles are up this tick (bubbles.ts). */
@@ -304,6 +312,7 @@ export function simulateTick(
 ): TickResult {
   ctx.tickIndex = (ctx.tickIndex + 1) | 0;
   ctx.pendingEvents.length = 0;
+  for (const event of ctx.queuedEvents.splice(0)) ctx.pendingEvents.push({ event });
   rebuildHulls(state, ctx.hulls);
   for (const p of state.players.values()) reserveForEngine(p, ctx.hulls.get(p.id));
   coolGrudges(state, ctx);
@@ -330,6 +339,7 @@ export function simulateTick(
   runShieldGenerators(state, ctx);
   stepProjectiles(state, ctx);
   runCoreBlasts(state, ctx, bodyRefs);
+  runStrikes(state, ctx);
   runExplosions(state, ctx);
   claimWreckages(state, bodyRefs, phys, ctx);
   return cullAndRespawn(state, bodyRefs, phys, ctx);
@@ -858,6 +868,9 @@ function resolveCollisions(
   });
 }
 
+/** What gets through to a pirate that a Warden shields. */
+export const WARD_LETS = 0.35;
+
 /**
  * Apply damage and credit the kill: any player victim records `attackerId`
  * as their most-recent attacker so cullAndRespawn can pay the bounty.
@@ -885,7 +898,8 @@ export function damage(
   // reached the ship.
   const left = solid ? amount : shelter(state, ctx, victim, amount);
   if (left <= 0) return;
-  applyDamage(victim, left * (1 - armorBonus(victim, ctx)));
+  const warded = !solid && state.players.get(teamOf(victim))?.ward ? WARD_LETS : 1;
+  applyDamage(victim, left * warded * (1 - armorBonus(victim, ctx)));
   if (attackerId && !isUnit(victim)) ctx.underFireUntil.set(teamOf(victim), ctx.tickIndex + UNDER_FIRE_TICKS);
   // Players track for the kill toast, modules for the kill bounty.
   if (attackerId && (isPlayer(victim) || isModule(victim))) {
@@ -1238,14 +1252,30 @@ const SPILL_RADIUS = 30;
 
 const SPAWN_CANDIDATES = 24;
 
-/** A spot near the world center clear of rocks, as far as possible from
- *  other live ships. */
-export function openSpawnPoint(state: ArenaState): { x: number; y: number } {
-  let best = { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2 };
+/** Where `id` starts: near an ally if they have one flying, or else some way
+ *  off another pilot, and in the middle of the arena when there is nobody. */
+function spawnAround(state: ArenaState, id: string): { x: number; y: number } {
+  const flying = [...state.players.values()].filter((p) => p.hp > 0 && p.id !== id && isPilot(p.id));
+  const allies = flying.filter((p) => areAllies(state, id, p.id));
+  const near = allies.length > 0 ? allies : flying;
+  const pick = near[Math.floor(Math.random() * near.length)];
+  if (!pick) return { x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2 };
+  const angle = Math.random() * Math.PI * 2;
+  const within = (v: number, size: number) => clamp(v, SPAWN_AREA_HALF_EXTENT * 1.5, size - SPAWN_AREA_HALF_EXTENT * 1.5);
+  return {
+    x: within(pick.x + Math.cos(angle) * SPAWN_NEAR_PILOTS, WORLD_WIDTH),
+    y: within(pick.y + Math.sin(angle) * SPAWN_NEAR_PILOTS, WORLD_HEIGHT),
+  };
+}
+
+/** A spot there clear of rocks, as far as possible from other live ships. */
+export function openSpawnPoint(state: ArenaState, id = ""): { x: number; y: number } {
+  const around = spawnAround(state, id);
+  let best = around;
   let bestGap = -Infinity;
   for (let i = 0; i < SPAWN_CANDIDATES; i++) {
-    const x = WORLD_WIDTH / 2 + (Math.random() * 2 - 1) * SPAWN_AREA_HALF_EXTENT;
-    const y = WORLD_HEIGHT / 2 + (Math.random() * 2 - 1) * SPAWN_AREA_HALF_EXTENT;
+    const x = around.x + (Math.random() * 2 - 1) * SPAWN_AREA_HALF_EXTENT;
+    const y = around.y + (Math.random() * 2 - 1) * SPAWN_AREA_HALF_EXTENT;
     let gap = SPAWN_AREA_HALF_EXTENT * 4;
     for (const p of state.players.values()) {
       if (p.hp > 0) gap = Math.min(gap, Math.hypot(p.x - x, p.y - y) - MAX_HULL_RADIUS);
@@ -1337,7 +1367,7 @@ function cullAndRespawn(
 ): TickResult {
   cullUnits(state, bodyRefs, phys, ctx);
   cullModules(state, bodyRefs, phys, ctx);
-  const culledAsteroidIds = cullAsteroids(state, bodyRefs, phys);
+  const culledAsteroidIds = cullAsteroids(state, ctx.grids, bodyRefs, phys);
 
   // Dead players: on the first dead tick, break up the ship and spawn a
   // wreckage holding its credits and part of its modules' cost, and orphan
@@ -1434,7 +1464,7 @@ function cullModules(state: ArenaState, bodyRefs: Map<string, BodyRef>, phys: Ph
 /** Mined-out asteroids → removed. Credit reward already streamed during
  *  mining (see mineAsteroids); destruction itself awards nothing extra. The
  *  ids are those to grow back. */
-function cullAsteroids(state: ArenaState, bodyRefs: Map<string, BodyRef>, phys: PhysicsWorld): string[] {
+function cullAsteroids(state: ArenaState, grids: TickGrids, bodyRefs: Map<string, BodyRef>, phys: PhysicsWorld): string[] {
   const culledAsteroidIds: string[] = [];
   for (const [id, asteroid] of state.asteroids) {
     if (asteroid.hp > 0) continue;
@@ -1443,6 +1473,7 @@ function cullAsteroids(state: ArenaState, bodyRefs: Map<string, BodyRef>, phys: 
     if (ref) removeBody(phys, ref);
     bodyRefs.delete(id);
     state.asteroids.delete(id);
+    grids.rocksIndexed = -1;
   }
   return culledAsteroidIds;
 }
@@ -1528,7 +1559,7 @@ function shipDestroyed(
 
 /** Put a dead pilot back in a starting ship, somewhere open. */
 function respawn(state: ArenaState, player: Player, ref: BodyRef, ctx: SimContext) {
-  const { x: sx, y: sy } = openSpawnPoint(state);
+  const { x: sx, y: sy } = openSpawnPoint(state, player.id);
   ref.body.setTranslation({ x: sx, y: sy }, true);
   ref.body.setLinvel({ x: 0, y: 0 }, true);
   player.x = sx;

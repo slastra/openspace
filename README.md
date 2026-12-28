@@ -85,11 +85,26 @@ near an asteroid, and spend what they bring in on modules and drones.
   it. Then it fights back, aims for your guns first, and rams you once it has
   nothing left to shoot. They come sized to your ship, and the bigger ones
   can jump after you. Sink one and its wreck is yours, drones included. Every
-  few minutes a Dreadnought arrives and is marked on everyone's map. It comes
+  minute or two a Dreadnought arrives and is marked on everyone's map. It comes
   in four tiers, each bigger than the last, with its parts upgraded further and one more core. A lone
   pilot meets tier 1, two can meet tier 2, and four or more can meet tier 4.
   Its parts take a third more than yours do and its core twice as much, so bring
   about 2,000 minerals of ship to a tier 1 alone.
+- **The threat level is everyone's score.** It starts at 1 and goes up with every
+  Dreadnought or named boss you sink. Pirates get bigger and arrive faster with
+  it. From threat 3 they fly in packs, and some packs come hunting for the
+  pilots with the most to lose. From 4 Ambushers jump at you from out of sight
+  and start sawing. From 5 a Warden flies behind its pack and shields it, and
+  the others hardly take a scratch until it is gone. Losing a real ship lowers
+  the threat, and it starts over once the arena is empty. Your best is kept
+  in your browser.
+- **Every third level a named boss comes instead**, tougher each time around.
+  The Sunlance fires a beam along the strip it lights up first. The Hailmaker
+  drops blasts around you, each inside a ring that shows how long you have. The
+  Broodmother hatches more drones for as long as you let it live.
+- **The arena is big**, about 70,000 across. The map shows the part around you, with
+  far marks held at its border and all of the arena in the corner. New pilots
+  start a jump or two from somebody else, or near an ally.
 - **A derelict drifts in now and then**, a huge dead ship marked on everyone's
   map, with about 1,000 minerals aboard. Click it and your guns take it apart
   piece by piece. What breaks off is salvage that only miners can carry home,

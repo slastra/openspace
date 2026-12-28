@@ -18,7 +18,7 @@ import {
   UpgradeModuleMessage,
   Player,
   PlayerInput,
-  TelemetryMessage,
+  SuggestMessage, TelemetryMessage,
   Projectile,
   ROOM_NAME,
   SERVER_PORT,
@@ -68,9 +68,14 @@ export interface PlayerSnapshot {
   focusTargetId: string;
   foes: string;
   alliance: string;
+  /** The Warden shielding this pirate, "" for none. */
+  ward: string;
   /** Server's tick time when this state was sampled — use for jitter-free interpolation. */
   serverTime: number;
 }
+
+/** A suggestion that hears nothing for this long didn't arrive. */
+const SUGGEST_WAIT_MS = 8000;
 
 export interface WreckageSnapshot {
   id: string;
@@ -214,11 +219,15 @@ export interface NetClient {
   readonly playerCount: number;
   readonly unitCount: number;
   readonly asteroidCount: number;
+  /** How hard the pirates come (shared/threat.ts). */
+  readonly threat: number;
   /** Snapshot of the server-broadcast leaderboard (~15 entries). The server
    *  maintains this map authoritatively from non-AOI-filtered counts so
    *  rank/death/unit-count display works even when AOI hides distant units. */
   getLeaderboard(): LeaderboardSnapshot[];
   send(input: PlayerInput): void;
+  /** Something the player would like to see. Whether the server kept it. */
+  suggest(text: string): Promise<boolean>;
   /** For the server's record of play. */
   telemetry(msg: TelemetryMessage): void;
   spawnUnit(kind?: string): void;
@@ -349,6 +358,8 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
   room.onLeave((code) => handlers.onDisconnect?.(code));
   room.onError((code, message) => handlers.onError?.(code, message ?? ""));
   room.onMessage("event", (event: GameEvent) => handlers.onEvent?.(event));
+  let answerSuggestion: ((ok: boolean) => void) | null = null;
+  room.onMessage("suggested", ({ ok }: { ok: boolean }) => answerSuggestion?.(ok));
 
   return {
     get sessionId() {
@@ -362,6 +373,9 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
     },
     get asteroidCount() {
       return room.state?.asteroids?.size ?? 0;
+    },
+    get threat() {
+      return room.state?.threat ?? 1;
     },
     getLeaderboard() {
       const out: LeaderboardSnapshot[] = [];
@@ -437,6 +451,20 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
     leaveAlliance() {
       room.send("ally-leave");
     },
+    suggest(text) {
+      return new Promise((resolve) => {
+        // One at a time, so a late answer can't be taken for the next one's.
+        answerSuggestion?.(false);
+        const late = setTimeout(() => answer(false), SUGGEST_WAIT_MS);
+        const answer = (ok: boolean) => {
+          clearTimeout(late);
+          if (answerSuggestion === answer) answerSuggestion = null;
+          resolve(ok);
+        };
+        answerSuggestion = answer;
+        room.send("suggest", { text } satisfies SuggestMessage);
+      });
+    },
     telemetry(msg) {
       room.send("telemetry", msg satisfies TelemetryMessage);
     },
@@ -481,6 +509,7 @@ function toPlayerSnapshot(p: Player, serverTime: number): PlayerSnapshot {
     focusTargetId: p.focusTargetId,
     foes: p.foes,
     alliance: p.alliance,
+    ward: p.ward,
     serverTime,
   };
 }

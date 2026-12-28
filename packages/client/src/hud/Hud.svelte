@@ -21,9 +21,11 @@
   import { isTouch } from "./device.js";
   import { hud } from "./hudState.svelte.js";
 
-  let { onRespawn, onEmote, onPress, onRelease }: {
+  let { onRespawn, onEmote, onSuggest, onPress, onRelease }: {
     onRespawn: () => void;
     onEmote: (kind: EmoteKind) => void;
+    /** Whether it arrived. */
+    onSuggest: (text: string) => Promise<boolean>;
     /** Press / release a game key from on-screen UI (KeyboardEvent.code). */
     onPress: (code: string) => void;
     onRelease: (code: string) => void;
@@ -34,7 +36,7 @@
      big it is per breakpoint; render/minimap.ts follows this box. -->
 <div class="minimap-slot" aria-hidden="true"></div>
 <PlayerList />
-<StatsPanel />
+<StatsPanel {onSuggest} />
 <ActionRail {onPress} {onRelease} />
 {#if isTouch}
   <SteerRing />

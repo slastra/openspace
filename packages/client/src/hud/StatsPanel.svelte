@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { NAMED_EVERY } from "@openspace/shared";
   import Wordmark from "./Wordmark.svelte";
   import { hud } from "./hudState.svelte.js";
   import { onMount } from "svelte";
@@ -6,12 +7,15 @@
   import { cubicOut } from "svelte/easing";
   import PilotStrip from "./PilotStrip.svelte";
   import SoundToggle from "./SoundToggle.svelte";
+  import SuggestBox from "./SuggestBox.svelte";
 
   /** Minerals run up and down to the new total instead of switching to it. */
   const shown = new Tween(hud.minerals, { duration: 260, easing: cubicOut });
   $effect(() => {
     void shown.set(hud.minerals);
   });
+
+  let { onSuggest }: { onSuggest: (text: string) => Promise<boolean> } = $props();
 
   let mineralEl: HTMLSpanElement;
   let hpEl: HTMLDivElement;
@@ -100,6 +104,11 @@
     </span>
   </div>
 
+  <div class="cell threat" class:high={hud.threat >= NAMED_EVERY} title="Sink a Dreadnought or a named boss to raise it. Your best: {hud.bestThreat}">
+    <span class="hud-label">Threat</span>
+    <span class="threat-value">{hud.threat}{#if hud.bestThreat > hud.threat}<span class="of best">best {hud.bestThreat}</span>{/if}</span>
+  </div>
+
   <div class="cell fleet">
     <span class="hud-label">Drones out</span>
     <span class="fleet-value">{launched}<span class="of">/{hud.fleetSize}</span></span>
@@ -148,7 +157,10 @@
     </div>
   </div>
 
-  <div class="sound"><SoundToggle /></div>
+  <div class="tools">
+    <SuggestBox {onSuggest} />
+    <SoundToggle />
+  </div>
   <div class="strip"><PilotStrip /></div>
 </header>
 
@@ -163,11 +175,11 @@
     padding: var(--safe-t) var(--safe-r) 0 var(--safe-l);
     box-sizing: border-box;
     display: grid;
-    grid-template-columns: var(--side-w) auto auto minmax(0, 1fr) auto 48px;
+    grid-template-columns: var(--side-w) auto auto auto minmax(0, 1fr) auto 96px;
     grid-template-rows: minmax(0, 1fr) 3px;
     grid-template-areas:
-      "name place minerals meters fleet sound"
-      "strip strip strip strip strip strip";
+      "name place minerals threat meters fleet tools"
+      "strip strip strip strip strip strip strip";
     background: var(--panel-bg);
     pointer-events: none;
     user-select: none;
@@ -216,6 +228,10 @@
     align-items: center;
     gap: 7px;
   }
+  .threat {
+    grid-area: threat;
+    min-width: 84px;
+  }
   .fleet {
     grid-area: fleet;
     min-width: 116px;
@@ -229,9 +245,14 @@
   .meter {
     gap: 7px;
   }
-  .sound {
-    grid-area: sound;
+  .tools {
+    grid-area: tools;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     pointer-events: auto;
+  }
+  .tools > :global(* + *) {
+    border-left: 1px solid var(--line);
   }
   .strip {
     grid-area: strip;
@@ -240,6 +261,7 @@
   }
   .place-value,
   .fleet-value,
+  .threat-value,
   .mineral-value {
     font-family: var(--font-num);
     font-weight: 600;
@@ -251,6 +273,12 @@
   }
   .mineral-value {
     color: var(--mineral);
+  }
+  .threat.high .threat-value {
+    color: var(--danger);
+  }
+  .threat .best {
+    margin-left: 6px;
   }
   .of {
     font-size: 11px;
@@ -351,10 +379,10 @@
   /* The name is the first to go. */
   @media (--crowded) {
     .stats {
-      grid-template-columns: auto auto minmax(0, 1fr) auto 48px;
+      grid-template-columns: auto auto auto minmax(0, 1fr) auto 96px;
       grid-template-areas:
-        "place minerals meters fleet sound"
-        "strip strip strip strip strip";
+        "place minerals threat meters fleet tools"
+        "strip strip strip strip strip strip";
     }
     .name {
       display: none;
@@ -386,8 +414,15 @@
     }
     .place-value,
     .fleet-value,
+    .threat-value,
     .mineral-value {
       font-size: 15px;
+    }
+    .threat {
+      min-width: 0;
+    }
+    .threat .best {
+      display: none;
     }
     .num {
       font-size: 11px;
@@ -396,17 +431,29 @@
   /* Portrait: the meters in a row of their own. */
   @media (--narrow) {
     .stats {
-      grid-template-columns: auto minmax(0, 1fr) auto 48px;
+      grid-template-columns: auto minmax(0, 1fr) auto auto 80px;
       grid-template-rows: 44px minmax(0, 1fr) 3px;
       grid-template-areas:
-        "place minerals fleet sound"
-        "meters meters meters meters"
-        "strip strip strip strip";
+        "place minerals threat fleet tools"
+        "meters meters meters meters meters"
+        "strip strip strip strip strip";
+    }
+    .fleet,
+    .threat {
+      gap: 3px;
+      padding-inline: 8px;
+    }
+    .minerals {
+      padding-inline: 10px 6px;
+    }
+    .fleet .hud-label,
+    .threat .hud-label {
+      font-size: 8px;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
     }
     .fleet {
-      flex-direction: row;
-      align-items: center;
-      gap: 8px;
+      min-width: 0;
     }
     .meters {
       grid-template-columns: 1.4fr 1fr 1fr;
@@ -422,11 +469,12 @@
   /* Landscape: one slim row. */
   @media (--short) {
     .stats {
-      grid-template-columns: auto auto minmax(0, 1fr) auto 48px;
+      grid-template-columns: auto auto auto minmax(0, 1fr) auto 96px;
     }
     .fleet {
       min-width: 64px;
     }
+    .threat .hud-label,
     .fleet .hud-label {
       font-size: 8px;
       letter-spacing: 0.08em;

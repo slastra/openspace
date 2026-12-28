@@ -104,6 +104,8 @@ export async function createTestWorld(): Promise<TestWorld> {
     rams: new Map(),
     grudges: new Map(),
     coreBlasts: [],
+    strikes: [],
+    queuedEvents: [],
     underFireUntil: new Map(),
     pendingEvents: [],
   };

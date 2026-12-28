@@ -40,6 +40,8 @@ import {
   SAW_OFFSET,
   FACINGS,
   type CoreBlastEvent,
+  type StrikeEvent,
+  type ThreatEvent,
   type DerelictEvent,
   type WantedEvent,
   isDerelict,
@@ -84,6 +86,9 @@ import { bubbleStop } from "./bubble-stop.js";
 import { createRun } from "./run-score.js";
 import { FACING_NAMES, blockedNote, costOf, coverNote, gunFields, recycleNote, speedNote, upgradeOffer } from "./build-notes.js";
 import { createEmoteBubble } from "./effects/emote-bubble.js";
+import { bestThreat, saveBestThreat, threatNote } from "./threat-notes.js";
+import { createBeamStrike } from "./effects/strike.js";
+import { renderWards } from "./render/wards.js";
 import { createCoreBlast, createCoreFuse, createExplosion } from "./effects/explosion.js";
 import { createBoardingTally, type BoardingTally } from "./effects/boarding-tally.js";
 import { createCreditPopup } from "./effects/credit-popup.js";
@@ -195,6 +200,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     sfx.play("hit", { x, y, volume: 0.5 });
   };
   const healTethers = new HealTetherLayer(fx);
+  hud.bestThreat = bestThreat();
   const miningParticles = new MiningParticleLayer(fx);
   const run = createRun(browserStorage(), performance.now());
   const edge = createEdgeWatch();
@@ -608,6 +614,44 @@ export function startGame({ renderer, input, net }: GameDeps) {
     const threat = ownerId !== net.sessionId && !remotes.get(ownerId)?.ally && !allies.inTruce(ownerId);
     effects.add(createCoreFuse(fx, { x, y }, radius, color, fuseMs / 1000, threat, blow));
     if (threat && local && local.hp > 0 && Math.hypot(local.pose.x - x, local.pose.y - y) < radius + 60) sfx.play("alarm");
+  }
+
+  /** A named boss is about to strike. */
+  function hearStrike({ ownerId, shape, x, y, radius, angle, length, fuseMs }: StrikeEvent) {
+    const boss = () => {
+      const r = remotes.get(ownerId);
+      return r && r.hp > 0 ? { x: r.renderedX, y: r.renderedY } : null;
+    };
+    // Out of sight of the boss, a pilot is out of its reach too.
+    const color = remotes.get(ownerId)?.color;
+    if (!color) return;
+    if (shape === "beam") {
+      sfx.play("alarm");
+      effects.add(
+        createBeamStrike(fx, boss, { angle, length, radius, color, seconds: fuseMs / 1000 }, () => {
+          const at = boss();
+          if (!at) return;
+          sfx.play("bigExplode", { ...at, volume: 1.2 });
+          sfx.play("cannon", { ...at, volume: 1.5 });
+          rumble(at.x, at.y, 16);
+        }),
+      );
+      return;
+    }
+    effects.add(
+      createCoreFuse(fx, { x, y }, radius, color, fuseMs / 1000, true, () => {
+        if (!boss()) return;
+        effects.add(createExplosion(fx, x, y, radius, color));
+        rumble(x, y, 9);
+        sfx.play("explode", { x, y, volume: 1.4 });
+      }),
+    );
+  }
+
+  function hearThreat({ level, up, name }: ThreatEvent) {
+    const best = up && level > hud.bestThreat && hud.bestThreat > 1 ? [threatNote(level), "A new best"] : [threatNote(level)];
+    hud.pushFeedEntry({ kind: "threat", level, up, name, note: up ? best.join(". ") : "Pirates ease off" });
+    sfx.play(up ? "alarm" : "claim");
   }
 
   /** A rock mined out: what is left of it falls apart. */
@@ -1269,6 +1313,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
         }
       } else if (event.kind === "core-blast") {
         hearCoreBlast(event);
+      } else if (event.kind === "strike") {
+        hearStrike(event);
+      } else if (event.kind === "threat") {
+        hearThreat(event);
       } else if (event.kind === "emote") {
         hud.pushFeedEntry({
           kind: "emote",
@@ -1308,7 +1356,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
           sfx.play("respawn", at);
         }
       } else if (event.kind === "hunted") {
-        hud.pushFeedEntry({ kind: "hunted", name: event.name, color: event.color, ramming: event.ramming, bounty: event.bounty });
+        hud.pushFeedEntry({ kind: "hunted", name: event.name, color: event.color, ramming: event.ramming, bounty: event.bounty, pack: event.pack });
         sfx.play("alarm");
       } else if (event.kind === "scrapped") {
         const name = `${capitalized(event.unitKind)} drone`;
@@ -1318,7 +1366,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       } else if (event.kind === "boss") {
         minimap.markBoss(event.x, event.y, event.cores);
         if (event.arrived) {
-          hud.pushFeedEntry({ kind: "boss", name: event.name, color: event.color, cores: event.cores });
+          hud.pushFeedEntry({ kind: "boss", name: event.name, color: event.color, cores: event.cores, named: event.named });
           sfx.play("alarm");
         }
       } else if (event.kind === "derelict") {
@@ -1436,6 +1484,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     hulls.tick(dt, fx);
     tickAsteroids(asteroids, dt, fx);
     tickWreckages(wreckages, dt, serverNow, fx);
+    renderWards(remotes, (id) => hullRadius(hulls.of(id)), now / 1000, fx);
     healTethers.render(units, modules, local, remotes, net.sessionId, now / 1000);
     miningParticles.render(asteroids, units, local, remotes.values(), hulls, dt);
     sfx.loop("mine", miningParticles.work.strength, miningParticles.work.x, miningParticles.work.y);
@@ -1671,6 +1720,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
       sfx.play("alarm");
     }
     pushLeaderboard(net);
+    hud.threat = net.threat;
+    if (hud.threat > hud.bestThreat) {
+      hud.bestThreat = hud.threat;
+      saveBestThreat(hud.threat);
+    }
     hud.isDead = local !== null && local.hp <= 0;
     hud.pruneFeed(now);
   });

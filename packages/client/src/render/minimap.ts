@@ -1,5 +1,5 @@
 import { Application, Container, Graphics } from "pixi.js";
-import { isDerelict, AOI_RADIUS_U, JUMP_RANGE_MAX, WORLD_HEIGHT, WORLD_WIDTH } from "@openspace/shared";
+import { clamp, isDerelict, AOI_RADIUS_U, JUMP_RANGE_MAX, WORLD_HEIGHT, WORLD_WIDTH } from "@openspace/shared";
 import type { Asteroid } from "../entities/asteroids.js";
 import type { LocalPlayer, RemotePlayer } from "../entities/players.js";
 import type { Unit } from "../entities/units.js";
@@ -13,6 +13,15 @@ interface Point {
   y: number;
 }
 
+/** How much of the arena it shows across: the part around the pilot. What was
+ *  reported from beyond that is pinned to its border. */
+const SPAN = 24000;
+/** World units between its rules. */
+const RULE = 6000;
+/** How near its border a pinned mark sits. */
+const PIN = 8;
+/** The small one in the corner, with all of the arena on it. */
+const WHOLE = 34;
 /** Drawing size; the container is scaled to the HUD's `.minimap-slot`. */
 const MAP_SIZE = 168;
 const ASTEROID_COLOR = VAGUE.comment;
@@ -29,7 +38,7 @@ const WANTED_STALE_MS = 8000;
 
 /**
  * Bottom-right minimap, pinned to screen space (on app.stage, not the
- * camera-transformed world). Shows the arena edge, the
+ * camera-transformed world). Shows the part of the arena around the pilot: its edge, the
  * camera's view rectangle, asteroids, wrecks, ships, and the
  * local fleet as faint dots.
  *
@@ -63,11 +72,6 @@ export class Minimap {
     frame
       .rect(0, 0, MAP_SIZE, MAP_SIZE)
       .fill({ color: VAGUE.bg, alpha: 0.88 });
-    for (let i = 1; i < 4; i++) {
-      const at = (i * MAP_SIZE) / 4;
-      frame.moveTo(at, 0).lineTo(at, MAP_SIZE).moveTo(0, at).lineTo(MAP_SIZE, at);
-    }
-    frame.stroke({ color: VAGUE.line, width: 1 });
     // The map runs to its edges, so what sits near one is cut there. The
     // line around it is the HUD's (.minimap-slot).
     const edge = new Graphics().rect(0, 0, MAP_SIZE, MAP_SIZE).fill({ color: 0xffffff });
@@ -115,10 +119,20 @@ export class Minimap {
 
     const d = this.dots;
     d.clear();
-    const s = MAP_SIZE / WORLD_WIDTH;
-    const sy = MAP_SIZE / WORLD_HEIGHT;
-    const mx = (x: number) => x * s;
-    const my = (y: number) => y * sy;
+    const s = MAP_SIZE / SPAN;
+    // It stops at the edges of the arena, and the pilot goes on toward its own.
+    const left = clamp(camera.x - SPAN / 2, 0, WORLD_WIDTH - SPAN);
+    const top = clamp(camera.y - SPAN / 2, 0, WORLD_HEIGHT - SPAN);
+    const mx = (x: number) => (x - left) * s;
+    const my = (y: number) => (y - top) * s;
+    const pinX = (x: number) => clamp(mx(x), PIN, MAP_SIZE - PIN);
+    const pinY = (y: number) => clamp(my(y), PIN, MAP_SIZE - PIN);
+
+    for (let x = Math.ceil(left / RULE) * RULE; x <= left + SPAN; x += RULE) d.moveTo(mx(x), 0).lineTo(mx(x), MAP_SIZE);
+    for (let y = Math.ceil(top / RULE) * RULE; y <= top + SPAN; y += RULE) d.moveTo(0, my(y)).lineTo(MAP_SIZE, my(y));
+    d.stroke({ color: VAGUE.line, width: 1 });
+    // The deadly edge, where it is in reach.
+    d.rect(mx(0), my(0), WORLD_WIDTH * s, WORLD_HEIGHT * s).stroke({ color: INK.danger, width: 2, alpha: 0.8 });
 
     for (const a of asteroids) {
       // A long jump streams rocks from beyond the pilot's sight, so prediction
@@ -153,21 +167,21 @@ export class Minimap {
     }
 
     for (const a of this.allies) {
-      d.circle(mx(a.x), my(a.y), 2.75).fill({ color: parseHexColor(a.color) });
-      d.circle(mx(a.x), my(a.y), 5).stroke({ color: INK.ok, width: 1.25, alpha: 0.9 });
+      d.circle(pinX(a.x), pinY(a.y), 2.75).fill({ color: parseHexColor(a.color) });
+      d.circle(pinX(a.x), pinY(a.y), 5).stroke({ color: INK.ok, width: 1.25, alpha: 0.9 });
     }
 
     if (this.derelict) {
-      const lx = mx(this.derelict.x);
-      const ly = my(this.derelict.y);
+      const lx = pinX(this.derelict.x);
+      const ly = pinY(this.derelict.y);
       const pulse = 0.5 + 0.5 * Math.sin(now / 420);
       d.circle(lx, ly, 6 + pulse * 1.5).stroke({ color: INK.mineral, width: 1.25, alpha: 0.95 - pulse * 0.35 });
       d.poly([lx, ly - 3.2, lx + 3.2, ly, lx, ly + 3.2, lx - 3.2, ly]).fill({ color: INK.mineral });
     }
 
     if (this.boss && now - this.boss.at < BOSS_STALE_MS) {
-      const bx = mx(this.boss.x);
-      const by = my(this.boss.y);
+      const bx = pinX(this.boss.x);
+      const by = pinY(this.boss.y);
       // A slow pulse, so it reads as an event rather than another ship.
       const pulse = 0.5 + 0.5 * Math.sin(now / 260);
       const size = 2 + this.boss.cores * 0.5;
@@ -177,8 +191,8 @@ export class Minimap {
 
     if (this.wanted && now - this.wanted.at < WANTED_STALE_MS) {
       const own = this.wanted.own && local ? local.prediction.position : this.wanted;
-      const x = mx(own.x);
-      const y = my(own.y);
+      const x = pinX(own.x);
+      const y = pinY(own.y);
       // Sights on them: it closes in with each report, and stays put between.
       const r = 5.5 + 5 * Math.max(0, 1 - (now - this.wanted.at) / 350);
       d.circle(x, y, r).stroke({ color: INK.mineral, width: 1.25 });
@@ -191,7 +205,7 @@ export class Minimap {
 
     // Camera view rectangle.
     const vw = (sw / camera.zoom) * s;
-    const vh = (sh / camera.zoom) * sy;
+    const vh = (sh / camera.zoom) * s;
     d.rect(mx(camera.x) - vw / 2, my(camera.y) - vh / 2, vw, vh).stroke({
       color: VAGUE.fg,
       width: 1,
@@ -211,11 +225,11 @@ export class Minimap {
     }
 
     for (const j of this.streaks) {
-      const left = 1 - (now - j.at) / STREAK_MS;
+      const fresh = 1 - (now - j.at) / STREAK_MS;
       const x = mx(j.to.x);
       const y = my(j.to.y);
-      d.moveTo(mx(j.from.x), my(j.from.y)).lineTo(x, y).stroke({ color: j.color, width: 2.5 * left, alpha: left });
-      d.circle(x, y, 4 + 7 * (1 - left)).stroke({ color: j.color, width: 1.25, alpha: left });
+      d.moveTo(mx(j.from.x), my(j.from.y)).lineTo(x, y).stroke({ color: j.color, width: 2.5 * fresh, alpha: fresh });
+      d.circle(x, y, 4 + 7 * (1 - fresh)).stroke({ color: j.color, width: 1.25, alpha: fresh });
     }
 
     if (local && local.hp > 0) {
@@ -223,6 +237,23 @@ export class Minimap {
         .fill({ color: fleetColor, alpha: 1 })
         .stroke({ color: VAGUE.fg, width: 1, alpha: 0.95 });
     }
+    this.drawWhole(d, camera, now);
+  }
+
+  /** All of the arena in a corner: where this part of it is, and where things are. */
+  private drawWhole(d: Graphics, camera: Camera, now: number) {
+    const y0 = MAP_SIZE - WHOLE;
+    const at = (x: number, y: number): [number, number] => [(x / WORLD_WIDTH) * WHOLE, y0 + (y / WORLD_HEIGHT) * WHOLE];
+    d.rect(0, y0, WHOLE, WHOLE).fill({ color: VAGUE.bg, alpha: 0.92 }).stroke({ color: VAGUE.line, width: 1 });
+    const dot = (p: Point, color: number) => {
+      const [x, y] = at(p.x, p.y);
+      d.rect(x - 1, y - 1, 2, 2).fill({ color });
+    };
+    if (this.derelict) dot(this.derelict, INK.mineral);
+    if (this.boss && now - this.boss.at < BOSS_STALE_MS) dot(this.boss, VAGUE.rose);
+    for (const a of this.allies) dot(a, parseHexColor(a.color));
+    const [x, y] = at(camera.x, camera.y);
+    d.circle(x, y, 1.75).fill({ color: VAGUE.fg });
   }
 
   /** Match the HUD's `.minimap-slot` box (position + size), or hide when

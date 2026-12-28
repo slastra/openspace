@@ -12,8 +12,8 @@ import { mayAttack } from "./grudges.js";
 /** Cell edge length in world units. Sized just above the largest aggro
  *  radius (~460u) so most queries (target acquire, separation) only touch
  *  a 3×3 cell window. Powers of two are mildly cheaper for the integer
- *  divide, and 512 keeps the 24000² world to ~47×47 = 2209 cells — small
- *  enough that a full clear/rebuild is microseconds. */
+ *  divide, and 512 keeps the 72000² world to ~143×143 cells, of which only the
+ *  occupied ones are ever visited or cleared. */
 const CELL_SIZE = 512;
 const INV_CELL = 1 / CELL_SIZE;
 const COLS = Math.ceil(WORLD_WIDTH / CELL_SIZE) + 2;
@@ -118,6 +118,9 @@ export interface TickGrids {
   units: SpatialGrid<Unit>;
   /** Live asteroids. Used for miner targeting + ship mining reach. */
   asteroids: SpatialGrid<Asteroid>;
+  /** How many rocks there were when they were last indexed, or -1 to have it
+   *  done again: whoever adds or removes one says so. */
+  rocksIndexed: number;
   /** Live modules. Used for formation obstacle avoidance. */
   modules: SpatialGrid<Module>;
 }
@@ -127,15 +130,20 @@ export function createTickGrids(): TickGrids {
     combatants: new SpatialGrid<Combatant>(),
     units: new SpatialGrid<Unit>(),
     asteroids: new SpatialGrid<Asteroid>(),
+    rocksIndexed: -1,
     modules: new SpatialGrid<Module>(),
   };
 }
 
 /** Index everything there is, at the start of a tick. */
 export function rebuildTickGrids(grids: TickGrids, state: ArenaState) {
-  grids.asteroids.clear();
-  for (const a of state.asteroids.values()) {
-    if (a.hp > 0) grids.asteroids.insert(a);
+  // Rocks never move, and there are thousands.
+  if (grids.rocksIndexed !== state.asteroids.size) {
+    grids.asteroids.clear();
+    for (const a of state.asteroids.values()) {
+      if (a.hp > 0) grids.asteroids.insert(a);
+    }
+    grids.rocksIndexed = state.asteroids.size;
   }
   reindexMovers(grids, state);
 }

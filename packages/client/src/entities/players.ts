@@ -88,7 +88,11 @@ export class LocalPlayer {
     this.crashCount = snap.crashCount;
   }
 
+  /** It respawned since the last reconcile, so its jump there is no error. */
+  private respawned = false;
+
   applyServerUpdate(snap: PlayerSnapshot) {
+    if (snap.deathCount !== this.deathCount) this.respawned = true;
     this.crashCount = snap.crashCount;
     this.color = snap.color;
     this.name = snap.name;
@@ -120,6 +124,8 @@ export class LocalPlayer {
       snap.coastedSteps,
       snap,
     );
+    if (this.respawned) this.prediction.lastReconcileDrift = 0;
+    this.respawned = false;
   }
 
   /** The ship as drawn this frame. */
@@ -184,6 +190,8 @@ export class RemotePlayer {
   /** Flies with you. */
   ally = false;
   invulnerableUntil: number;
+  /** The Warden shielding it, "" for none. */
+  ward = "";
   alliance = "";
   /** The newest snapshot, and how far it moved per tick up to it. */
   private newest: PlayerSnapshot;
@@ -279,6 +287,7 @@ export class RemotePlayer {
    *  whether you have. */
   private setStance(snap: PlayerSnapshot) {
     this.alliance = snap.alliance;
+    this.ward = snap.ward;
     const foe = snap.foes.split(" ").includes(this.viewerId);
     if (isDerelict(this.id)) return; // it has a sign of its own
     this.peaceful = isPirate(this.id) && !foe;

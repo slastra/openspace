@@ -24,8 +24,8 @@ import type { LostPart } from "./simulation.js";
  * wants some too (pirates.ts).
  */
 
-const FIRST_SECONDS = 75;
-const AGAIN_SECONDS = 100;
+const FIRST_SECONDS = 45;
+const AGAIN_SECONDS = 40;
 const REPORT_TICKS = 30;
 /** It turns up at least this far from every ship. */
 const MIN_DISTANCE = 1700;

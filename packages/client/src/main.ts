@@ -58,6 +58,7 @@ async function main() {
     props: {
       onRespawn: () => net.respawn(),
       onEmote: (kind) => net.emote(kind),
+      onSuggest: (text) => net.suggest(text),
       onPress: (code) => input.press(code),
       onRelease: (code) => input.release(code),
     },

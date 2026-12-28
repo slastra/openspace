@@ -51,6 +51,7 @@
       class:involves-local={entry.kind === "kill" && entry.involvesLocal}
       class:bounty={entry.kind === "bounty"}
       class:notice={entry.kind === "notice"}
+      class:threat={entry.kind === "threat" && entry.up}
       class:good={entry.kind === "notice" && entry.good}
       style="opacity: {alphaFor(entry.pushedAt)}"
     >
@@ -87,6 +88,9 @@
         {#if entry.ramming}
           <span class="name" style="color: {entry.color}">{entry.name}</span>
           <span>has no weapons left and is going to ram you</span>
+        {:else if entry.pack > 0}
+          <span>A pack of {entry.pack} is hunting you, led by a</span>
+          <span class="name" style="color: {entry.color}">{entry.name}</span>
         {:else if entry.bounty}
           <span>A</span>
           <span class="name" style="color: {entry.color}">{entry.name}</span>
@@ -96,7 +100,7 @@
           <span class="name" style="color: {entry.color}">{entry.name}</span>
         {/if}
       {:else if entry.kind === "boss"}
-        <span>A</span>
+        {#if !entry.named}<span>A</span>{/if}
         <span class="name" style="color: {entry.color}">{entry.name}</span>
         <span>has arrived with {entry.cores === 1 ? "a core" : `${entry.cores} cores`} aboard. It's marked on your map</span>
       {:else if entry.kind === "wanted"}
@@ -119,6 +123,9 @@
           <span class="name" style="color: {entry.color}">{entry.name}</span>
           <span>is off</span>
         {/if}
+      {:else if entry.kind === "threat"}
+        <span class="name">Threat {entry.level}.</span>
+        <span>{entry.up ? `${entry.name} is sunk.` : `${entry.name} lost their ship.`} {entry.note}</span>
       {:else if entry.kind === "notice"}
         <span>{entry.text}</span>
       {/if}
@@ -159,6 +166,9 @@
   }
   .toast.notice {
     color: var(--warn);
+  }
+  .toast.threat {
+    color: var(--danger);
   }
   .toast.good {
     color: var(--ok-hi);

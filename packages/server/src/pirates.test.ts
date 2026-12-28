@@ -20,6 +20,7 @@ import { Pirates } from "./pirates.js";
 import { shipWorth } from "./core-blast.js";
 import { provoke } from "./grudges.js";
 import { hullOf, setModuleLevel } from "./simulation.js";
+import { armStrike } from "./strikes.js";
 import { nearestPart } from "./wreckage.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
@@ -43,6 +44,8 @@ function hire(w: TestWorld, derelict: Player | null = null, wanted: () => Player
     wanted,
     provoke: (pirateId, pilotId) => provoke(w.state, w.ctx, pirateId, pilotId),
     ram: (pirateId, preyId) => void (preyId ? w.ctx.rams.set(pirateId, preyId) : w.ctx.rams.delete(pirateId)),
+    rocksNear: (x, y, radius, each) => w.ctx.grids.asteroids.forEachInRadius(x, y, radius, each),
+    strike: (strike) => armStrike(w.state, w.ctx, strike),
   });
   const run = (seconds: number) => {
     for (let i = 0; i < seconds * 30; i++) {
@@ -106,9 +109,9 @@ describe("Pirates", () => {
     const me = w.addPlayer("a", 6000, 6000);
     for (let i = 1; i <= 3; i++) w.addModule("a", "armor", i, 0);
     w.addModule("a", "turret", 0, 1);
-    run(20);
+    run(14);
     expect(pirates.size).toBe(0);
-    run(6);
+    run(2);
     expect(pirates.size).toBe(1);
     const foe = [...w.state.players.values()].find((p) => p.id !== "a")!;
     expect(Math.hypot(foe.x - me.x, foe.y - me.y)).toBeGreaterThan(1500);

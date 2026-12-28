@@ -1,7 +1,9 @@
 import {
   CORE_REACH,
   MAX_MODULE_LEVEL,
+  MAX_SUB_CORES,
   MODULE_KIND_META,
+  NAMED_BOSS_NAMES,
   type ModuleKindName,
   PIRATE_COLOR,
   STARTING_SUPPLY_CAP,
@@ -35,6 +37,13 @@ export interface Style {
   range: number;
   /** Budget handicap for designs that punch above their price. */
   handicap?: number;
+  /** What it is called, for one that isn't known by its rank. */
+  name?: string;
+  /** How far it jumps at its prey, and the odds each time it could, where they
+   *  aren't a common pirate's. */
+  leap?: { max: number; chance: number };
+  /** It stays behind its pack and shields it (pirates.ts). */
+  warden?: boolean;
 }
 
 const STYLES: Style[] = [
@@ -43,6 +52,27 @@ const STYLES: Style[] = [
   { modules: ["armor", "saw", "hull", "engine", "armor", "hull", "bay"], drones: ["rammer", "rammer", "rammer", "gunner"], hullShare: 0.65, tactic: "ram", range: 130 },
   { modules: ["armor", "cannon", "armor", "engine", "armor"], drones: ["gunner", "repair"], hullShare: 0.85, tactic: "runs", range: 380 },
 ];
+
+/** Jumps right onto its prey from out of sight, saws first. */
+export const AMBUSHER: Style = {
+  modules: ["armor", "saw", "hull", "engine", "saw", "armor", "engine"],
+  drones: ["rammer", "gunner"],
+  hullShare: 0.8,
+  tactic: "ram",
+  range: 130,
+  name: "Ambusher",
+  leap: { max: 2400, chance: 1 },
+};
+/** Little of a fighter, but while it lives its pack hardly takes a scratch. */
+export const WARDEN: Style = {
+  modules: ["armor", "hull", "shield", "medbay", "armor", "engine", "bay"],
+  drones: ["shielder", "repair", "shielder"],
+  hullShare: 0.65,
+  tactic: "orbit",
+  range: 560,
+  name: "Warden",
+  warden: true,
+};
 
 /** One size of Dreadnought. */
 export interface BossTier {
@@ -148,6 +178,77 @@ export const BOSS_TIERS: readonly BossTier[] = [
     credits: 700,
   },
 ];
+
+/** What a named boss does that nothing else in the arena can (pirates.ts). */
+export type BossSpecial = "beam" | "barrage" | "brood";
+export interface NamedBoss extends BossTier {
+  special: BossSpecial;
+  cores: number;
+}
+
+/** One of a kind each, and in this order, round and round: whoever has sunk
+ *  them all meets the first again, tougher. */
+export const NAMED_BOSSES: readonly NamedBoss[] = [
+  {
+    // A spear, with the emitter at its tip.
+    name: NAMED_BOSS_NAMES[0],
+    color: "#f0a03c",
+    special: "beam",
+    cores: 2,
+    hull: mirrored("EHSHH@HHSHAAA", [
+      ".HHBHHHHHHAA.",
+      "EHMHHHHHHAA..",
+      "..THTAATHT...",
+    ]),
+    drones: crew({ gunner: 16, repair: 8, laser: 10, rammer: 10 }),
+    levels: { subcore: 3 },
+    style: bossStyle(520),
+    hp: 900,
+    credits: 450,
+  },
+  {
+    // A round fortress, guns all the way around.
+    name: NAMED_BOSS_NAMES[1],
+    color: "#4fc4b0",
+    special: "barrage",
+    cores: 3,
+    hull: mirrored("EHSHH@HHSHT", [
+      "EHBHHHHHBHT",
+      ".HHMHHHMHA.",
+      ".AHHHSHHHA.",
+      ".THHBHBHHT.",
+      "..AHHHHHA..",
+      "...THHHT...",
+      ".....T.....",
+    ]),
+    drones: crew({ gunner: 22, repair: 10, shielder: 6, rammer: 12 }),
+    levels: { subcore: 3 },
+    style: bossStyle(620),
+    hp: 1200,
+    credits: 600,
+  },
+  {
+    // Wide and swollen, more hangar than ship.
+    name: NAMED_BOSS_NAMES[2],
+    color: "#b06be0",
+    special: "brood",
+    cores: 3,
+    hull: mirrored(".EHSHB@HHSAA.", [
+      "EHBHHHHHHBHAA",
+      "EHHHMHHHHHHA.",
+      ".HBHHHSHHBHA.",
+      "..HHHBHHHAA..",
+      "..THBHHBHT...",
+      "...HHHHHA....",
+      "....T.T......",
+    ]),
+    drones: crew({ gunner: 20, repair: 8, laser: 6, rammer: 24 }),
+    levels: { subcore: 3 },
+    style: bossStyle(560),
+    hp: 1400,
+    credits: 750,
+  },
+];
 const BOSS_KEY: Record<string, ModuleKindName> = {
   H: "hull", A: "armor", T: "turret", B: "bay", M: "medbay", E: "engine", K: "cannon", S: "subcore",
 };
@@ -165,6 +266,8 @@ const PIRATE_MODULES = 22;
 const MODULES_PER_SUB_CORE = 11;
 /** They stop at this many: more is for pilots, and the boss. */
 const PIRATE_SUB_CORES = 2;
+/** But the threat level brings some with more to spend than two can carry. */
+const BIG_BUDGET = 560;
 /** Modules on the hull before the first sub core goes on. */
 const SUB_CORE_AFTER = 14;
 /** Share of the other modules that go on before the guns. */
@@ -236,14 +339,14 @@ export function designPirate(style: Style, budget: number): Design {
   const armed = style.modules.some((k) => isGun(MODULE_KIND_META[k]));
   const saved = armed && budget >= UPGRADES_FROM ? budget * style.hullShare * UPGRADE_SHARE : 0;
   let left = budget * style.hullShare - saved;
-  let supply = STARTING_SUPPLY_CAP;
   // The first engine is free, as a pilot's is.
   const kinds: ModuleKindName[] = ["engine"];
   let subCores = 0;
+  const most = budget > BIG_BUDGET ? MAX_SUB_CORES : PIRATE_SUB_CORES;
   const count = (kind: string) => kinds.filter((k) => k === kind).length;
   for (let skipped = 0, i = 0; skipped < style.modules.length; i++) {
     if (
-      subCores < PIRATE_SUB_CORES &&
+      subCores < most &&
       kinds.length >= PIRATE_MODULES + subCores * MODULES_PER_SUB_CORE &&
       left >= SUB_CORE_BUDGET
     ) {
@@ -259,7 +362,6 @@ export function designPirate(style: Style, budget: number): Design {
     skipped = 0;
     kinds.push(kind);
     left -= meta.cost;
-    supply += meta.supplyContribution;
   }
   // Guns go on once there is an outside to mount them on, and the last pieces
   // around them.
@@ -277,6 +379,8 @@ export function designPirate(style: Style, budget: number): Design {
     const clear = GUN_NEEDS_CLEAR[m.kind];
     if (clear !== undefined && openShare(m, design.modules) < clear) m.kind = "armor";
   }
+  // What really went on is what feeds the drones.
+  let supply = design.modules.reduce((sum, m) => sum + (MODULE_KIND_META[m.kind]?.supplyContribution ?? 0), STARTING_SUPPLY_CAP);
 
   left += saved;
   for (let level = 1; level < MAX_MODULE_LEVEL; level++) {
@@ -314,7 +418,11 @@ export const BOSS_CORE_HP = 2;
 /** A Dreadnought as a design, from its drawing. Whatever can be upgraded is, to
  *  its tier or as far as it goes. */
 export function bossDesign(tier = 1): Design {
-  const { hull, levels, drones } = BOSS_TIERS[tier - 1]!;
+  return drawnDesign(BOSS_TIERS[tier - 1]!, tier);
+}
+
+/** The same for any drawing, with its parts at this level. */
+export function drawnDesign({ hull, levels, drones }: BossTier, tier: number): Design {
   const modules: Design["modules"] = [];
   const coreRow = hull.findIndex((row) => row.includes("@"));
   const coreCol = hull[coreRow]!.indexOf("@");

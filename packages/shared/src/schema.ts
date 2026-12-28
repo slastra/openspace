@@ -8,7 +8,8 @@ import { type SchemaType, schema, t } from "@colyseus/schema";
 // Positions of moving things are float32: sub-unit precision matters for
 // smooth snapshot interpolation. int16 (whole world units) was cheaper but
 // quantized slow drift to ±0.5u per snapshot, which read as 30 Hz jitter on
-// ships and units holding formation. Velocities aren't sent: the client
+// ships and units holding formation. What stands still has float32 positions
+// too: the arena is wider than any 16-bit integer reaches. Velocities aren't sent: the client
 // derives each sample's tangent from consecutive positions (see
 // client/interpolation.ts), which is exactly what the server used to send.
 
@@ -61,8 +62,8 @@ export const Player = schema(
     /** Goes up with every crash into another ship; where it was, and how
      *  fast they met. */
     crashCount: t.uint16().default(0),
-    crashX: t.uint16().default(0),
-    crashY: t.uint16().default(0),
+    crashX: t.float32().default(0),
+    crashY: t.float32().default(0),
     crashSpeed: t.uint16().default(0),
     /** Server time (ms) until which incoming damage to this ship is fully
      *  ignored. Set on join + respawn to give a fresh / just-respawned
@@ -80,6 +81,8 @@ export const Player = schema(
     foes: t.string().default(""),
     /** Whom this pilot flies with: everyone with the same one ("" for nobody). */
     alliance: t.string().default(""),
+    /** A pirate's: the Warden shielding it from afar, "" for none. */
+    ward: t.string().default(""),
     /** Server-only: the ids of former allies a truce still holds with,
      *  space-separated. */
     truces: t.string().noSync().default(""),
@@ -164,8 +167,8 @@ export type Unit = SchemaType<typeof Unit>;
 export const Asteroid = schema(
   {
     id: t.string().default(""),
-    x: t.int16().default(0),
-    y: t.int16().default(0),
+    x: t.float32().default(0),
+    y: t.float32().default(0),
     radius: t.uint16().default(0),
     hp: t.uint16().default(0),
     maxHp: t.uint16().default(0),
@@ -190,8 +193,8 @@ export const Projectile = schema(
     ownerId: t.string().default(""),
     team: t.string().default(""),
     color: t.string().default("#ffffff"),
-    x: t.int16().default(0),
-    y: t.int16().default(0),
+    x: t.float32().default(0),
+    y: t.float32().default(0),
     vx: t.int16().default(0),
     vy: t.int16().default(0),
     damage: t.uint16().default(0),
@@ -257,8 +260,8 @@ export type Module = SchemaType<typeof Module>;
 export const Wreckage = schema(
   {
     id: t.string().default(""),
-    x: t.int16().default(0),
-    y: t.int16().default(0),
+    x: t.float32().default(0),
+    y: t.float32().default(0),
     color: t.string().default("#ffffff"),
     ownerId: t.string().default(""),
     ownerName: t.string().default(""),
@@ -318,6 +321,8 @@ export const ArenaState = schema(
     leaderboard: t.map(LeaderboardEntry),
     /** Simulation clock (ms): advances exactly TICK_MS per tick. */
     serverTime: t.number().default(0),
+    /** How hard the pirates come, from 1 (server/src/threat.ts). */
+    threat: t.uint8().default(1),
   },
   "ArenaState",
 );

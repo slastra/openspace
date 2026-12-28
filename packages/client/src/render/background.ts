@@ -58,7 +58,7 @@ function starTexture(): Texture {
 
 // The nebula in "parallax space" (camera world position × NEBULA_PARALLAX, so
 // a few hundred pixels across the whole map), baked into one opaque texture.
-const NEBULA_PARALLAX = 0.03;
+const NEBULA_PARALLAX = 720 / WORLD_WIDTH;
 const NEBULA_MIN = -1600;
 const NEBULA_SPAN = 3600;
 const NEBULA_TEX = 1024;
@@ -145,9 +145,17 @@ function nebulaTexture(): Texture {
  *  which makes them something to steer by. */
 const PLANET_PARALLAX = 0.09;
 const PLANETS = [
-  { at: [0.22, 0.3], radius: 210, rgb: [92, 98, 140], ring: true },
-  { at: [0.8, 0.68], radius: 130, rgb: [128, 92, 104], ring: false },
-  { at: [0.68, 0.14], radius: 60, rgb: [96, 120, 122], ring: false },
+  { at: [0.4, 0.43], radius: 210, rgb: [92, 98, 140], ring: true },
+  { at: [0.6, 0.56], radius: 130, rgb: [128, 92, 104], ring: false },
+  { at: [0.56, 0.38], radius: 60, rgb: [96, 120, 122], ring: false },
+  { at: [0.14, 0.18], radius: 170, rgb: [132, 104, 82], ring: false },
+  { at: [0.36, 0.09], radius: 80, rgb: [88, 112, 138], ring: false },
+  { at: [0.84, 0.16], radius: 240, rgb: [98, 122, 104], ring: true },
+  { at: [0.12, 0.58], radius: 100, rgb: [120, 96, 132], ring: false },
+  { at: [0.3, 0.74], radius: 190, rgb: [126, 88, 88], ring: false },
+  { at: [0.52, 0.86], radius: 110, rgb: [134, 122, 92], ring: true },
+  { at: [0.88, 0.5], radius: 90, rgb: [84, 118, 126], ring: false },
+  { at: [0.8, 0.84], radius: 220, rgb: [106, 92, 142], ring: false },
 ] as const;
 
 function planetTexture(rgb: readonly [number, number, number], ring: boolean): Texture {

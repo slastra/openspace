@@ -80,7 +80,7 @@ export interface DesignateTargetMessage {
  * Discriminated union on `kind`. Add new event kinds here as features
  * land (killstreaks, etc.).
  */
-export type GameEvent = KillEvent | CoreBlastEvent | EmoteEvent | ModuleKillEvent | CoreUsedEvent | HuntedEvent | ScrappedEvent | WantedEvent | BossEvent | DerelictEvent | AllyInvitedEvent | AllyNewsEvent | AllyWhereEvent;
+export type GameEvent = KillEvent | CoreBlastEvent | EmoteEvent | ModuleKillEvent | CoreUsedEvent | HuntedEvent | ScrappedEvent | WantedEvent | BossEvent | ThreatEvent | StrikeEvent | DerelictEvent | AllyInvitedEvent | AllyNewsEvent | AllyWhereEvent;
 
 export interface KillEvent {
   kind: "kill";
@@ -148,6 +148,8 @@ export interface HuntedEvent {
   ramming: boolean;
   /** Nobody provoked it: it wants the bounty on you. */
   bounty: boolean;
+  /** A pack came for you on its own, and this many are in it. 0 otherwise. */
+  pack: number;
 }
 
 /** Routed PRIVATELY: a drone you asked to scrap is gone. */
@@ -186,6 +188,32 @@ export interface BossEvent {
   cores: number;
   /** Only the first report: worth announcing. */
   arrived: boolean;
+  /** One of a kind, and not a Dreadnought. */
+  named: boolean;
+}
+
+/** The threat level moved (server/src/threat.ts). Where it stands is in the
+ *  state; this says why it changed. */
+export interface ThreatEvent {
+  kind: "threat";
+  level: number;
+  up: boolean;
+  /** The boss that was sunk, or the pilot who lost their ship. */
+  name: string;
+}
+
+/** A named boss is about to strike there (server/src/strikes.ts). */
+export interface StrikeEvent {
+  kind: "strike";
+  ownerId: string;
+  shape: "blast" | "beam";
+  x: number;
+  y: number;
+  /** Of the blast, or half the beam's width. */
+  radius: number;
+  angle: number;
+  length: number;
+  fuseMs: number;
 }
 
 /** How the derelict stands. Sent to everyone every second while there is one,
@@ -277,6 +305,14 @@ export function isKnownEmote(kind: string): kind is EmoteKind {
 
 /** Minimum interval (ms) between emote sends per player. Server-enforced. */
 export const EMOTE_COOLDOWN_MS = 1000;
+
+/** Something a player would like to see: client sends "suggest" with this, and
+ *  hears back "suggested" with whether it was kept. */
+export interface SuggestMessage {
+  text: string;
+}
+/** The longest one, in characters. */
+export const SUGGESTION_MAX = 600;
 
 /** What a client tells the server about itself, for the record of play
  *  (server `telemetry.ts`): who it is, how it is running, an error, or a

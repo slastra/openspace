@@ -3,6 +3,7 @@
 //
 //   node scripts/telemetry.mjs pull              copy the files from the server into ./telemetry
 //   node scripts/telemetry.mjs report [day|all]  sum up a day (default: the newest)
+//   node scripts/telemetry.mjs suggestions       what players asked for
 //   node scripts/telemetry.mjs traces [day|all]  list the contact traces
 //   node scripts/telemetry.mjs trace <n> [day]   write trace n to ./telemetry/trace-<n>.json
 //
@@ -112,6 +113,13 @@ function report(which) {
   listTraces(lines);
 }
 
+function suggestions() {
+  const path = join(DIR, "suggestions.jsonl");
+  const lines = existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+  console.log(`SUGGESTIONS  ${lines.length}`);
+  for (const l of lines) console.log(`  ${l.t.slice(0, 16).replace("T", " ")}  ${l.name}: ${l.text.replaceAll("\n", "\n    ")}`);
+}
+
 function listTraces(lines) {
   const traces = of(lines, "contact-trace");
   console.log(`\nTRACES  ${traces.length} (node scripts/telemetry.mjs trace <n> writes one out)`);
@@ -121,6 +129,7 @@ function listTraces(lines) {
 try {
   if (cmd === "pull") pull();
   else if (cmd === "report") report(args[0]);
+  else if (cmd === "suggestions") suggestions();
   else if (cmd === "traces") listTraces(load(args[0]).lines);
   else if (cmd === "trace") {
     const trace = of(load(args[1]).lines, "contact-trace")[Number(args[0])];
@@ -128,7 +137,7 @@ try {
     const path = join(DIR, `trace-${args[0]}.json`);
     writeFileSync(path, JSON.stringify(trace));
     console.log(path);
-  } else throw new Error(`unknown command "${cmd}": pull, report, traces or trace`);
+  } else throw new Error(`unknown command "${cmd}": pull, report, suggestions, traces or trace`);
 } catch (err) {
   console.error(err.message);
   process.exit(1);

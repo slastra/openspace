@@ -3,6 +3,7 @@ import { StateView } from "@colyseus/schema";
 import {
   BUILD_INFO,
   TICK_RATE_HZ,
+  type SuggestMessage,
   type TelemetryMessage,
   ASTEROID_COUNT,
   EMOTE_COOLDOWN_MS,
@@ -114,8 +115,10 @@ import { Bounty } from "../bounty.js";
 import { Alliances } from "../alliances.js";
 import { Derelict } from "../derelict.js";
 import { Pirates } from "../pirates.js";
+import { armStrike } from "../strikes.js";
 import { recomputeViews } from "../views.js";
 import { ContactProbe } from "../contact-probe.js";
+import { cleanSuggestion, keepSuggestion } from "../suggestions.js";
 import { RateLimit, cleanReport, spread, telemetryFromEnv } from "../telemetry.js";
 
 /** Dev-only: rich joins for testing big swarms. Set by `pnpm dev`. */
@@ -176,6 +179,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   private tickTimes: number[] = [];
   private joinedAt = new Map<string, number>();
   private reports = new RateLimit(12, 60_000);
+  private suggestions = new RateLimit(5, 10 * 60_000);
   /** Mutable per-tick side tables threaded into `simulateTick`. */
   private simCtx: SimContext = {
     creditAccrual: new Map(),
@@ -205,6 +209,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     rams: new Map(),
     grudges: new Map(),
     coreBlasts: [],
+    strikes: [],
+    queuedEvents: [],
     underFireUntil: new Map(),
     pendingEvents: [],
   };
@@ -251,6 +257,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     provoke: (pirateId, pilotId) => provoke(this.state, this.simCtx, pirateId, pilotId),
     ram: (pirateId, preyId) => void (preyId ? this.simCtx.rams.set(pirateId, preyId) : this.simCtx.rams.delete(pirateId)),
     tell: (playerId, event) => this.clients.find((c) => c.sessionId === playerId)?.send("event", event),
+    rocksNear: (x, y, radius, each) => this.simCtx.grids.asteroids.forEachInRadius(x, y, radius, each),
+    strike: (strike) => armStrike(this.state, this.simCtx, strike),
   });
 
   private alliances = new Alliances({
@@ -454,6 +462,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       });
     });
 
+    this.onMessage<SuggestMessage>("suggest", (client, payload) => void this.suggested(client, payload));
     this.onMessage<TelemetryMessage>("telemetry", (client, payload) => this.heard(client.sessionId, payload));
     if (this.telemetry.on) {
       this.simCtx.probe = new ContactProbe(this.telemetry, (id) => ({
@@ -580,6 +589,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     });
     this.joinedAt.delete(client.sessionId);
     this.reports.forget(client.sessionId);
+    this.suggestions.forget(client.sessionId);
     this.removeShip(client.sessionId);
     console.log(`[ArenaRoom] leave ${client.sessionId}`);
   }
@@ -702,7 +712,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       parts: this.state.modules.size,
       shots: this.state.projectiles.size,
       rocks: this.state.asteroids.size,
-      rssMb: Math.round(process.memoryUsage().rss / 1e6),
+      rssMb: Math.round(process.memoryUsage.rss() / 1e6),
     });
     this.tickTimes = [];
   }
@@ -719,6 +729,15 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     } else if (payload.what === "hello" || payload.what === "perf" || payload.what === "error") {
       this.telemetry.log(`client-${payload.what}`, { id, name, ...data });
     }
+  }
+
+  /** A player would like to see something; they hear whether it was kept. */
+  private async suggested(client: Client, payload: SuggestMessage | undefined) {
+    const text = cleanSuggestion(payload?.text);
+    const allowed = text !== null && this.suggestions.allow(client.sessionId, Date.now());
+    const ship = this.state.players.get(client.sessionId);
+    const kept = allowed && (await keepSuggestion(process.env.TELEMETRY_DIR, { name: ship?.name ?? "", text, threat: this.state.threat }));
+    client.send("suggested", { ok: kept });
   }
 
   private tickDueAt(): number {
@@ -743,7 +762,9 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.state.serverTime = now;
     this.derelict.update();
     this.alliances.update();
+    const threat = this.state.threat;
     if (PIRATES) this.pirates.update();
+    if (this.state.threat !== threat) this.telemetry.log("threat", { level: this.state.threat, was: threat, pilots: this.clients.length });
     const result = simulateTick(
       this.state,
       this.inputQueues,
@@ -885,6 +906,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     asteroid.resourceValue = Math.round(hp * CREDITS_PER_ASTEROID_HP);
     asteroid.lastHitBy = "";
     this.state.asteroids.set(asteroid.id, asteroid);
+    this.simCtx.grids.rocksIndexed = -1;
 
     const ref = addAsteroidBody(this.physics, {
       entityId: asteroid.id,

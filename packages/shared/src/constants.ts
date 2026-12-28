@@ -1,5 +1,5 @@
-export const WORLD_WIDTH = 24000;
-export const WORLD_HEIGHT = 24000;
+export const WORLD_WIDTH = 72000;
+export const WORLD_HEIGHT = 72000;
 
 /** Simulation rate. The server also sends exactly one snapshot per tick,
  *  stamped with the simulation clock (see ArenaRoom.update). */
@@ -211,8 +211,11 @@ export const AOI_RADIUS_U = 1500;
  *  in/out flicker for entities skating along the boundary. */
 export const AOI_HYSTERESIS_U = 300;
 
-/** Ships spawn within this distance (per axis) of the world center. */
+/** Ships spawn within this distance (per axis) of the world center, or of a
+ *  spot SPAWN_NEAR_PILOTS from somebody already flying: the arena is far too big
+ *  to find each other from its middle. */
 export const SPAWN_AREA_HALF_EXTENT = 2000;
+export const SPAWN_NEAR_PILOTS = 4000;
 
 /** Duration (ms) the player ship is invulnerable to all damage after
  *  spawning or respawning. Lets a fresh / just-respawned player set up
@@ -257,8 +260,9 @@ export const RECONCILE_SNAP_THRESHOLD = 60;
  *  rather than jump. */
 export const RECONCILE_SNAP_THROWN = 240;
 
-/** Number of asteroids the room maintains in the field. */
-export const ASTEROID_COUNT = 432;
+/** Number of asteroids the room maintains in the field: about one to every
+ *  1150 by 1150 units. */
+export const ASTEROID_COUNT = 3888;
 /** HP of a fresh asteroid; mining damage chips this down. */
 export const ASTEROID_HP = 60;
 /** A rock shrinks as it is mined; this is the fraction of its full radius it
@@ -295,6 +299,8 @@ export const ASTEROID_TIERS: AsteroidTier[] = [
   { radius: 50, hp: 160, weight: 15 }, // large
   { radius: 252, hp: 2400, weight: 5 }, // giant — rare, very juicy
 ];
+/** The biggest there are. */
+export const ASTEROID_MAX_RADIUS = Math.max(...ASTEROID_TIERS.map((t) => t.radius));
 /** Share of a turret's damage that drones near the one it hit take. */
 export const BURST_SHARE = 0.6;
 

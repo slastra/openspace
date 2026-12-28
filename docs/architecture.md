@@ -30,6 +30,9 @@ packages/server/
   upkeep.ts           shield generators, medbays and repair drones (`mend` charges for the work)
   pirates.ts          ships without a pilot: arrivals, hunting, how they fly and fight
   pirate-designs.ts   what they are built like: styles, spending a budget, the Dreadnought's drawings
+  threat.ts           the threat level: what moves it, and how much harder it makes things
+  strikes.ts          the named bosses' announced blows: beams and blasts that land when their time is up
+  suggestions.ts      what players write in the suggestion box, kept in a file
   telemetry.ts        the record of play: a JSON line per event, a file per day, when TELEMETRY_DIR is set
   contact-probe.ts    what ships in contact did, summed up per contact, traced tick by tick when one shakes
   crashes.ts          ships pushing each other apart, and crash damage
@@ -328,7 +331,8 @@ with the hull.
   - It is usually outside everyone's view, so clients follow it by `derelict`
     events.
 - **Spawn safety**: ships spawn at the most open of several random points
-  near the center, with 20 s of damage immunity for the whole hull (shown
+  near an ally, or else about `SPAWN_NEAR_PILOTS` from another pilot (the center
+  when there is nobody), with 20 s of damage immunity for the whole hull (shown
   as a pulsing alpha).
 - **Wreckage**: a dead ship drops a square sized by its value: its minerals
   plus half its modules' cost, with its drones orbiting. Touch to claim.
@@ -404,6 +408,24 @@ outside everyone's view, so its position reaches the minimap as a `boss`
 event every couple of seconds. Start the server with `PIRATES=0` to turn
 them all off.
 
+### The threat level
+
+`ArenaState.threat` goes up by one when a boss is sunk and down when a pilot
+loses a ship worth `THREAT_LOSS_WORTH` (`Threat` in `threat.ts`, which also has
+the curves: budgets, pack sizes, how many roam, how tough a boss is). What comes
+from which level is in `shared/threat.ts`, because the client announces it.
+
+- A pack (`Pirates.band`) shares an `alliance`, so its ships don't hurt each other
+  and one's grudge is everyone's. One whose `raid` is set attacks unprovoked.
+- A Warden sets `Player.ward` on the rest of its pack within `WARD_REACH`, and
+  `damage` lets only `WARD_LETS` of a hit through to those.
+- `NAMED_BOSSES` come in turn, every `NAMED_EVERY` levels. `strikeWhenDue` uses
+  their special. Beams and barrages go through `armStrike`, which sends a
+  `strike` event at once and does the damage when the fuse is up, so what the
+  client draws is what will hit. A strike takes at most `STRIKE_CORE_MOST` of a core.
+- Pirates look for rocks in the grid (`rocksNear`). Looping over all of them was a
+  tenth of the server's time with the smaller map.
+
 ## The record of play
 
 With `TELEMETRY_DIR` set the server appends a JSON line per event to
@@ -421,6 +443,7 @@ Without it nothing is written. The kinds:
 | `contact` | when two ships part, every 30 s, or as the arena closes | how long they touched, and for each: turns held back, changes of turn direction (past a degree), the worst jolt, the biggest turn right after one was held, jumps made. A jump, and ticks the pair went unsampled, don't count as a jolt |
 | `jump` | a ship jumps | who, how far, whether it landed in another ship |
 | `contact-trace` | a ship shakes, or a pilot presses F2 | both hulls and every tick of the last five seconds: position, rotation, the rotation asked for, the shove, the steering target |
+| `threat` | the threat level moves | from what to what, and how many pilots |
 | `mark` | a pilot presses F2 | who, where, and how their client was running |
 
 `ContactProbe` is fed by `separateShips` through `SimContext.probe`. A client
@@ -428,3 +451,7 @@ is heard at most twelve times a minute and only flat numbers and short
 strings are kept (`cleanReport`). `scripts/telemetry.mjs` copies the files
 down (`pull`) and sums up a day (`report`); `trace <n>` writes one trace out
 to fly again in a test.
+
+The suggestion box writes to `<dir>/suggestions.jsonl` next to them, which is
+kept for good. `pull` brings it along and `suggestions` prints it. Without
+`TELEMETRY_DIR` players are told that theirs didn't go through.
