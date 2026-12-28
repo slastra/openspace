@@ -13,6 +13,7 @@ import {
   derelictMinerals,
   hullRadius,
   isPilot,
+  lengthOf,
 } from "@openspace/shared";
 import type { LostPart } from "./simulation.js";
 
@@ -170,7 +171,7 @@ export class Derelict {
     for (let i = 0; i < TRIES; i++) {
       const x = EDGE_MARGIN + this.random() * (WORLD_WIDTH - 2 * EDGE_MARGIN);
       const y = EDGE_MARGIN + this.random() * (WORLD_HEIGHT - 2 * EDGE_MARGIN);
-      const far = (p: Player) => Math.hypot(p.x - x, p.y - y);
+      const far = (p: Player) => lengthOf(p.x - x, p.y - y);
       if (ships.some((p) => far(p) < MIN_DISTANCE)) continue;
       const each = pilots.map(far);
       const score = each.reduce((a, b) => a + b, 0) / each.length + (Math.max(...each) - Math.min(...each));

@@ -12,6 +12,7 @@ import {
   formationRadius,
   formationSlotOffset,
   shortestAngleDelta,
+  lengthOf,
 } from "@openspace/shared";
 import type { Combatant, Unit } from "@openspace/shared";
 import { type Front, placeFronts } from "./fronts.js";
@@ -149,7 +150,7 @@ export function planFormations(
       f.memberKey = memberKey;
     }
 
-    const speed = Math.hypot(anchor.vx, anchor.vy);
+    const speed = lengthOf(anchor.vx, anchor.vy);
     const spin = clamp(
       1 - (speed - SPIN_FREEZE_LO_SPEED) / (SPIN_FREEZE_HI_SPEED - SPIN_FREEZE_LO_SPEED),
       0,
@@ -280,14 +281,14 @@ export function holdFormation(
 ): { vx: number; vy: number } {
   let cx = (target.x - unit.x) * FORMATION_GAIN;
   let cy = (target.y - unit.y) * FORMATION_GAIN;
-  const mag = Math.hypot(cx, cy);
+  const mag = lengthOf(cx, cy);
   if (mag > maxCorrection) {
     cx *= maxCorrection / mag;
     cy *= maxCorrection / mag;
   }
   const vx = target.vx + cx;
   const vy = target.vy + cy;
-  const over = target.limit ? Math.hypot(vx, vy) / target.limit : 0;
+  const over = target.limit ? lengthOf(vx, vy) / target.limit : 0;
   return over > 1 ? { vx: vx / over, vy: vy / over } : { vx, vy };
 }
 
@@ -354,7 +355,7 @@ export function detourVelocity(
     if (px * px + py * py >= r * r) return;
     // One it is leaving isn't in the way, even while still up against it: a
     // full miner starts for home from the face of its rock.
-    if (t === 0 && Math.hypot(target.x - cx, target.y - cy) >= r) return;
+    if (t === 0 && lengthOf(target.x - cx, target.y - cy) >= r) return;
     if (!block || t < block.t) block = { cx, cy, vx, vy, r, t };
   };
   const midX = sx + dx / 2;
@@ -367,7 +368,7 @@ export function detourVelocity(
   let among = false;
   for (const s of ships) {
     if (s.id === unit.ownerId || s.id === target.touchId) continue;
-    if (Math.hypot(target.x - s.x, target.y - s.y) < s.radius + pad) among = true;
+    if (lengthOf(target.x - s.x, target.y - s.y) < s.radius + pad) among = true;
     else consider(s.x, s.y, s.radius, s.vx, s.vy);
   }
   if (among) {
@@ -378,7 +379,7 @@ export function detourVelocity(
   if (!block) return null;
 
   const { cx, cy, vx, vy, r } = block;
-  const ru = Math.hypot(sx - cx, sy - cy);
+  const ru = lengthOf(sx - cx, sy - cy);
   // Outward normal at the unit, and the tangent turning toward the slot.
   const nx = ru > 1e-6 ? (sx - cx) / ru : 1;
   const ny = ru > 1e-6 ? (sy - cy) / ru : 0;

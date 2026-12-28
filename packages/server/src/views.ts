@@ -89,26 +89,25 @@ export function recomputeViews(
       if (!wasVisible) view.add(p);
       next.add(id);
     }
-    grids.units.forEachInRadius(px, py, radius + AOI_HYSTERESIS_U, (u) => {
+    grids.units.forEachInRadius(px, py, radius + AOI_HYSTERESIS_U, (u, d2) => {
       // Drones killed after the grid rebuild are already culled from
       // state; don't add them to a view.
-      if (u.hp <= 0 || next.has(u.id)) return;
-      const dx = u.x - px;
-      const dy = u.y - py;
-      const d2 = dx * dx + dy * dy;
-      const wasVisible = prev.has(u.id);
-      const visible = wasVisible ? d2 <= outerSq : d2 <= radiusSq;
-      if (!visible) return;
-      if (!wasVisible) view.add(u);
-      next.add(u.id);
+      const id = u.id;
+      if (u.hp <= 0 || next.has(id)) return;
+      if (!prev.has(id)) {
+        if (d2 > radiusSq) return;
+        view.add(u);
+      }
+      next.add(id);
     });
 
     // Modules, with whichever ships made it into view.
     for (const [ownerId, modules] of modulesByOwner) {
       if (!next.has(ownerId)) continue;
       for (const m of modules) {
-        if (!prev.has(m.id)) view.add(m);
-        next.add(m.id);
+        const id = m.id;
+        if (!prev.has(id)) view.add(m);
+        next.add(id);
       }
     }
     // Docked drones too: if they left the view as they docked, clients
@@ -123,27 +122,25 @@ export function recomputeViews(
     }
 
     // Asteroids: same AOI gate, simpler (no team filter).
-    grids.asteroids.forEachInRadius(px, py, radius + AOI_HYSTERESIS_U, (a) => {
-      if (next.has(a.id)) return;
-      const dx = a.x - px;
-      const dy = a.y - py;
-      const d2 = dx * dx + dy * dy;
-      const wasVisible = prev.has(a.id);
-      const visible = wasVisible ? d2 <= outerSq : d2 <= radiusSq;
-      if (!visible) return;
-      if (!wasVisible) view.add(a);
-      next.add(a.id);
+    grids.asteroids.forEachInRadius(px, py, radius + AOI_HYSTERESIS_U, (a, d2) => {
+      const id = a.id;
+      if (!prev.has(id)) {
+        if (d2 > radiusSq) return;
+        view.add(a);
+      }
+      next.add(id);
     });
 
     for (const at of landingLookout(player, aimOf(sessionId))) {
       const reach = LANDING_VIEW + AOI_HYSTERESIS_U;
-      grids.asteroids.forEachInRadius(at.x, at.y, reach, (a) => {
-        if (next.has(a.id)) return;
-        const d = Math.hypot(a.x - at.x, a.y - at.y);
-        const wasVisible = prev.has(a.id);
-        if (d > (wasVisible ? reach : LANDING_VIEW)) return;
-        if (!wasVisible) view.add(a);
-        next.add(a.id);
+      grids.asteroids.forEachInRadius(at.x, at.y, reach, (a, d2) => {
+        const id = a.id;
+        if (next.has(id)) return;
+        if (!prev.has(id)) {
+          if (d2 > LANDING_VIEW * LANDING_VIEW) return;
+          view.add(a);
+        }
+        next.add(id);
       });
     }
 

@@ -1,3 +1,4 @@
+import { lengthOf } from "./math.js";
 import {
   CRASH_DAMAGE_PER_SPEED,
   CRASH_GRIP_SPEED,
@@ -39,7 +40,7 @@ export function crashEffect(closing: number, share: number): CrashEffect | null 
 /** A pilot's commanded velocity with the kick added. The engines have little
  *  grip until it has died down, or they would swallow the bounce. */
 export function kickedVelocity(vx: number, vy: number, kick: Kick): { vx: number; vy: number } {
-  const speed = Math.hypot(kick.kickVx, kick.kickVy);
+  const speed = lengthOf(kick.kickVx, kick.kickVy);
   if (speed === 0) return { vx, vy };
   const grip = Math.max(0, 1 - speed / CRASH_GRIP_SPEED);
   return { vx: vx * grip + kick.kickVx, vy: vy * grip + kick.kickVy };
@@ -47,7 +48,7 @@ export function kickedVelocity(vx: number, vy: number, kick: Kick): { vx: number
 
 /** One tick of a kick dying out. */
 export function decayKick(kick: Kick) {
-  const keep = Math.hypot(kick.kickVx, kick.kickVy) < 12 ? 0 : CRASH_KICK_DECAY;
+  const keep = lengthOf(kick.kickVx, kick.kickVy) < 12 ? 0 : CRASH_KICK_DECAY;
   kick.kickVx *= keep;
   kick.kickVy *= keep;
 }

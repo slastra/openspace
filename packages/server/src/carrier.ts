@@ -15,6 +15,7 @@ import {
   coreBonus,
   modulePower,
   teamOf,
+  lengthOf,
 } from "@openspace/shared";
 import {
   BodyRef,
@@ -173,7 +174,7 @@ export function runCarriers(
         if (ref) setSolid(ref.body, false);
       }
       const dock = nearestDock(unit, docks);
-      if (Math.hypot(dock.x - unit.x, dock.y - unit.y) <= dockReach(unit)) {
+      if (lengthOf(dock.x - unit.x, dock.y - unit.y) <= dockReach(unit)) {
         dockUnit(unit, bodyRefs);
         unload(unit, hull, ctx);
       }
@@ -234,7 +235,7 @@ function scan(state: ArenaState, ship: Player, hull: Hull, fleet: Unit[], ctx: S
   return {
     focus,
     enemy,
-    enemyDistance: enemy ? Math.hypot(enemy.x - x, enemy.y - y) : Infinity,
+    enemyDistance: enemy ? lengthOf(enemy.x - x, enemy.y - y) : Infinity,
     rockId: rock?.id ?? "",
     toRepair: inside.has("repair")
       ? nearestWork(state, ctx.grids.combatants, ship.id, "", x, y, repairRange + hull.radius)
@@ -255,7 +256,7 @@ function fresh(seen: Contacts): Contacts {
 }
 
 export function inControlRange(ship: { x: number; y: number }, p: { x: number; y: number }): boolean {
-  return Math.hypot(p.x - ship.x, p.y - ship.y) <= CONTROL_RANGE;
+  return lengthOf(p.x - ship.x, p.y - ship.y) <= CONTROL_RANGE;
 }
 
 /** Whether a docked drone of this kind has something to do: the id of its

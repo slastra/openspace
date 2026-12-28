@@ -74,6 +74,7 @@ import {
   isKnownModuleKind,
   isCoreType,
   LIGHTEST_WEIGHT,
+  lengthOf,
 } from "@openspace/shared";
 import {
   addAsteroidBody,
@@ -969,7 +970,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     for (const a of this.state.asteroids.values()) {
       if (a.salvage) continue; // ships fly over it
       const r = asteroidRadius(a.radius, a.hp, a.maxHp) + MODULE_RADIUS;
-      if (Math.hypot(a.x - x, a.y - y) < r) return true;
+      if (lengthOf(a.x - x, a.y - y) < r) return true;
     }
     for (const p of this.state.players.values()) {
       if (p.id === ownerId || p.hp <= 0) continue;
@@ -1028,11 +1029,11 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     // (and between any rock surface and a player). Adding the candidate's
     // radius + the existing rock's radius keeps giants from overlapping.
     for (const a of this.state.asteroids.values()) {
-      if (Math.hypot(a.x - x, a.y - y) < radius + a.radius + ASTEROID_MIN_SPACING) return false;
+      if (lengthOf(a.x - x, a.y - y) < radius + a.radius + ASTEROID_MIN_SPACING) return false;
     }
     for (const p of this.state.players.values()) {
       const reach = radius + hullOf(this.simCtx, p.id).radius + ASTEROID_MIN_SPACING;
-      if (Math.hypot(p.x - x, p.y - y) < reach) return false;
+      if (lengthOf(p.x - x, p.y - y) < reach) return false;
     }
     return true;
   }

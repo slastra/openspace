@@ -12,6 +12,7 @@ import {
   isInert,
   lookupCombatant,
   teamOf,
+  lengthOf,
 } from "@openspace/shared";
 import {
   TickGrids,
@@ -69,7 +70,7 @@ function focusAsteroidFor(unit: Unit, state: ArenaState): Asteroid | null {
 function isHeld(unit: Unit, target: Combatant, state: ArenaState, meta: UnitKindMeta): boolean {
   const owner = state.players.get(unit.ownerId);
   if (meta.role === "attack" && owner) return inControlRange(owner, target);
-  return Math.hypot(target.x - unit.x, target.y - unit.y) <= meta.releaseRadius;
+  return lengthOf(target.x - unit.x, target.y - unit.y) <= meta.releaseRadius;
 }
 
 /** Whether a working drone's ship could launch it at `target` (`range` from
@@ -77,7 +78,7 @@ function isHeld(unit: Unit, target: Combatant, state: ArenaState, meta: UnitKind
  *  reach: dropping it would send it home, only to launch again. */
 function shipReaches(unit: Unit, target: { x: number; y: number }, state: ArenaState, range: number): boolean {
   const ship = state.players.get(unit.ownerId);
-  return !!ship && Math.hypot(target.x - ship.x, target.y - ship.y) <= range + MAX_HULL_RADIUS;
+  return !!ship && lengthOf(target.x - ship.x, target.y - ship.y) <= range + MAX_HULL_RADIUS;
 }
 
 /** Sticky nearest-enemy targeting — most attack kinds reuse this. */
@@ -136,7 +137,7 @@ const REPAIR_BEHAVIOR: KindBehavior = {
       !isInert(held) &&
       areAllies(state, teamOf(held), teamOf(unit)) &&
       (isPatient(state, held) || isSite(held)) &&
-      (Math.hypot(held.x - unit.x, held.y - unit.y) <= range * 1.2 || shipReaches(unit, held, state, range));
+      (lengthOf(held.x - unit.x, held.y - unit.y) <= range * 1.2 || shipReaches(unit, held, state, range));
     const rank = reachable ? workRank(state, teamOf(unit), held) : Infinity;
     if (rank === 0) return held;
     const work = nearestWork(state, grids.combatants, teamOf(unit), unit.id, unit.x, unit.y, range);
@@ -159,7 +160,7 @@ const MINER: KindBehavior = {
     if (focus) return focus as unknown as Combatant;
     if (unit.targetId) {
       const held = state.asteroids.get(unit.targetId);
-      if (held && held.hp > 0 && (Math.hypot(held.x - unit.x, held.y - unit.y) <= range || shipReaches(unit, held, state, range))) {
+      if (held && held.hp > 0 && (lengthOf(held.x - unit.x, held.y - unit.y) <= range || shipReaches(unit, held, state, range))) {
         // Adapt to the Combatant return shape — the simulator only reads .id
         // off the result to assign targetId. nearestAsteroid + Asteroid both
         // have `id`, so reuse the same channel without widening the union.

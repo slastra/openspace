@@ -24,10 +24,9 @@ const COLS = Math.ceil(WORLD_WIDTH / CELL_SIZE) + 2;
  * incremental insert/remove given how often entities move). Generic over
  * item type so the same class serves combatants, units-only, and asteroids.
  *
- * The class never distance-checks — it returns candidates in the cells
- * overlapping the query AABB. Callers do the radius check on the (small)
- * candidate list. This keeps the grid agnostic to query semantics
- * (nearest-enemy vs. neighbors-for-separation vs. mining-reach).
+ * It keeps its own copy of where everything was when it was indexed, and
+ * checks distances against that: reading a synced field goes through an
+ * accessor, and most of what shares a cell with a query is out of its reach.
  */
 export class SpatialGrid<T extends { x: number; y: number }> {
   private readonly cells: (Cell<T> | undefined)[] = new Array(COLS * COLS).fill(undefined);
@@ -36,28 +35,28 @@ export class SpatialGrid<T extends { x: number; y: number }> {
 
   clear() {
     // The buckets stay: making new ones was most of the cost of a rebuild.
-    for (const cell of this.used) cell.items.length = 0;
+    for (const cell of this.used) cell.items.length = cell.xs.length = cell.ys.length = 0;
     this.used.length = 0;
   }
 
   /** Given each item's `team`, the grid can answer team-filtered queries a
    *  cell at a time (see `forEachOtherTeamInRadius`). */
   insert(item: T, team: string | null = null) {
-    const cx = (item.x * INV_CELL) | 0;
-    const cy = (item.y * INV_CELL) | 0;
-    const key = cy * COLS + cx;
-    const cell = (this.cells[key] ??= { items: [], team });
+    const { x, y } = item;
+    const key = ((y * INV_CELL) | 0) * COLS + ((x * INV_CELL) | 0);
+    const cell = (this.cells[key] ??= { items: [], xs: [], ys: [], team });
     if (cell.items.length === 0) {
       cell.team = team;
       this.used.push(cell);
     } else if (cell.team !== team) cell.team = null;
     cell.items.push(item);
+    cell.xs.push(x);
+    cell.ys.push(y);
   }
 
-  /** Yield every item in cells overlapping a circle of `radius` around (x,y).
-   *  May surface items just outside the radius (cell-AABB grain) — caller
-   *  does the precise distance check. */
-  forEachInRadius(x: number, y: number, radius: number, cb: (item: T) => void) {
+  /** Yield every item whose center is within `radius` of (x, y), and the
+   *  square of how far it is. */
+  forEachInRadius(x: number, y: number, radius: number, cb: Found<T>) {
     this.scan(x, y, radius, null, false, cb);
   }
 
@@ -65,13 +64,13 @@ export class SpatialGrid<T extends { x: number; y: number }> {
    *  A swarm packs its own cells, so an enemy search inside it costs a
    *  comparison per cell instead of a callback per teammate. Mixed cells
    *  still yield teammates: callers keep their own team check. */
-  forEachOtherTeamInRadius(team: string, x: number, y: number, radius: number, cb: (item: T) => void) {
+  forEachOtherTeamInRadius(team: string, x: number, y: number, radius: number, cb: Found<T>) {
     this.scan(x, y, radius, team, false, cb);
   }
 
   /** Like `forEachInRadius`, but skips whole cells that hold only one other
    *  team. Callers keep their own team check for mixed cells. */
-  forEachSameTeamInRadius(team: string, x: number, y: number, radius: number, cb: (item: T) => void) {
+  forEachSameTeamInRadius(team: string, x: number, y: number, radius: number, cb: Found<T>) {
     this.scan(x, y, radius, team, true, cb);
   }
 
@@ -81,8 +80,9 @@ export class SpatialGrid<T extends { x: number; y: number }> {
     radius: number,
     team: string | null,
     same: boolean,
-    cb: (item: T) => void,
+    cb: Found<T>,
   ) {
+    const most = radius * radius;
     const minCx = ((x - radius) * INV_CELL) | 0;
     const maxCx = ((x + radius) * INV_CELL) | 0;
     const minCy = ((y - radius) * INV_CELL) | 0;
@@ -92,15 +92,25 @@ export class SpatialGrid<T extends { x: number; y: number }> {
         const cell = this.cells[cy * COLS + cx];
         if (!cell || cell.items.length === 0) continue;
         if (team !== null && cell.team !== null && (cell.team === team) !== same) continue;
-        const items = cell.items;
-        for (let i = 0; i < items.length; i++) cb(items[i]!);
+        const { items, xs, ys } = cell;
+        for (let i = 0; i < items.length; i++) {
+          const dx = xs[i]! - x;
+          const dy = ys[i]! - y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 <= most) cb(items[i]!, d2);
+        }
       }
     }
   }
 }
 
+type Found<T> = (item: T, d2: number) => void;
+
 interface Cell<T> {
   items: T[];
+  /** Where each was when it was indexed. */
+  xs: number[];
+  ys: number[];
   /** The team every item shares, or null once the cell is mixed (or the
    *  items have none). */
   team: string | null;
@@ -182,12 +192,8 @@ export function gridNearestEnemy(
 ): Combatant | null {
   let best: Combatant | null = null;
   let bestD2 = radius * radius;
-  grid.forEachOtherTeamInRadius(team, x, y, radius, (c) => {
-    if (c.hp <= 0) return;
-    const dx = c.x - x;
-    const dy = c.y - y;
-    const d2 = dx * dx + dy * dy;
-    if (d2 < bestD2 && mayAttack(state, team, teamOf(c)) && (!accept || accept(c))) {
+  grid.forEachOtherTeamInRadius(team, x, y, radius, (c, d2) => {
+    if (d2 < bestD2 && c.hp > 0 && mayAttack(state, team, teamOf(c)) && (!accept || accept(c))) {
       bestD2 = d2;
       best = c;
     }
@@ -207,17 +213,10 @@ export function gridNearestFriendly(
 ): Combatant | null {
   let best: Combatant | null = null;
   let bestD2 = radius * radius;
-  grid.forEachSameTeamInRadius(team, x, y, radius, (c) => {
-    if (c.hp <= 0) return;
-    if (c.id === selfId || !accept(c)) return;
-    if (teamOf(c) !== team) return;
-    const dx = c.x - x;
-    const dy = c.y - y;
-    const d2 = dx * dx + dy * dy;
-    if (d2 < bestD2) {
-      bestD2 = d2;
-      best = c;
-    }
+  grid.forEachSameTeamInRadius(team, x, y, radius, (c, d2) => {
+    if (d2 >= bestD2 || c.hp <= 0 || c.id === selfId || teamOf(c) !== team || !accept(c)) return;
+    bestD2 = d2;
+    best = c;
   });
   return best;
 }
@@ -231,15 +230,10 @@ export function gridNearestAsteroid(
 ): Asteroid | null {
   let best: Asteroid | null = null;
   let bestD2 = radius * radius;
-  grid.forEachInRadius(x, y, radius, (a) => {
-    if (a.hp <= 0) return;
-    const dx = a.x - x;
-    const dy = a.y - y;
-    const d2 = dx * dx + dy * dy;
-    if (d2 < bestD2) {
-      bestD2 = d2;
-      best = a;
-    }
+  grid.forEachInRadius(x, y, radius, (a, d2) => {
+    if (d2 >= bestD2 || a.hp <= 0) return;
+    bestD2 = d2;
+    best = a;
   });
   return best;
 }

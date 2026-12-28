@@ -10,6 +10,7 @@ import {
   lookupCombatant,
   shortestAngleDelta,
   teamOf,
+  lengthOf,
 } from "@openspace/shared";
 import type { FormationTarget } from "./formation.js";
 
@@ -233,7 +234,7 @@ export function withinReach(
 ): FormationTarget {
   const dx = slot.x - target.x;
   const dy = slot.y - target.y;
-  const far = Math.hypot(dx, dy);
+  const far = lengthOf(dx, dy);
   if (far <= reach) return slot;
   const nx = dx / far;
   const ny = dy / far;
@@ -352,7 +353,7 @@ export function placeFronts(
       arrange(f, job.units, f.facing).forEach((u, i) => {
         const bearing = f.facing + lanes[i]!.bearing;
         // Past zero is out the far side: it goes in at full speed.
-        const r = Math.hypot(u.x - at.x, u.y - at.y) - STRIKE_LEAD;
+        const r = lengthOf(u.x - at.x, u.y - at.y) - STRIKE_LEAD;
         out.set(u.id, {
           ...at,
           x: at.x + Math.cos(bearing) * r,
@@ -373,7 +374,7 @@ export function placeFronts(
     } else {
       const f = advance(fronts, key, { ...at, facing: homeward }, dt);
       const places = arcPlaces(count, reach * (post.standoff ?? 1), [0, 1, -1]);
-      partAround(places, Math.hypot(ship.x - f.x, ship.y - f.y), taken);
+      partAround(places, lengthOf(ship.x - f.x, ship.y - f.y), taken);
       hold(f, job.units, places, at, post.sway, dt, out, how);
     }
     // Never out of reach of its own target.
@@ -392,7 +393,7 @@ function reachOf(u: Unit): number {
 }
 
 function isBeyond(from: { x: number; y: number }, to: { x: number; y: number }, distance: number): boolean {
-  return Math.hypot(to.x - from.x, to.y - from.y) > distance;
+  return lengthOf(to.x - from.x, to.y - from.y) > distance;
 }
 
 /** Open a line in the middle where its own ship, `away` from the center and

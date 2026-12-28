@@ -1,3 +1,4 @@
+import { lengthOf } from "./math.js";
 import { SUB_CORE_REACH } from "./constants.js";
 
 /**
@@ -59,7 +60,7 @@ export function coreBonus(
   let best = 0;
   for (const m of modules) {
     if (m.core !== type || !m.level) continue;
-    if (at && Math.hypot((m.gx ?? 0) - at.gx, (m.gy ?? 0) - at.gy) > subCoreReach(m.level)) continue;
+    if (at && lengthOf((m.gx ?? 0) - at.gx, (m.gy ?? 0) - at.gy) > subCoreReach(m.level)) continue;
     best = Math.max(best, CORE_TYPE_META[type].bonus[Math.min(m.level, MAX_CORE_LEVEL) - 1] ?? 0);
   }
   return best;

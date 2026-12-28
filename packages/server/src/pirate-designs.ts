@@ -16,6 +16,7 @@ import {
   openCells,
   openShare,
   upgradeCost,
+  lengthOf,
 } from "@openspace/shared";
 
 /**
@@ -335,11 +336,11 @@ function bestCell(kind: string, modules: Design["modules"], broadside = false): 
     // is nearest, the ship's own first.
     let score =
       kind === "subcore"
-        ? Math.abs(Math.hypot(c.gx, c.gy) - CORE_REACH) * 2 +
+        ? Math.abs(lengthOf(c.gx, c.gy) - CORE_REACH) * 2 +
           Math.abs(c.gx) +
           // One on each side.
           modules.filter((m) => m.kind === "subcore" && Math.sign(m.gy) === Math.sign(c.gy)).length * 20
-        : Math.min(...cores.map((core, i) => Math.hypot(c.gx - core.gx, (c.gy - core.gy) * 1.1) + (i > 0 ? 0.6 : 0))) -
+        : Math.min(...cores.map((core, i) => lengthOf(c.gx - core.gx, (c.gy - core.gy) * 1.1) + (i > 0 ? 0.6 : 0))) -
           bow * c.gx * 0.55;
     if (broadside && kind === "turret") score -= c.gy * BROADSIDE_PULL;
     else if (c.gy !== 0 && modules.some((m) => m.kind === kind && m.gx === c.gx && m.gy === -c.gy)) score -= 1.5;

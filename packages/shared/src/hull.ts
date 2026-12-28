@@ -17,7 +17,7 @@ import {
   OVERLOAD_WEIGHT,
   PLAYER_CONTACT_RADIUS,
 } from "./constants.js";
-import { clamp, clamp01, lerp, shortestAngleDelta } from "./math.js";
+import { clamp, clamp01, lengthOf, lerp, shortestAngleDelta } from "./math.js";
 import { MODULE_KIND_META, type LeveledPart, modulePower } from "./modules.js";
 
 /**
@@ -45,6 +45,13 @@ export function cellToWorld(pose: HullPose, gx: number, gy: number): { x: number
   const c = Math.cos(pose.rotation) * MODULE_CELL;
   const s = Math.sin(pose.rotation) * MODULE_CELL;
   return { x: pose.x + gx * c - gy * s, y: pose.y + gx * s + gy * c };
+}
+
+/** `cellToWorld` for a whole hull at once. */
+export function eachCell<T extends HullCell>(pose: HullPose, cells: Iterable<T>, each: (cell: T, x: number, y: number) => void) {
+  const c = Math.cos(pose.rotation) * MODULE_CELL;
+  const s = Math.sin(pose.rotation) * MODULE_CELL;
+  for (const cell of cells) each(cell, pose.x + cell.gx * c - cell.gy * s, pose.y + cell.gx * s + cell.gy * c);
 }
 
 /** The cell containing a world point (it may lie outside the buildable area). */
@@ -91,7 +98,7 @@ export function liveCores(modules: Iterable<HullPart>): HullCore[] {
 }
 
 function reaches(core: HullCore, gx: number, gy: number): boolean {
-  return Math.hypot(core.gx - gx, core.gy - gy) <= core.reach;
+  return lengthOf(core.gx - gx, core.gy - gy) <= core.reach;
 }
 
 export function inReach(cores: readonly HullCore[], gx: number, gy: number): boolean {
@@ -188,9 +195,9 @@ function joinedToCore<T extends HullCell>(modules: readonly T[]): T[] {
 
 /** Distance from the core's center to the hull's farthest edge. */
 export function hullRadius(modules: Iterable<HullCell>): number {
-  let r = PLAYER_CONTACT_RADIUS;
-  for (const m of modules) r = Math.max(r, Math.hypot(m.gx, m.gy) * MODULE_CELL + MODULE_RADIUS);
-  return r;
+  let far = 0;
+  for (const m of modules) far = Math.max(far, m.gx * m.gx + m.gy * m.gy);
+  return far === 0 ? PLAYER_CONTACT_RADIUS : Math.sqrt(far) * MODULE_CELL + MODULE_RADIUS;
 }
 
 /** A module as far as moving the ship goes. One without HP is whole. */
@@ -240,10 +247,10 @@ export function hullReaches(
   y: number,
   reach: number,
 ): boolean {
-  if (Math.hypot(pose.x - x, pose.y - y) <= PLAYER_CONTACT_RADIUS + reach) return true;
+  if (lengthOf(pose.x - x, pose.y - y) <= PLAYER_CONTACT_RADIUS + reach) return true;
   for (const m of modules) {
     const p = cellToWorld(pose, m.gx, m.gy);
-    if (Math.hypot(p.x - x, p.y - y) <= MODULE_RADIUS + reach) return true;
+    if (lengthOf(p.x - x, p.y - y) <= MODULE_RADIUS + reach) return true;
   }
   return false;
 }
@@ -270,13 +277,16 @@ export function firstCellHit<T extends HullCell>(
   };
   const a = local(from);
   const b = local(to);
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
   let best = Infinity;
   let cell: T | null = null;
   const test = (gx: number, gy: number, hit: T | null) => {
-    const x = slab(a.x - gx, b.x - gx);
-    const y = slab(a.y - gy, b.y - gy);
-    const enter = Math.max(x[0], y[0], 0);
-    if (enter > Math.min(x[1], y[1], 1) || enter >= best) return;
+    const x = slab(a.x - gx, dx);
+    if (x > 1 || x >= best) return;
+    const y = slab(a.y - gy, dy);
+    const enter = Math.max(x, y, 0);
+    if (enter >= best || enter > Math.min(slabEnd(a.x - gx, dx), slabEnd(a.y - gy, dy), 1)) return;
     best = enter;
     cell = hit;
   };
@@ -286,14 +296,17 @@ export function firstCellHit<T extends HullCell>(
   return { cell, x: from.x + (to.x - from.x) * best, y: from.y + (to.y - from.y) * best };
 }
 
-/** When a line going from `a` to `b` is within half a unit of zero, as
- *  fractions of its length. */
-function slab(a: number, b: number): [number, number] {
-  const d = b - a;
-  if (Math.abs(d) < 1e-9) return Math.abs(a) <= 0.5 ? [-Infinity, Infinity] : [Infinity, -Infinity];
-  const t0 = (-0.5 - a) / d;
-  const t1 = (0.5 - a) / d;
-  return t0 < t1 ? [t0, t1] : [t1, t0];
+/** When a line that starts at `a` and goes on for `d` comes within half a unit
+ *  of zero, as a fraction of its length: Infinity if it never does. */
+function slab(a: number, d: number): number {
+  if (Math.abs(d) < 1e-9) return Math.abs(a) <= 0.5 ? -Infinity : Infinity;
+  return ((d > 0 ? -0.5 : 0.5) - a) / d;
+}
+
+/** And when it leaves again. */
+function slabEnd(a: number, d: number): number {
+  if (Math.abs(d) < 1e-9) return Math.abs(a) <= 0.5 ? Infinity : -Infinity;
+  return ((d > 0 ? 0.5 : -0.5) - a) / d;
 }
 
 export interface CircleObstacle {
@@ -306,6 +319,8 @@ export interface CircleObstacle {
  *  alive: exactly touching, it would break and re-form (and deal impact
  *  damage) every tick. */
 const CONTACT_SKIN = 0.25;
+/** Any deeper than this and it is pushed out to CONTACT_SKIN. */
+const LEAST_DEPTH = CONTACT_SKIN + 1e-6;
 interface HullCircle {
   dx: number;
   dy: number;
@@ -315,10 +330,7 @@ interface HullCircle {
 /** A hull's contact circles around its core, turned to `rotation`. */
 function hullCircles(modules: readonly HullCell[], rotation: number): HullCircle[] {
   const circles = [{ dx: 0, dy: 0, r: PLAYER_CONTACT_RADIUS }];
-  for (const m of modules) {
-    const p = cellToWorld({ x: 0, y: 0, rotation }, m.gx, m.gy);
-    circles.push({ dx: p.x, dy: p.y, r: MODULE_RADIUS });
-  }
+  eachCell({ x: 0, y: 0, rotation }, modules, (_, dx, dy) => circles.push({ dx, dy, r: MODULE_RADIUS }));
   return circles;
 }
 
@@ -360,10 +372,43 @@ export function contactSteps(travel: number): number {
 }
 
 /** Gap (units) within which a cell and an obstacle are checked against each
- *  other for the whole of one call. */
+ *  other: at first, and once a hull has been pushed farther than that. */
+const TOUCH_SLACK = 6;
 const PAIR_SLACK = 2 * MODULE_CELL;
 /** Push-out passes: enough to settle a hull wedged between two rocks. */
 const RESOLVE_PASSES = 4;
+
+/** A cell of a hull, from its core, and an obstacle it may touch. */
+interface ContactPair {
+  cx: number;
+  cy: number;
+  ox: number;
+  oy: number;
+  touch: number;
+}
+
+/** Those of a hull at `at` with no more than `slack` between them. */
+function contactPairs(
+  circles: readonly HullCircle[],
+  obstacles: readonly CircleObstacle[],
+  at: { x: number; y: number },
+  reach: number,
+  slack: number,
+): ContactPair[] {
+  const { x, y } = at;
+  const pairs: ContactPair[] = [];
+  for (const o of obstacles) {
+    const { x: ox, y: oy, radius } = o;
+    if ((ox - x) ** 2 + (oy - y) ** 2 > (reach + radius + slack) ** 2) continue;
+    for (const c of circles) {
+      const touch = c.r + radius;
+      const dx = x + c.dx - ox;
+      const dy = y + c.dy - oy;
+      if (dx * dx + dy * dy < (touch + slack) ** 2) pairs.push({ cx: c.dx, cy: c.dy, ox, oy, touch });
+    }
+  }
+  return pairs;
+}
 
 /**
  * Move a hull out of every obstacle it overlaps, deepest contact first, and
@@ -381,41 +426,39 @@ export function resolveHull(
   const near: CircleObstacle[] = [];
   for (const o of obstacles) {
     // One hull radius of slack: a push-out can carry the ship into a neighbor.
-    if (Math.hypot(o.x - x, o.y - y) < reach * 2 + o.radius) near.push(o);
+    if (lengthOf(o.x - x, o.y - y) < reach * 2 + o.radius) near.push(o);
   }
   if (near.length === 0) return { x, y };
 
   const circles = hullCircles(modules, pose.rotation);
-  // Only pairs near touching can matter, unless the pushes add up to more than
-  // the slack, in which case the rest get their turn on the next tick.
-  const pairs: { o: CircleObstacle; c: HullCircle }[] = [];
-  for (const o of near) {
-    for (const c of circles) {
-      const reach = c.r + o.radius + PAIR_SLACK;
-      const dx = x + c.dx - o.x;
-      const dy = y + c.dy - o.y;
-      if (dx * dx + dy * dy < reach * reach) pairs.push({ o, c });
-    }
-  }
-  if (pairs.length === 0) return { x, y };
+  // Only what is about to touch can matter, until the pushes add up to more
+  // than that: then it looks wider, once. What is past that too gets its turn
+  // on the next tick.
+  const from = { x, y };
+  let slack = TOUCH_SLACK;
+  let pairs = contactPairs(circles, near, from, reach, slack);
   // Each pass clears the deepest overlap; several cells may touch one rock.
   for (let i = 0; i < RESOLVE_PASSES * near.length; i++) {
-    let depth = CONTACT_SKIN + 1e-6;
+    let depth = LEAST_DEPTH;
     let nx = 0;
     let ny = 0;
-    for (const { o, c } of pairs) {
-      const dx = x + c.dx - o.x;
-      const dy = y + c.dy - o.y;
-      const dist = Math.hypot(dx, dy);
-      const overlap = c.r + o.radius - dist;
-      if (overlap <= depth) continue;
-      depth = overlap;
+    for (const p of pairs) {
+      const dx = x + p.cx - p.ox;
+      const dy = y + p.cy - p.oy;
+      const apart = dx * dx + dy * dy;
+      if (apart >= (p.touch - depth) ** 2) continue;
+      const dist = Math.sqrt(apart);
+      depth = p.touch - dist;
       nx = dist > 1e-4 ? dx / dist : 1;
       ny = dist > 1e-4 ? dy / dist : 0;
     }
     if (nx === 0 && ny === 0) break;
     x += nx * (depth - CONTACT_SKIN);
     y += ny * (depth - CONTACT_SKIN);
+    if (slack < PAIR_SLACK && (x - from.x) ** 2 + (y - from.y) ** 2 > slack * slack) {
+      slack = PAIR_SLACK;
+      pairs = contactPairs(circles, near, from, reach, slack);
+    }
   }
   return { x, y };
 }
@@ -463,7 +506,7 @@ export function turnBeside(
   if (clear) return to;
   const sunk = (rotation: number) => {
     const clear = resolveHull({ x: at.x, y: at.y, rotation }, modules, cells);
-    return Math.hypot(clear.x - at.x, clear.y - at.y);
+    return lengthOf(clear.x - at.x, clear.y - at.y);
   };
   const most = sunk(from) + give + TURN_SLACK;
   if (sunk(to) <= most) return to;
@@ -544,7 +587,7 @@ export function turnClear(
   for (const part of [1, 0.5, 0.25, 0.125, 0]) {
     const rotation = part === 1 ? to : from + turn * part;
     const clear = resolveHull({ x: at.x, y: at.y, rotation }, modules, rocks);
-    const shove = Math.hypot(clear.x - at.x, clear.y - at.y);
+    const shove = lengthOf(clear.x - at.x, clear.y - at.y);
     if (shove < least - 1) {
       least = shove;
       best = { ...clear, rotation };

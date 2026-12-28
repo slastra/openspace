@@ -4,6 +4,7 @@ import {
   MODULE_CELL,
   MODULE_RADIUS,
   cellToWorld,
+  eachCell,
   type HullPose,
   isSpared,
   isDerelict,
@@ -36,6 +37,7 @@ import {
   contactRadiusOf,
   isModule,
   type Player,
+  lengthOf,
 } from "@openspace/shared";
 import { BodyRef, bodyPosition, setBodyPosition, setBodyRotation } from "./physics.js";
 import { type SimContext, type Hull, hullOf, damage, armorBonus } from "./simulation.js";
@@ -76,19 +78,19 @@ export function separateShips(state: ArenaState, bodyRefs: Map<string, BodyRef>,
   ships.forEach((a, i) => {
     for (const b of ships.slice(i + 1)) {
       const reach = a.hull.radius + b.hull.radius + SHIP_PAIR_SLACK;
-      if (Math.hypot(a.to.x - b.to.x, a.to.y - b.to.y) < reach) pairs.push([a, b]);
+      if (lengthOf(a.to.x - b.to.x, a.to.y - b.to.y) < reach) pairs.push([a, b]);
     }
   });
   if (pairs.length === 0) return;
-  for (const s of new Set(pairs.flat())) besideOthers(s, pairs);
+  const close = new Set(pairs.flat());
+  for (const s of close) besideOthers(s, pairs);
   // Fly this tick again in small steps, parting them after each. Letting them
   // sink in a whole tick's worth first made two interlocked hulls hop from
   // one side of a notch to the other, tick after tick.
-  const close = new Set(pairs.flat());
   let travel = 0;
   for (const s of close) {
     const { player, to, hull, turn } = s;
-    travel = Math.max(travel, Math.hypot(to.x - player.x, to.y - player.y) + Math.abs(turn) * hull.radius);
+    travel = Math.max(travel, lengthOf(to.x - player.x, to.y - player.y) + Math.abs(turn) * hull.radius);
     s.pose = { x: player.x, y: player.y, rotation: player.lastRotation };
   }
   const steps = contactSteps(travel);
@@ -125,11 +127,11 @@ function besideOthers(s: MovingShip, pairs: [MovingShip, MovingShip][]) {
     const other = pair[0] === s ? pair[1] : pair[0];
     const pose = { x: other.player.x, y: other.player.y, rotation: other.player.lastRotation };
     const before = cells.length;
-    const consider = (c: { x: number; y: number }, radius: number) => {
-      if (Math.hypot(c.x - at.x, c.y - at.y) < s.hull.radius + radius + TURN_LOOKOUT) cells.push({ x: c.x, y: c.y, radius });
+    const consider = (x: number, y: number, radius: number) => {
+      if (lengthOf(x - at.x, y - at.y) < s.hull.radius + radius + TURN_LOOKOUT) cells.push({ x, y, radius });
     };
-    consider(pose, PLAYER_CONTACT_RADIUS);
-    for (const m of other.hull.modules) consider(cellToWorld(pose, m.gx, m.gy), MODULE_RADIUS);
+    consider(pose.x, pose.y, PLAYER_CONTACT_RADIUS);
+    eachCell(pose, other.hull.modules, (_, x, y) => consider(x, y, MODULE_RADIUS));
     if (cells.length === before) continue;
     give = Math.min(give, isDerelict(other.player.id) ? 0 : turnGive(s.hull.modules.length, other.hull.modules.length));
   }
@@ -147,11 +149,12 @@ const RESTING_GAP = 3;
 
 /** Whether two ships lie against each other. Only the probe asks: it is every cell against every cell. */
 function resting(a: MovingShip, b: MovingShip): boolean {
-  if (Math.hypot(a.pose.x - b.pose.x, a.pose.y - b.pose.y) >= a.hull.radius + b.hull.radius + RESTING_GAP) return false;
-  const cellsOf = (s: MovingShip) => [
-    { x: s.pose.x, y: s.pose.y, radius: PLAYER_CONTACT_RADIUS },
-    ...s.hull.modules.map((m) => ({ ...cellToWorld(s.pose, m.gx, m.gy), radius: MODULE_RADIUS })),
-  ];
+  if (lengthOf(a.pose.x - b.pose.x, a.pose.y - b.pose.y) >= a.hull.radius + b.hull.radius + RESTING_GAP) return false;
+  const cellsOf = (s: MovingShip) => {
+    const cells: CircleObstacle[] = [{ x: s.pose.x, y: s.pose.y, radius: PLAYER_CONTACT_RADIUS }];
+    eachCell(s.pose, s.hull.modules, (_, x, y) => cells.push({ x, y, radius: MODULE_RADIUS }));
+    return cells;
+  };
   const theirs = cellsOf(b);
   for (const p of cellsOf(a)) {
     for (const q of theirs) {
@@ -164,19 +167,19 @@ function resting(a: MovingShip, b: MovingShip): boolean {
 
 /** Push two ships out of each other, if they overlap. True if they did. */
 function partShips(a: MovingShip, b: MovingShip, steps: number, state: ArenaState, ctx: SimContext): boolean {
-  if (Math.hypot(a.pose.x - b.pose.x, a.pose.y - b.pose.y) >= a.hull.radius + b.hull.radius) return false;
+  if (lengthOf(a.pose.x - b.pose.x, a.pose.y - b.pose.y) >= a.hull.radius + b.hull.radius) return false;
   // Only what of b is near enough to touch a: the derelict is mostly not.
   const cells: ShipCell[] = [];
-  const consider = (part: Combatant, at: { x: number; y: number }, radius: number) => {
-    if (Math.hypot(at.x - a.pose.x, at.y - a.pose.y) < a.hull.radius + radius) cells.push({ ...at, radius, part });
+  const consider = (part: Combatant, x: number, y: number, radius: number) => {
+    if (lengthOf(x - a.pose.x, y - a.pose.y) < a.hull.radius + radius) cells.push({ x, y, radius, part });
   };
-  consider(b.player, { x: b.pose.x, y: b.pose.y }, PLAYER_CONTACT_RADIUS);
-  for (const m of b.hull.modules) consider(m, cellToWorld(b.pose, m.gx, m.gy), MODULE_RADIUS);
+  consider(b.player, b.pose.x, b.pose.y, PLAYER_CONTACT_RADIUS);
+  eachCell(b.pose, b.hull.modules, (m, x, y) => consider(m, x, y, MODULE_RADIUS));
   if (cells.length === 0) return false;
   const clear = resolveHull(a.pose, a.hull.modules, cells);
   const dx = clear.x - a.pose.x;
   const dy = clear.y - a.pose.y;
-  const depth = Math.hypot(dx, dy);
+  const depth = lengthOf(dx, dy);
   if (depth === 0) return false;
   // The derelict doesn't budge.
   const share = isDerelict(b.player.id) ? 1 : (b.hull.modules.length + 1) / (a.hull.modules.length + b.hull.modules.length + 2);
@@ -245,7 +248,7 @@ function crashShips(
     const radius = contactRadiusOf(partA);
     for (const c of cellsOfB) {
       const partB = c.part;
-      const depth = radius + c.radius - Math.hypot(at.x - c.x, at.y - c.y);
+      const depth = radius + c.radius - lengthOf(at.x - c.x, at.y - c.y);
       if (depth > 0 && partB.hp > 0) touching.push({ partA, partB, depth, x: (at.x + c.x) / 2, y: (at.y + c.y) / 2 });
     }
   }
@@ -291,7 +294,7 @@ export function crashesInto(state: ArenaState, ctx: SimContext, jumper: Player, 
  * touched: a jump goes around what lies between. True when anything was hit.
  */
 export function jumpCrash(state: ArenaState, ctx: SimContext, jumper: Player, from: { x: number; y: number }): boolean {
-  const length = Math.hypot(jumper.x - from.x, jumper.y - from.y);
+  const length = lengthOf(jumper.x - from.x, jumper.y - from.y);
   if (length === 0) return false;
   const ux = (jumper.x - from.x) / length;
   const uy = (jumper.y - from.y) / length;
@@ -301,7 +304,7 @@ export function jumpCrash(state: ArenaState, ctx: SimContext, jumper: Player, fr
   for (const ship of state.players.values()) {
     if (!crashesInto(state, ctx, jumper, ship)) continue;
     const hull = hullOf(ctx, ship.id);
-    if (Math.hypot(ship.x - jumper.x, ship.y - jumper.y) >= reach + hull.radius) continue;
+    if (lengthOf(ship.x - jumper.x, ship.y - jumper.y) >= reach + hull.radius) continue;
     const found: typeof meetings = [];
     let inside = false;
     for (const theirs of [ship, ...hull.modules] as Combatant[]) {
@@ -409,7 +412,7 @@ export function hitRock(
 ) {
   const key = `${ship.id} rock`;
   if (ctx.crashedUntil.has(key)) return;
-  const depth = Math.hypot(clear.x - sunk.x, clear.y - sunk.y);
+  const depth = lengthOf(clear.x - sunk.x, clear.y - sunk.y);
   const speed = -(ship.movedVx * (clear.x - sunk.x) + ship.movedVy * (clear.y - sunk.y)) / depth;
   if (speed < CRASH_MIN_SPEED) return;
   ctx.crashedUntil.set(key, ctx.tickIndex + CRASH_AGAIN_TICKS);
@@ -420,7 +423,7 @@ export function hitRock(
     if (part.hp <= 0) continue;
     const p = isModule(part) ? cellToWorld({ ...sunk, rotation: ship.rotation }, part.gx, part.gy) : sunk;
     for (const r of rocks) {
-      const d = Math.hypot(r.x - p.x, r.y - p.y);
+      const d = lengthOf(r.x - p.x, r.y - p.y);
       const overlap = contactRadiusOf(part) + r.radius - d;
       if (overlap <= deepest) continue;
       deepest = overlap;

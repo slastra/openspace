@@ -1,4 +1,4 @@
-import { shortestAngleDelta } from "@openspace/shared";
+import { shortestAngleDelta, lengthOf } from "@openspace/shared";
 import { type Telemetry, round } from "./telemetry.js";
 
 /** One ship of a pair that is near enough to touch, as of the end of a tick. */
@@ -144,7 +144,7 @@ export class ContactProbe {
       }
       const moved = { x: now.x - s.at.x, y: now.y - s.at.y };
       if (s.skip > 0) s.skip--;
-      else if (s.moved) s.hop = Math.max(s.hop, Math.hypot(moved.x - s.moved.x, moved.y - s.moved.y));
+      else if (s.moved) s.hop = Math.max(s.hop, lengthOf(moved.x - s.moved.x, moved.y - s.moved.y));
       s.moved = moved;
     }
     s.at = { x: now.x, y: now.y, rotation: now.rotation };

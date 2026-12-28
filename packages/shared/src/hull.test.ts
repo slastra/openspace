@@ -132,6 +132,17 @@ describe("hull extents", () => {
 });
 
 describe("resolveHull", () => {
+  it("sees a rock it is only pushed into", () => {
+    // The first shoves it 20u, into the second. They are too near each other to
+    // fit between, so it ends up sharing the squeeze: 37u off the second if unseen.
+    const out = resolveHull({ x: 0, y: 0, rotation: 0 }, [], [
+      { x: -26, y: 0, radius: 30 },
+      { x: 55, y: 10, radius: 30 },
+    ]);
+    expect(Math.hypot(out.x + 26, out.y)).toBeGreaterThan(40);
+    expect(Math.hypot(out.x - 55, out.y - 10)).toBeGreaterThan(40);
+  });
+
   it("pushes an arm out of a rock and leaves a clear hull alone", () => {
     const modules = [cell(1, 0), cell(2, 0)];
     const rock = { x: 100, y: 0, radius: 30 };

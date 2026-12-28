@@ -23,6 +23,7 @@ import {
   isUnit,
   moduleWorth,
   teamOf,
+  lengthOf,
 } from "@openspace/shared";
 import type { BodyRef } from "./physics.js";
 import { type SimContext, damage, hullOf, throwBack } from "./simulation.js";
@@ -102,7 +103,7 @@ export function runCoreBlasts(state: ArenaState, ctx: SimContext, bodyRefs: Map<
     ctx.grids.combatants.forEachOtherTeamInRadius(blast.ownerId, blast.x, blast.y, blast.radius, (c) => {
       const team = teamOf(c);
       if (c.hp <= 0 || isInert(c) || isDerelict(team) || isSpared(state, blast.ownerId, team)) return;
-      const d = Math.hypot(c.x - blast.x, c.y - blast.y);
+      const d = lengthOf(c.x - blast.x, c.y - blast.y);
       if (d > blast.radius) return;
       let worth = worths.get(team);
       if (worth === undefined) worths.set(team, (worth = shipWorth(state, team)));

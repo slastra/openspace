@@ -16,6 +16,7 @@ import {
   modulePower,
   repairCost,
   teamOf,
+  lengthOf,
 } from "@openspace/shared";
 import { canMend, helpBuild, isPaidRepair, isSite } from "./repairs.js";
 import { type SimContext, hullOf } from "./simulation.js";
@@ -35,7 +36,7 @@ function forEachFriendInRadius(
   // One scan each: the grid passes over whole cells of any other team.
   for (const side of [team, ...alliesOf(state, team)]) {
     ctx.grids.combatants.forEachSameTeamInRadius(side, x, y, radius, (c) => {
-      if (c.hp > 0 && teamOf(c) === side && (c.x - x) ** 2 + (c.y - y) ** 2 <= radius * radius) cb(c);
+      if (c.hp > 0 && teamOf(c) === side) cb(c);
     });
   }
 }
@@ -52,9 +53,9 @@ export function runShieldGenerators(state: ArenaState, ctx: SimContext) {
       if (c.maxShield < capacity) c.maxShield = capacity;
       if (c.shield < capacity) c.shield = Math.min(capacity, c.shield + (capacity / SHIELD_FILL_SECONDS) * TICK_DT);
     };
-    if (Math.hypot(s.gx, s.gy) <= SHIELD_REACH) fill(ship);
+    if (lengthOf(s.gx, s.gy) <= SHIELD_REACH) fill(ship);
     for (const m of hullOf(ctx, s.ownerId).modules) {
-      if (m.hp > 0 && m.completesAt <= 0 && Math.hypot(m.gx - s.gx, m.gy - s.gy) <= SHIELD_REACH) fill(m);
+      if (m.hp > 0 && m.completesAt <= 0 && lengthOf(m.gx - s.gx, m.gy - s.gy) <= SHIELD_REACH) fill(m);
     }
   }
 }

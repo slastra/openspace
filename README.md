@@ -246,6 +246,7 @@ the cursor.
 | `pnpm lint` | ESLint over the repo |
 | `pnpm test` | Vitest: shared helpers and server simulation |
 | `pnpm --filter @openspace/server loadtest` | 14 bots that build hulls and buy drones, against a running server |
+| `bun --conditions=source scripts/bench.ts` (in `packages/server`) | The same big battle every time: what each part of a tick costs, and a fingerprint that only changes if the game plays differently |
 | `pnpm build` | Production builds (shared, then server, then client) |
 
 [docs/extending.md](docs/extending.md) covers adding a drone or module kind.

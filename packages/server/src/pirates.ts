@@ -38,6 +38,7 @@ import {
   jumpRange,
   shadowsOn,
   shortestAngleDelta,
+  lengthOf,
 } from "@openspace/shared";
 import { shipWorth } from "./core-blast.js";
 import {
@@ -522,7 +523,7 @@ export class Pirates {
     for (const brain of this.brains.values()) {
       const ship = this.host.state.players.get(brain.id);
       if (!ship || ship.hp <= 0 || brain.post || brain.errand || brain.sated || brain.preyId || brain.raid) continue;
-      const d = Math.hypot(ship.x - wreck.x, ship.y - wreck.y);
+      const d = lengthOf(ship.x - wreck.x, ship.y - wreck.y);
       if (d >= closest) continue;
       closest = d;
       claimant = ship;
@@ -557,7 +558,7 @@ export class Pirates {
     for (const brain of this.brains.values()) {
       const ship = this.host.state.players.get(brain.id);
       if (!ship || ship.hp <= 0 || brain.post || brain.errand || brain.sated || brain.preyId || brain.raid || brain.id === this.claimantId) continue;
-      const d = Math.hypot(ship.x - mark.x, ship.y - mark.y);
+      const d = lengthOf(ship.x - mark.x, ship.y - mark.y);
       if (d >= closest) continue;
       closest = d;
       this.hunterId = brain.id;
@@ -698,11 +699,11 @@ export class Pirates {
 
   /** Room for another ship near `at`, no nearer to the pilot than that is. */
   private beside(at: Point, mark: Player): Point | null {
-    const far = Math.hypot(at.x - mark.x, at.y - mark.y);
+    const far = lengthOf(at.x - mark.x, at.y - mark.y);
     for (let i = 0; i < 12; i++) {
       const angle = this.random() * Math.PI * 2;
       const spot = { x: at.x + Math.cos(angle) * MATE_DISTANCE, y: at.y + Math.sin(angle) * MATE_DISTANCE };
-      if (Math.hypot(spot.x - mark.x, spot.y - mark.y) < far - MATE_DISTANCE / 4) continue;
+      if (lengthOf(spot.x - mark.x, spot.y - mark.y) < far - MATE_DISTANCE / 4) continue;
       if (this.hasRoom(spot, 260, MATE_DISTANCE * 0.8)) return spot;
     }
     return null;
@@ -720,7 +721,7 @@ export class Pirates {
         ? undefined
         : wardens.find((w) => {
             const warden = w.pack === brain.pack ? players.get(w.id) : undefined;
-            return warden && warden.hp > 0 && Math.hypot(warden.x - ship.x, warden.y - ship.y) < WARD_REACH;
+            return warden && warden.hp > 0 && lengthOf(warden.x - ship.x, warden.y - ship.y) < WARD_REACH;
           });
       const ward = by?.id ?? "";
       if (ship.ward !== ward) ship.ward = ward;
@@ -883,10 +884,10 @@ export class Pirates {
     if (Math.min(x, y, WORLD_WIDTH - x, WORLD_HEIGHT - y) < EDGE_MARGIN) return false;
     let clear = true;
     this.host.rocksNear(x, y, fromRocks + ASTEROID_MAX_RADIUS, (a) => {
-      if (Math.hypot(a.x - x, a.y - y) < a.radius + fromRocks) clear = false;
+      if (lengthOf(a.x - x, a.y - y) < a.radius + fromRocks) clear = false;
     });
     for (const p of this.host.state.players.values()) {
-      if (Math.hypot(p.x - x, p.y - y) < (isPirate(p.id) ? fromPirates : SPAWN_DISTANCE[0] - 200)) clear = false;
+      if (lengthOf(p.x - x, p.y - y) < (isPirate(p.id) ? fromPirates : SPAWN_DISTANCE[0] - 200)) clear = false;
     }
     return clear;
   }
@@ -925,7 +926,7 @@ export class Pirates {
     const near = nearest(ship, pilots);
     if (!mark || mark.hp <= 0) errand.leaving = true;
     else if (!errand.leaving) {
-      const d = Math.hypot(ship.x - mark.x, ship.y - mark.y);
+      const d = lengthOf(ship.x - mark.x, ship.y - mark.y);
       const hull = this.host.hullOf(mark.id);
       if (d < hull.radius + SCOUT_SIGHT) {
         errand.seen += RETHINK_TICKS * TICK_DT;
@@ -968,7 +969,7 @@ export class Pirates {
       if (!p || (p.hp <= 0 && id !== brain.preyId)) continue;
       foes.push(p);
     }
-    const d = (p: Player) => Math.hypot(p.x - ship.x, p.y - ship.y);
+    const d = (p: Player) => lengthOf(p.x - ship.x, p.y - ship.y);
     return foes.sort((a, b) => d(a) - d(b));
   }
 
@@ -1004,7 +1005,7 @@ export class Pirates {
       .sort(
         (a, b) =>
           rank(a.kind) - rank(b.kind) ||
-          Math.hypot(a.x - ship.x, a.y - ship.y) - Math.hypot(b.x - ship.x, b.y - ship.y),
+          lengthOf(a.x - ship.x, a.y - ship.y) - lengthOf(b.x - ship.x, b.y - ship.y),
       )[0];
     ship.focusTargetId = pick?.id ?? prey.id;
     brain.aimUntil = now + AIM_SECONDS * 1000;
@@ -1013,7 +1014,7 @@ export class Pirates {
   /** Whether it is close enough to the derelict to work on it. */
   private isAt(wreck: Player, ship: Player): boolean {
     const reach = this.host.hullOf(wreck.id).radius + this.host.hullOf(ship.id).radius;
-    return Math.hypot(ship.x - wreck.x, ship.y - wreck.y) < reach + SALVAGE_RANGE;
+    return lengthOf(ship.x - wreck.x, ship.y - wreck.y) < reach + SALVAGE_RANGE;
   }
 
   /** Any pirate but the boss: about its own business, or after whoever hurt it. */
@@ -1041,9 +1042,9 @@ export class Pirates {
     if (!raided || raided.hp <= 0) brain.raid = "";
     const mark = brain.raid ? raided! : brain.id === this.hunterId ? this.host.wanted() : null;
     // Again and again, or its grudge would cool.
-    if (mark && Math.hypot(mark.x - ship.x, mark.y - ship.y) < HUNT_SIGHT) this.host.provoke(brain.id, mark.id);
+    if (mark && lengthOf(mark.x - ship.x, mark.y - ship.y) < HUNT_SIGHT) this.host.provoke(brain.id, mark.id);
     // It stays with the one it is after while they are in reach.
-    const inReach = (p: Player) => p.hp > 0 && Math.hypot(p.x - ship.x, p.y - ship.y) < LOSE_RANGE;
+    const inReach = (p: Player) => p.hp > 0 && lengthOf(p.x - ship.x, p.y - ship.y) < LOSE_RANGE;
     const next = held && foes.includes(held) && inReach(held) ? held : foes.find(inReach);
     if (next && next.id !== brain.preyId) {
       // All go round the same way, or they would keep meeting head on.
@@ -1065,7 +1066,7 @@ export class Pirates {
       return;
     }
     // At peace: drift between spots near whoever is around.
-    if (Math.hypot(brain.goal.x - ship.x, brain.goal.y - ship.y) < 200) {
+    if (lengthOf(brain.goal.x - ship.x, brain.goal.y - ship.y) < 200) {
       const around = nearest(ship, pilots).ship ?? ship;
       const angle = this.random() * Math.PI * 2;
       const d = 1300 + this.random() * 900;
@@ -1079,13 +1080,13 @@ export class Pirates {
   /** The boss's mind: hold the post, and see off whoever attacks it. */
   private guard(brain: Brain, ship: Player, foes: Player[], post: { x: number; y: number }) {
     const before = brain.preyId;
-    const near = foes.filter((p) => p.hp > 0 && Math.hypot(p.x - post.x, p.y - post.y) <= BOSS_POST_RANGE);
+    const near = foes.filter((p) => p.hp > 0 && lengthOf(p.x - post.x, p.y - post.y) <= BOSS_POST_RANGE);
     const prey = near[0];
     if (brain.calls) this.callForHelp(brain, ship, near);
     brain.preyId = prey?.id ?? "";
     if (!prey && before) brain.goal = { ...post };
     if (prey && brain.blows.length > 0) this.strikeWhenDue(brain, ship, prey);
-    if (!brain.preyId && Math.hypot(brain.goal.x - ship.x, brain.goal.y - ship.y) < 200) {
+    if (!brain.preyId && lengthOf(brain.goal.x - ship.x, brain.goal.y - ship.y) < 200) {
       const angle = this.random() * Math.PI * 2;
       brain.goal = { x: post.x + Math.cos(angle) * 500, y: post.y + Math.sin(angle) * 500 };
     }
@@ -1099,7 +1100,7 @@ export class Pirates {
     const { players } = this.host.state;
     const heard = [...this.brains.values()].filter((b) => {
       const other = players.get(b.id);
-      return b !== brain && !b.sated && !b.errand && !!other && other.hp > 0 && Math.hypot(other.x - ship.x, other.y - ship.y) <= CALL_RANGE;
+      return b !== brain && !b.sated && !b.errand && !!other && other.hp > 0 && lengthOf(other.x - ship.x, other.y - ship.y) <= CALL_RANGE;
     });
     if (heard.length === 0) return;
     for (const foe of foes) {
@@ -1121,13 +1122,13 @@ export class Pirates {
       brain.blowsStruck = 0;
       brain.specialAt = Math.min(brain.specialAt, now + 1000);
       for (const p of this.pilots()) {
-        if (Math.hypot(p.x - ship.x, p.y - ship.y) <= CALL_RANGE) this.host.tell(p.id, { kind: "fury", name: ship.name, color: ship.color });
+        if (lengthOf(p.x - ship.x, p.y - ship.y) <= CALL_RANGE) this.host.tell(p.id, { kind: "fury", name: ship.name, color: ship.color });
       }
     }
     const wait = Math.max(least, first - 0.25 * Math.max(0, level - NAMED_EVERY)) * (brain.furious ? FURY_WAIT : 1) * 1000;
     // Not the moment the fight begins.
     if (brain.specialAt === 0) brain.specialAt = now + wait / 2;
-    if (now < brain.specialAt || Math.hypot(prey.x - ship.x, prey.y - ship.y) > SPECIAL_RANGE) return;
+    if (now < brain.specialAt || lengthOf(prey.x - ship.x, prey.y - ship.y) > SPECIAL_RANGE) return;
     brain.specialAt = now + wait;
     const blows = brain.furious ? brain.fury : brain.blows;
     const blow = blows[brain.blowsStruck++ % blows.length]!;
@@ -1185,7 +1186,7 @@ export class Pirates {
 
   private intercept(ship: Player, prey: Player): Point {
     const speed = PLAYER_SPEED * hullDragFactor(this.host.hullOf(ship.id).weight);
-    const seconds = Math.min(INTERCEPT_SECONDS, Math.hypot(prey.x - ship.x, prey.y - ship.y) / speed);
+    const seconds = Math.min(INTERCEPT_SECONDS, lengthOf(prey.x - ship.x, prey.y - ship.y) / speed);
     return { x: prey.x + prey.movedVx * seconds, y: prey.y + prey.movedVy * seconds };
   }
 
@@ -1196,7 +1197,7 @@ export class Pirates {
     const target = state.players.get(brain.preyId);
     // To ram a moving ship, fly at where it is going.
     const prey = target && brain.desperate ? this.intercept(ship, target) : target;
-    if (!target || Math.hypot(ship.x - brain.anchor.x, ship.y - brain.anchor.y) > STUCK_DISTANCE) {
+    if (!target || lengthOf(ship.x - brain.anchor.x, ship.y - brain.anchor.y) > STUCK_DISTANCE) {
       brain.anchor = { x: ship.x, y: ship.y };
       brain.anchoredAt = now;
     } else if (now - brain.anchoredAt > STUCK_SECONDS * 1000) {
@@ -1209,7 +1210,7 @@ export class Pirates {
     if (prey && target) {
       const dx = prey.x - ship.x;
       const dy = prey.y - ship.y;
-      const d = Math.hypot(dx, dy) || 1;
+      const d = lengthOf(dx, dy) || 1;
       const { tactic, range } = brain.style;
       // Along the line to the prey: 1 closes in, -1 backs off.
       let pull = 1;
@@ -1220,7 +1221,7 @@ export class Pirates {
       }
       if (brain.desperate && now >= brain.runUpUntil) {
         // A crash sends it off on a run-up, so one that stays this near had none.
-        const apart = Math.hypot(target.x - ship.x, target.y - ship.y);
+        const apart = lengthOf(target.x - ship.x, target.y - ship.y);
         const near = apart < this.host.hullOf(ship.id).radius + this.host.hullOf(target.id).radius + LEANING_GAP;
         brain.leaning = near ? brain.leaning + 1 : 0;
         if (brain.leaning > LEANING_TICKS) brain.runUpUntil = now + RUN_UP_SECONDS * 1000;
@@ -1272,12 +1273,12 @@ export class Pirates {
     let throttle = prey || brain.errand || brain.sated || brain.raid || brain.id === this.hunterId ? 1 : CRUISE;
     if (brain.errand?.leaving) throttle = SCOUT_LEAVES_AT;
     if (now < brain.steadyUntil) throttle = 0;
-    else if (ward) throttle = clamp(Math.hypot(vx, vy) / 200, 0, 1);
+    else if (ward) throttle = clamp(lengthOf(vx, vy) / 200, 0, 1);
     const wreck = brain.id === this.claimantId && !prey ? this.host.derelict() : null;
     if (wreck) throttle = this.isAt(wreck, ship) ? CLAIMANT_THROTTLE : 1;
-    if (running) throttle = clamp((Math.hypot(prey.x - ship.x, prey.y - ship.y) - RUN_FIRE_AT) / 160, RUN_CREEP, 1);
+    if (running) throttle = clamp((lengthOf(prey.x - ship.x, prey.y - ship.y) - RUN_FIRE_AT) / 160, RUN_CREEP, 1);
     if (prey && !wedged && !brain.desperate && brain.style.tactic === "ram" && now >= brain.fleeUntil) {
-      const d = Math.hypot(prey.x - ship.x, prey.y - ship.y);
+      const d = lengthOf(prey.x - ship.x, prey.y - ship.y);
       const near = clamp((d - brain.style.range) / 200, 0, 1);
       throttle = Math.max(0.12, near + (1 - near) * 0.6 * Math.cos(turnBetween(want, heading)) * clamp(d / brain.style.range - 0.6, 0, 1));
     }
@@ -1320,7 +1321,7 @@ export class Pirates {
   private gunsBlind(brain: Brain, ship: Player, prey: Point): boolean {
     const turrets = this.host.hullOf(brain.id).modules.filter((m) => m.kind === "turret" && m.hp > 0);
     const reach = MODULE_KIND_META.turret!.abilityRange! * 0.9;
-    return turrets.length > 0 && Math.hypot(prey.x - ship.x, prey.y - ship.y) < reach && turrets.every((m) => !m.targetId);
+    return turrets.length > 0 && lengthOf(prey.x - ship.x, prey.y - ship.y) < reach && turrets.every((m) => !m.targetId);
   }
 
   /**
@@ -1334,12 +1335,12 @@ export class Pirates {
   private steer(brain: Brain, ship: Player, want: number, prey: Point | undefined, view: readonly number[] | null): number {
     const reach = this.host.hullOf(brain.id).radius;
     // What lies behind the prey isn't in the way.
-    const look = prey ? Math.min(LOOK_AHEAD, Math.hypot(prey.x - ship.x, prey.y - ship.y)) : LOOK_AHEAD;
+    const look = prey ? Math.min(LOOK_AHEAD, lengthOf(prey.x - ship.x, prey.y - ship.y)) : LOOK_AHEAD;
     const obstacles: { dx: number; dy: number; clear: number; weight: number }[] = [];
     const consider = (o: { x: number; y: number }, clear: number, weight: number) => {
       const dx = o.x - ship.x;
       const dy = o.y - ship.y;
-      if (Math.hypot(dx, dy) < look + clear) obstacles.push({ dx, dy, clear, weight });
+      if (lengthOf(dx, dy) < look + clear) obstacles.push({ dx, dy, clear, weight });
     };
     this.host.rocksNear(ship.x, ship.y, look + reach + ROCK_SPACING + ASTEROID_MAX_RADIUS, (a) => {
       if (!a.salvage) consider(a, asteroidRadius(a.radius, a.hp, a.maxHp) + reach + ROCK_SPACING, 3);
@@ -1358,7 +1359,7 @@ export class Pirates {
     const wreck = this.host.derelict();
     if (wreck) consider(wreck, reach + this.host.hullOf(wreck.id).radius + ROCK_SPACING, 3);
 
-    const toPrey = prey && view && Math.hypot(prey.x - ship.x, prey.y - ship.y) < BROADSIDE_WITHIN ? Math.atan2(prey.y - ship.y, prey.x - ship.x) : null;
+    const toPrey = prey && view && lengthOf(prey.x - ship.x, prey.y - ship.y) < BROADSIDE_WITHIN ? Math.atan2(prey.y - ship.y, prey.x - ship.x) : null;
     const rate = (angle: number): number => {
       const cos = Math.cos(angle);
       const sin = Math.sin(angle);
@@ -1410,7 +1411,7 @@ export class Pirates {
     if (brain.jumpTicks === 0) {
       if (!prey || brain.post || brain.budget < JUMPER_BUDGET || seq < ship.jumpReadySeq) return null;
       if ((this.tick + brain.phase) % RETHINK_TICKS !== 0) return null;
-      const distance = Math.hypot(prey.x - ship.x, prey.y - ship.y);
+      const distance = lengthOf(prey.x - ship.x, prey.y - ship.y);
       const range = this.jumpWish(brain, ship, distance, now);
       if (range === 0 || this.random() > (brain.style.leap?.chance ?? JUMP_CHANCE)) return null;
       brain.jumpAway = range < 0;
@@ -1427,7 +1428,7 @@ export class Pirates {
     // planned may by now carry it too far: let go as soon as it has enough.
     const charged = brain.jumpCharged++;
     if (!brain.jumpAway && charged >= JUMP_MIN_CHARGE_TICKS) {
-      const left = Math.hypot(prey.x - ship.x, prey.y - ship.y) - brain.jumpShortBy;
+      const left = lengthOf(prey.x - ship.x, prey.y - ship.y) - brain.jumpShortBy;
       if (left < JUMP_RANGE_MIN / 2) {
         brain.jumpTicks = 0; // near enough to fly the rest
         return null;
@@ -1488,7 +1489,7 @@ function nearest(from: Player, ships: Player[]): { ship: Player | null; distance
   let ship: Player | null = null;
   let distance = Infinity;
   for (const p of ships) {
-    const d = Math.hypot(p.x - from.x, p.y - from.y);
+    const d = lengthOf(p.x - from.x, p.y - from.y);
     if (d < distance) {
       distance = d;
       ship = p;

@@ -14,6 +14,7 @@ import {
   contactRadiusOf,
   isInert,
   teamOf,
+  lengthOf,
 } from "@openspace/shared";
 import { stopShot } from "./bubbles.js";
 import { mayAttack } from "./grudges.js";
@@ -39,7 +40,7 @@ export function spawnProjectile(
   if (state.projectiles.size >= MAX_PROJECTILES_PER_ROOM) return;
   const dx = tx - unit.x;
   const dy = ty - unit.y;
-  const dist = Math.hypot(dx, dy) || 1;
+  const dist = lengthOf(dx, dy) || 1;
   const inv = 1 / dist;
   const p = new Projectile();
   p.id = ctx.allocProjectileId();

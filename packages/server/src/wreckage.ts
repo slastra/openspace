@@ -15,6 +15,7 @@ import {
   UNIT_KIND_META,
   type Player,
   type Module,
+  lengthOf,
 } from "@openspace/shared";
 import { BodyRef, PhysicsWorld, removeBody, setColliderOwnerBit } from "./physics.js";
 import {
@@ -196,7 +197,7 @@ export function nearestPart(state: ArenaState, ctx: SimContext, shipId: string, 
   let bestDistance = Infinity;
   for (const m of hullOf(ctx, shipId).modules) {
     if (m.hp <= 0 || !state.modules.has(m.id)) continue;
-    const d = Math.hypot(m.x - to.x, m.y - to.y);
+    const d = lengthOf(m.x - to.x, m.y - to.y);
     if (d >= bestDistance) continue;
     bestDistance = d;
     best = m.id;

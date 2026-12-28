@@ -68,6 +68,7 @@ import {
   Combatant,
   applyDamage,
   clamp,
+  distanceToLine,
   isInert,
   isPlayer,
   GameEvent,
@@ -87,6 +88,7 @@ import {
   type Module,
   type Unit,
   type UnitKindMeta,
+  lengthOf,
 } from "@openspace/shared";
 import {
   WALL_ENTITY_ID,
@@ -514,7 +516,7 @@ function runJump(
   setBodyPosition(ref.body, at.x, at.y);
   for (const m of hull.modules) positionModule(m, player);
   const hit = jumpCrash(state, ctx, player, from);
-  ctx.probe?.jumped(player.id, Math.hypot(at.x - from.x, at.y - from.y), hit);
+  ctx.probe?.jumped(player.id, lengthOf(at.x - from.x, at.y - from.y), hit);
   shockwave(state, player, hull.radius + JUMP_SHOCK_REACH, bodyRefs);
   return true;
 }
@@ -539,7 +541,7 @@ function landingObstacles(state: ArenaState, jumper: Player, ctx: SimContext): C
 function shockwave(state: ArenaState, ship: Player, reach: number, bodyRefs: Map<string, BodyRef>) {
   for (const u of state.units.values()) {
     if (isSpared(state, u.ownerId, ship.id) || u.hp <= 0 || isInert(u)) continue;
-    const d = Math.hypot(u.x - ship.x, u.y - ship.y);
+    const d = lengthOf(u.x - ship.x, u.y - ship.y);
     if (d < reach) throwBack(state, u, ship, d / reach, bodyRefs);
   }
 }
@@ -690,7 +692,7 @@ function limitAcceleration(
 ): { vx: number; vy: number } {
   const dx = wantVx - curVx;
   const dy = wantVy - curVy;
-  const mag = Math.hypot(dx, dy);
+  const mag = lengthOf(dx, dy);
   if (mag <= MAX_VELOCITY_CHANGE_PER_TICK) return { vx: wantVx, vy: wantVy };
   const scale = MAX_VELOCITY_CHANGE_PER_TICK / mag;
   return { vx: curVx + dx * scale, vy: curVy + dy * scale };
@@ -761,7 +763,7 @@ function readBackUnits(state: ArenaState, bodyRefs: Map<string, BodyRef>) {
     if (aimX === null || (aimX === 0 && aimY === 0)) {
       const vel = bodyVelocity(ref.body);
       // Not for a slow drift, which goes one way and then the other.
-      if (Math.hypot(vel.x, vel.y) > FACE_COURSE_SPEED) {
+      if (lengthOf(vel.x, vel.y) > FACE_COURSE_SPEED) {
         aimX = vel.x;
         aimY = vel.y;
       }
@@ -835,7 +837,7 @@ function resolveCollisions(
       const ref = bodyRefs.get(victim.id);
       if (!ref) return;
       const v = bodyVelocity(ref.body);
-      const speed = Math.hypot(v.x, v.y);
+      const speed = lengthOf(v.x, v.y);
       applyDamage(victim, impactDamage(speed));
       return;
     }
@@ -857,7 +859,7 @@ function resolveCollisions(
     if (!refA || !refB) return;
     const va = bodyVelocity(refA.body);
     const vb = bodyVelocity(refB.body);
-    const relSpeed = Math.hypot(va.x - vb.x, va.y - vb.y);
+    const relSpeed = lengthOf(va.x - vb.x, va.y - vb.y);
     const dmg = impactDamage(relSpeed);
     damage(a, dmg, teamOf(b), ctx, state);
     damage(b, dmg, teamOf(a), ctx, state);
@@ -1025,7 +1027,7 @@ export function leadPoint(
 ): { x: number; y: number } {
   const ship = isUnit(target) ? undefined : state.players.get(teamOf(target));
   if (!ship) return target;
-  const flight = Math.hypot(target.x - from.x, target.y - from.y) / speed;
+  const flight = lengthOf(target.x - from.x, target.y - from.y) / speed;
   return { x: target.x + ship.movedVx * flight, y: target.y + ship.movedVy * flight };
 }
 
@@ -1033,7 +1035,10 @@ export function leadPoint(
 function ownShipInTheWay(unit: Unit, target: { x: number; y: number }, state: ArenaState, ctx: SimContext): boolean {
   const ship = state.players.get(unit.ownerId);
   if (!ship || ship.hp <= 0) return false;
-  return firstCellHit(ship, hullOf(ctx, ship.id).modules.filter((m) => m.hp > 0), unit, target) !== null;
+  const hull = hullOf(ctx, ship.id);
+  // Most shots go nowhere near it.
+  if (distanceToLine(ship, unit, target) > hull.radius + MODULE_CELL) return false;
+  return firstCellHit(ship, hull.modules.filter((m) => m.hp > 0), unit, target) !== null;
 }
 
 /** Hitscan kinds with `rotationRateRadPerSec` only fire when their facing is
@@ -1289,11 +1294,11 @@ export function openSpawnPoint(state: ArenaState, id = ""): { x: number; y: numb
     const y = around.y + (Math.random() * 2 - 1) * SPAWN_AREA_HALF_EXTENT;
     let gap = SPAWN_AREA_HALF_EXTENT * 4;
     for (const p of state.players.values()) {
-      if (p.hp > 0) gap = Math.min(gap, Math.hypot(p.x - x, p.y - y) - MAX_HULL_RADIUS);
+      if (p.hp > 0) gap = Math.min(gap, lengthOf(p.x - x, p.y - y) - MAX_HULL_RADIUS);
     }
     for (const a of state.asteroids.values()) {
       // Any spot clear of rocks beats any spot inside one.
-      if (Math.hypot(a.x - x, a.y - y) < a.radius + ASTEROID_MIN_SPACING) gap -= WORLD_WIDTH;
+      if (lengthOf(a.x - x, a.y - y) < a.radius + ASTEROID_MIN_SPACING) gap -= WORLD_WIDTH;
     }
     if (gap > bestGap) {
       bestGap = gap;
@@ -1337,7 +1342,7 @@ export function useCore(state: ArenaState, ctx: SimContext, id: string): boolean
 function blowSubCore(core: Module, attackerId: string | undefined, state: ArenaState, ctx: SimContext) {
   for (const m of hullOf(ctx, core.ownerId).modules) {
     if (m === core || m.hp <= 0) continue;
-    if (Math.hypot(m.gx - core.gx, m.gy - core.gy) > SUB_CORE_BLAST_REACH) continue;
+    if (lengthOf(m.gx - core.gx, m.gy - core.gy) > SUB_CORE_BLAST_REACH) continue;
     damage(m, SUB_CORE_BLAST_DAMAGE, attackerId, ctx, state, false);
   }
 }
@@ -1355,7 +1360,7 @@ export function pay(ctx: SimContext, pilot: Player, minerals: number) {
 export function shareBounty(state: ArenaState, attacker: Player, at: { x: number; y: number }, reward: number): [Player, number][] {
   const near = alliesOf(state, attacker.id)
     .map((id) => state.players.get(id)!)
-    .filter((p) => p.hp > 0 && Math.hypot(p.x - at.x, p.y - at.y) <= AOI_RADIUS_U);
+    .filter((p) => p.hp > 0 && lengthOf(p.x - at.x, p.y - at.y) <= AOI_RADIUS_U);
   const each = Math.floor(reward / (near.length + 1));
   const shares: [Player, number][] = [[attacker, reward - each * near.length], ...near.map((p): [Player, number] => [p, each])];
   return shares.filter(([, share]) => share > 0);

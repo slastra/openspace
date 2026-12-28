@@ -13,7 +13,7 @@ import {
   WORLD_WIDTH,
 } from "./constants.js";
 import { type Kick, kickedVelocity } from "./crash.js";
-import { clamp, shortestAngleDelta } from "./math.js";
+import { clamp, lengthOf, shortestAngleDelta } from "./math.js";
 import type { PlayerInput } from "./types.js";
 
 /** Speed factor the ship takes from its hull's weight:
@@ -66,7 +66,7 @@ export function playerDesiredVelocity(
 ): { vx: number; vy: number; speed: number } {
   const dx = targetX - px;
   const dy = targetY - py;
-  const dist = Math.hypot(dx, dy);
+  const dist = lengthOf(dx, dy);
   if (dist <= PLAYER_INPUT_DEADZONE) return { vx: 0, vy: 0, speed: 0 };
   const range = PLAYER_FULL_SPEED_DIST - PLAYER_INPUT_DEADZONE;
   const scale = range > 0 ? Math.min(1, (dist - PLAYER_INPUT_DEADZONE) / range) : 1;

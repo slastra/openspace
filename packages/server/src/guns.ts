@@ -24,6 +24,7 @@ import {
   shadowsOn,
   shortestAngleDelta,
   teamOf,
+  lengthOf,
 } from "@openspace/shared";
 import { mayAttack } from "./grudges.js";
 import { spawnProjectile } from "./projectiles.js";
@@ -119,7 +120,7 @@ export function runModuleAbilities(state: ArenaState, ctx: SimContext) {
       target = gridNearestEnemy(state, ctx.grids.combatants, s.ownerId, s.x, s.y, range, (c) => !isDerelict(teamOf(c)) && inView(c));
     }
     if (!target && ordered && !isSpared(state, teamOf(ordered), s.ownerId)) {
-      const near = ordered.hp > 0 && !isInert(ordered) && Math.hypot(ordered.x - s.x, ordered.y - s.y) <= range;
+      const near = ordered.hp > 0 && !isInert(ordered) && lengthOf(ordered.x - s.x, ordered.y - s.y) <= range;
       if (near && inView(ordered)) target = ordered;
       else {
         const team = teamOf(ordered);
@@ -133,7 +134,7 @@ export function runModuleAbilities(state: ArenaState, ctx: SimContext) {
         held.hp > 0 &&
         !isInert(held) &&
         mayAttack(state, s.ownerId, teamOf(held)) &&
-        Math.hypot(held.x - s.x, held.y - s.y) <= range * 1.1 &&
+        lengthOf(held.x - s.x, held.y - s.y) <= range * 1.1 &&
         inView(held)
       ) {
         target = held;
@@ -180,7 +181,7 @@ function runSaw(state: ArenaState, ctx: SimContext, saw: Module, reach: number, 
     // held against it needs no order: putting it there is the order.
     const team = teamOf(c);
     if (c.hp <= 0 || isInert(c) || !(mayAttack(state, saw.ownerId, team) || isDerelict(team))) return;
-    const d = Math.hypot(c.x - x, c.y - y);
+    const d = lengthOf(c.x - x, c.y - y);
     if (d >= reach + contactRadiusOf(c)) return;
     if (isUnit(c)) {
       damage(c, amount, saw.ownerId, ctx, state, true, true);
@@ -203,7 +204,7 @@ function runSaw(state: ArenaState, ctx: SimContext, saw: Module, reach: number, 
 function burst(at: Unit, radius: number, amount: number, attackerId: string, state: ArenaState, ctx: SimContext) {
   ctx.grids.combatants.forEachOtherTeamInRadius(attackerId, at.x, at.y, radius, (c) => {
     if (c === at || !isUnit(c) || c.hp <= 0 || isInert(c) || !mayAttack(state, attackerId, c.ownerId)) return;
-    if (Math.hypot(c.x - at.x, c.y - at.y) <= radius) damage(c, amount, attackerId, ctx, state);
+    if (lengthOf(c.x - at.x, c.y - at.y) <= radius) damage(c, amount, attackerId, ctx, state);
   });
 }
 
@@ -226,7 +227,7 @@ function targetAhead(
   const orderedTeam = ordered ? teamOf(ordered) : "";
   ctx.grids.combatants.forEachOtherTeamInRadius(gun.ownerId, gun.x, gun.y, range, (c) => {
     if (c.hp <= 0 || isInert(c) || !mayAttack(state, gun.ownerId, teamOf(c))) return;
-    const d = Math.hypot(c.x - gun.x, c.y - gun.y);
+    const d = lengthOf(c.x - gun.x, c.y - gun.y);
     if (d > range) return;
     // Lead a moving ship: shells take most of a second to cross the range.
     const team = isPlayer(c) || isModule(c) ? state.players.get(teamOf(c)) : undefined;

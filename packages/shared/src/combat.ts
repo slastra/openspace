@@ -1,3 +1,4 @@
+import { lengthOf } from "./math.js";
 import { MODULE_RADIUS, PLAYER_CONTACT_RADIUS, isPirate } from "./constants.js";
 import { isDerelict } from "./derelict.js";
 import { UNIT_KIND_META } from "./kinds.js";
@@ -148,7 +149,7 @@ export function nearestAsteroid(
   let bestDist = radius;
   for (const a of state.asteroids.values()) {
     if (a.hp <= 0) continue;
-    const d = Math.hypot(a.x - x, a.y - y);
+    const d = lengthOf(a.x - x, a.y - y);
     if (d < bestDist) {
       bestDist = d;
       best = a;
@@ -178,7 +179,7 @@ export function nearestFriendlyDamaged(
     if (teamOf(c) !== team) continue;
     if (c.id === selfId) continue;
     if (isInert(c)) continue;
-    const d = Math.hypot(c.x - x, c.y - y);
+    const d = lengthOf(c.x - x, c.y - y);
     if (d < bestDist) {
       bestDist = d;
       best = c;
@@ -203,7 +204,7 @@ export function nearestEnemy(
   for (const c of allCombatants(state)) {
     if (c.hp <= 0 || teamOf(c) === team) continue;
     if (isInert(c)) continue;
-    const d = Math.hypot(c.x - x, c.y - y);
+    const d = lengthOf(c.x - x, c.y - y);
     if (d < bestDist) {
       bestDist = d;
       best = c;

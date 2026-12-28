@@ -16,7 +16,7 @@ import {
   WORLD_WIDTH,
 } from "./constants.js";
 import { type CircleObstacle, type HullCell, type HullPose, hullRadius, hullFitter } from "./hull.js";
-import { clamp, clamp01, lerp } from "./math.js";
+import { clamp, clamp01, lengthOf, lerp } from "./math.js";
 import type { PlayerInput } from "./types.js";
 
 /**
@@ -79,19 +79,19 @@ export function jumpLanding(
 ): { x: number; y: number } | null {
   const tx = targetX - pose.x;
   const ty = targetY - pose.y;
-  const toTarget = Math.hypot(tx, ty);
+  const toTarget = lengthOf(tx, ty);
   if (toTarget <= PLAYER_INPUT_DEADZONE) return null;
   const margin = hullRadius(hull) + JUMP_EDGE_MARGIN;
   const dx = clamp(pose.x + (tx / toTarget) * range, margin, WORLD_WIDTH - margin) - pose.x;
   const dy = clamp(pose.y + (ty / toTarget) * range, margin, WORLD_HEIGHT - margin) - pose.y;
-  const length = Math.hypot(dx, dy);
+  const length = lengthOf(dx, dy);
   const ux = dx / length;
   const uy = dy / length;
   // Only what lies along the way can be under a landing spot.
   const near: CircleObstacle[] = [];
   for (const o of obstacles) {
     const along = clamp((o.x - pose.x) * ux + (o.y - pose.y) * uy, 0, length);
-    if (Math.hypot(o.x - pose.x - ux * along, o.y - pose.y - uy * along) < margin + o.radius) near.push(o);
+    if (lengthOf(o.x - pose.x - ux * along, o.y - pose.y - uy * along) < margin + o.radius) near.push(o);
   }
   const fits = hullFitter(hull, pose.rotation, near);
   for (let d = length; d >= LANDING_MIN; d -= LANDING_STEP) {

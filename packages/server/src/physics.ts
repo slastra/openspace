@@ -59,9 +59,23 @@ export function createPhysicsWorld(): PhysicsWorld {
   // ~10u across, so 10 puts the tolerances at our scale and lifts the cap
   // to 4000 u/s (at 1, rammers clamp at 400).
   world.lengthUnit = PHYSICS_LENGTH_UNIT;
+  skipSoftBodyUpkeep(world);
   // event queue with auto-update of contact pairs
   const eventQueue = new RAPIER.EventQueue(true);
   return { world, eventQueue, handleMap: new Map() };
+}
+
+/**
+ * Since 0.21 Rapier's JS side checks every body and collider there is against
+ * the WASM side after each step, and every collider again for each body
+ * removed, in case a soft body has added or torn some. There are no soft bodies
+ * here, but thousands of rocks: that was a quarter of a step, and a whole
+ * swarm shot down at once stopped the game. What `createRigidBody`,
+ * `removeRigidBody` and their like add and remove is kept track of without it.
+ */
+function skipSoftBodyUpkeep(world: RAPIER.World) {
+  world.mapNewSoftBodies = () => {};
+  world.colliders.unmapRemovedColliders = () => {};
 }
 
 const WALL_THICKNESS = 40;

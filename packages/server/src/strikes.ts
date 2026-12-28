@@ -62,7 +62,7 @@ export function runStrikes(state: ArenaState, ctx: SimContext) {
     else {
       // Beads along the beam, close enough together to leave no gap.
       const step = 200;
-      for (let d = 0; d <= s.length; d += step) {
+      for (let d = 0; d <= s.length + step / 2; d += step) {
         ctx.grids.combatants.forEachOtherTeamInRadius(s.ownerId, from.x + cos * d, from.y + sin * d, step / 2 + s.radius, consider);
       }
     }
