@@ -125,7 +125,7 @@ const FIGHTER: KindBehavior = { acquireTarget: defaultAcquireTarget };
  * tethers a heal beam onto it from beside it (fronts.ts). With nothing hurt it
  * helps at building sites, and then at what its allies need.
  *
- * The HP is restored per tick by `runRepairs` in simulation.ts.
+ * The HP is restored per tick by `runRepairs` (upkeep.ts).
  */
 const REPAIR_BEHAVIOR: KindBehavior = {
   acquireTarget(unit, state, meta, grids) {

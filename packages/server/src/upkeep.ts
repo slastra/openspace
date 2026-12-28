@@ -19,7 +19,7 @@ import {
   lengthOf,
 } from "@openspace/shared";
 import { canMend, helpBuild, isPaidRepair, isSite } from "./repairs.js";
-import { type SimContext, hullOf } from "./simulation.js";
+import { hullOf, type SimContext } from "./context.js";
 
 /** What keeps a ship whole: shield generators, medbays and repair drones. */
 

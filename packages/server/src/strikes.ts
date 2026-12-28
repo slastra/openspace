@@ -1,6 +1,7 @@
 import { type ArenaState, type Combatant, isInert, isPlayer, teamOf } from "@openspace/shared";
 import { mayAttack } from "./grudges.js";
-import { type SimContext, damage } from "./simulation.js";
+import type { SimContext } from "./context.js";
+import { damage } from "./damage.js";
 
 /**
  * What a named boss does that nobody else can: a blow that is shown before it

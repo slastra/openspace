@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { type GameEvent, STARTING_CREDITS, type WantedEvent } from "@openspace/shared";
 import { BOUNTY_MAX, BOUNTY_PER_MINUTE, BOUNTY_REPORT_TICKS, BOUNTY_START, Bounty } from "./bounty.js";
-import { pay, setModuleLevel } from "./simulation.js";
+import { setModuleLevel } from "./building.js";
+import { pay } from "./deaths.js";
 import { createTestWorld } from "./testWorld.js";
 
 /** Pilots with ships of about these sizes, in level 3 cannons (worth over 100 each). */

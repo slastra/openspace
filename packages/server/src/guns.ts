@@ -28,7 +28,9 @@ import {
 } from "@openspace/shared";
 import { mayAttack } from "./grudges.js";
 import { spawnProjectile } from "./projectiles.js";
-import { type Hull, type SimContext, damage, hullOf, leadPoint, lineOfFire } from "./simulation.js";
+import { leadPoint, lineOfFire } from "./aim.js";
+import { type Hull, hullOf, type SimContext } from "./context.js";
+import { damage } from "./damage.js";
 import { gridNearestEnemy } from "./spatial.js";
 /**
  * A ship's own weapons: turrets, cannons and saws. Each fires when its

@@ -11,7 +11,8 @@ import {
   severedModules,
 } from "@openspace/shared";
 import { DERELICT_RADIUS, Derelict } from "./derelict.js";
-import { hullOf, removeModule } from "./simulation.js";
+import { removeModule } from "./building.js";
+import { hullOf } from "./context.js";
 import { createTestWorld } from "./testWorld.js";
 import { dropWreckage } from "./wreckage.js";
 

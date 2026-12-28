@@ -26,7 +26,9 @@ import {
   lengthOf,
 } from "@openspace/shared";
 import type { BodyRef } from "./physics.js";
-import { type SimContext, damage, hullOf, throwBack } from "./simulation.js";
+import { hullOf, type SimContext } from "./context.js";
+import { damage } from "./damage.js";
+import { throwBack } from "./steering.js";
 
 /** A core that is about to go up. */
 export interface CoreBlast {

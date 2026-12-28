@@ -1,6 +1,6 @@
 import { type ArenaState, type GameEvent, type Player, type WantedEvent, alliesOf, isPilot } from "@openspace/shared";
 import { shipWorth } from "./core-blast.js";
-import { shareBounty } from "./simulation.js";
+import { shareBounty } from "./deaths.js";
 
 /**
  * The bounty: whoever is far ahead is marked on everyone's map, and worth a

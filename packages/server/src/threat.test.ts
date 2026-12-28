@@ -14,7 +14,9 @@ import {
 } from "@openspace/shared";
 import { AMBUSHER, BOSS_CORE_HP, BOSS_DRONES, NAMED_BOSSES, PIRATE_STYLES, WARDEN, counterTo, designPirate, drawnDesign } from "./pirate-designs.js";
 import { type PirateCareer, Pirates } from "./pirates.js";
-import { WARD_LETS, damage, hullOf, setModuleLevel } from "./simulation.js";
+import { setModuleLevel } from "./building.js";
+import { hullOf } from "./context.js";
+import { damage, WARD_LETS } from "./damage.js";
 import { armStrike } from "./strikes.js";
 import { bossToughness } from "./threat.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";

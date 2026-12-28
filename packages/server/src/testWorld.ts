@@ -31,8 +31,9 @@ import {
   initPhysics,
   makeWreck,
 } from "./physics.js";
-import { SimContext, positionModule, simulateTick } from "./simulation.js";
-import { createTickGrids } from "./spatial.js";
+import { positionModule } from "./building.js";
+import { type SimContext, createSimContext } from "./context.js";
+import { simulateTick } from "./simulation.js";
 
 export interface TestWorld {
   state: ArenaState;
@@ -76,39 +77,11 @@ export async function createTestWorld(): Promise<TestWorld> {
   const seqs = new Map<string, number>();
   let counter = 0;
   let tickCount = 0;
-  const ctx: SimContext = {
-    creditAccrual: new Map(),
-    lostParts: [],
-    repairDebt: new Map(),
-    owed: new Map(),
-    edgeDeaths: new Set(),
-    lastAttackerByVictim: new Map(),
+  const ctx = createSimContext({
     allocProjectileId: () => `p${++counter}`,
     allocWreckageId: () => `w${++counter}`,
-    pendingRespawnSet: new Set(),
-    deathsHandled: new Set(),
-    extraCores: new Map(),
-    killsByPlayer: new Map(),
-    formations: new Map(),
-    inputCursors: new Map(),
-    grids: createTickGrids(),
-    tickIndex: 0,
-    unitCooldownById: new Map(),
-    moduleCooldownById: new Map(),
-    bubbles: new Map(),
-    bubbleHitAt: new Map(),
     ownerBitOf: (id) => ownerBits.get(id),
-    hulls: new Map(),
-    carriers: new Map(),
-    crashedUntil: new Map(),
-    rams: new Map(),
-    grudges: new Map(),
-    coreBlasts: [],
-    strikes: [],
-    queuedEvents: [],
-    underFireUntil: new Map(),
-    pendingEvents: [],
-  };
+  });
 
   const world: TestWorld = {
     state,

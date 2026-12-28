@@ -25,7 +25,7 @@ import {
   setBodyPosition,
   setBodyVelocity,
 } from "./physics.js";
-import type { Hull, SimContext } from "./simulation.js";
+import type { Hull, SimContext } from "./context.js";
 import { nearestWork } from "./repairs.js";
 import { gridNearestAsteroid, gridNearestEnemy } from "./spatial.js";
 

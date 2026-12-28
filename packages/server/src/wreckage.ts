@@ -18,14 +18,9 @@ import {
   lengthOf,
 } from "@openspace/shared";
 import { BodyRef, PhysicsWorld, removeBody, setColliderOwnerBit } from "./physics.js";
-import {
-  type SimContext,
-  hullOf,
-  removeModule,
-  forgetUnit,
-  ownerSlotIndexes,
-  takeLowestFreeSlot,
-} from "./simulation.js";
+import { removeModule } from "./building.js";
+import { hullOf, type SimContext } from "./context.js";
+import { forgetUnit, ownerSlotIndexes, takeLowestFreeSlot } from "./fleet.js";
 
 /** A wreck comes no nearer to the edge of the world than this. */
 export const WRECK_EDGE_MARGIN = 220;

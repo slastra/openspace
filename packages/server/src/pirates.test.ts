@@ -19,7 +19,8 @@ import { BOSS_CORE_HP, BOSS_DRONES, BOSS_PART_HP, BOSS_TIERS, PIRATE_STYLES, SUB
 import { Pirates } from "./pirates.js";
 import { shipWorth } from "./core-blast.js";
 import { provoke } from "./grudges.js";
-import { hullOf, setModuleLevel } from "./simulation.js";
+import { setModuleLevel } from "./building.js";
+import { hullOf } from "./context.js";
 import { armStrike } from "./strikes.js";
 import { nearestPart } from "./wreckage.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";

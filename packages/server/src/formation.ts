@@ -1,6 +1,6 @@
 import {
   isDerelict,
-  ASTEROID_TIERS,
+  ASTEROID_MAX_RADIUS,
   asteroidRadius,
   ArenaState,
   MODULE_RADIUS,
@@ -296,7 +296,7 @@ export function holdFormation(
 const OBSTACLE_CLEARANCE = 8;
 
 /** Largest obstacle radius, so one grid query finds every candidate. */
-const MAX_OBSTACLE_RADIUS = Math.max(MODULE_RADIUS, ...ASTEROID_TIERS.map((t) => t.radius));
+const MAX_OBSTACLE_RADIUS = Math.max(MODULE_RADIUS, ASTEROID_MAX_RADIUS);
 
 /** A whole ship as something to go around. */
 export interface SolidShip {

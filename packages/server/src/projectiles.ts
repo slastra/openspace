@@ -18,7 +18,8 @@ import {
 } from "@openspace/shared";
 import { stopShot } from "./bubbles.js";
 import { mayAttack } from "./grudges.js";
-import { type SimContext, damage } from "./simulation.js";
+import type { SimContext } from "./context.js";
+import { damage } from "./damage.js";
 
 /** Shots under way: gunners' rounds and cannon shells. */
 

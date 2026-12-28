@@ -1,5 +1,5 @@
 import { type ArenaState, areAllies, isSpared, isDerelict, isPirate, lookupCombatant, teamOf } from "@openspace/shared";
-import type { SimContext } from "./simulation.js";
+import type { SimContext } from "./context.js";
 
 /**
  * Who may shoot at whom. Pilots are fair game to each other unless they are

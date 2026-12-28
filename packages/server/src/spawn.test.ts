@@ -1,6 +1,6 @@
 import { SPAWN_NEAR_PILOTS, WORLD_WIDTH } from "@openspace/shared";
 import { describe, expect, it } from "vitest";
-import { openSpawnPoint } from "./simulation.js";
+import { openSpawnPoint } from "./spawning.js";
 import { createTestWorld } from "./testWorld.js";
 
 describe("where a pilot starts", () => {

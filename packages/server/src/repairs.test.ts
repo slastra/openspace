@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MODULE_KIND_META } from "@openspace/shared";
 import { dockUnit } from "./carrier.js";
-import { setModuleLevel, upgradeModule } from "./simulation.js";
+import { setModuleLevel, upgradeModule } from "./building.js";
 import { createTestWorld, type TestWorld } from "./testWorld.js";
 
 const seconds = (w: TestWorld, s: number) => {

@@ -1,5 +1,5 @@
 import { WRECK_EDGE_MARGIN } from "./wreckage.js";
-import { turnGun } from "./simulation.js";
+import { turnGun } from "./building.js";
 import { hullWeight } from "@openspace/shared";
 import { describe, expect, it } from "vitest";
 import {

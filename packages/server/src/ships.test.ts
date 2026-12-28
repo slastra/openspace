@@ -1,4 +1,5 @@
-import { hullOf, upgradeCore, useCore } from "./simulation.js";
+import { upgradeCore, useCore } from "./building.js";
+import { hullOf } from "./context.js";
 import { describe, expect, it } from "vitest";
 import { shortestAngleDelta, ENGINE_CARRIES, LIGHTEST_WEIGHT, LIGHT_MASS, OVERLOAD_WEIGHT, CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld, CREDITS_PER_ASTEROID_HP } from "@openspace/shared";
 import { type TestWorld, createTestWorld } from "./testWorld.js";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MODULE_KIND_META, TICK_RATE_HZ, openShare } from "@openspace/shared";
-import { turnGun } from "./simulation.js";
+import { turnGun } from "./building.js";
 import { createTestWorld } from "./testWorld.js";
 
 const SAW = MODULE_KIND_META.saw!;

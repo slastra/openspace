@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { hullOf } from "./simulation.js";
+import { hullOf } from "./context.js";
 import { ContactProbe } from "./contact-probe.js";
 import { NO_TELEMETRY, RateLimit, cleanReport, createTelemetry, fileSink, spread } from "./telemetry.js";
 import { createTestWorld } from "./testWorld.js";

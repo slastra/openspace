@@ -1,5 +1,5 @@
 import { type ArenaState, type Combatant, type Module, type Player, MODULE_BUILD_START_HP_FRAC, MODULE_KIND_META, alliesOf, isInert, isModule, isPirate, teamOf } from "@openspace/shared";
-import type { Hull } from "./simulation.js";
+import type { Hull } from "./context.js";
 import { type SpatialGrid, gridNearestFriendly } from "./spatial.js";
 
 /**

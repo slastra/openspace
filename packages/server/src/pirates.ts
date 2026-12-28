@@ -72,7 +72,7 @@ import {
   roamersCap,
   tierBonus,
 } from "./threat.js";
-import type { Hull } from "./simulation.js";
+import type { Hull } from "./context.js";
 
 /**
  * Pirates: ships without a pilot, so there is always somebody to fight. Each

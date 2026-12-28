@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MODULE_KIND_META, TICK_RATE_HZ, engineThrust, moduleWorth, upgradeCost } from "@openspace/shared";
-import { setModuleLevel, upgradeCore, upgradeModule } from "./simulation.js";
+import { setModuleLevel, upgradeCore, upgradeModule } from "./building.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
 const seconds = (w: TestWorld, s: number) => {

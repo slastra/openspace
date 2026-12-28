@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { DRONE_SCRAP_SHARE, UNIT_KIND_META } from "@openspace/shared";
-import { scrapDrone } from "./simulation.js";
+import { scrapDrone } from "./fleet.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
 const scrap = (w: TestWorld, kind: string) => scrapDrone(w.state, w.bodyRefs, w.phys, w.ctx, "a", kind);

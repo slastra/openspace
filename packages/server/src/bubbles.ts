@@ -1,6 +1,6 @@
 import { type ArenaState, type Combatant, type Unit, TICK_DT, TICK_RATE_HZ, UNIT_KIND_META, alliesOf, isInert, teamOf } from "@openspace/shared";
 import { mayAttack, provoke } from "./grudges.js";
-import type { SimContext } from "./simulation.js";
+import type { SimContext } from "./context.js";
 
 /**
  * Shielder drones each carry a bubble: a dome `shieldRange` around them that

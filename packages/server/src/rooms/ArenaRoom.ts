@@ -91,27 +91,13 @@ import {
   setBodyRotation,
 } from "../physics.js";
 import { dockUnit } from "../carrier.js";
-import {
-  SimContext,
-  forgetUnit,
-  hullOf,
-  openSpawnPoint,
-  pay,
-  ownerSlotIndexes,
-  positionModule,
-  removeModule,
-  upgradeCore,
-  upgradeModule,
-  turnGun,
-  scrapDrone,
-  isFacing,
-  setModuleLevel,
-  useCore,
-  simulateTick,
-  takeLowestFreeSlot,
-} from "../simulation.js";
+import { isFacing, positionModule, removeModule, setModuleLevel, turnGun, upgradeCore, upgradeModule, useCore } from "../building.js";
+import { createSimContext, hullOf } from "../context.js";
+import { pay } from "../deaths.js";
+import { forgetUnit, ownerSlotIndexes, scrapDrone, takeLowestFreeSlot } from "../fleet.js";
+import { simulateTick } from "../simulation.js";
+import { openSpawnPoint } from "../spawning.js";
 import { dropWreckage, nearestPart } from "../wreckage.js";
-import { createTickGrids } from "../spatial.js";
 import { provoke } from "../grudges.js";
 import { Bounty } from "../bounty.js";
 import { Alliances } from "../alliances.js";
@@ -191,40 +177,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   private reports = new RateLimit(12, 60_000);
   private suggestions = new RateLimit(5, 10 * 60_000);
   /** Mutable per-tick side tables threaded into `simulateTick`. */
-  private simCtx: SimContext = {
-    creditAccrual: new Map(),
-    lostParts: [],
-    repairDebt: new Map(),
-    owed: new Map(),
-    edgeDeaths: new Set(),
-    lastAttackerByVictim: new Map(),
+  private simCtx = createSimContext({
     allocProjectileId: () => `r${++this.projectileCounter}`,
     allocWreckageId: () => `w${++this.wreckageCounter}`,
-    pendingRespawnSet: new Set(),
-    deathsHandled: new Set(),
-    extraCores: new Map(),
-    killsByPlayer: new Map(),
-    formations: new Map(),
-    inputCursors: new Map(),
-    grids: createTickGrids(),
-    tickIndex: 0,
-    unitCooldownById: new Map(),
-    moduleCooldownById: new Map(),
-    bubbles: new Map(),
-    bubbleHitAt: new Map(),
-    ownerBitOf: (sessionId: string) => this.ownerBitBySession.get(sessionId),
-    hulls: new Map(),
-    carriers: new Map(),
-    crashedUntil: new Map(),
-    rams: new Map(),
-    grudges: new Map(),
-    coreBlasts: [],
+    ownerBitOf: (sessionId) => this.ownerBitBySession.get(sessionId),
     laps: this.laps,
-    strikes: [],
-    queuedEvents: [],
-    underFireUntil: new Map(),
-    pendingEvents: [],
-  };
+  });
 
   private derelict = new Derelict({
     state: this.state,

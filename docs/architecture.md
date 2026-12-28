@@ -21,10 +21,16 @@ packages/server/
   rooms/ArenaRoom.ts  Colyseus room; message handlers; SimContext; per-player owner-bit allocator
   views.ts            what each client is sent (AOI around its ship)
   physics.ts          Rapier wrapper (bodies, colliders, contact draining, owner-bit collision groups)
-  simulation.ts       per-tick orchestrator: input → carriers → AI → step → collisions →
-                      mining → abilities → repairs → shields → projectiles →
-                      core blasts → explosions → wreckage claim → cull/break-off,
-                      with a transient event channel (kills, module bounties)
+  simulation.ts       one tick, in order: the list of what happens; each step lives in a file below
+  context.ts          what the parts of a tick share (SimContext), and an empty one to start from
+  steering.ts         how ships move: pilots' inputs, jumps, where a tick leaves them
+  drones.ts           what a deployed drone does: whom it goes after, how it flies, when it fires
+  building.ts         a ship's parts: put up, improved, turned, used, taken off
+  damage.ts           what a hit does, and what touching costs
+  aim.ts              where a shot goes: leading a target, line of fire
+  deaths.ts           clearing away what was destroyed, and what that pays
+  spawning.ts         where a ship starts, and starts again
+  fleet.ts            the drones a ship owns: slots, scrapping, removal
   guns.ts             a ship's own weapons: turrets, cannons and saws, and what their hull hides from them
   projectiles.ts      shots under way: gunners' rounds and cannon shells, stopped by bubbles
   upkeep.ts           shield generators, medbays and repair drones (`mend` charges for the work)
@@ -225,7 +231,7 @@ with the hull.
 - **Bounty** (`server/src/bounty.ts`): a `wanted` event goes to everyone when it
   starts, every `BOUNTY_REPORT_TICKS` while it stands, and when it ends. `pirates.ts`
   sends one hunter at a time (`pickHunter`). Rewards go through `pay`
-  (`simulation.ts`): a pilot whose ship is gone, say by a core blast that took the
+  (`deaths.ts`): a pilot whose ship is gone, say by a core blast that took the
   wanted ship with it, gets theirs with the next ship (`SimContext.owed`).
 - **Scrapping drones**: `scrap-drone` names a kind, and `scrapDrone` picks which.
 - **Construction**: a new module does nothing until its `buildSeconds` are

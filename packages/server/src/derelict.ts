@@ -15,7 +15,7 @@ import {
   isPilot,
   lengthOf,
 } from "@openspace/shared";
-import type { LostPart } from "./simulation.js";
+import type { LostPart } from "./context.js";
 
 /**
  * When and where the derelict turns up, and what comes off it. It stays until

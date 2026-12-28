@@ -12,7 +12,7 @@ import {
 import { Alliances } from "./alliances.js";
 import { mayAttack, provoke } from "./grudges.js";
 import { runBubbles } from "./bubbles.js";
-import { damage } from "./simulation.js";
+import { damage } from "./damage.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
 interface Table extends TestWorld {

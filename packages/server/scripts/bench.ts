@@ -12,7 +12,7 @@ import { Encoder, StateView } from "@colyseus/schema";
 import { MODULE_KIND_META, TICK_RATE_HZ } from "@openspace/shared";
 import { Laps } from "../src/laps.js";
 import { BOSS_TIERS, drawnDesign } from "../src/pirate-designs.js";
-import { setModuleLevel } from "../src/simulation.js";
+import { setModuleLevel } from "../src/building.js";
 import { createTestWorld } from "../src/testWorld.js";
 import { recomputeViews } from "../src/views.js";
 

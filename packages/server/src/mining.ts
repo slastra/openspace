@@ -1,5 +1,5 @@
 import {
-  ASTEROID_TIERS,
+  ASTEROID_MAX_RADIUS,
   Asteroid,
   asteroidRadius,
   ArenaState,
@@ -15,10 +15,7 @@ import {
 } from "@openspace/shared";
 import { BodyRef, PhysicsWorld } from "./physics.js";
 import { load } from "./carrier.js";
-import { type SimContext, hullOf } from "./simulation.js";
-
-/** Largest asteroid tier, for grid queries around a hull. */
-export const MAX_ASTEROID_RADIUS = Math.max(...ASTEROID_TIERS.map((t) => t.radius));
+import { hullOf, type SimContext } from "./context.js";
 
 /** Asteroids that lost HP this tick; their colliders are resized after. */
 const minedThisTick = new Set<Asteroid>();
@@ -86,7 +83,7 @@ function mineWithShips(state: ArenaState, ctx: SimContext) {
   for (const [sessionId, player] of state.players) {
     if (player.hp <= 0) continue;
     const hull = hullOf(ctx, sessionId);
-    const query = hull.radius + MAX_ASTEROID_RADIUS + PLAYER_MINING_REACH;
+    const query = hull.radius + ASTEROID_MAX_RADIUS + PLAYER_MINING_REACH;
     grids.asteroids.forEachInRadius(player.x, player.y, query, (asteroid) => {
       if (asteroid.hp <= 0 || asteroid.salvage) return;
       const reach = asteroidRadius(asteroid.radius, asteroid.hp, asteroid.maxHp) + PLAYER_MINING_REACH;

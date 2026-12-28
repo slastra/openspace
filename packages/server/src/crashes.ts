@@ -40,7 +40,8 @@ import {
   lengthOf,
 } from "@openspace/shared";
 import { BodyRef, bodyPosition, setBodyPosition, setBodyRotation } from "./physics.js";
-import { type SimContext, type Hull, hullOf, damage, armorBonus } from "./simulation.js";
+import { type Hull, hullOf, type SimContext } from "./context.js";
+import { armorBonus, damage } from "./damage.js";
 
 /** Farthest two ships are pushed apart in one tick, so a hull wedged into a
  *  pileup slides out instead of jumping. */
