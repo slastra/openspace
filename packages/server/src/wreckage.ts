@@ -20,6 +20,7 @@ import {
   salvageOres,
   fleetLevel,
   isPirate,
+  FINE_ORES,
 } from "@openspace/shared";
 import { BodyRef, PhysicsWorld, removeBody, setColliderOwnerBit } from "./physics.js";
 import { removeModule } from "./building.js";
@@ -112,6 +113,13 @@ export function claimWreckages(
   for (const wid of removed) state.wreckages.delete(wid);
 }
 
+/** A wreck is as big as what is in it, ore and all: call again once its ore
+ *  is aboard. */
+export function sizeWreck(w: Wreckage) {
+  const ore = FINE_ORES.reduce((sum, kind) => sum + w[kind], 0);
+  w.halfSize = Math.max(w.core ? CORE_WRECK_HALF_SIZE : 0, wreckageHalfSize(w.credits + ore));
+}
+
 export function dropWreckage(
   state: ArenaState,
   ctx: SimContext,
@@ -132,7 +140,7 @@ export function dropWreckage(
   w.ownerName = from.name;
   w.credits = credits;
   w.core = core;
-  w.halfSize = Math.max(core ? CORE_WRECK_HALF_SIZE : 0, wreckageHalfSize(credits));
+  sizeWreck(w);
   w.claimableAt = state.serverTime + lockMs;
   w.expiresAt = state.serverTime + WRECKAGE_LIFETIME_MS;
   state.wreckages.set(w.id, w);
@@ -184,6 +192,7 @@ export function breakOff(
   if (dead) return;
   const wreck = dropWreckage(state, ctx, ship, x, y, salvageValue(loose), SALVAGE_LOCK_MS, loose.some(isUpgraded));
   if (!isPirate(ownerId)) salvageOres(loose, wreck);
+  sizeWreck(wreck);
 }
 
 /** Whoever was ordered onto part `lostId` of the derelict goes on to the part

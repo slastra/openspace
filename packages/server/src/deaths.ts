@@ -34,7 +34,7 @@ import { removeUnit } from "./fleet.js";
 import { BodyRef, PhysicsWorld, removeBody, setSolid } from "./physics.js";
 import { TickGrids } from "./spatial.js";
 import { respawn } from "./spawning.js";
-import { breakOff, dropWreckage, isUpgraded, keepOrders, scatterCores } from "./wreckage.js";
+import { breakOff, dropWreckage, isUpgraded, keepOrders, scatterCores, sizeWreck } from "./wreckage.js";
 
 /** Clearing away what was destroyed in a tick, and what that pays. */
 
@@ -245,6 +245,7 @@ function shipDestroyed(
     // A pirate paid no ore for its parts: what it leaves is what it carried.
     if (!isPirate(id)) salvageOres(lost, wreck);
     salvageFleet(player.fleet, wreck);
+    sizeWreck(wreck);
     player.fleet = 0;
     for (const u of state.units.values()) {
       if (u.ownerId === id && !u.wreckageId) {

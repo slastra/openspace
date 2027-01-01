@@ -1,5 +1,6 @@
 import { FINE_ORES, SALVAGE_LOCK_MS, clamp } from "@openspace/shared";
 import type { Fx } from "../render/fx.js";
+import type { Loot } from "../render/loot.js";
 import { Renderer } from "../render/renderer.js";
 import { WreckageView, createWreckageView } from "../render/wreckages.js";
 import { WreckageSnapshot } from "../net/client.js";
@@ -17,7 +18,11 @@ export class Wreckage {
   credits: number;
   /** The fine ores in it, in `FINE_ORES` order. */
   ores: number[];
+  /** What it last held, gold first: it is emptied a moment before it goes,
+   *  and what flies to whoever took it is of this. */
+  held: Loot;
   readonly core: boolean;
+  readonly halfSize: number;
   /** Server time from which it can be picked up. */
   private readonly claimableAt: number;
 
@@ -28,24 +33,26 @@ export class Wreckage {
     this.credits = snap.credits;
     this.ores = oresOf(snap);
     this.core = snap.core;
+    this.halfSize = snap.halfSize;
     this.claimableAt = snap.claimableAt;
     this.view = createWreckageView(snap.color, snap.ownerName, snap.halfSize, snap.core);
     this.view.container.x = snap.x;
     this.view.container.y = snap.y;
-    this.view.setCredits(snap.credits);
-    this.view.setOres(oresOf(snap));
+    this.held = [this.credits, ...this.ores];
+    this.view.setLoot(this.held);
     // A core shows over the debris it lies in.
     if (snap.core) this.view.container.zIndex = 3;
     renderer.entities.addChildAt(this.view.container, 0);
   }
 
   applyServerUpdate(snap: WreckageSnapshot) {
-    if (this.credits !== snap.credits) {
-      this.credits = snap.credits;
-      this.view.setCredits(snap.credits);
-    }
     const ores = oresOf(snap);
-    if (ores.some((n, i) => n !== this.ores[i])) this.view.setOres((this.ores = ores));
+    if (this.credits === snap.credits && !ores.some((n, i) => n !== this.ores[i])) return;
+    this.credits = snap.credits;
+    this.ores = ores;
+    const loot = [this.credits, ...ores];
+    if (loot.some((n) => n > 0)) this.held = loot;
+    this.view.setLoot(loot);
   }
 
   tick(dt: number, serverNow: number, fx: Fx) {

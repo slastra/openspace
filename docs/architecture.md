@@ -367,6 +367,11 @@ with the hull.
     ore its ship carried as well (`Wreckage.jade` and so on). A pirate holds
     ore by what it flies (`oreAboard` in `pirate-designs.ts`): a tenth of its
     budget, and a Dreadnought as much as its gold.
+  - *In a wreck.* A wreck shows what it holds (`render/loot.ts`,
+    `render/wreckages.ts`): a nugget of each ore for about its share, a count
+    of each in its color, and a glow of the mix. It is as big as all of it
+    (`sizeWreck`). Taking one sends chips of those colors to the ship and, for
+    the pilot who took it, a line of "+N" for each ore.
   - *On screen.* `ORE_INK` in `render/palette.ts` and the `--jade` family in
     `hud/theme.css` are the colors, and the rock shader has the same four
     stops per ore. The mini-map draws giants in their ore's color and keeps

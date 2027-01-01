@@ -6,6 +6,7 @@ import type { Unit } from "../entities/units.js";
 import type { Wreckage } from "../entities/wreckages.js";
 import type { Camera } from "./camera.js";
 import { parseHexColor } from "./colors.js";
+import { mostOre } from "./loot.js";
 import { INK, VAGUE, oreInk } from "./palette.js";
 
 interface Point {
@@ -188,7 +189,9 @@ export class Minimap {
     for (const w of wreckages) {
       const px = mx(w.view.container.x);
       const py = my(w.view.container.y);
-      d.poly([px, py - 3, px + 3, py, px, py + 3, px - 3, py]).fill({ color: WRECK_COLOR, alpha: 0.9 });
+      // In the color of what there is most of in it.
+      const color = w.held.some((n) => n > 0) ? oreInk(mostOre(w.held)).main : WRECK_COLOR;
+      d.poly([px, py - 3, px + 3, py, px, py + 3, px - 3, py]).fill({ color, alpha: 0.9 });
       if (w.core) d.circle(px, py, 5).stroke({ color: WRECK_COLOR, width: 1 });
     }
 

@@ -1,28 +1,43 @@
 import { Container, Text, TextStyle } from "pixi.js";
 import type { Effect } from "./manager.js";
-import { CANVAS_FONT, INK, VAGUE } from "../render/palette.js";
+import { CANVAS_FONT, VAGUE, oreInk } from "../render/palette.js";
 
 const DURATION = 1.6;
 const RISE = 60;
 
-const STYLE = new TextStyle({
-  fontFamily: CANVAS_FONT,
-  fontSize: 22,
-  fontWeight: "600",
-  fill: INK.mineral,
-  stroke: { color: VAGUE.bg, width: 4 },
-  align: "center",
-});
+/** From one line to the next when several go up together. */
+const LINE = 24;
+const styles = new Map<number, TextStyle>();
+/** The same for every sum of one ore. */
+function styleOf(ore: number): TextStyle {
+  let style = styles.get(ore);
+  if (!style) {
+    style = new TextStyle({
+      fontFamily: CANVAS_FONT,
+      fontSize: 22,
+      fontWeight: "600",
+      fill: oreInk(ore).main,
+      stroke: { color: VAGUE.bg, width: 4 },
+      align: "center",
+    });
+    styles.set(ore, style);
+  }
+  return style;
+}
 
-/** "+N" credits floating up from a world point: a module bounty, or at a
- *  smaller `size` a miner unloading. */
-export function createCreditPopup(x: number, y: number, amount: number, size = 1): Effect {
+/**
+ * "+N" floating up from a world point, in the color of what was gained: a
+ * module bounty, or at a smaller `size` a miner unloading. `line` is its
+ * place among several that go up together, the first at the top.
+ */
+export function createCreditPopup(x: number, y: number, amount: number, size = 1, ore = 0, line?: number): Effect {
   const container = new Container();
-  const text = new Text({ text: `+${amount}`, style: STYLE });
+  const text = new Text({ text: `+${amount}`, style: styleOf(ore) });
   text.anchor.set(0.5);
   container.addChild(text);
   // Miners often land together: keep their sums apart.
-  const side = (Math.random() - 0.5) * 56 * size;
+  const side = line === undefined ? (Math.random() - 0.5) * 56 * size : 0;
+  y += (line ?? 0) * LINE * size;
   container.position.set(x + side, y);
   let elapsed = 0;
   return {
@@ -38,4 +53,10 @@ export function createCreditPopup(x: number, y: number, amount: number, size = 1
       return true;
     },
   };
+}
+
+/** What a pilot took from a wreck: a line for each thing that was in it. */
+export function createLootPopups(x: number, y: number, loot: readonly number[]): Effect[] {
+  const lines = loot.map((n, ore) => ({ n, ore })).filter(({ n }) => n > 0);
+  return lines.map(({ n, ore }, i) => createCreditPopup(x, y, n, 1, ore, i - (lines.length - 1)));
 }

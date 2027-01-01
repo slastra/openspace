@@ -1,7 +1,7 @@
 import { upgradeCore, useCore } from "./building.js";
 import { hullOf } from "./context.js";
 import { describe, expect, it } from "vitest";
-import { shortestAngleDelta, ENGINE_CARRIES, LIGHTEST_WEIGHT, LIGHT_MASS, OVERLOAD_WEIGHT, CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld } from "@openspace/shared";
+import { shortestAngleDelta, ENGINE_CARRIES, LIGHTEST_WEIGHT, LIGHT_MASS, OVERLOAD_WEIGHT, CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld, wreckageHalfSize } from "@openspace/shared";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 import { ContactProbe } from "./contact-probe.js";
 import { createTelemetry } from "./telemetry.js";
@@ -311,6 +311,20 @@ describe("captured cores", () => {
     expect([wreck()!.ruby, wreck()!.iron, ship.ruby]).toEqual([40, 7, 0]);
     claim();
     expect([me.jade, me.cobalt, me.ruby, me.iron]).toEqual([0, 0, 40, 7]);
+  });
+
+  it("are as big as all that is in them, ore as well as gold", async () => {
+    const size = async (iron: number) => {
+      const { ship, sink, wreck } = await killed("pirate:1", "a");
+      ship.credits = 20;
+      ship.iron = iron;
+      sink();
+      return [wreck()!.halfSize, wreck()!.credits] as const;
+    };
+    const [bare, gold] = await size(0);
+    const [laden] = await size(60);
+    expect(laden).toBeGreaterThan(bare);
+    expect(laden).toBe(wreckageHalfSize(gold + 60));
   });
 
   it("come from pilots someone killed, not from crashes or ordinary pirates", async () => {

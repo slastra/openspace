@@ -18,6 +18,7 @@ import {
   SAW_OFFSET,
   isDerelict,
   FINE_ORES,
+  ORES,
   salvageOres,
 } from "@openspace/shared";
 import { createArenaEvents } from "./arena-events.js";
@@ -60,10 +61,10 @@ import { bestThreat, saveBestThreat } from "./threat-notes.js";
 import { renderWards } from "./render/wards.js";
 import { createCoreBlast, createExplosion } from "./effects/explosion.js";
 import { createBoardingTally, type BoardingTally } from "./effects/boarding-tally.js";
-import { createCreditPopup } from "./effects/credit-popup.js";
+import { createCreditPopup, createLootPopups } from "./effects/credit-popup.js";
 import { createTargetCrosshair, type TargetCrosshair } from "./effects/target-crosshair.js";
 import { parseHexColor, shieldTint } from "./render/colors.js";
-import { INK, VAGUE } from "./render/palette.js";
+import { VAGUE, oreInk } from "./render/palette.js";
 import { pollBuildInfo } from "./net/build-info-poll.js";
 import { isTouch } from "./hud/device.js";
 import { Reporter } from "./telemetry.js";
@@ -75,6 +76,7 @@ import { Minimap } from "./render/minimap.js";
 import { DerelictSign } from "./render/derelict.js";
 import { Threats } from "./render/threats.js";
 import { WorkSpot } from "./render/work-spot.js";
+import { mostOre, pickOre } from "./render/loot.js";
 import { hud } from "./hud/hudState.svelte.js";
 
 export interface GameDeps {
@@ -481,8 +483,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
         sfx.play(snap.docked ? "dock" : "launch", { x: u.view.container.x, y: u.view.container.y });
         if (snap.docked && u.cargo > snap.cargo) {
           const landed = u.cargo * (1 + coreBonus(hulls.of(net.sessionId), "harvest"));
-          effects.add(createCreditPopup(u.view.container.x, u.view.container.y, Math.round(landed), 0.6));
-          effects.add(createHaul(fx, u.view.container.x, u.view.container.y, 5, 12, () => local?.pose ?? snap));
+          // In the color of what it carried.
+          effects.add(createCreditPopup(u.view.container.x, u.view.container.y, Math.round(landed), 0.6, u.cargoOre));
+          effects.add(createHaul(fx, u.view.container.x, u.view.container.y, 5, 12, () => local?.pose ?? snap, ORES.map((_, ore) => (ore === u.cargoOre ? 1 : 0))));
         }
       }
       // fireCount increase = the server just fired this unit's ability.
@@ -657,13 +660,18 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const w = wreckages.get(id);
       if (!w) return;
       // Small pop on claim/expiry — clear visual feedback that it's gone.
-      effects.add(createBulletPop(w.view.container.x, w.view.container.y, "#e6ba62"));
       const { x, y } = w.view.container;
+      effects.add(createBulletPop(x, y, `#${oreInk(mostOre(w.held)).main.toString(16).padStart(6, "0")}`));
       if (!w.core) {
         // Whoever claimed it is right there; one that ran out just scatters.
         const claimer = [local, ...remotes.values()].find((s) => s && s.hp > 0 && Math.hypot(s.pose.x - x, s.pose.y - y) < hullRadius(hulls.of(s.id)) + CLAIM_REACH);
-        if (claimer) effects.add(createHaul(fx, x, y, 14, 34, () => claimer.pose));
-        else fx.chips(x, y, 12, INK.mineral, 170, 5);
+        if (claimer) {
+          effects.add(createHaul(fx, x, y, 14, 34, () => claimer.pose, w.held));
+          // Their own haul, said in numbers: each ore in its color.
+          if (claimer === local) for (const popup of createLootPopups(x, y - w.halfSize, w.held)) effects.add(popup);
+        } else {
+          for (let i = 0; i < 12; i++) fx.chips(x, y, 1, oreInk(pickOre(w.held, Math.random())).main, 170, 5);
+        }
       }
       w.destroy(renderer);
       wreckages.delete(id);

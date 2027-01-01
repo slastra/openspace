@@ -4,29 +4,30 @@ import type { Fx } from "./fx.js";
 import { rim } from "./light.js";
 import { metal } from "./module-art.js";
 import { CANVAS_FONT, INK, VAGUE, oreInk } from "./palette.js";
+import { type Loot, lootGlow, lootPieces, pickOre } from "./loot.js";
 import { drawGem } from "./minerals.js";
 import { mulberry32 } from "./random.js";
 
 export interface WreckageView {
   container: Container;
-  setCredits: (n: number) => void;
-  /** How much of each of the fine ores is in it, in `FINE_ORES` order. */
-  setOres: (ores: readonly number[]) => void;
+  /** What is in it: gold, then each fine ore in `FINE_ORES` order. */
+  setLoot: (loot: Loot) => void;
   /** Drives the breathing glow. `locked` runs from 1 to 0 while fresh
    *  salvage can't be claimed yet: it stays dim inside a closing ring. */
   tick: (dt: number, locked: number, fx: Fx) => void;
 }
 
-const MINERAL_GOLD = INK.mineral;
-const MINERAL_BRIGHT = INK.mineralBright;
-/** From one ore's count under a wreck to the next. */
-const ORE_LABEL_GAP = 26;
+/** From one count under a wreck to the next. */
+const COUNT_GAP = 9;
+/** And from one line of them to the next. */
+const COUNT_LINE = 15;
 /** A new wreck swells out of the explosion instead of covering it. */
 const GROW_SECONDS = 0.7;
+/** Nuggets in a heap, and how big each is against the wreck, largest first. */
+const NUGGETS = Array.from({ length: 10 }, (_, i) => 0.58 - 0.035 * i);
 
-/** Gold spilled among torn plates of the ship it came from. */
-function drawLoot(g: Graphics, half: number, seed: number, tint: number) {
-  const rng = mulberry32(seed);
+/** Torn plates of the ship it came from. */
+function drawPlates(g: Graphics, half: number, rng: () => number, tint: number) {
   const m = metal(tint);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + rng();
@@ -41,11 +42,19 @@ function drawLoot(g: Graphics, half: number, seed: number, tint: number) {
     g.moveTo(...corner(0.65, 0.5)).lineTo(...corner(3.7, 0.5)).stroke({ color: m.pit, width: 1 });
     rim(g, plate, m.edge, 1);
   }
-  // A loose heap of gold, the big pieces near the middle and on top.
-  for (let i = 9; i >= 0; i--) {
+}
+
+/**
+ * What it held, spilled in a loose heap: a nugget of each ore for about its
+ * share, the big pieces near the middle and on top. `at` moves the heap and
+ * `scale` shrinks it, for the little that lies beside a core.
+ */
+function drawHeap(g: Graphics, half: number, rng: () => number, loot: Loot, at = { x: 0, y: 0 }, scale = 1) {
+  const pieces = lootPieces(loot, NUGGETS);
+  for (let i = pieces.length - 1; i >= 0; i--) {
     const a = i * 2.4 + rng();
-    const d = half * 0.27 * Math.sqrt(i) * (0.85 + 0.3 * rng());
-    drawGem(g, Math.cos(a) * d, Math.sin(a) * d, half * (0.58 - 0.035 * i), rng);
+    const d = half * scale * 0.27 * Math.sqrt(i) * (0.85 + 0.3 * rng());
+    drawGem(g, at.x + Math.cos(a) * d, at.y + Math.sin(a) * d, half * scale * NUGGETS[i]!, rng, pieces[i]);
   }
 }
 
@@ -63,8 +72,10 @@ function drawCore(g: Graphics, h: number, tint: number) {
 }
 
 /**
- * A dead pilot's loot. Minerals keep their own color whoever dropped them. The pilot's name above identifies
- * whose wreck it is; a core in it and the orphan units orbiting carry their original color.
+ * A dead ship's loot: what it carried and half of what it was built of, each
+ * ore in its own color, so a pilot can tell what a wreck is worth to them
+ * before crossing to it. The name above says whose it was; a core in it and
+ * the orphan units orbiting keep that pilot's color.
  */
 export function createWreckageView(
   color: string,
@@ -82,8 +93,26 @@ export function createWreckageView(
 
   const half = halfSize;
   const tint = parseHexColor(color);
-  if (core) drawCore(square, half * 1.05, tint);
-  else drawLoot(square, half, Math.floor(half * 97 + ownerName.length * 13 + tint), tint);
+  const seed = Math.floor(half * 97 + ownerName.length * 13 + tint);
+  let glow = core ? tint : INK.mineral;
+  let loot: Loot = [];
+  /** The heap as it was last drawn: which ore each nugget is. */
+  let drawn = "none";
+  const draw = () => {
+    const pieces = lootPieces(loot, NUGGETS).join("");
+    if (pieces === drawn) return;
+    drawn = pieces;
+    square.clear();
+    const rng = mulberry32(seed);
+    if (core) {
+      drawCore(square, half * 1.05, tint);
+      // What came with it lies at its foot.
+      drawHeap(square, half, rng, loot, { x: half * 0.75, y: half * 0.8 }, 0.45);
+    } else {
+      drawPlates(square, half, rng, tint);
+      drawHeap(square, half, rng, loot);
+    }
+  };
 
   const nameLabel = new Text({
     text: ownerName,
@@ -98,20 +127,33 @@ export function createWreckageView(
   nameLabel.position.set(0, -half - 4);
   container.addChild(nameLabel);
 
-  const creditsLabel = new Text({
-    text: "0",
-    style: {
-      fontFamily: CANVAS_FONT,
-      fontSize: 12,
-      fontWeight: "700",
-      fill: INK.mineral,
-    },
-  });
-  creditsLabel.anchor.set(0.5, 0);
-  creditsLabel.position.set(0, half + 4);
-  container.addChild(creditsLabel);
+  // Under it: "Core" if it has one, then each count in its color.
+  const count = (fill: number) => {
+    const label = new Text({ text: "", style: { fontFamily: CANVAS_FONT, fontSize: 12, fontWeight: "700", fill } });
+    label.anchor.set(0, 0);
+    label.visible = false;
+    container.addChild(label);
+    return label;
+  };
+  const coreLabel = core ? count(lighten(tint, 0.3)) : null;
+  if (coreLabel) coreLabel.text = "Core";
+  const counts: (Text | undefined)[] = [];
+  const layOut = () => {
+    const seen = (labels: (Text | null | undefined)[]) => labels.filter((label): label is Text => !!label && label.visible);
+    // Gold on one line and the ores on the next, or one line when that is short.
+    const all = seen([coreLabel, ...counts]);
+    const lines = all.length > 3 ? [seen([coreLabel, counts[0]]), seen(counts.slice(1))] : [all];
+    lines
+      .filter((line) => line.length > 0)
+      .forEach((line, row) => {
+        let x = -(line.reduce((w, label) => w + label.width, 0) + COUNT_GAP * (line.length - 1)) / 2;
+        for (const label of line) {
+          label.position.set(x, half + 4 + row * COUNT_LINE);
+          x += label.width + COUNT_GAP;
+        }
+      });
+  };
 
-  const oreLabels: (Text | undefined)[] = [];
   let elapsed = 0;
   const drawAura = (locked: number) => {
     aura.clear();
@@ -121,35 +163,30 @@ export function createWreckageView(
       aura
         .moveTo(0, -ring)
         .arc(0, 0, ring, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * locked)
-        .stroke({ color: MINERAL_BRIGHT, width: 1.5, alpha: 0.7 });
+        .stroke({ color: lighten(glow, 0.4), width: 1.5, alpha: 0.7 });
       return;
     }
   };
   drawAura(0);
+  draw();
+  if (coreLabel) coreLabel.visible = true;
+  layOut();
 
   return {
     container,
-    setCredits(n) {
-      const str = core ? (n > 0 ? `Core + ${n}` : "Core") : String(n);
-      if (creditsLabel.text !== str) creditsLabel.text = str;
-    },
-    setOres(ores) {
-      // Each in its color, side by side under the gold.
-      const held = ores.map((n, i) => ({ n, i })).filter(({ n }) => n > 0);
-      held.forEach(({ n, i }, at) => {
-        let label = oreLabels[i];
-        if (!label) {
-          label = oreLabels[i] = new Text({ text: "", style: { fontFamily: CANVAS_FONT, fontSize: 10, fontWeight: "700", fill: oreInk(i + 1).main } });
-          label.anchor.set(0.5, 0);
-          container.addChild(label);
-        }
-        label.text = String(n);
-        label.visible = true;
-        label.position.set((at - (held.length - 1) / 2) * ORE_LABEL_GAP, half + 19);
+    setLoot(now) {
+      loot = now;
+      const empty = !now.some((n) => n > 0);
+      // A core shines in its pilot's color, and an empty wreck in none.
+      glow = core ? tint : empty ? VAGUE.fg : lootGlow(now);
+      draw();
+      now.forEach((n, ore) => {
+        if (!(n > 0) && !counts[ore]) return;
+        const label = (counts[ore] ??= count(oreInk(ore).main));
+        label.visible = n > 0;
+        if (n > 0 && label.text !== String(n)) label.text = String(n);
       });
-      oreLabels.forEach((label, i) => {
-        if (label && !(ores[i]! > 0)) label.visible = false;
-      });
+      layOut();
     },
     tick(dt, locked, fx) {
       elapsed += dt;
@@ -160,17 +197,19 @@ export function createWreckageView(
       if (locked > 0) return;
       const { x, y } = container;
       const pulse = 0.5 + 0.5 * Math.sin(elapsed * 3);
-      const glow = core ? tint : MINERAL_GOLD;
-      fx.light(x, y, half * (2.6 + 0.5 * pulse), glow, 0.35 + 0.25 * pulse);
+      const empty = !core && !loot.some((n) => n > 0);
+      fx.light(x, y, half * (2.6 + 0.5 * pulse), glow, empty ? 0.12 : 0.35 + 0.25 * pulse);
       if (core) {
         // Rays turning around it: worth crossing the map for.
         for (let i = 0; i < 3; i++) {
           fx.streak(x, y, elapsed * 0.5 + (i * Math.PI) / 3, half * (7 + pulse), 7, lighten(tint, 0.3), 0.35 + 0.2 * pulse);
         }
       }
-      if (Math.random() < dt * 4) {
+      if (!empty && Math.random() < dt * 4) {
+        // A glint off one of the ores in it.
         const a = Math.random() * Math.PI * 2;
-        fx.emit({ x: x + Math.cos(a) * half, y: y + Math.sin(a) * half, vy: -16, life: 0.9, size: 2, endSize: 0.6, color: lighten(glow, 0.4) });
+        const spark = loot.some((n) => n > 0) ? oreInk(pickOre(loot, Math.random())).main : glow;
+        fx.emit({ x: x + Math.cos(a) * half, y: y + Math.sin(a) * half, vy: -16, life: 0.9, size: 2, endSize: 0.6, color: lighten(spark, 0.4) });
       }
     },
   };

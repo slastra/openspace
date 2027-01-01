@@ -17,7 +17,7 @@ import {
 import { cargoOf } from "./carrier.js";
 import type { SimContext } from "./context.js";
 import { BodyRef, PhysicsWorld, removeBody } from "./physics.js";
-import { dropWreckage } from "./wreckage.js";
+import { dropWreckage, sizeWreck } from "./wreckage.js";
 
 /** The drones a ship owns: their slots, scrapping one, and taking one out of
  *  the arena. */
@@ -35,6 +35,7 @@ export function removeUnit(state: ArenaState, unit: Unit, bodyRefs: Map<string, 
     const had = cargoOf(unit);
     const wreck = dropWreckage(state, ctx, owner, unit.x, unit.y, had.gold, 0);
     for (const ore of FINE_ORES) addOre(wreck, ore, had[ore]);
+    sizeWreck(wreck);
   }
   const ref = bodyRefs.get(unit.id);
   if (ref) removeBody(phys, ref);
