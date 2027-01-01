@@ -1,6 +1,7 @@
 import { Container, Graphics, Text } from "pixi.js";
 import { lighten, parseHexColor } from "./colors.js";
 import type { Fx } from "./fx.js";
+import { rim } from "./light.js";
 import { metal } from "./module-art.js";
 import { CANVAS_FONT, INK, VAGUE } from "./palette.js";
 import { drawGem } from "./minerals.js";
@@ -19,9 +20,10 @@ const MINERAL_BRIGHT = INK.mineralBright;
 /** A new wreck swells out of the explosion instead of covering it. */
 const GROW_SECONDS = 0.7;
 
-/** Crystals spilled among torn plates. */
-function drawLoot(g: Graphics, half: number, seed: number) {
+/** Gold spilled among torn plates of the ship it came from. */
+function drawLoot(g: Graphics, half: number, seed: number, tint: number) {
   const rng = mulberry32(seed);
+  const m = metal(tint);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + rng();
     const x = Math.cos(a) * half * 0.75;
@@ -29,11 +31,13 @@ function drawLoot(g: Graphics, half: number, seed: number) {
     const s = half * (0.4 + 0.25 * rng());
     const t = rng() * Math.PI;
     const corner = (k: number, r: number) => [x + Math.cos(t + k) * s * r, y + Math.sin(t + k) * s * r] as const;
-    g.poly([...corner(0, 1), ...corner(1.3, 0.7), ...corner(2.9, 1), ...corner(4.4, 0.65)])
-      .fill({ color: VAGUE.visual })
-      .stroke({ color: VAGUE.comment, width: 1 });
+    const plate = [corner(0, 1), corner(1.3, 0.7), corner(2.9, 1), corner(4.4, 0.65)];
+    g.poly(plate.flat()).fill({ color: i % 2 ? m.plate : m.deep });
+    // A seam across it, where it was one panel of many.
+    g.moveTo(...corner(0.65, 0.5)).lineTo(...corner(3.7, 0.5)).stroke({ color: m.pit, width: 1 });
+    rim(g, plate, m.edge, 1);
   }
-  // A loose heap of crystals, the big ones near the middle and on top.
+  // A loose heap of gold, the big pieces near the middle and on top.
   for (let i = 9; i >= 0; i--) {
     const a = i * 2.4 + rng();
     const d = half * 0.27 * Math.sqrt(i) * (0.85 + 0.3 * rng());
@@ -75,7 +79,7 @@ export function createWreckageView(
   const half = halfSize;
   const tint = parseHexColor(color);
   if (core) drawCore(square, half * 1.05, tint);
-  else drawLoot(square, half, Math.floor(half * 97 + ownerName.length * 13 + tint));
+  else drawLoot(square, half, Math.floor(half * 97 + ownerName.length * 13 + tint), tint);
 
   const nameLabel = new Text({
     text: ownerName,

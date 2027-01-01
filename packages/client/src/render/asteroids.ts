@@ -2,8 +2,9 @@ import { Container, Graphics } from "pixi.js";
 import { DERELICT_COLOR, asteroidRadius } from "@openspace/shared";
 import { parseHexColor } from "./colors.js";
 import type { Fx } from "./fx.js";
+import { facing, rim } from "./light.js";
 import { INK, VAGUE } from "./palette.js";
-import { drawVein } from "./minerals.js";
+import { drawGem } from "./minerals.js";
 import { mulberry32 } from "./random.js";
 
 export interface AsteroidView {
@@ -60,18 +61,53 @@ export function createAsteroidView(radius: number, seed: number): AsteroidView {
   };
 }
 
-/** A torn piece of hull plate with the minerals still in it. */
+/** Stone in the tones of the rocks, from shadow (0) to light (1). */
+function stone(t: number): number {
+  const c = (from: number, to: number) => Math.round(255 * (from + (to - from) * Math.min(1, Math.max(0, t))));
+  return (c(0.085, 0.5) << 16) | (c(0.085, 0.5) << 8) | c(0.105, 0.535);
+}
+
+/**
+ * A piece broken off the derelict with the minerals still in it, cut like the
+ * rocks are: a slab with its edges beveled to the light, and a bed sunk into
+ * it that the gold lies in.
+ */
 function drawSalvage(g: Graphics, rng: () => number, radius: number) {
   const corners = 6;
   const turn = rng() * Math.PI * 2;
-  const outline: number[] = [];
+  const outline: [number, number][] = [];
   for (let i = 0; i < corners; i++) {
     const a = turn + ((i + (rng() - 0.5) * 0.5) / corners) * Math.PI * 2;
     const r = radius * (0.85 + rng() * 0.25);
-    outline.push(Math.cos(a) * r, Math.sin(a) * r);
+    outline.push([Math.cos(a) * r, Math.sin(a) * r]);
   }
-  g.poly(outline).fill({ color: VAGUE.visual }).stroke({ color: SCRAP_EDGE, width: 1.75 });
-  drawVein(g, 0, 0, radius * 0.66, rng, 6);
+  const ring = (scale: number) => outline.map(([x, y]) => [x * scale, y * scale] as const);
+  // Bands between two rings, each lit by the way it faces.
+  const bands = (outer: readonly (readonly [number, number])[], inner: readonly (readonly [number, number])[], tone: (light: number) => number) => {
+    for (let i = 0; i < corners; i++) {
+      const j = (i + 1) % corners;
+      g.poly([...outer[i]!, ...outer[j]!, ...inner[j]!, ...inner[i]!]).fill({ color: tone(facing(outer[i]!, outer[j]!)) });
+    }
+  };
+  const bevel = Math.max(0.78, 1 - 5 / radius);
+  const bed = 0.6;
+  const wall = Math.min(bed + 0.1, bed + 3.5 / radius);
+  g.poly(ring(1).flat()).fill({ color: stone(0.3) });
+  bands(ring(1), ring(bevel), (l) => stone(0.3 + 0.28 * l));
+  g.poly(ring(bevel).flat()).fill({ color: stone(0.34) });
+  // The bed: its walls are in shadow under the light and lit across from it.
+  g.poly(ring(wall).flat()).fill({ color: 0x1a1410 });
+  bands(ring(wall), ring(bed), (l) => stone(0.16 - 0.14 * l));
+  g.poly(ring(bed).flat()).fill({ color: 0x1c140c });
+  // A heap of gold in it, the big pieces in the middle and on top.
+  const pieces = radius > 30 ? 6 : 4;
+  for (let i = pieces - 1; i >= 0; i--) {
+    const a = i * 2.4 + rng() * 6;
+    const d = radius * bed * 0.42 * Math.sqrt(i / pieces) * (0.8 + 0.4 * rng());
+    drawGem(g, Math.cos(a) * d, Math.sin(a) * d, radius * bed * (0.5 - 0.05 * i), rng);
+  }
+  // Its edge catches the light, as a rock's does.
+  rim(g, outline, SCRAP_EDGE, 1.5);
 }
 
 interface MeterBar {

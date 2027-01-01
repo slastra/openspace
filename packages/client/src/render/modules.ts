@@ -2,7 +2,7 @@ import { Container, Graphics, Sprite, Text } from "pixi.js";
 import { gunHeading, isCoreType, shortestAngleDelta, HullCell, HullCore, HullPart, HullPose, MODULE_CELL, SAW_OFFSET, openCells } from "@openspace/shared";
 import { lighten, parseHexColor, shieldTint } from "./colors.js";
 import { bakedSprite, showBaked } from "./bake.js";
-import { drawDamage, BARRELS, BLADES, drawModuleBody } from "./module-art.js";
+import { drawDamage, BARRELS, BLADES, WORKS, drawModuleBody } from "./module-art.js";
 import { CANVAS_FONT, CORE_COLOR, INK, VAGUE, meterColor } from "./palette.js";
 
 export interface ModuleView {
@@ -76,16 +76,22 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
     blade.x = SAW_OFFSET;
     barrel.addChild(barrelArt, blade);
   }
+  // What goes on moving while it works, each module out of step with the next.
+  const works = WORKS[kind];
+  const mover = works ? new Sprite() : null;
+  let worked = Math.random() * 40;
   let built = 0;
   const build = (level: number) => {
     if (level === built) return;
     built = level;
     showBaked(deck, `${kind}|${color}|${level}`, () => drawModuleBody(kind, tint, level));
+    if (mover && works) showBaked(mover, `works|${kind}|${color}|${level}`, () => works.draw(tint, level));
     if (barrelArt && drawBarrel) showBaked(barrelArt, `barrel|${kind}|${color}|${level}`, () => drawBarrel(tint, level));
     if (blade && drawBlade) showBaked(blade, `blade|${kind}|${color}|${level}`, () => drawBlade(tint, level));
   };
   build(opts.level ?? 1);
   body.addChild(deck);
+  if (mover) body.addChild(mover);
   if (barrel) body.addChild(barrel);
 
   const hpBar = opts.bars === false ? null : createHpBar();
@@ -176,6 +182,11 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
         heading = Math.abs(left) < 0.01 ? headingGoal : heading + left * Math.min(1, dt * TURNS_PER_SECOND);
         deck.rotation = heading;
         pointBarrel();
+      }
+      if (mover && works && !building) {
+        worked += dt;
+        mover.rotation = worked * works.turn;
+        mover.alpha = 1 - works.breathe * (0.5 + 0.5 * Math.sin(worked * 2.1));
       }
       if (blade) {
         // It idles, and races for a moment each time it bites.

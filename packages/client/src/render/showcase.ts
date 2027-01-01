@@ -2,7 +2,7 @@ import { Container, Graphics } from "pixi.js";
 import { MODULE_CELL, WORLD_HEIGHT, WORLD_WIDTH } from "@openspace/shared";
 import { parseHexColor } from "./colors.js";
 import { WHOLE } from "./destroy.js";
-import { drawSilhouette } from "./module-art.js";
+import { createHullLight, drawSilhouette } from "./module-art.js";
 import { createModuleView } from "./modules.js";
 import { VAGUE } from "./palette.js";
 import type { Renderer } from "./renderer.js";
@@ -39,8 +39,10 @@ export function createShowcase(renderer: Renderer): { tick: (dt: number) => void
     view.container.position.set(gx * MODULE_CELL, gy * MODULE_CELL);
     return { kind, gx, gy, level, view };
   });
+  const light = createHullLight();
   drawSilhouette(outline, [{ gx: 0, gy: 0 }, ...parts], tint);
-  hull.addChild(outline, ...parts.map((p) => p.view.container));
+  light.draw([{ gx: 0, gy: 0 }, ...parts]);
+  hull.addChild(outline, ...parts.map((p) => p.view.container), light.container);
   const ship = createShipView(fx);
   ship.setColor(COLOR);
   const drones = WING.map(([kind, x, y], i) => ({ view: createUnitSpriteView(kind, COLOR), x, y, phase: i * 1.7 }));
@@ -63,12 +65,14 @@ export function createShowcase(renderer: Renderer): { tick: (dt: number) => void
       const sin = Math.sin(heading);
       hull.position.set(x, y);
       hull.rotation = heading;
+      light.turn(heading);
       ship.container.position.set(x, y);
       ship.setRotation(heading);
       ship.setHull(parts);
       ship.updateMotion(dt);
       for (const p of parts) {
         p.view.setHullRotation(heading);
+        p.view.tick(dt);
         p.view.setRotation(heading + Math.sin(time * 0.5 + p.gy) * 0.5);
       }
       for (const d of drones) {

@@ -3,7 +3,7 @@ import { HullPose, MODULE_BUILD_START_HP_FRAC, MODULE_KIND_META, cellToWorld, is
 import type { Fx } from "../render/fx.js";
 import { Renderer } from "../render/renderer.js";
 import { ModuleView, WRECKED_BELOW, createModuleView } from "../render/modules.js";
-import { drawSilhouette } from "../render/module-art.js";
+import { type HullLight, createHullLight, drawSilhouette } from "../render/module-art.js";
 import { parseHexColor } from "../render/colors.js";
 import { INK, VAGUE } from "../render/palette.js";
 import { ModuleSnapshot } from "../net/client.js";
@@ -139,6 +139,9 @@ interface HullEntry {
   /** The outline of the whole ship, under its modules. */
   outline: Graphics;
   outlined: boolean;
+  /** Light on its rim and plates, over its modules. */
+  light: HullLight;
+  litAt: number;
   modules: Module[];
   /** The pose its modules were last placed for; "" after one was added. */
   posedAt: string;
@@ -168,7 +171,7 @@ export class Hulls {
       const container = new Container({ zIndex: 5, visible: false });
       const outline = new Graphics();
       container.addChild(outline);
-      hull = { container, outline, outlined: false, modules: [], posedAt: "" };
+      hull = { container, outline, outlined: false, light: createHullLight(), litAt: Number.NaN, modules: [], posedAt: "" };
       this.renderer.entities.addChild(hull.container);
       this.byOwner.set(m.ownerId, hull);
     }
@@ -203,8 +206,17 @@ export class Hulls {
       hull.outlined = true;
       const { color } = hull.modules[0];
       const wreck = isDerelict(ownerId);
-      drawSilhouette(hull.outline, [{ gx: 0, gy: 0 }, ...hull.modules], parseHexColor(color));
+      const cells = [{ gx: 0, gy: 0 }, ...hull.modules];
+      drawSilhouette(hull.outline, cells, parseHexColor(color));
+      hull.light.draw(cells);
+      // Over the modules, whichever came last.
+      hull.container.addChild(hull.light.container);
+      hull.litAt = Number.NaN;
       hull.outline.tint = wreck ? 0x8a8a8a : 0xffffff;
+    }
+    if (pose.rotation !== hull.litAt) {
+      hull.litAt = pose.rotation;
+      hull.light.turn(pose.rotation);
     }
     // Most of the time most ships in view don't move, the derelict never.
     const at = `${pose.x} ${pose.y} ${pose.rotation}`;

@@ -1,6 +1,5 @@
 import type { Graphics } from "pixi.js";
 import { mix } from "./colors.js";
-import { VAGUE } from "./palette.js";
 
 type Vec = readonly [x: number, y: number, z: number];
 
@@ -110,32 +109,4 @@ export function drawGem(g: Graphics, x: number, y: number, size: number, rng: ()
     }
     g.stroke({ color: tone(0.45 + 0.5 * lit), width: size * 0.035, cap: "round" });
   }
-}
-
-/**
- * A vein of crystal breaking through a surface: a jagged crack about `size`
- * from middle to end, with crystals of every size strewn along it, no two
- * turned the same way.
- */
-export function drawVein(g: Graphics, x: number, y: number, size: number, rng: () => number, count = 6) {
-  const run = rng() * Math.PI * 2;
-  const bend = (rng() - 0.5) * 1.6;
-  const spots = Array.from({ length: count }, (_, i) => {
-    const t = (i / (count - 1)) * 2 - 1;
-    const a = run + bend * t;
-    const off = (rng() - 0.5) * 0.45;
-    return {
-      x: x + (Math.cos(a) * t - Math.sin(a) * off) * size * 0.85,
-      y: y + (Math.sin(a) * t + Math.cos(a) * off) * size * 0.85,
-      // Biggest in the middle, tapering out to chips.
-      size: size * (0.62 - 0.36 * Math.abs(t)) * (0.75 + 0.5 * rng()),
-    };
-  });
-  // The crack itself, wider where there is more in it.
-  const edge = (side: 1 | -1) =>
-    spots.map((s) => [s.x - Math.sin(run) * side * s.size * 0.8, s.y + Math.cos(run) * side * s.size * 0.8] as const);
-  const ends = [-1.25, 1.25].map((t) => [x + Math.cos(run + bend * t) * t * size, y + Math.sin(run + bend * t) * t * size] as const);
-  g.poly([...ends[0]!, ...edge(1).flat(), ...ends[1]!, ...edge(-1).reverse().flat()]).fill({ color: VAGUE.bg, alpha: 0.55 });
-  // Small ones first, so the big ones stand in front.
-  for (const s of spots.sort((a, b) => a.size - b.size)) drawGem(g, s.x, s.y, s.size, rng);
 }

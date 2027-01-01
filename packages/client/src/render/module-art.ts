@@ -1,6 +1,7 @@
 import { Container, Graphics } from "pixi.js";
 import { MODULE_CELL, SAW_OFFSET } from "@openspace/shared";
 import { lighten, mix } from "./colors.js";
+import { LIGHT } from "./light.js";
 import { INK, VAGUE } from "./palette.js";
 import { mulberry32 } from "./random.js";
 
@@ -41,6 +42,8 @@ export function drawModule(kind: string, tint: number): Container {
   const body = drawModuleBody(kind, tint, 1);
   const barrel = BARRELS[kind];
   if (barrel) body.addChild(barrel(tint, 1));
+  const works = WORKS[kind];
+  if (works) body.addChild(works.draw(tint, 1));
   const blade = BLADES[kind]?.(tint, 1);
   if (blade) {
     blade.x = SAW_OFFSET;
@@ -65,6 +68,13 @@ export const BARRELS: Record<string, ((tint: number, level: number) => Container
 /** Saws: the blade, which turns about its own middle at the end of the arm. */
 export const BLADES: Record<string, ((tint: number, level: number) => Container) | undefined> = {
   saw: drawSawBlade,
+};
+
+/** What keeps moving on a module that is working: `turn` is radians a second
+ *  it goes round, `breathe` how far it dims and brightens (0 to 1). */
+export const WORKS: Record<string, { draw: (tint: number, level: number) => Container; turn: number; breathe: number } | undefined> = {
+  shield: { draw: drawShieldField, turn: 0.55, breathe: 0.25 },
+  medbay: { draw: drawMedbayGlow, turn: 0, breathe: 0.75 },
 };
 
 const BODIES: Record<string, (g: Graphics, m: Metal, level: number, tint: number) => void> = {
@@ -271,18 +281,39 @@ function drawMedbay(g: Graphics, m: Metal, level: number) {
   for (let i = 1; i < level; i++) g.circle(0, 0, arm + 0.6 + i * 1.6).stroke({ color: INK.heal, width: 0.9, alpha: 0.7 });
 }
 
-/** An emitter with its field opening around it. */
-function drawShield(g: Graphics, m: Metal, level: number) {
+/** The light a medbay gives off, which comes and goes like breath. */
+function drawMedbayGlow(_tint: number, level: number): Container {
+  const g = new Graphics();
+  const arm = 7.5 + level * 0.6;
+  const w = 2.7 + level * 0.3;
+  g.rect(-11, -11, 22, 22).fill({ color: INK.heal, alpha: 0.14 });
+  g.poly([-w, -arm, w, -arm, w, -w, arm, -w, arm, w, w, w, w, arm, -w, arm, -w, w, -arm, w, -arm, -w, -w, -w]).stroke({ color: lighten(INK.heal, 0.35), width: 1.25, alignment: 0 });
+  const body = new Container();
+  body.addChild(g);
+  return body;
+}
+
+/** An emitter in its well. Its field is drawn apart, since that turns. */
+function drawShield(g: Graphics, m: Metal) {
   g.circle(0, 0, 13).fill({ color: m.pit }).stroke({ color: m.edge, width: 1, alpha: 0.6 });
-  const rings = [6.4, 9, 11.6].slice(0, level + 1);
-  for (const r of rings) {
+  g.circle(0, 0, 3.8).fill({ color: m.bold }).circle(0, 0, 2.4).fill({ color: m.shine });
+}
+
+/** The field opening around an emitter: a ring more of it with each level,
+ *  each set a little further round than the one inside it. */
+function drawShieldField(tint: number, level: number): Container {
+  const m = metal(tint);
+  const g = new Graphics();
+  [6.4, 9, 11.6].slice(0, level + 1).forEach((r, ring) => {
     for (let i = 0; i < 3; i++) {
-      const from = -2.6 + (i * Math.PI * 2) / 3;
+      const from = -2.6 + ring * 0.5 + (i * Math.PI * 2) / 3;
       g.moveTo(Math.cos(from) * r, Math.sin(from) * r).arc(0, 0, r, from, from + 1.5);
     }
-  }
+  });
   g.stroke({ color: m.edge, width: 1.6 });
-  g.circle(0, 0, 3.8).fill({ color: m.bold }).circle(0, 0, 2.4).fill({ color: m.shine });
+  const body = new Container();
+  body.addChild(g);
+  return body;
 }
 
 /** The ship's own core in small: clipped plate, well, reactor. */
@@ -364,3 +395,82 @@ export function drawSilhouette(g: Graphics, cells: readonly { gx: number; gy: nu
   pass(2.6, 13.5, m.edge, 1);
   pass(1.1, 10.5, m.deep, 1);
 }
+
+/** The ways a hull's edges can face, on its own grid. */
+const FACINGS: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+const RIM_LIT = 0.5;
+const RIM_SHADED = 0.6;
+
+export interface HullLight {
+  container: Container;
+  /** Lay it out for these cells. */
+  draw: (cells: readonly { gx: number; gy: number }[]) => void;
+  /** Light it for a hull turned this way. */
+  turn: (rotation: number) => void;
+}
+
+/**
+ * Light on a ship from where it falls on the rocks. A ship turns, so it can't
+ * be painted on: the rim of the hull and the edges of each plate are drawn
+ * once for each way they can face, and each is made brighter or darker as the
+ * hull turns. Nothing is redrawn for that.
+ */
+export function createHullLight(): HullLight {
+  const container = new Container();
+  const sides = FACINGS.map(() => container.addChild(new Graphics()));
+  return {
+    container,
+    draw(cells) {
+      const has = new Set(cells.map((c) => `${c.gx},${c.gy}`));
+      const at = (gx: number, gy: number) => has.has(`${gx},${gy}`);
+      for (const g of sides) g.clear();
+      FACINGS.slice(0, 4).forEach(([nx, ny], side) => {
+        const g = sides[side]!;
+        // A strip along the side that faces (nx, ny), from `from` to `to`
+        // along it and `near` to `far` out from the middle of the cell.
+        const strip = (x: number, y: number, from: number, to: number, near: number, far: number) => {
+          if (nx !== 0) g.rect(x + (nx > 0 ? near : -far), y + from, far - near, to - from);
+          else g.rect(x + from, y + (ny > 0 ? near : -far), to - from, far - near);
+        };
+        for (const { gx, gy } of cells) {
+          const x = gx * SIZE;
+          const y = gy * SIZE;
+          // The edge of its plate.
+          strip(x, y, -HALF + 1.2, HALF - 1.2, HALF - 2.1, HALF - 1.2);
+          g.fill({ color: 0xffffff, alpha: 0.45 });
+          if (at(gx + nx, gy + ny)) continue;
+          // The rim of the hull, as far as the next side or a braced corner.
+          const end = (t: number) => {
+            const tx = nx !== 0 ? 0 : t;
+            const ty = nx !== 0 ? t : 0;
+            if (at(gx + nx + tx, gy + ny + ty)) return HALF - 12;
+            return at(gx + tx, gy + ty) ? HALF : HALF + 2.6;
+          };
+          strip(x, y, -end(-1), end(1), HALF + 1.1, HALF + 2.6);
+          g.fill({ color: 0xffffff });
+          if (nx === 0) continue;
+          // The braces at its ends, which face halfway round.
+          for (const dy of [-1, 1]) {
+            if (!at(gx + nx, gy + dy)) continue;
+            const cx = x + nx * HALF;
+            const cy = y + dy * HALF;
+            const brace = sides[4 + (nx > 0 ? 0 : 2) + (dy > 0 ? 1 : 0)]!;
+            brace.moveTo(cx + nx * 12, cy).lineTo(cx, cy - dy * 12).stroke({ color: 0xffffff, width: 1.6 });
+          }
+        }
+      });
+    },
+    turn(rotation) {
+      const cos = Math.cos(rotation);
+      const sin = Math.sin(rotation);
+      FACINGS.forEach(([nx, ny], side) => {
+        const far = nx !== 0 && ny !== 0 ? Math.SQRT1_2 : 1;
+        const lit = ((nx * cos - ny * sin) * LIGHT.x + (nx * sin + ny * cos) * LIGHT.y) * far;
+        const g = sides[side]!;
+        g.tint = lit > 0 ? 0xffffff : 0x000000;
+        g.alpha = lit > 0 ? lit * RIM_LIT : -lit * RIM_SHADED;
+      });
+    },
+  };
+}
+

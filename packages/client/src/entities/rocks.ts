@@ -1,6 +1,6 @@
 import { type GiantsMessage, ROCK_CELL, ROCK_OPEN, type RockBlocksMessage, RockGrid, type RockMessage, oreGrade, parseRockSpot, rockSpotId, unpackBlocks, unpackRock } from "@openspace/shared";
 import type { Fx } from "../render/fx.js";
-import { INK, VAGUE } from "../render/palette.js";
+import { INK } from "../render/palette.js";
 import type { Renderer } from "../render/renderer.js";
 import { type RockView, createRockView } from "../render/rocks.js";
 
@@ -9,6 +9,9 @@ const FADE_IN_SECONDS = 0.5;
 const GLINTS_PER_SECOND = 0.7;
 /** Blocks that burst into chips out of one message: a blast takes dozens. */
 const MOST_BURSTS = 14;
+/** The stone of a rock where the light falls on it, and where it doesn't. */
+const STONE_LIT = 0x6a6a74;
+const STONE_SHADED = 0x3a3a42;
 /** More blocks than this make a rock that is worth digging into. */
 const BIG = 150;
 
@@ -52,19 +55,32 @@ export class Rocks {
     let first: { x: number; y: number } | null = null;
     let count = 0;
     let spilled = 0;
+    let found = 0;
     const { grid } = rock;
     unpackBlocks(grid, blocks, (i, was, oreWas) => {
       // The last of the ore in a block comes loose.
       if (oreWas > 0 && grid.ore[i] === 0 && spilled++ < MOST_BURSTS) {
         fx.chips(grid.cellX(i), grid.cellY(i), 3 + 3 * oreGrade(oreWas), INK.mineral, 95, 3.5);
+        fx.sparks(grid.cellX(i), grid.cellY(i), 2 + 2 * oreGrade(oreWas), INK.mineralBright, 150);
         fx.emit({ x: grid.cellX(i), y: grid.cellY(i), life: 0.3, size: 30, endSize: 10, color: INK.mineral, alpha: 0.5 });
+      }
+      // Ore that digging has just uncovered catches the light.
+      if (oreWas === 0 && grid.ore[i]! > 0 && found++ < MOST_BURSTS) {
+        const x = grid.cellX(i);
+        const y = grid.cellY(i);
+        fx.emit({ x, y, life: 0.55, size: 8, endSize: 30, color: INK.mineral, alpha: 0.45 });
+        fx.emit({ x, y, vx: 0.01, life: 0.45, size: 1.8, endSize: 0.4, color: INK.mineralBright, stretch: 12 });
+        fx.emit({ x, y, vy: 0.01, life: 0.45, size: 1.8, endSize: 0.4, color: INK.mineralBright, stretch: 12 });
       }
       if (was <= ROCK_OPEN || grid.fill[i]! > ROCK_OPEN) return;
       const x = grid.cellX(i);
       const y = grid.cellY(i);
       first ??= { x, y };
       if (count++ >= MOST_BURSTS) return;
-      fx.chips(x, y, 4, VAGUE.dim, 70, 4);
+      // It breaks up into pieces of what it was, in a puff of its dust.
+      fx.chips(x, y, 4, STONE_LIT, 75, 4.5);
+      fx.chips(x, y, 3, STONE_SHADED, 55, 3.5);
+      fx.emit({ x, y, life: 0.14, size: 22, endSize: 34, color: STONE_LIT, alpha: 0.3 });
       fx.smoke(x, y, 2, 15, 12);
     });
     rock.stale = true;
