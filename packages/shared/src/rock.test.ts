@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROCK_CELL, ROCK_FULL, RockGrid, clearRocks, packBlock, packBlocks, packRock, parseRockSpot, pushOut, rockBetween, rockContact, rockFitter, rockSpotId, unpackBlocks, unpackRock } from "./rock.js";
+import { ROCK_CELL, ROCK_FULL, RockGrid, clearRocks, oreGrade, oreLevel, oreShare, packBlock, packBlocks, packRock, parseRockSpot, pushOut, rockBetween, rockContact, rockFitter, rockSpotId, unpackBlocks, unpackRock } from "./rock.js";
 
 /** A round rock around block (`r` + 3, `r` + 3), `r` blocks across from its middle. */
 function round(r: number, gx = 0, gy = 0): RockGrid {
@@ -106,6 +106,17 @@ describe("packing", () => {
     unpackBlocks(copy, packBlocks([1500], block));
     expect(copy.fill[1500]).toBe(3);
     expect(unpackRock(copy, data.slice(0, 20))).toBe(false);
+  });
+
+  it("tells the grade of ore and how much is left in one number", () => {
+    const levels = ([1, 2, 3] as const).flatMap((grade) => [0.01, 0.4, 1].map((share) => ({ grade, share, level: oreLevel(grade, share) })));
+    expect(new Set(levels.map((l) => l.level)).size).toBe(9);
+    for (const { grade, share, level } of levels) {
+      expect(level).toBeLessThanOrEqual(15);
+      expect(oreGrade(level)).toBe(grade);
+      expect(oreShare(level)).toBeCloseTo(Math.max(0.2, share));
+    }
+    expect([oreGrade(0), oreShare(0)]).toEqual([0, 0]);
   });
 
   it("names a block of a rock", () => {

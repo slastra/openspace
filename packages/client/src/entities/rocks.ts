@@ -1,4 +1,4 @@
-import { type GiantsMessage, ROCK_CELL, ROCK_OPEN, type RockBlocksMessage, RockGrid, type RockMessage, parseRockSpot, rockSpotId, unpackBlocks, unpackRock } from "@openspace/shared";
+import { type GiantsMessage, ROCK_CELL, ROCK_OPEN, type RockBlocksMessage, RockGrid, type RockMessage, oreGrade, parseRockSpot, rockSpotId, unpackBlocks, unpackRock } from "@openspace/shared";
 import type { Fx } from "../render/fx.js";
 import { INK, VAGUE } from "../render/palette.js";
 import type { Renderer } from "../render/renderer.js";
@@ -51,8 +51,14 @@ export class Rocks {
     if (!rock) return null;
     let first: { x: number; y: number } | null = null;
     let count = 0;
+    let spilled = 0;
     const { grid } = rock;
-    unpackBlocks(grid, blocks, (i, was) => {
+    unpackBlocks(grid, blocks, (i, was, oreWas) => {
+      // The last of the ore in a block comes loose.
+      if (oreWas > 0 && grid.ore[i] === 0 && spilled++ < MOST_BURSTS) {
+        fx.chips(grid.cellX(i), grid.cellY(i), 3 + 3 * oreGrade(oreWas), INK.mineral, 95, 3.5);
+        fx.emit({ x: grid.cellX(i), y: grid.cellY(i), life: 0.3, size: 30, endSize: 10, color: INK.mineral, alpha: 0.5 });
+      }
       if (was <= ROCK_OPEN || grid.fill[i]! > ROCK_OPEN) return;
       const x = grid.cellX(i);
       const y = grid.cellY(i);
@@ -78,6 +84,7 @@ export class Rocks {
         measure(rock);
         rock.view.refresh();
       }
+      rock.view.tick(dt);
       if (rock.age < FADE_IN_SECONDS) {
         rock.age += dt;
         rock.view.setAlpha(Math.min(1, rock.age / FADE_IN_SECONDS));

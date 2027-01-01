@@ -286,6 +286,26 @@ export function rockBetween(rock: RockGrid, ax: number, ay: number, bx: number, 
 }
 
 /** One block as a byte: what is left of it, and of the ore in it. */
+/** How much ore a block began with: a trace, a vein's worth, or a deposit's. */
+export type OreGrade = 1 | 2 | 3;
+const GRADE_STEPS = 5;
+
+/** What is shown of a block of ore, 1 to 15: five steps of how much is left for
+ *  each grade, so that one number tells both. */
+export function oreLevel(grade: OreGrade, share: number): number {
+  return (grade - 1) * GRADE_STEPS + Math.max(1, Math.ceil(Math.min(1, share) * GRADE_STEPS));
+}
+
+/** The grade a level stands for, or 0 for no ore. */
+export function oreGrade(level: number): OreGrade | 0 {
+  return level === 0 ? 0 : level <= GRADE_STEPS ? 1 : level <= GRADE_STEPS * 2 ? 2 : 3;
+}
+
+/** The share that is left, 0 to 1. */
+export function oreShare(level: number): number {
+  return level === 0 ? 0 : (((level - 1) % GRADE_STEPS) + 1) / GRADE_STEPS;
+}
+
 export function packBlock(fill: number, ore: number): number {
   return (fill << 4) | ore;
 }
@@ -323,14 +343,15 @@ export function packBlocks(cells: Iterable<number>, blocks: (i: number) => numbe
   return Uint8Array.from(out);
 }
 
-export function unpackBlocks(rock: RockGrid, data: Uint8Array, each?: (i: number, fillWas: number) => void) {
+export function unpackBlocks(rock: RockGrid, data: Uint8Array, each?: (i: number, fillWas: number, oreWas: number) => void) {
   for (let n = 0; n + 2 < data.length; n += 3) {
     const i = (data[n]! << 8) | data[n + 1]!;
     if (i >= rock.fill.length) continue;
     const was = rock.fill[i]!;
+    const oreWas = rock.ore[i]!;
     rock.fill[i] = data[n + 2]! >> 4;
     rock.ore[i] = data[n + 2]! & 15;
-    each?.(i, was);
+    each?.(i, was, oreWas);
   }
 }
 

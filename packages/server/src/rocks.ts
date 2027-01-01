@@ -1,4 +1,4 @@
-import { ORE_SHOWS_THROUGH, ROCK_CELL, ROCK_FULL, ROCK_OPEN, RockGrid, lengthOf, packBlock, pushOut, rockBetween } from "@openspace/shared";
+import { ORE_SHOWS_THROUGH, type OreGrade, ROCK_CELL, ROCK_FULL, ROCK_OPEN, RockGrid, lengthOf, oreLevel, packBlock, pushOut, rockBetween } from "@openspace/shared";
 
 /**
  * The rocks of an arena, as the server knows them: exactly how much is left of
@@ -26,7 +26,12 @@ export type RockKind = "patch" | "mid" | "giant";
 
 /** Minerals a miner gets out of a block of ore per second. Rich ore is hard. */
 export function oreRate(richness: number): number {
-  return richness >= 60 ? 1.2 : 2.5;
+  return gradeOf(richness) === 3 ? 1.2 : 2.5;
+}
+
+/** How the clients draw a block that began with this many minerals. */
+export function gradeOf(richness: number): OreGrade {
+  return richness >= 60 ? 3 : richness >= 20 ? 2 : 1;
 }
 
 export class Rock {
@@ -121,7 +126,7 @@ export class Rock {
 
   private show(i: number) {
     this.shown[i] = 1;
-    this.grid.ore[i] = Math.max(1, Math.round((this.ore[i]! / this.rich[i]!) * ROCK_FULL));
+    this.grid.ore[i] = oreLevel(gradeOf(this.rich[i]!), this.ore[i]! / this.rich[i]!);
     this.changed.add(i);
   }
 
@@ -152,7 +157,7 @@ export class Rock {
     }
     const share = this.ore[i]! / this.rich[i]!;
     if (this.shown[i]) {
-      const level = Math.max(1, Math.round(share * ROCK_FULL));
+      const level = oreLevel(gradeOf(this.rich[i]!), share);
       if (level !== this.grid.ore[i]) {
         this.grid.ore[i] = level;
         this.changed.add(i);
