@@ -17,6 +17,7 @@ import {
   repairCost,
   teamOf,
   lengthOf,
+  dronePower,
 } from "@openspace/shared";
 import { canMend, helpBuild, isPaidRepair, isSite } from "./repairs.js";
 import { hullOf, type SimContext } from "./context.js";
@@ -128,7 +129,7 @@ export function runRepairs(state: ArenaState, ctx: SimContext) {
     if (isInert(unit)) continue;
     if (!unit.targetId) continue;
     const meta = UNIT_KIND_META[unit.kind];
-    const hps = meta?.repairHps ?? 0;
+    const hps = (meta?.repairHps ?? 0) * dronePower(unit.level);
     const range = meta?.repairRange ?? 0;
     if (hps <= 0 || range <= 0) continue;
     const target = lookupCombatant(state, unit.targetId);

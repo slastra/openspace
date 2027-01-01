@@ -268,6 +268,16 @@ export function modulePower(m: LeveledPart): number {
   return LEVEL_POWER[moduleLevel(m) - 1]!;
 }
 
+/** What a level is worth by itself, for whatever has levels: how much more it
+ *  does, and how much more HP it has. */
+export function levelPower(level: number): number {
+  return LEVEL_POWER[Math.max(1, Math.min(MAX_MODULE_LEVEL, level)) - 1]!;
+}
+
+export function levelHp(level: number): number {
+  return LEVEL_HP[Math.max(1, Math.min(MAX_MODULE_LEVEL, level)) - 1]!;
+}
+
 export function moduleMaxHp(kind: string, level: number): number {
   // HP is all that armor does.
   const times = kind === "armor" ? LEVEL_POWER : LEVEL_HP;

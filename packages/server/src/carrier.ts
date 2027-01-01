@@ -210,6 +210,13 @@ export function load(unit: Unit, amount: number) {
   if (unit.cargoOre !== most) unit.cargoOre = most;
 }
 
+/** What a miner carries, in whole units of each. */
+export function cargoOf(unit: Unit): { gold: number; jade: number; cobalt: number; ruby: number; iron: number } {
+  const [jade, cobalt, ruby, iron] = HELD.map((key) => Math.floor(unit[key] + 1e-6)) as [number, number, number, number];
+  const fine = HELD.reduce((sum, key) => sum + unit[key], 0);
+  return { gold: Math.floor(unit.hold - fine + 1e-6), jade, cobalt, ruby, iron };
+}
+
 /** Take some of an ore aboard, which `oreIndex` numbers. */
 export function stow(unit: Unit, ore: number, amount: number) {
   const key = HELD[ore - 1];

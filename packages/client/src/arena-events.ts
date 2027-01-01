@@ -223,6 +223,9 @@ export function createArenaEvents(w: World, { allies, derelictSign, impacts, sco
     } else if (event.kind === "fury") {
       hud.pushFeedEntry({ kind: "notice", good: false, text: `The ${event.name} is furious and attacks faster` });
       sfx.play("alarm");
+    } else if (event.kind === "fleet-level") {
+      hud.pushFeedEntry({ kind: "notice", good: true, text: `${capitalized(event.unitKind)} drones are now level ${event.level}` });
+      sfx.play("claim");
     } else if (event.kind === "scrapped") {
       const name = `${capitalized(event.unitKind)} drone`;
       hud.pushFeedEntry({ kind: "notice", good: true, text: event.refund > 0 ? `${name} scrapped, +${event.refund} mineral${event.refund === 1 ? "" : "s"}` : `${name} scrapped` });

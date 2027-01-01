@@ -23,6 +23,7 @@ import {
   moveOres,
   moduleOre,
   salvageOres,
+  salvageFleet,
 } from "@openspace/shared";
 import { removeModule } from "./building.js";
 import { isLateHome, undock } from "./carrier.js";
@@ -236,12 +237,14 @@ function shipDestroyed(
   // around it; crashing into a rock gives nothing away. One they had captured is always lost with the ship.
   const core = player.hasCore || (!!attacker && !isPirate(id) && player.invested >= CORE_DROP_WORTH);
   player.hasCore = false;
-  if (loot > 0 || hasFleet || core || hasOres(player) || lost.some((m) => moduleOre(m))) {
+  if (loot > 0 || hasFleet || core || hasOres(player) || player.fleet !== 0 || lost.some((m) => moduleOre(m))) {
     const wreck = dropWreckage(state, ctx, player, player.x, player.y, loot, 0, core);
     const wid = wreck.id;
     player.credits = 0;
     moveOres(player, wreck);
     salvageOres(lost, wreck);
+    salvageFleet(player.fleet, wreck);
+    player.fleet = 0;
     for (const u of state.units.values()) {
       if (u.ownerId === id && !u.wreckageId) {
         u.wreckageId = wid;

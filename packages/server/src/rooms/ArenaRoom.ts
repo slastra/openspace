@@ -73,6 +73,8 @@ import {
   DEV_SANDBOX_ORE,
   moduleOreRefund,
   addOre,
+  fleetLevel,
+  type UpgradeFleetMessage,
 } from "@openspace/shared";
 import {
   addAsteroidBody,
@@ -92,7 +94,7 @@ import { dockUnit } from "../carrier.js";
 import { isFacing, positionModule, removeModule, setModuleLevel, turnGun, upgradeCore, upgradeModule, useCore } from "../building.js";
 import { createSimContext, hullOf } from "../context.js";
 import { pay } from "../deaths.js";
-import { forgetUnit, ownerSlotIndexes, scrapDrone, takeLowestFreeSlot } from "../fleet.js";
+import { fitDrone, forgetUnit, ownerSlotIndexes, scrapDrone, takeLowestFreeSlot, upgradeFleet } from "../fleet.js";
 import { payOut } from "../mining.js";
 import { simulateTick } from "../simulation.js";
 import { openSpawnPoint } from "../spawning.js";
@@ -289,6 +291,14 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       if (refund !== null) client.send("event", { kind: "scrapped" as const, unitKind: payload.kind, refund });
     });
 
+    this.onMessage<UpgradeFleetMessage>("upgrade-fleet", (client, payload) => {
+      if (!payload || typeof payload.kind !== "string") return;
+      const level = upgradeFleet(this.state, client.sessionId, payload.kind);
+      if (level === null) return;
+      this.telemetry.log("fleet", { id: client.sessionId, kind: payload.kind, level });
+      client.send("event", { kind: "fleet-level" as const, unitKind: payload.kind, level });
+    });
+
     this.onMessage<BuildModuleMessage>("build-module", (client, payload) => {
       if (!payload || !isKnownModuleKind(payload.kind)) return;
       const { kind, gx, gy } = payload;
@@ -472,6 +482,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.state.units.set(unit.id, unit);
     // Counted here, alongside the supplyUsed bump at the call site.
     const owner = this.state.players.get(ownerId);
+    // As good as its pilot has made its kind.
+    if (owner && owner.fleet !== 0) {
+      fitDrone(unit, fleetLevel(owner.fleet, kind));
+      unit.hp = unit.maxHp;
+      unit.shield = unit.maxShield;
+    }
     if (owner) owner.ownedUnitCount++;
 
     const ref = addCombatantBody(this.physics, {

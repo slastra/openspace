@@ -3,7 +3,7 @@ import { UNIT_KIND_META, UNIT_SIZE } from "@openspace/shared";
 import { lighten, parseHexColor, shieldTint } from "./colors.js";
 import { INK, VAGUE, meterColor } from "./palette.js";
 import { drawGem } from "./minerals.js";
-import { bakedSprite } from "./bake.js";
+import { bakedSprite, showBaked } from "./bake.js";
 import { metal } from "./module-art.js";
 
 export interface UnitView {
@@ -16,9 +16,19 @@ export interface UnitView {
   setRotation: (radians: number) => void;
   setHp: (frac: number) => void;
   setShield: (frac: number) => void;
-  /** How full a miner is: the nugget it carries grows with it. */
   /** How full a miner is, and of which ore, as `oreIndex` numbers them. */
   setCargo: (frac: number, ore: number) => void;
+  /** Its level: a pip behind it for each one from the second up. */
+  setLevel: (level: number) => void;
+}
+
+/** Pips like those under a part of a level, across a drone's tail. */
+function withPips(body: Container, tint: number, level: number): Container {
+  const pips = new Graphics();
+  for (let i = 0; i < level; i++) pips.circle(-12.5, (i - (level - 1) / 2) * 4.6, 1.6);
+  pips.fill({ color: lighten(tint, 0.8) }).stroke({ color: VAGUE.bg, width: 1.1, alignment: 0 });
+  body.addChild(pips);
+  return body;
 }
 
 /** The medic's green, bright enough for so small a cross. */
@@ -87,9 +97,16 @@ export function createUnitSpriteView(kind: string, color: string): UnitView {
     container.addChild(nugget);
   }
   const meters = attachMeters(container, UNIT_SIZE * (kind === "rammer" ? 0.75 : 0.85), tint);
+  let shown = 1;
   return {
     container,
     bubble,
+    setLevel(level) {
+      if (level === shown) return;
+      shown = level;
+      if (level < 2) showBaked(body, `unit|${kind}|${color}`, () => createUnitBody(kind, color));
+      else showBaked(body, `unit|${kind}|${color}|${level}`, () => withPips(createUnitBody(kind, color), tint, level));
+    },
     setRotation(r) {
       body.rotation = r;
     },

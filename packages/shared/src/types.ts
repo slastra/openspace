@@ -35,6 +35,11 @@ export interface BuildModuleMessage {
   facing?: number;
 }
 
+/** Pay for the next level of all your drones of this kind (fleet.ts). */
+export interface UpgradeFleetMessage {
+  kind: string;
+}
+
 /** Scrap one of your drones of this kind. */
 export interface ScrapDroneMessage {
   kind: string;
@@ -80,7 +85,7 @@ export interface DesignateTargetMessage {
  * Discriminated union on `kind`. Add new event kinds here as features
  * land (killstreaks, etc.).
  */
-export type GameEvent = KillEvent | CoreBlastEvent | EmoteEvent | ModuleKillEvent | CoreUsedEvent | HuntedEvent | FuryEvent | ScoutEvent | ScrappedEvent | WantedEvent | BossEvent | ThreatEvent | StrikeEvent | DerelictEvent | AllyInvitedEvent | AllyNewsEvent | AllyWhereEvent;
+export type GameEvent = KillEvent | CoreBlastEvent | EmoteEvent | ModuleKillEvent | CoreUsedEvent | HuntedEvent | FuryEvent | ScoutEvent | ScrappedEvent | FleetLevelEvent | WantedEvent | BossEvent | ThreatEvent | StrikeEvent | DerelictEvent | AllyInvitedEvent | AllyNewsEvent | AllyWhereEvent;
 
 export interface KillEvent {
   kind: "kill";
@@ -169,6 +174,13 @@ export interface FuryEvent {
   kind: "fury";
   name: string;
   color: string;
+}
+
+/** Routed PRIVATELY: all your drones of a kind are a level better. */
+export interface FleetLevelEvent {
+  kind: "fleet-level";
+  unitKind: string;
+  level: number;
 }
 
 /** Routed PRIVATELY: a drone you asked to scrap is gone. */

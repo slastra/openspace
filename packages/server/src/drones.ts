@@ -21,6 +21,7 @@ import {
   type UnitKindMeta,
   WORLD_HEIGHT,
   WORLD_WIDTH,
+  dronePower,
 } from "@openspace/shared";
 import { leadPoint, lineOfFire } from "./aim.js";
 import { KindBehavior, lookupKind, type Target } from "./behaviors.js";
@@ -300,7 +301,7 @@ export function runUnitAbilities(state: ArenaState, ctx: SimContext) {
     if (isInert(unit)) continue;
     const meta = UNIT_KIND_META[unit.kind];
     if (!meta) continue;
-    const dmg = meta.abilityDamage ?? 0;
+    const dmg = (meta.abilityDamage ?? 0) * dronePower(unit.level);
     const range = meta.abilityRange ?? 0;
     const cd = meta.abilityCooldownSeconds ?? 0;
     if (dmg <= 0 || range <= 0 || cd <= 0) continue;

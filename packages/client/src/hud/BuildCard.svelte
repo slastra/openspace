@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { UNIT_KIND_META, fleetLevel, fleetPrice, isFleetKind, oreFor, shortOf } from "@openspace/shared";
   import { hud, type BlockReason } from "./hudState.svelte.js";
   import { kindInfo } from "./kindInfo.js";
   import Key from "./Key.svelte";
@@ -60,6 +61,20 @@
     limit: "Max",
   };
 
+  // Drones have levels by the kind. In the levels mode (Z) their cards sell
+  // the next one, for gold and the kind's ore.
+  const isDrone = $derived(UNIT_KIND_META[kind] !== undefined);
+  const ore = $derived(oreFor(kind));
+  let level = $derived(isDrone ? fleetLevel(hud.fleet, kind) : 1);
+  let leveling = $derived(isDrone && hud.fleetMode);
+  let next = $derived(leveling ? fleetPrice(hud.fleet, kind) : null);
+  let short = $derived.by(() => {
+    if (!next) return null;
+    const [jade = 0, cobalt = 0, ruby = 0, iron = 0] = hud.ores;
+    return shortOf({ credits: hud.minerals, jade, cobalt, ruby, iron }, next);
+  });
+  let levelNote = $derived(!leveling ? "" : next ? `Level ${level + 1}` : isFleetKind(kind) ? "Highest" : "No levels");
+
   let count = $derived(hud.unitCounts[kind] ?? 0);
   let launched = $derived(hud.launchedCounts[kind] ?? 0);
   let reason = $derived<BlockReason | undefined>(hud.blocked[kind]);
@@ -78,8 +93,9 @@
 
 <div
   class="card"
-  class:blocked={reason !== undefined}
+  class:blocked={leveling ? next === null || short !== null : reason !== undefined}
   class:placing
+  class:leveling={leveling && next !== null}
   class:ready
   class:owned={count > 0}
   class:out={launched > 0}
@@ -94,10 +110,22 @@
   onlostpointercapture={up}
 >
   {#if !isTouch}<span class="key"><Key k={hotkey} /></span>{/if}
-  <span class="cost" class:short={reason === "credits"}>{cost}</span>
+  {#if !leveling}
+    <span class="cost" class:short={reason === "credits"}>{cost}</span>
+  {:else if next}
+    <span class="cost" class:short={short === "gold"}>{next.gold}</span>
+    <span class="cost ore {next.ore}" class:short={short !== null && short !== "gold"}>{next.amount}</span>
+  {/if}
   <div class="icon" bind:this={iconHost}></div>
+  {#if level > 1}
+    <span class="pips {ore}" aria-label="Level {level}">
+      {#each { length: level } as _, i (i)}<i></i>{/each}
+    </span>
+  {/if}
   {#if count > 0}<span class="count" class:launched={launched > 0}>{launched > 0 ? `${launched}/${count}` : count}</span>{/if}
-  {#if reason && REASON_TEXT[reason]}
+  {#if leveling}
+    <div class="footer" class:name={next !== null} class:reason={next === null}>{levelNote}</div>
+  {:else if reason && REASON_TEXT[reason]}
     <div class="footer reason">{REASON_TEXT[reason]}</div>
   {:else}
     <div class="footer name">{label}</div>
@@ -328,8 +356,44 @@
     background: currentColor;
     clip-path: polygon(20% 0, 96% 18%, 100% 72%, 58% 100%, 0 64%);
   }
+  /* The ore a level takes, under its gold and in the ore's own color. */
+  .cost.ore {
+    top: 19px;
+  }
+  .cost.ore::before {
+    clip-path: none;
+  }
+  .jade {
+    color: var(--jade);
+  }
+  .cobalt {
+    color: var(--cobalt);
+  }
+  .ruby {
+    color: var(--ruby);
+  }
+  .iron {
+    color: var(--iron);
+  }
   .cost.short {
     color: var(--danger);
+  }
+  /* A square for each level a kind of drone has, in its ore's color. */
+  .pips {
+    position: absolute;
+    left: 6px;
+    bottom: 20px;
+    display: flex;
+    gap: 2px;
+  }
+  .pips i {
+    width: 4px;
+    height: 4px;
+    background: currentColor;
+  }
+  /* Its next level is for sale. */
+  .card.leveling {
+    outline-color: var(--text-faint);
   }
   .reason {
     color: var(--text-faint);
@@ -361,6 +425,15 @@
     }
     .card.out .icon {
       left: calc(50% + 8px);
+    }
+    /* Two prices take the corner the icon reaches into. */
+    .card.leveling .icon {
+      left: calc(50% - 11px);
+      top: calc(50% - 7px);
+    }
+    .pips {
+      left: 3px;
+      bottom: 17px;
     }
   }
   /* No hover, no tooltip: keep it out of layout on touch screens. */

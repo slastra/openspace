@@ -174,7 +174,15 @@ export function startGame({ renderer, input, net }: GameDeps) {
   });
   const clock = new ServerClock((gapMs) => reporter.snapshot(gapMs));
 
-  const spawnKeys = createSpawnKeys(world, () => build.recycling);
+  const spawnKeys = createSpawnKeys(world, {
+    get recycling() {
+      return build.recycling;
+    },
+    get leveling() {
+      return build.leveling;
+    },
+    cancel: () => build.cancel(),
+  });
   input.onKeyTap("F1", () => debug.toggle());
   input.onKeyTap("F2", () => {
     reporter.mark(playFacts());
@@ -810,6 +818,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     }
     if (local) {
       const ship = local;
+      hud.fleet = ship.fleet;
       const ores = FINE_ORES.map((ore) => ship[ore]);
       if (ores.some((n, i) => n !== hud.ores[i])) {
         if (ores.some((n, i) => n > hud.ores[i]!)) sfx.play("mineral");

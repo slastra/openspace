@@ -14,6 +14,7 @@ import {
   LeaderboardEntry,
   RecycleModuleMessage,
   ScrapDroneMessage,
+  UpgradeFleetMessage,
   TurnGunMessage,
   UpgradeModuleMessage,
   Player,
@@ -52,6 +53,8 @@ export interface PlayerSnapshot {
   lastProcessedInputSeq: number;
   coastedSteps: number;
   credits: number;
+  /** The levels of its drone kinds, packed (`fleetLevel`). */
+  fleet: number;
   /** The other ores aboard. */
   jade: number;
   cobalt: number;
@@ -192,6 +195,8 @@ export interface UnitSnapshot {
   cargo: number;
   /** The ore most of that is, as `oreIndex` numbers them. */
   cargoOre: number;
+  /** Its level, 1 to 3: its pilot's for its kind. */
+  level: number;
   docked: boolean;
   /** Its ship is dead: it belongs to a wreck until someone claims it. */
   orphaned: boolean;
@@ -255,6 +260,8 @@ export interface NetClient {
   spawnUnit(kind?: string): void;
   /** Scrap one of your drones of this kind. */
   scrapDrone(kind: string): void;
+  /** Pay for the next level of all your drones of this kind. */
+  upgradeFleet(kind: string): void;
   /** `core`: what a sub core is repaired into. `facing`: where a cannon points. */
   buildModule(kind: string, gx: number, gy: number, core?: CoreType, facing?: number): void;
   /** Point one of your cannons to another side. */
@@ -436,6 +443,10 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
       const msg: ScrapDroneMessage = { kind };
       room.send("scrap-drone", msg);
     },
+    upgradeFleet(kind) {
+      const msg: UpgradeFleetMessage = { kind };
+      room.send("upgrade-fleet", msg);
+    },
     buildModule(kind, gx, gy, core, facing) {
       const msg: BuildModuleMessage = { kind, gx, gy, core, facing };
       room.send("build-module", msg);
@@ -526,6 +537,7 @@ function toPlayerSnapshot(p: Player, serverTime: number): PlayerSnapshot {
     lastProcessedInputSeq: p.lastProcessedInputSeq,
     coastedSteps: p.coastedSteps,
     credits: p.credits,
+    fleet: p.fleet,
     jade: p.jade,
     cobalt: p.cobalt,
     ruby: p.ruby,
@@ -660,6 +672,7 @@ function toUnitSnapshot(
     targetId: u.targetId,
     cargo: u.cargo,
     cargoOre: u.cargoOre,
+    level: u.level,
     docked: u.docked,
     orphaned: u.wreckageId !== "",
     serverTime,

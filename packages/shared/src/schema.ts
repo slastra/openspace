@@ -47,6 +47,8 @@ export const Player = schema(
     cobalt: t.uint16().default(0),
     ruby: t.uint16().default(0),
     iron: t.uint16().default(0),
+    /** The levels of its drone kinds (fleet.ts), two bits to a kind. */
+    fleet: t.uint8().default(0),
     /** A broken core is aboard: to be repaired into a sub core, dropped onto
      *  one to upgrade it, or used up to heal the ship. One at a time. */
     hasCore: t.boolean().default(false),
@@ -146,6 +148,8 @@ export const Unit = schema(
     /** Server-only. Thrown by a landing ship: no steering until this server time. */
     knockedUntil: t.number().noSync().default(0),
     /** Whole minerals aboard a miner, for show. `hold` is the exact amount. */
+    /** Its level, from its pilot's level for its kind (fleet.ts). */
+    level: t.uint8().default(1),
     cargo: t.uint8().default(0),
     hold: t.number().noSync().default(0),
     /** The ore that most of it is, as `oreIndex` numbers them: gold is 0. */

@@ -106,6 +106,7 @@ export class Unit {
     this.targetId = snap.targetId;
     this.cargo = snap.cargo;
     this.cargoOre = snap.cargoOre;
+    this.view.setLevel(snap.level);
     this.docked = snap.docked;
     this.orphaned = snap.orphaned;
     this.lastFireCount = snap.fireCount;
@@ -139,6 +140,7 @@ export class Unit {
     this.targetId = snap.targetId;
     this.cargo = snap.cargo;
     this.cargoOre = snap.cargoOre;
+    this.view.setLevel(snap.level);
     this.orphaned = snap.orphaned;
   }
 

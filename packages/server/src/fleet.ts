@@ -1,4 +1,20 @@
-import { ArenaState, DRONE_SCRAP_SHARE, type Unit, UNIT_KIND_META } from "@openspace/shared";
+import {
+  ArenaState,
+  DRONE_SCRAP_SHARE,
+  FINE_ORES,
+  type Unit,
+  UNIT_KIND_META,
+  addOre,
+  droneMaxHp,
+  droneMaxShield,
+  fleetLevel,
+  fleetPrice,
+  isFleetKind,
+  payPrice,
+  shortOf,
+  withFleetLevel,
+} from "@openspace/shared";
+import { cargoOf } from "./carrier.js";
 import type { SimContext } from "./context.js";
 import { BodyRef, PhysicsWorld, removeBody } from "./physics.js";
 import { dropWreckage } from "./wreckage.js";
@@ -15,7 +31,11 @@ export function removeUnit(state: ArenaState, unit: Unit, bodyRefs: Map<string, 
     owner.ownedUnitCount = Math.max(0, owner.ownedUnitCount - 1);
   }
   // A miner drops what it had aboard, for whoever gets there first.
-  if (owner && unit.cargo > 0) dropWreckage(state, ctx, owner, unit.x, unit.y, unit.cargo, 0);
+  if (owner && unit.cargo > 0) {
+    const had = cargoOf(unit);
+    const wreck = dropWreckage(state, ctx, owner, unit.x, unit.y, had.gold, 0);
+    for (const ore of FINE_ORES) addOre(wreck, ore, had[ore]);
+  }
   const ref = bodyRefs.get(unit.id);
   if (ref) removeBody(phys, ref);
   bodyRefs.delete(unit.id);
@@ -76,3 +96,34 @@ export function takeLowestFreeSlot(taken: Set<number>): number {
   taken.add(i);
   return i;
 }
+
+/** Make a drone what one of its kind is at a level. HP it gains comes on top
+ *  of what it has; losing a level never kills it. */
+export function fitDrone(unit: Unit, level: number) {
+  const maxHp = droneMaxHp(unit.kind, level);
+  const maxShield = droneMaxShield(unit.kind, level);
+  if (unit.hp > 0) unit.hp = Math.max(1, Math.min(maxHp, unit.hp + Math.max(0, maxHp - unit.maxHp)));
+  unit.maxHp = maxHp;
+  unit.shield = Math.min(maxShield, unit.shield + Math.max(0, maxShield - unit.maxShield));
+  unit.maxShield = maxShield;
+  if (unit.level !== level) unit.level = level;
+}
+
+/** Pay for the next level of all of `id`'s drones of a kind. Those that are
+ *  flying or aboard are of it at once, and so is every one bought or taken
+ *  from a wreck after. Returns the new level, or null if it wasn't to be had. */
+export function upgradeFleet(state: ArenaState, id: string, kind: string): number | null {
+  const ship = state.players.get(id);
+  if (!ship || ship.hp <= 0 || !isFleetKind(kind)) return null;
+  const price = fleetPrice(ship.fleet, kind);
+  if (!price || shortOf(ship, price) !== null) return null;
+  payPrice(ship, price);
+  ship.invested += price.gold;
+  const level = fleetLevel(ship.fleet, kind) + 1;
+  ship.fleet = withFleetLevel(ship.fleet, kind, level);
+  for (const u of state.units.values()) {
+    if (u.ownerId === id && u.kind === kind && u.wreckageId === "" && u.hp > 0) fitDrone(u, level);
+  }
+  return level;
+}
+

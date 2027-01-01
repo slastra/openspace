@@ -1,4 +1,4 @@
-import { type ArenaState, type Combatant, type Unit, TICK_DT, TICK_RATE_HZ, UNIT_KIND_META, alliesOf, isInert, teamOf } from "@openspace/shared";
+import { type ArenaState, type Combatant, type Unit, TICK_DT, TICK_RATE_HZ, UNIT_KIND_META, alliesOf, dronePower, isInert, teamOf } from "@openspace/shared";
 import { mayAttack, provoke } from "./grudges.js";
 import type { SimContext } from "./context.js";
 
@@ -30,7 +30,7 @@ export function runBubbles(state: ArenaState, ctx: SimContext) {
     if (u.shield <= 0) {
       if (quiet >= BUBBLE_DOWN_TICKS) u.shield = u.maxShield;
     } else if (quiet >= REST_TICKS && u.shield < u.maxShield) {
-      u.shield = Math.min(u.maxShield, u.shield + (meta.shieldRegenPerSec ?? 0) * TICK_DT);
+      u.shield = Math.min(u.maxShield, u.shield + (meta.shieldRegenPerSec ?? 0) * dronePower(u.level) * TICK_DT);
     }
     // Aboard or adrift, it projects nothing.
     if (u.shield <= 0 || isInert(u)) continue;

@@ -19,3 +19,4 @@ export * from "./crash.js";
 export * from "./threat.js";
 export * from "./rock.js";
 export * from "./ores.js";
+export * from "./fleet.js";

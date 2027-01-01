@@ -97,6 +97,8 @@ export function respawn(state: ArenaState, player: Player, ref: BodyRef, ctx: Si
   player.credits = STARTING_CREDITS + (ctx.owed.get(player.id) ?? 0);
   // Whatever ore it had is in its wreck.
   for (const ore of FINE_ORES) player[ore] = 0;
+  // And the levels of its drones went with it.
+  player.fleet = 0;
   ctx.owed.delete(player.id);
   player.invested = 0;
 }

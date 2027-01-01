@@ -19,7 +19,9 @@ import {
   UNIT_KIND_META,
   hullWeight,
   Unit,
+  fleetLevel,
 } from "@openspace/shared";
+import { fitDrone } from "./fleet.js";
 import {
   PhysicsWorld,
   addAsteroidBody,
@@ -149,6 +151,11 @@ export async function createTestWorld(): Promise<TestWorld> {
       u.hp = meta.maxHp;
       u.maxHp = meta.maxHp;
       u.shield = u.maxShield = meta.maxShield;
+      if (owner.fleet !== 0) {
+        fitDrone(u, fleetLevel(owner.fleet, kind));
+        u.hp = u.maxHp;
+        u.shield = u.maxShield;
+      }
       u.targetId = "";
       u.slotIndex = owner.ownedUnitCount;
       owner.ownedUnitCount++;

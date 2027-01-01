@@ -1,4 +1,4 @@
-import { UNIT_KIND_META, UNIT_SPAWN_COOLDOWN_MS } from "@openspace/shared";
+import { type Purse, UNIT_KIND_META, UNIT_SPAWN_COOLDOWN_MS, fleetLevel, fleetPrice, isFleetKind, priceText, shortOf } from "@openspace/shared";
 import { capitalized } from "./build-notes.js";
 import { isTouch } from "./hud/device.js";
 import { type BlockReason, hud } from "./hud/hudState.svelte.js";
@@ -8,8 +8,16 @@ import type { World } from "./world.js";
 /** Minimum gap between spawn-refused notices across repeated presses. */
 const SPAWN_NOTICE_COOLDOWN_MS = 1500;
 
-/** The keys that buy drones, and with Shift or while recycling, scrap them. */
-export function createSpawnKeys(w: World, recycling: () => boolean) {
+/** What the keys are for just now, which the build modes decide. */
+interface Modes {
+  readonly recycling: boolean;
+  readonly leveling: boolean;
+  cancel(): void;
+}
+
+/** The keys that buy drones. With Shift or while recycling they scrap one,
+ *  and in the levels mode they buy the kind its next level. */
+export function createSpawnKeys(w: World, modes: Modes) {
   const { input, net } = w;
   // Hold-to-spawn: bindings checked per frame in the ticker. Tapping fires
   // immediately (first frame the key goes down); holding repeats at the
@@ -23,13 +31,24 @@ export function createSpawnKeys(w: World, recycling: () => boolean) {
     ["KeyG", "repair"],
     ["KeyH", "shielder"],
   ];
-  /** Keys whose current press scrapped a drone, so holding them buys none. */
+  /** Keys whose current press did something else, so holding them buys none. */
   const scrapKeys = new Set<string>();
   // Shift and its key scraps one, and so does the key alone while recycling.
   for (const [key, kind] of SPAWN_BINDINGS) {
     input.onKeyTap(key, () => {
       scrapKeys.delete(key);
-      if (!recycling() && !input.isKeyDown("ShiftLeft") && !input.isKeyDown("ShiftRight")) return;
+      if (modes.leveling) {
+        scrapKeys.add(key);
+        const { local } = w;
+        if (!local || local.hp <= 0) return;
+        const refusal = levelRefusal(kind, local);
+        if (refusal) return refuse(refusal);
+        net.upgradeFleet(kind);
+        // One at a time: they are dear, and the keys go back to buying drones.
+        modes.cancel();
+        return;
+      }
+      if (!modes.recycling && !input.isKeyDown("ShiftLeft") && !input.isKeyDown("ShiftRight")) return;
       scrapKeys.add(key);
       if (!w.local || w.local.hp <= 0) return;
       if (!hud.unitCounts[kind]) return refuse(`You have no ${kind} drones to scrap.`);
@@ -71,6 +90,16 @@ export function createSpawnKeys(w: World, recycling: () => boolean) {
       }
     },
   };
+}
+
+/** Why a kind's next level can't be bought, or "" when it can. */
+export function levelRefusal(kind: string, purse: Purse & { fleet: number }): string {
+  const name = capitalized(kind);
+  if (!isFleetKind(kind)) return `${name} drones have no levels.`;
+  const price = fleetPrice(purse.fleet, kind);
+  if (!price) return `${name} drones are at the highest level.`;
+  if (shortOf(purse, price) === null) return "";
+  return `${name} level ${fleetLevel(purse.fleet, kind) + 1} costs ${priceText(price)}.`;
 }
 
 /** The on-screen explanation for a unit spawn the server would refuse for
