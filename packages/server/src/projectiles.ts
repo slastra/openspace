@@ -15,6 +15,8 @@ import {
   isInert,
   teamOf,
   lengthOf,
+  FLAK_SHARE,
+  isUnit,
 } from "@openspace/shared";
 import { stopShot } from "./bubbles.js";
 import { mayAttack } from "./grudges.js";
@@ -35,6 +37,8 @@ export function spawnProjectile(
   range: number,
   /** Radius of the hole it makes in rock. */
   hole = 0,
+  /** Radius it bursts in where it lands, for a gunner with flak. */
+  flak = 0,
 ) {
   // Hard cap on simultaneous projectiles. Drops the shot under sustained
   // gunner spam so the snapshot stream doesn't blow out — the firing unit's
@@ -55,6 +59,7 @@ export function spawnProjectile(
   p.vx = Math.round(dx * inv * speed);
   p.vy = Math.round(dy * inv * speed);
   p.damage = damage;
+  if (flak > 0) p.flak = Math.min(255, Math.round(flak));
   p.hole = hole;
   // Lifetime = travel time at max range, plus a small grace so a shot fired
   // exactly at max range still has time to land before expiring mid-flight.
@@ -76,6 +81,18 @@ const MAX_CONTACT_RADIUS = Math.max(
   MODULE_RADIUS,
 );
 const PROJECTILE_HIT_QUERY_RADIUS = MAX_CONTACT_RADIUS + PROJECTILE_RADIUS;
+
+/** Flak: the drones around where a shot landed take a share of it. Only
+ *  drones: a hull's parts sit so close that it would hit a ship many times. */
+function burst(state: ArenaState, ctx: SimContext, p: Projectile, victim: Combatant) {
+  const share = p.damage * FLAK_SHARE;
+  ctx.grids.combatants.forEachOtherTeamInRadius(p.team, p.x, p.y, p.flak, (c) => {
+    if (c === victim || c.hp <= 0 || !isUnit(c) || isInert(c)) return;
+    if (!mayAttack(state, p.team, teamOf(c))) return;
+    if ((c.x - p.x) ** 2 + (c.y - p.y) ** 2 > p.flak * p.flak) return;
+    damage(c, share, p.ownerId, ctx, state);
+  });
+}
 
 export function stepProjectiles(state: ArenaState, ctx: SimContext) {
   if (state.projectiles.size === 0) return;
@@ -135,6 +152,7 @@ export function stepProjectiles(state: ArenaState, ctx: SimContext) {
     }
     if (victim) {
       damage(victim, p.damage, p.ownerId, ctx, state);
+      if (p.flak > 0) burst(state, ctx, p, victim);
       removed.push(id);
     }
   }

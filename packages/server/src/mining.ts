@@ -17,6 +17,7 @@ import {
   FINE_ORES,
   addOre,
   type Player,
+  droneStats,
 } from "@openspace/shared";
 import { BodyRef, PhysicsWorld } from "./physics.js";
 import { load } from "./carrier.js";
@@ -72,8 +73,9 @@ function mineWithUnits(state: ArenaState) {
     const dy = asteroid.y - unit.y;
     if (dx * dx + dy * dy > reach * reach) continue;
     // Only as much as still fits aboard. A full one goes home (carrier.ts).
-    const room = ((meta!.cargo ?? 0) - unit.hold) / CREDITS_PER_ASTEROID_HP;
-    const damage = Math.min(asteroid.hp, dps * (asteroid.salvage ? SALVAGE_LOADING : 1) * TICK_DT, room);
+    const stats = droneStats(unit.kind, unit.level);
+    const room = (stats.cargo - unit.hold) / CREDITS_PER_ASTEROID_HP;
+    const damage = Math.min(asteroid.hp, dps * stats.dig * (asteroid.salvage ? SALVAGE_LOADING : 1) * TICK_DT, room);
     if (damage <= 0) continue;
     asteroid.hp = Math.max(0, asteroid.hp - damage);
     asteroid.lastHitBy = unit.ownerId;

@@ -1,7 +1,7 @@
 import { Container, Graphics } from "pixi.js";
-import { UNIT_KIND_META, UNIT_SIZE } from "@openspace/shared";
+import { UNIT_KIND_META, UNIT_SIZE, fleetCore, droneStats } from "@openspace/shared";
 import { lighten, parseHexColor, shieldTint } from "./colors.js";
-import { INK, VAGUE, meterColor } from "./palette.js";
+import { CORE_COLOR, INK, VAGUE, meterColor } from "./palette.js";
 import { drawGem } from "./minerals.js";
 import { bakedSprite, showBaked } from "./bake.js";
 import { metal } from "./module-art.js";
@@ -18,16 +18,24 @@ export interface UnitView {
   setShield: (frac: number) => void;
   /** How full a miner is, and of which ore, as `oreIndex` numbers them. */
   setCargo: (frac: number, ore: number) => void;
-  /** Its level: a pip behind it for each one from the second up. */
+  /** Its level from its ship's cores: marks across its tail in their color. */
   setLevel: (level: number) => void;
 }
 
-/** Pips like those under a part of a level, across a drone's tail. */
-function withPips(body: Container, tint: number, level: number): Container {
-  const pips = new Graphics();
-  for (let i = 0; i < level; i++) pips.circle(-12.5, (i - (level - 1) / 2) * 4.6, 1.6);
-  pips.fill({ color: lighten(tint, 0.8) }).stroke({ color: VAGUE.bg, width: 1.1, alignment: 0 });
-  body.addChild(pips);
+/** A drone's level, across its tail in the color of the cores that gave it:
+ *  a bar for every three levels (a whole core's worth) and a dot for each one
+ *  over, so twelve levels read as four bars. */
+function withMarks(body: Container, kind: string, level: number): Container {
+  const core = fleetCore(kind);
+  if (!core || level <= 0) return body;
+  const marks = new Graphics();
+  const bars = Math.floor(level / 3);
+  const dots = level % 3;
+  let x = -12;
+  for (let i = 0; i < bars; i++, x -= 3.4) marks.rect(x - 1, -4.2, 2, 8.4);
+  for (let i = 0; i < dots; i++) marks.circle(x - 0.4, (i - (dots - 1) / 2) * 4.4, 1.5);
+  marks.fill({ color: lighten(CORE_COLOR[core], 0.25) }).stroke({ color: VAGUE.bg, width: 1.1, alignment: 0 });
+  body.addChild(marks);
   return body;
 }
 
@@ -97,15 +105,20 @@ export function createUnitSpriteView(kind: string, color: string): UnitView {
     container.addChild(nugget);
   }
   const meters = attachMeters(container, UNIT_SIZE * (kind === "rammer" ? 0.75 : 0.85), tint);
-  let shown = 1;
+  let shown = 0;
   return {
     container,
     bubble,
     setLevel(level) {
       if (level === shown) return;
       shown = level;
-      if (level < 2) showBaked(body, `unit|${kind}|${color}`, () => createUnitBody(kind, color));
-      else showBaked(body, `unit|${kind}|${color}|${level}`, () => withPips(createUnitBody(kind, color), tint, level));
+      // A hardened bubble wears a second rim.
+      if (bubble) {
+        const hard = droneStats(kind, level).hitCap !== Infinity;
+        showBaked(bubble, `bubble|${kind}|${color}${hard ? "|hard" : ""}`, () => buildBubble(reach, tint, hard), BUBBLE_DETAIL);
+      }
+      if (level < 1) showBaked(body, `unit|${kind}|${color}`, () => createUnitBody(kind, color));
+      else showBaked(body, `unit|${kind}|${color}|${level}`, () => withMarks(createUnitBody(kind, color), kind, level));
     },
     setRotation(r) {
       body.rotation = r;
@@ -127,7 +140,7 @@ export function createUnitSpriteView(kind: string, color: string): UnitView {
 /** A shielder's bubble at full glow, in its owner's shield color so that
  *  overlapping fleets show whose cover is whose: a rim, a faint body, and
  *  honeycomb that thickens toward the rim, which is what makes it a dome. */
-function buildBubble(radius: number, tint: number): Container {
+function buildBubble(radius: number, tint: number, hard = false): Container {
   const color = shieldTint(tint);
   const g = new Graphics();
   g.circle(0, 0, radius).fill({ color, alpha: 0.1 });
@@ -145,6 +158,7 @@ function buildBubble(radius: number, tint: number): Container {
     }
   }
   g.circle(0, 0, radius - 3).stroke({ color, width: 5, alpha: 0.18 });
+  if (hard) g.circle(0, 0, radius - 8).stroke({ color, width: 2, alpha: 0.7 });
   g.circle(0, 0, radius).stroke({ color, width: 1.5, alpha: 0.95 });
   return bodyOf(g);
 }

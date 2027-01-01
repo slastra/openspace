@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { FINE_ORES, type Price, UNIT_KIND_META, fleetLevel, fleetPrice, isFleetKind, oreFor, shortOf } from "@openspace/shared";
+  import { CORE_TYPE_META, FINE_ORES, type Price, fleetCore, fleetLevel } from "@openspace/shared";
+  import { upgradeRows } from "../fleet-notes.js";
+  import { CORE_CSS } from "./core-colors.js";
   import { hud, type BlockReason } from "./hudState.svelte.js";
   import { kindInfo } from "./kindInfo.js";
   import Key from "./Key.svelte";
@@ -23,7 +25,6 @@
   } = $props();
 
   const code = $derived(`Key${hotkey}`);
-  const info = $derived(kindInfo(kind));
   let held = false;
 
   // A press runs the same path as the hotkey: tap a module card to
@@ -63,23 +64,15 @@
     limit: "Max",
   };
 
-  // Drones have levels by the kind. In the levels mode (Z) their cards sell
-  // the next one, for gold and the kind's ore.
-  const isDrone = $derived(UNIT_KIND_META[kind] !== undefined);
-  const ore = $derived(oreFor(kind));
-  let level = $derived(isDrone ? fleetLevel(hud.fleet, kind) : 1);
-  let leveling = $derived(isDrone && hud.fleetMode);
-  let next = $derived(leveling ? fleetPrice(hud.fleet, kind) : null);
-  let short = $derived.by(() => {
-    if (!next) return null;
-    const [jade = 0, cobalt = 0, ruby = 0, iron = 0] = hud.ores;
-    return shortOf({ credits: hud.minerals, jade, cobalt, ruby, iron }, next);
-  });
+  // A drone's level comes from the ship's cores of the type that is its
+  // family's (fleet.ts), and the card wears it in that core's color.
+  const family = $derived(fleetCore(kind));
+  let level = $derived(family ? fleetLevel(hud.fleet, kind) : 0);
+  const info = $derived(kindInfo(kind, level));
+  const upgrades = $derived(family ? upgradeRows(kind, level) : []);
   // Each of the two prices says by itself whether there is enough for it.
-  let shown = $derived(leveling ? next : price);
-  let shortGold = $derived(shown !== null && hud.minerals < shown.gold);
-  let shortOre = $derived(shown !== null && shown.ore !== null && (hud.ores[FINE_ORES.indexOf(shown.ore)] ?? 0) < shown.amount);
-  let levelNote = $derived(!leveling ? "" : next ? `Level ${level + 1}` : isFleetKind(kind) ? "Highest" : "No levels");
+  let shortGold = $derived(hud.minerals < price.gold);
+  let shortOre = $derived(price.ore !== null && (hud.ores[FINE_ORES.indexOf(price.ore)] ?? 0) < price.amount);
 
   let count = $derived(hud.unitCounts[kind] ?? 0);
   let launched = $derived(hud.launchedCounts[kind] ?? 0);
@@ -99,10 +92,10 @@
 
 <div
   class="card"
-  class:blocked={leveling ? next === null || short !== null : reason !== undefined}
+  class:blocked={reason !== undefined}
   class:placing
-  class:leveling={leveling && next !== null}
-  class:two={shown !== null && shown.ore !== null}
+  class:two={price.ore !== null}
+  style:--family={family ? CORE_CSS[family] : null}
   class:ready
   class:owned={count > 0}
   class:out={launched > 0}
@@ -117,20 +110,12 @@
   onlostpointercapture={up}
 >
   {#if !isTouch}<span class="key"><Key k={hotkey} /></span>{/if}
-  {#if shown}
-    <span class="cost" class:short={shortGold}>{shown.gold}</span>
-    {#if shown.ore}<span class="cost ore {shown.ore}" class:short={shortOre}>{shown.amount}</span>{/if}
-  {/if}
+  <span class="cost" class:short={shortGold}>{price.gold}</span>
+  {#if price.ore}<span class="cost ore {price.ore}" class:short={shortOre}>{price.amount}</span>{/if}
   <div class="icon" bind:this={iconHost}></div>
-  {#if level > 1}
-    <span class="pips {ore}" aria-label="Level {level}">
-      {#each { length: level } as _, i (i)}<i></i>{/each}
-    </span>
-  {/if}
+  {#if level > 0}<span class="level" aria-label="Level {level}">{level}</span>{/if}
   {#if count > 0}<span class="count" class:launched={launched > 0}>{launched > 0 ? `${launched}/${count}` : count}</span>{/if}
-  {#if leveling}
-    <div class="footer" class:name={next !== null} class:reason={next === null}>{levelNote}</div>
-  {:else if reason && REASON_TEXT[reason]}
+  {#if reason && REASON_TEXT[reason]}
     <div class="footer reason">{REASON_TEXT[reason]}</div>
   {:else}
     <div class="footer name">{label}</div>
@@ -146,6 +131,21 @@
         <span class="stat"><span class="k">{k}</span>{v}</span>
       {/each}
     </div>
+    {#if family}
+      <div class="ups">
+        <div class="ups-head">
+          <span>{CORE_TYPE_META[family].name} cores</span>
+          <span class="k">{level > 0 ? `Level ${level}` : "None aboard"}</span>
+        </div>
+        {#each upgrades as u (u.name)}
+          <div class="up" class:on={u.on}>
+            <span class="tier">{u.tier || "·"}</span>
+            <span class="up-name">{u.name}</span>
+            <span class="k">{u.stat} <span class="now">{u.value}</span>{#if u.then}<span class="then">→ {u.then}</span>{/if}</span>
+          </div>
+        {/each}
+      </div>
+    {/if}
   </div>
 </div>
 
@@ -389,22 +389,70 @@
   .cost.short {
     color: var(--danger);
   }
-  /* A square for each level a kind of drone has, in its ore's color. */
-  .pips {
+  /* The level its ship's cores give a kind of drone, in their color. */
+  .level {
     position: absolute;
     left: 6px;
-    bottom: 20px;
+    bottom: 19px;
+    min-width: 13px;
+    height: 13px;
+    padding: 0 2px;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--family);
+    color: var(--family);
+    font-family: var(--font-num);
+    font-size: 9px;
+    font-weight: 600;
+  }
+  /* Its three upgrades, under the figures: the cores that raise them, how far
+   * each has come, and which the next level raises. */
+  .ups {
+    border-top: 1px solid var(--line);
+    font-family: var(--font-num);
+    font-size: 10px;
+    font-weight: 500;
+  }
+  .ups-head,
+  .up {
     display: flex;
-    gap: 2px;
+    align-items: baseline;
+    gap: 8px;
+    padding: 5px 14px;
   }
-  .pips i {
-    width: 4px;
-    height: 4px;
-    background: currentColor;
+  .ups-head {
+    justify-content: space-between;
+    padding-top: 7px;
+    color: var(--family);
   }
-  /* Its next level is for sale. */
-  .card.leveling {
-    outline-color: var(--text-faint);
+  .up {
+    color: var(--text-faint);
+  }
+  .up.on {
+    color: var(--text-strong);
+  }
+  .up:last-child {
+    padding-bottom: 8px;
+  }
+  .tier {
+    width: 2.2ch;
+    color: var(--family);
+  }
+  .up-name {
+    flex: 1;
+  }
+  .up.on .now {
+    color: var(--text-strong);
+  }
+  /* What the next level brings. */
+  .then {
+    margin-left: 0.6ch;
+    color: var(--family);
+  }
+  .ups .k {
+    color: var(--text-faint);
   }
   .reason {
     color: var(--text-faint);
@@ -442,8 +490,10 @@
       left: calc(50% - 11px);
       top: calc(50% - 7px);
     }
-    .pips {
-      left: 3px;
+    /* The count has the lower left there: the level goes under the price. */
+    .level {
+      left: auto;
+      right: 3px;
       bottom: 17px;
     }
   }

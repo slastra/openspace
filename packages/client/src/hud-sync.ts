@@ -1,4 +1,4 @@
-import { dronePrice, isGun, isPirate, MODULE_KIND_META, type ModuleKindName, moduleLevel, partPrice, type Price, type Purse, UNIT_KIND_META, FLEET_KINDS, fleetPrice, shortOf, upgradePrice } from "@openspace/shared";
+import { dronePrice, isGun, isPirate, MODULE_KIND_META, type ModuleKindName, moduleLevel, partPrice, type Price, type Purse, UNIT_KIND_META, shortOf, upgradePrice } from "@openspace/shared";
 import { speedPercent } from "./build-notes.js";
 import type { Module } from "./entities/modules.js";
 import type { LocalPlayer } from "./entities/players.js";
@@ -56,7 +56,7 @@ export function pilotState(
     dig: nearBigRock && (owned.miner ?? 0) >= DIGGERS,
     rich: !upgraded && local.credits >= cheapest * RICH_TIMES,
     ore: nearOreRock && !hud.oresKnown,
-    levels: local.fleet === 0 && FLEET_KINDS.some((kind) => shortOf(local, fleetPrice(0, kind)!) === null),
+    cores: local.hasCore && !hull.some((m) => m.kind === "subcore"),
   };
 }
 

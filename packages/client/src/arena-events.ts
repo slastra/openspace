@@ -2,10 +2,12 @@ import {
   type CoreBlastEvent,
   type DerelictEvent,
   type EmoteKind,
+  type FleetLevelEvent,
   type GameEvent,
   type StrikeEvent,
   type ThreatEvent,
   type WantedEvent,
+  isCoreType,
   isPirate,
   moduleName,
   oreFor,
@@ -13,6 +15,8 @@ import {
 import type { Allies } from "./allies.js";
 import { sfx } from "./audio.js";
 import { capitalized } from "./build-notes.js";
+import { familyText, levelNews } from "./fleet-notes.js";
+import { CORE_CSS } from "./hud/core-colors.js";
 import { createCreditPopup } from "./effects/credit-popup.js";
 import { createEmoteBubble } from "./effects/emote-bubble.js";
 import { createCoreBlast, createCoreFuse, createExplosion } from "./effects/explosion.js";
@@ -139,6 +143,25 @@ export function createArenaEvents(w: World, { allies, derelictSign, impacts, sco
     }
   }
 
+  /** A ship's cores add up to another level for a family of its drones. */
+  function hearFleetLevel(event: FleetLevelEvent) {
+    const { playerId, level, was } = event;
+    if (!isCoreType(event.core)) return;
+    const own = playerId === net.sessionId;
+    const { local } = w;
+    const r = remotes.get(playerId);
+    const at = own && local ? local.pose : r && { x: r.renderedX, y: r.renderedY };
+    // The core gives off a ring in its own color when the level lands.
+    if (at && level > was) effects.add(createRespawnPulse(fx, at.x, at.y, CORE_CSS[event.core]));
+    if (own) {
+      hud.pushFeedEntry({ kind: "notice", good: level > was, text: levelNews(event.core, level, was) });
+      if (level > was) sfx.play("levelUp");
+    } else if (r && isPirate(playerId) && level < was) {
+      // Worth knowing in a fight with a boss: that is how it is taken apart.
+      hud.pushFeedEntry({ kind: "notice", good: true, text: `The ${r.name} lost a core. Its ${familyText(event.core)} are weaker` });
+    }
+  }
+
   /** Say when the derelict comes and goes, and pass the report on. */
   function hearDerelict(event: DerelictEvent) {
     derelictSign.hear(event);
@@ -239,8 +262,7 @@ export function createArenaEvents(w: World, { allies, derelictSign, impacts, sco
       hud.pushFeedEntry({ kind: "notice", good: false, text: `The ${event.name} is furious and attacks faster` });
       sfx.play("alarm");
     } else if (event.kind === "fleet-level") {
-      hud.pushFeedEntry({ kind: "notice", good: true, text: `${capitalized(event.unitKind)} drones are now level ${event.level}` });
-      sfx.play("levelUp");
+      hearFleetLevel(event);
     } else if (event.kind === "scrapped") {
       const name = `${capitalized(event.unitKind)} drone`;
       const ore = event.ore > 0 ? ` and ${event.ore} ${oreFor(event.unitKind) ?? "ore"}` : "";

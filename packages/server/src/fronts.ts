@@ -11,6 +11,8 @@ import {
   shortestAngleDelta,
   teamOf,
   lengthOf,
+  droneStats,
+  AFTERBURN_RANGE,
 } from "@openspace/shared";
 import type { FormationTarget } from "./formation.js";
 
@@ -335,7 +337,6 @@ export function placeFronts(
   for (const [key, job] of jobs) {
     const count = job.units.length;
     const post = POSTS[job.kind]!;
-    const meta = UNIT_KIND_META[job.kind]!;
     const at = { x: 0, y: 0, vx: 0, vy: 0 };
     for (const t of job.targets) {
       const v = velocityOf(t);
@@ -346,7 +347,8 @@ export function placeFronts(
     }
     const reach = reachOf(job.units[0]!);
     const homeward = Math.atan2(ship.y - at.y, ship.x - at.x);
-    const how = { speed: meta.attackSpeed };
+    const stats = droneStats(job.kind, job.units[0]!.level);
+    const how = { speed: stats.speed };
     if (post.station === "strike") {
       const f = advance(fronts, key, { ...at, facing: homeward }, dt);
       const lanes = evenPlaces(count, 1, Math.min(STRIKE_SPAN, count * 0.2));
@@ -354,12 +356,14 @@ export function placeFronts(
         const bearing = f.facing + lanes[i]!.bearing;
         // Past zero is out the far side: it goes in at full speed.
         const r = lengthOf(u.x - at.x, u.y - at.y) - STRIKE_LEAD;
+        // An afterburner lights on the way in.
+        const speed = r < AFTERBURN_RANGE ? stats.approachSpeed : stats.speed;
         out.set(u.id, {
           ...at,
           x: at.x + Math.cos(bearing) * r,
           y: at.y + Math.sin(bearing) * r,
-          speed: meta.attackSpeed,
-          limit: meta.attackSpeed,
+          speed,
+          limit: speed,
           touchId: teamOf(job.targets[0]!),
         });
       });
@@ -388,8 +392,8 @@ export function placeFronts(
 
 /** How far a drone's gun or beam reaches. */
 function reachOf(u: Unit): number {
-  const meta = UNIT_KIND_META[u.kind];
-  return meta?.abilityRange ?? meta?.repairRange ?? 0;
+  const stats = droneStats(u.kind, u.level);
+  return stats.range || stats.repairRange;
 }
 
 function isBeyond(from: { x: number; y: number }, to: { x: number; y: number }, distance: number): boolean {

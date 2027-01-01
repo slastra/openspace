@@ -1,4 +1,4 @@
-import { type ArenaState, type Combatant, type Unit, TICK_DT, TICK_RATE_HZ, UNIT_KIND_META, alliesOf, dronePower, isInert, teamOf } from "@openspace/shared";
+import { type ArenaState, type Combatant, type Unit, TICK_DT, TICK_RATE_HZ, UNIT_KIND_META, alliesOf, droneStats, isInert, teamOf } from "@openspace/shared";
 import { mayAttack, provoke } from "./grudges.js";
 import type { SimContext } from "./context.js";
 
@@ -17,8 +17,6 @@ import type { SimContext } from "./context.js";
 
 /** Ticks without a hit before a bubble fills again. */
 const REST_TICKS = 3 * TICK_RATE_HZ;
-/** Ticks a burst bubble stays down. */
-export const BUBBLE_DOWN_TICKS = 7 * TICK_RATE_HZ;
 
 /** Refill the bubbles, and note which are up for this tick's hits. */
 export function runBubbles(state: ArenaState, ctx: SimContext) {
@@ -28,9 +26,9 @@ export function runBubbles(state: ArenaState, ctx: SimContext) {
     if (!meta?.shieldRange || u.hp <= 0) continue;
     const quiet = ctx.tickIndex - (ctx.bubbleHitAt.get(u.id) ?? -Infinity);
     if (u.shield <= 0) {
-      if (quiet >= BUBBLE_DOWN_TICKS) u.shield = u.maxShield;
+      if (quiet >= droneStats(u.kind, u.level).bubbleDownSeconds * TICK_RATE_HZ) u.shield = u.maxShield;
     } else if (quiet >= REST_TICKS && u.shield < u.maxShield) {
-      u.shield = Math.min(u.maxShield, u.shield + (meta.shieldRegenPerSec ?? 0) * dronePower(u.level) * TICK_DT);
+      u.shield = Math.min(u.maxShield, u.shield + (meta.shieldRegenPerSec ?? 0) * TICK_DT);
     }
     // Aboard or adrift, it projects nothing.
     if (u.shield <= 0 || isInert(u)) continue;
@@ -74,20 +72,28 @@ export function stopShot(state: ArenaState, ctx: SimContext, shot: { team: strin
 function drain(ctx: SimContext, amount: number): number {
   if (over.length === 0) return amount;
   let held = 0;
-  for (const b of over) held += b.shield;
-  const share = Math.min(1, amount / held);
+  // Hardened bubbles: the hit costs them no more than the best of them allows.
+  let cost = amount;
+  for (const b of over) {
+    held += b.shield;
+    cost = Math.min(cost, droneStats(b.kind, b.level).hitCap);
+  }
+  const share = Math.min(1, cost / held);
   for (const b of over) {
     b.shield = share >= 1 ? 0 : b.shield * (1 - share);
     ctx.bubbleHitAt.set(b.id, ctx.tickIndex);
   }
-  return Math.max(0, amount - held);
+  if (held >= cost) return 0;
+  // What they had not the strength for gets through: all of what was left
+  // over, or with a hardened bubble the same share of the whole hit.
+  return cost === amount ? amount - held : amount * (1 - held / cost);
 }
 
 function gather(bubbles: Unit[] | undefined, victim: { x: number; y: number }) {
   if (!bubbles) return;
   for (const b of bubbles) {
     if (b.hp <= 0 || b.shield <= 0) continue;
-    const reach = UNIT_KIND_META[b.kind]!.shieldRange!;
+    const reach = droneStats(b.kind, b.level).bubbleRange;
     if ((victim.x - b.x) ** 2 + (victim.y - b.y) ** 2 <= reach * reach) over.push(b);
   }
 }

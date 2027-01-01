@@ -40,7 +40,7 @@
   two shapes: thumb buttons at the right edge on a touch screen, and cells that
   show their keys at the left end of the bottom bar with a keyboard.
 -->
-{#snippet icon(name: "cancel" | "turn" | "jump" | "recycle" | "emote" | "levels")}
+{#snippet icon(name: "cancel" | "turn" | "jump" | "recycle" | "emote")}
   <svg viewBox="0 0 24 24" aria-hidden="true">
     {#if name === "cancel"}
       <path d="M6 6l12 12M18 6L6 18" />
@@ -48,8 +48,6 @@
       <path d={ICONS.Turn!.paths[0]} />
     {:else if name === "jump"}
       <path d={ICONS.Jump!.paths[0]} />
-    {:else if name === "levels"}
-      <path d="M6 12l6-6 6 6M6 19l6-6 6 6" />
     {:else if name === "recycle"}
       <path d={ICONS.Recycle!.paths[0]} />
     {:else}
@@ -75,12 +73,6 @@
     {#if isTouch}{@render icon("emote")}{:else}<Key k="RightClick" />{/if}
     <span class="name">Emote</span>
   </button>
-  {#if hud.oresKnown}
-    <button type="button" class="act extra" class:on={hud.fleetMode} onpointerdown={tap("KeyZ")} aria-label="Buy a level for a kind of drone">
-      {#if isTouch}{@render icon("levels")}{:else}<Key k="Z" />{/if}
-      <span class="name">Levels</span>
-    </button>
-  {/if}
   <button type="button" class="act" onpointerdown={tap("KeyX")} aria-label="Recycle a module">
     {#if isTouch}{@render icon("recycle")}{:else}<Key k="X" />{/if}
     <span class="name">Recycle</span>
@@ -156,11 +148,6 @@
   }
   .act.cancel {
     color: var(--danger);
-  }
-  /* The mode it starts is on. */
-  .act.on {
-    color: var(--accent-hi);
-    background: var(--control);
   }
 
   /* Keyboard and mouse: three cells at the end of the bar. Cancel and Turn come on

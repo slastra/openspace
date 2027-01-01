@@ -431,6 +431,10 @@ interface Brain {
   seq: number;
 }
 
+/** What a boss's sub cores are, in turn: for its gunners and lasers, and for
+ *  its repair drones and shielders. Never Rift, which would make it faster. */
+const BOSS_CORES = ["fury", "bastion"] as const;
+
 export class Pirates {
   private readonly brains = new Map<string, Brain>();
   private counter = 0;
@@ -792,8 +796,13 @@ export class Pirates {
     if (!id || !ship) return null;
     ship.hp = ship.maxHp = Math.round(hp * BOSS_CORE_HP * tough);
     // Not `hullOf`: that is as of the last tick, before it had these.
+    let wings = 0;
     for (const m of this.host.state.modules.values()) {
-      if (m.ownerId === id) m.hp = m.maxHp = Math.round(m.maxHp * BOSS_PART_HP * tough);
+      if (m.ownerId !== id) continue;
+      m.hp = m.maxHp = Math.round(m.maxHp * BOSS_PART_HP * tough);
+      // Its cores make its drones better, as a pilot's do: break one and
+      // that family is the worse for it.
+      if (m.kind === "subcore") m.core = BOSS_CORES[wings++ % BOSS_CORES.length]!;
     }
     ship.credits = credits;
     // As much ore as gold, of the kinds its guns and drones would take.

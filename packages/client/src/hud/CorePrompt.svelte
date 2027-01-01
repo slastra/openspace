@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { CORE_ORE_AMOUNT, CORE_TYPES, CORE_TYPE_META, type CoreType, FINE_ORES, type FineOre, MAX_SUB_CORES, MODULE_KIND_META, coreOre } from "@openspace/shared";
+  import { CORE_ORE_AMOUNT, CORE_TYPES, CORE_TYPE_META, type CoreType, FINE_ORES, type FineOre, MAX_FLEET_LEVEL, MAX_SUB_CORES, MODULE_KIND_META, coreFleetLevel, coreOre } from "@openspace/shared";
   import { coreEffect } from "../core-notes.js";
-  import CoreSign, { CORE_CSS } from "./CoreSign.svelte";
+  import { familyBrief } from "../fleet-notes.js";
+  import { CORE_CSS } from "./core-colors.js";
+  import CoreSign from "./CoreSign.svelte";
   import { isTouch } from "./device.js";
   import Key from "./Key.svelte";
   import { type CoreUses, hud } from "./hudState.svelte.js";
@@ -17,13 +19,19 @@
   /** What the type does, and where. One already aboard for the whole ship
    *  makes a second pointless. */
   function perk(type: CoreType): string {
-    if (core.spare.includes(type)) return "Have one already";
+    if (core.spare.includes(type)) return "Bonus already aboard";
     return coreEffect(type, 1);
   }
   const scope = (type: CoreType) => (CORE_TYPE_META[type].scope === "ship" ? "Whole ship" : "In its circle");
   // Each type takes its own ore, to repair and again for each level.
   const lacks = (ore: FineOre | null) => ore !== null && (hud.ores[FINE_ORES.indexOf(ore)] ?? 0) < CORE_ORE_AMOUNT;
   const raiseOre = $derived(coreOre(core.raises));
+  /** What a core of this type would do for its family of drones: a level, and
+   *  cores of a type add up. */
+  const gain = (type: CoreType) => {
+    const now = coreFleetLevel(hud.fleet, type);
+    return now >= MAX_FLEET_LEVEL ? "at the top" : `${now} → ${now + 1}`;
+  };
 
   const upgrade = $derived(
     core.upgradable > 1
@@ -73,6 +81,7 @@
         <span class="name">{#if !isTouch}<Key k={`${i + 1}`} />{/if}<CoreSign {type} />{CORE_TYPE_META[type].name}</span>
         <span class="perk">{perk(type)}</span>
         <span class="scope">{scope(type)}</span>
+        <span class="drones">{familyBrief(type)} {gain(type)}</span>
         <span class="price {coreOre(type)}" class:short={lacks(coreOre(type))}>{CORE_ORE_AMOUNT} {coreOre(type)}</span>
       </button>
     {/each}
@@ -141,6 +150,12 @@
   }
   .spare .perk {
     color: var(--text-dim);
+  }
+  /* The drones it makes better, in its own color. */
+  .drones {
+    font-size: 9px;
+    color: var(--type);
+    font-variant-numeric: tabular-nums;
   }
   .cost {
     color: var(--mineral);
@@ -286,6 +301,7 @@
     .title,
     .perk,
     .scope,
+    .drones,
     .price {
       display: none;
     }

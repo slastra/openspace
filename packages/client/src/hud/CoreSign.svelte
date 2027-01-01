@@ -1,8 +1,6 @@
 <script lang="ts" module>
   import type { CoreType } from "@openspace/shared";
-
-  // Mirrors CORE_COLOR in render/palette.ts.
-  export const CORE_CSS: Record<CoreType, string> = { bastion: "#aeaed1", fury: "#d8647e", rift: "#b4d4cf", harvest: "#f3be7c" };
+  import { CORE_CSS } from "./core-colors.js";
 
   /** The signs placed cores wear (drawCoreSign in render/modules.ts), so what is
    *  picked here can be found again on the ship. */

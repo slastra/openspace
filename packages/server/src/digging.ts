@@ -8,6 +8,7 @@ import {
   lengthOf,
   parseRockSpot,
   rockSpotId,
+  droneStats,
 } from "@openspace/shared";
 import { CONTROL_RANGE, stow } from "./carrier.js";
 import type { Hull, SimContext } from "./context.js";
@@ -162,7 +163,8 @@ function freeStone(rock: Rock, unit: Unit, far: Float32Array, from: number): num
   return best;
 }
 
-const CRUISE = UNIT_KIND_META.miner!.attackSpeed;
+/** A miner's speed on its way to the stone and back. */
+const cruise = (unit: Unit) => droneStats(unit.kind, unit.level).speed;
 /** How quickly (1/s) a miner settles where it is going. */
 const SETTLE = 9;
 
@@ -180,7 +182,7 @@ function holdAt(rock: Rock, unit: Unit, cell: number): { vx: number; vy: number 
   const x = rock.grid.cellX(cell);
   const y = rock.grid.cellY(cell);
   const d = lengthOf(unit.x - x, unit.y - y) || 1;
-  return toward(unit, x + ((unit.x - x) / d) * DIG_STANDOFF, y + ((unit.y - y) / d) * DIG_STANDOFF, CRUISE);
+  return toward(unit, x + ((unit.x - x) / d) * DIG_STANDOFF, y + ((unit.y - y) / d) * DIG_STANDOFF, cruise(unit));
 }
 
 /** One tick of a miner at its ship's lode: what it works on and how it flies. */
@@ -217,13 +219,13 @@ export function steerMiner(ctx: SimContext, unit: Unit, lode: Lode): { vx: numbe
       return holdAt(rock, unit, stone);
     }
     stopDigging(ctx, unit.id);
-    if (next >= 0) return toward(unit, grid.cellX(next), grid.cellY(next), CRUISE);
+    if (next >= 0) return toward(unit, grid.cellX(next), grid.cellY(next), cruise(unit));
     // Everything here is taken: wait for a turn, out of the others' way.
     return { vx: 0, vy: 0 };
   }
   stopDigging(ctx, unit.id);
   const aim = { x: grid.cellX(lode.aim), y: grid.cellY(lode.aim), vx: 0, vy: 0 };
-  return rockRoute(ctx, unit, aim, null, CRUISE) ?? toward(unit, aim.x, aim.y, CRUISE);
+  return rockRoute(ctx, unit, aim, null, cruise(unit)) ?? toward(unit, aim.x, aim.y, cruise(unit));
 }
 
 /** Every miner takes its tick's worth out of the block it is at. */
@@ -238,9 +240,10 @@ export function runDigs(ctx: SimContext, units: { get(id: string): Unit | undefi
     if (unit.targetId !== spot) unit.targetId = spot;
     const reach = rock.ore[cell]! > 0 ? ORE_REACH : DIG_REACH;
     if (lengthOf(rock.grid.cellX(cell) - unit.x, rock.grid.cellY(cell) - unit.y) > reach) continue;
-    const room = (UNIT_KIND_META[unit.kind]?.cargo ?? 0) - unit.hold;
+    const stats = droneStats(unit.kind, unit.level);
+    const room = stats.cargo - unit.hold;
     const ore = rock.kinds[cell]!;
-    const got = rock.dig(cell, TICK_DT, 1, room);
+    const got = rock.dig(cell, TICK_DT, stats.dig, room);
     if (got > 0) stow(unit, ore, got);
   }
 }

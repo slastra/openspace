@@ -18,8 +18,8 @@ export interface PilotState {
   rich: boolean;
   /** A rock with an ore of its own is near, and the pilot never held any. */
   ore: boolean;
-  /** A level for a kind of drone can be paid for, and none was ever bought. */
-  levels: boolean;
+  /** A broken core is aboard, and the ship has never had one repaired. */
+  cores: boolean;
 }
 
 export interface Tip {
@@ -79,7 +79,7 @@ const STEPS: readonly Step[] = [
 ];
 
 /** Said once each, when they first matter. */
-const LATER: readonly { id: "slow" | "hurt" | "dig" | "rich" | "ore" | "levels"; keys: string; touch: string; kind?: string }[] = [
+const LATER: readonly { id: "slow" | "hurt" | "dig" | "rich" | "ore" | "cores"; keys: string; touch: string; kind?: string }[] = [
   {
     id: "slow",
     keys: "Your ship is heavy. Add an engine with [Y] to speed up",
@@ -108,9 +108,9 @@ const LATER: readonly { id: "slow" | "hurt" | "dig" | "rich" | "ore" | "levels";
     touch: "Colored ore builds what gold can't: jade for mending, cobalt for shields, ruby for lasers, iron for cannons and gunners. It digs slowly",
   },
   {
-    id: "levels",
-    keys: "Enough ore for a drone level. Press [Z], then a drone's key, and every drone of that kind gets better",
-    touch: "Enough ore for a drone level. Tap Levels, then a drone card, and every drone of that kind gets better",
+    id: "cores",
+    keys: "A broken core is aboard. Repaired, it also makes a family of your drones better, and cores of one type add up. Pick its type with [1] to [4]",
+    touch: "A broken core is aboard. Repaired, it also makes a family of your drones better, and cores of one type add up. Pick its type below",
   },
 ];
 

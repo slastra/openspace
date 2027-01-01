@@ -1,5 +1,6 @@
-import { UNIT_KIND_META } from "@openspace/shared";
+import { UNIT_KIND_META, type DroneStats, droneStats, fleetCore } from "@openspace/shared";
 import { parseHexColor, shieldTint } from "../render/colors.js";
+import { CORE_COLOR } from "../render/palette.js";
 import type { Fx } from "../render/fx.js";
 import { Renderer } from "../render/renderer.js";
 import { UnitView, createUnitSpriteView } from "../render/units.js";
@@ -45,6 +46,15 @@ export class Unit {
   shield: number;
   maxShield: number;
   targetId: string;
+  /** What its ship's cores have made of its kind (fleet.ts), and what that
+   *  makes it. */
+  level = 0;
+  stats: DroneStats;
+  /** A repair drone's second beam, "" with none. */
+  aidId = "";
+  /** A laser's focus: what it last fired at, and how many shots in a row. */
+  focusOn = "";
+  focusShots = 0;
   /** Minerals a miner has aboard. */
   cargo: number;
   cargoOre: number;
@@ -70,7 +80,11 @@ export class Unit {
   private bubbleLeft = 0;
   private flare = 0;
   private formed = 1;
-  readonly reach: number;
+  /** A shielder's bubble as drawn, and as its level makes it. */
+  private readonly drawnReach: number;
+  reach: number;
+  /** The glow of a level just gained. */
+  private raised = 0;
 
   constructor(snap: UnitSnapshot, renderer: Renderer) {
     this.id = snap.id;
@@ -78,7 +92,11 @@ export class Unit {
     this.kind = snap.kind;
     this.color = snap.color;
     this.tint = parseHexColor(snap.color);
-    this.reach = UNIT_KIND_META[snap.kind]?.shieldRange ?? 0;
+    this.drawnReach = UNIT_KIND_META[snap.kind]?.shieldRange ?? 0;
+    this.stats = droneStats(snap.kind, snap.level);
+    this.level = snap.level;
+    this.reach = this.stats.bubbleRange;
+    this.aidId = snap.aidId;
     this.view = createUnitSpriteView(snap.kind, snap.color);
     this.view.container.x = snap.x;
     this.view.container.y = snap.y;
@@ -140,13 +158,28 @@ export class Unit {
     this.targetId = snap.targetId;
     this.cargo = snap.cargo;
     this.cargoOre = snap.cargoOre;
-    this.view.setLevel(snap.level);
+    this.aidId = snap.aidId;
+    if (snap.level !== this.level) {
+      if (snap.level > this.level) this.raised = 1;
+      this.level = snap.level;
+      this.stats = droneStats(snap.kind, snap.level);
+      this.reach = this.stats.bubbleRange;
+      this.view.setLevel(snap.level);
+    }
     this.orphaned = snap.orphaned;
   }
 
   render(renderTime: number, latestSnapshotT: number, dt: number, fx: Fx) {
     this.move(renderTime, latestSnapshotT, dt, fx);
     const { bubble, container } = this.view;
+    // A level just landed: a ring in its core's color goes out from it.
+    if (this.raised > 0) {
+      if (this.raised === 1 && container.visible && !this.docked) {
+        const core = fleetCore(this.kind);
+        if (core) fx.emit({ x: container.x, y: container.y, life: 0.45, size: 12, endSize: 46, color: CORE_COLOR[core], alpha: 0.7 });
+      }
+      this.raised = Math.max(0, this.raised - dt * 2.2);
+    }
     if (!bubble) return;
     const left = this.maxShield > 0 ? this.shield / this.maxShield : 0;
     const up = container.visible && !this.docked && left > 0;
@@ -168,7 +201,8 @@ export class Unit {
     const weak = left < 0.3 ? 0.7 + 0.3 * Math.sin(renderTime / 45 + this.phase) : 1;
     bubble.alpha = Math.min(1, (0.16 + 0.2 * left) * weak + 0.6 * this.flare);
     bubble.position.copyFrom(container.position);
-    bubble.scale.set(container.scale.x * (0.55 + 0.45 * easeOut(this.formed)) * (1 + 0.025 * this.flare));
+    const wider = this.drawnReach > 0 ? this.reach / this.drawnReach : 1;
+    bubble.scale.set(container.scale.x * wider * (0.55 + 0.45 * easeOut(this.formed)) * (1 + 0.025 * this.flare));
   }
 
   /** The bubble gave out: it goes in a ring of shards. */
@@ -217,7 +251,7 @@ export class Unit {
       this.view.container.scale.set(0.3 + 0.7 * (this.launchAge / LAUNCH_POP_SECONDS));
     }
     this.view.setRotation(sample.rotation);
-    this.view.setCargo(this.cargo / (UNIT_KIND_META[this.kind]?.cargo ?? 1), this.cargoOre);
+    this.view.setCargo(this.cargo / (this.stats.cargo || 1), this.cargoOre);
     this.view.setHp(this.maxHp > 0 ? this.hp / this.maxHp : 0);
     this.view.setShield(this.maxShield > 0 ? this.shield / this.maxShield : 0);
   }

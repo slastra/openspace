@@ -20,6 +20,8 @@ export class Projectile {
   readonly id: string;
   /** A cannon shell rather than a drone's shot. */
   readonly heavy: boolean;
+  /** The radius a gunner's flak bursts in, 0 with none. */
+  readonly flak: number;
   /** Where it was last drawn. */
   x: number;
   y: number;
@@ -33,6 +35,7 @@ export class Projectile {
   constructor(snap: ProjectileSnapshot) {
     this.id = snap.id;
     this.heavy = snap.damage >= HEAVY_DAMAGE;
+    this.flak = snap.flak;
     this.tint = parseHexColor(snap.color);
     this.x = snap.x;
     this.y = snap.y;

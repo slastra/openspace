@@ -1,4 +1,3 @@
-import { UNIT_KIND_META } from "@openspace/shared";
 import type { LocalPlayer, RemotePlayer } from "../entities/players.js";
 import type { Module } from "../entities/modules.js";
 import type { Unit } from "../entities/units.js";
@@ -46,41 +45,35 @@ export class HealTetherLayer {
     const pulse = 0.85 + 0.15 * Math.sin(time * 6);
 
     for (const u of units.values()) {
-      const meta = UNIT_KIND_META[u.kind];
-      const range = meta?.repairRange ?? 0;
-      if (range <= 0) continue;
-      if (!u.targetId) continue;
-      const tgt = resolveRenderedPosition(
-        u.targetId,
-        local,
-        localSessionId,
-        remotes,
-        units,
-        modules,
-      );
-      if (!tgt) continue;
-
+      const range = u.stats.repairRange;
+      if (range <= 0 || u.docked) continue;
       const sx = u.view.container.x;
       const sy = u.view.container.y;
-      const dx = tgt.x - sx;
-      const dy = tgt.y - sy;
-      const dist = Math.hypot(dx, dy);
-      // Server only heals when in range; mirror that gate visually so a
-      // tether doesn't render across the map while the drone is closing.
-      if (dist > range) continue;
-      // Fade alpha by distance like the laser beam — close-tether is bold,
-      // edge-of-range tether is wispy.
-      const distFade = Math.max(0.4, 1 - 0.55 * (dist / range));
-      const alpha = pulse * distFade;
+      // A twin beam has a second, thinner one.
+      for (const [id, strength] of [[u.targetId, 1], [u.aidId, 0.7]] as const) {
+        if (!id) continue;
+        const tgt = resolveRenderedPosition(id, local, localSessionId, remotes, units, modules);
+        if (!tgt) continue;
+        const dx = tgt.x - sx;
+        const dy = tgt.y - sy;
+        const dist = Math.hypot(dx, dy);
+        // Server only heals when in range; mirror that gate visually so a
+        // tether doesn't render across the map while the drone is closing.
+        if (dist > range) continue;
+        // Fade alpha by distance like the laser beam — close-tether is bold,
+        // edge-of-range tether is wispy.
+        const distFade = Math.max(0.4, 1 - 0.55 * (dist / range));
+        const alpha = pulse * distFade * strength;
 
-      work.add(tgt.x, tgt.y);
-      const angle = Math.atan2(dy, dx);
-      fx.streak((sx + tgt.x) / 2, (sy + tgt.y) / 2, angle, dist * 1.08, 9, INK.heal, 0.6 * alpha);
-      fx.streak((sx + tgt.x) / 2, (sy + tgt.y) / 2, angle, dist * 1.08, 3, VAGUE.fg, 0.5 * alpha);
-      for (let d = (time * FLOW_SPEED) % FLOW_GAP; d < dist; d += FLOW_GAP) {
-        fx.light(sx + (dx * d) / dist, sy + (dy * d) / dist, 5, FLOW, alpha);
+        work.add(tgt.x, tgt.y);
+        const angle = Math.atan2(dy, dx);
+        fx.streak((sx + tgt.x) / 2, (sy + tgt.y) / 2, angle, dist * 1.08, 9 * strength, INK.heal, 0.6 * alpha);
+        fx.streak((sx + tgt.x) / 2, (sy + tgt.y) / 2, angle, dist * 1.08, 3 * strength, VAGUE.fg, 0.5 * alpha);
+        for (let d = (time * FLOW_SPEED) % FLOW_GAP; d < dist; d += FLOW_GAP) {
+          fx.light(sx + (dx * d) / dist, sy + (dy * d) / dist, 5, FLOW, alpha);
+        }
+        fx.light(tgt.x, tgt.y, 20 * strength, INK.heal, 0.55 * alpha);
       }
-      fx.light(tgt.x, tgt.y, 20, INK.heal, 0.55 * alpha);
     }
   }
 }

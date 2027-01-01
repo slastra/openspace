@@ -5,6 +5,7 @@ import {
   CORE_LEVEL_HP,
   coreLevelPrice,
   FACINGS,
+  fleetOf,
   hullRadius,
   hullWeight,
   isFixedGun,
@@ -19,6 +20,7 @@ import {
   upgradePrice,
   shortOf,
   payPrice,
+  CORE_RESEARCH_SECONDS,
 } from "@openspace/shared";
 import { type Hull, hullOf, type SimContext } from "./context.js";
 import { BodyRef, PhysicsWorld, removeBody } from "./physics.js";
@@ -32,11 +34,12 @@ export function rebuildHulls(state: ArenaState, hulls: Map<string, Hull>) {
   for (const m of state.modules.values()) {
     const hull = hulls.get(m.ownerId);
     if (hull) hull.modules.push(m);
-    else hulls.set(m.ownerId, { modules: [m], weight: 0, radius: 0 });
+    else hulls.set(m.ownerId, { modules: [m], weight: 0, radius: 0, fleet: 0 });
   }
   for (const hull of hulls.values()) {
     hull.weight = hullWeight(hull.modules);
     hull.radius = hullRadius(hull.modules);
+    hull.fleet = fleetOf(hull.modules);
   }
 }
 
@@ -57,7 +60,10 @@ export function advanceConstruction(state: ArenaState) {
   const now = state.serverTime;
   for (const s of state.modules.values()) {
     if (s.hp <= 0) continue;
-    if (s.upgradesAt > 0 && now >= s.upgradesAt) setModuleLevel(s, moduleLevel(s) + 1);
+    if (s.upgradesAt > 0 && now >= s.upgradesAt) {
+      if (s.kind === "subcore") raiseCore(s);
+      else setModuleLevel(s, moduleLevel(s) + 1);
+    }
     if (s.completesAt <= 0) continue;
     const meta = MODULE_KIND_META[s.kind];
     if (meta && meta.buildSeconds > 0) {
@@ -140,19 +146,29 @@ export function removeModule(
   ctx.lastAttackerByVictim.delete(m.id);
 }
 
-/** Drop the broken core `id` has aboard onto one of their sub cores. */
+/** A sub core's next level, in: tougher, and its drones a level better
+ *  (`syncFleets` sees to those on the next tick). */
+function raiseCore(m: Module) {
+  m.upgradesAt = 0;
+  if (m.level >= MAX_CORE_LEVEL) return;
+  m.level++;
+  m.maxHp += CORE_LEVEL_HP;
+  m.hp += CORE_LEVEL_HP;
+}
+
+/** Drop the broken core `id` has aboard onto one of their sub cores. The
+ *  level takes CORE_RESEARCH_SECONDS to come, and is lost with the core if
+ *  that is broken first. */
 export function upgradeCore(state: ArenaState, id: string, moduleId: string): boolean {
   const ship = state.players.get(id);
   const m = state.modules.get(moduleId);
   if (!ship || ship.hp <= 0 || !ship.hasCore || !m || m.ownerId !== id || m.hp <= 0) return false;
-  if (m.kind !== "subcore" || m.level < 1 || m.level >= MAX_CORE_LEVEL) return false;
+  if (m.kind !== "subcore" || m.level < 1 || m.level >= MAX_CORE_LEVEL || m.upgradesAt > 0) return false;
   const price = coreLevelPrice(m.core);
   if (shortOf(ship, price) !== null) return false;
   payPrice(ship, price);
   ship.hasCore = false;
-  m.level++;
-  m.maxHp += CORE_LEVEL_HP;
-  m.hp += CORE_LEVEL_HP;
+  m.upgradesAt = state.serverTime + CORE_RESEARCH_SECONDS * 1000;
   return true;
 }
 

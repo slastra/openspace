@@ -16,6 +16,8 @@ import {
   modulePower,
   teamOf,
   lengthOf,
+  droneStats,
+  fleetLevel,
 } from "@openspace/shared";
 import {
   BodyRef,
@@ -279,7 +281,7 @@ function scan(state: ArenaState, ship: Player, hull: Hull, fleet: Unit[], ctx: S
   const lode = mines && !rock ? findLode(ctx, ship, hull, ctx.lodes.get(ship.id) ?? null) : null;
   if (lode) ctx.lodes.set(ship.id, lode);
   else ctx.lodes.delete(ship.id);
-  const repairRange = UNIT_KIND_META.repair?.repairRange ?? 0;
+  const repairRange = droneStats("repair", fleetLevel(ship.fleet, "repair")).repairRange;
   return {
     focus,
     enemy,
@@ -328,7 +330,7 @@ function launchTarget(meta: UnitKindMeta, contacts: Contacts, escorting: boolean
 function shouldReturn(unit: Unit, meta: UnitKindMeta, ship: Player, escorting: boolean): boolean {
   if (unit.grounded || unit.hp < unit.maxHp * RETREAT_HP_FRAC || !inControlRange(ship, unit)) return true;
   if (meta.role === "escort") return !escorting;
-  if (meta.cargo && unit.hold > meta.cargo - 0.01) return true;
+  if (meta.cargo && unit.hold > droneStats(unit.kind, unit.level).cargo - 0.01) return true;
   unit.idleSeconds = unit.targetId ? 0 : unit.idleSeconds + TICK_DT;
   return unit.idleSeconds >= IDLE_SECONDS;
 }

@@ -25,6 +25,7 @@ import {
   shortestAngleDelta,
   teamOf,
   lengthOf,
+  isPirate,
 } from "@openspace/shared";
 import { mayAttack } from "./grudges.js";
 import { spawnProjectile } from "./projectiles.js";
@@ -90,7 +91,9 @@ export function runModuleAbilities(state: ArenaState, ctx: SimContext) {
     /** Loaded again after this long, sooner near a Fury core. Looked up when
      *  it fires, not every tick. */
     const fired = () => {
-      ctx.moduleCooldownById.set(s.id, reload / (1 + coreBonus(hullOf(ctx, s.ownerId).modules, "fury", s)));
+      // A boss's cores are for its drones alone.
+      const fury = isPirate(s.ownerId) ? 0 : coreBonus(hullOf(ctx, s.ownerId).modules, "fury", s);
+      ctx.moduleCooldownById.set(s.id, reload / (1 + fury));
       s.fireCount = (s.fireCount + 1) & 0xffff;
     };
     if (meta.bladeReach) {

@@ -35,11 +35,6 @@ export interface BuildModuleMessage {
   facing?: number;
 }
 
-/** Pay for the next level of all your drones of this kind (fleet.ts). */
-export interface UpgradeFleetMessage {
-  kind: string;
-}
-
 /** Scrap one of your drones of this kind. */
 export interface ScrapDroneMessage {
   kind: string;
@@ -176,11 +171,14 @@ export interface FuryEvent {
   color: string;
 }
 
-/** Routed PRIVATELY: all your drones of a kind are a level better. */
+/** A ship's cores of a type now add up to another level, so its drones of
+ *  that family changed (fleet.ts). */
 export interface FleetLevelEvent {
   kind: "fleet-level";
-  unitKind: string;
+  playerId: string;
+  core: string;
   level: number;
+  was: number;
 }
 
 /** Routed PRIVATELY: a drone you asked to scrap is gone. */

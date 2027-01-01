@@ -21,7 +21,8 @@ import {
   type UnitKindMeta,
   WORLD_HEIGHT,
   WORLD_WIDTH,
-  dronePower,
+  droneStats,
+  FOCUS_SHOTS,
 } from "@openspace/shared";
 import { leadPoint, lineOfFire } from "./aim.js";
 import { KindBehavior, lookupKind, type Target } from "./behaviors.js";
@@ -301,9 +302,10 @@ export function runUnitAbilities(state: ArenaState, ctx: SimContext) {
     if (isInert(unit)) continue;
     const meta = UNIT_KIND_META[unit.kind];
     if (!meta) continue;
-    const dmg = (meta.abilityDamage ?? 0) * dronePower(unit.level);
-    const range = meta.abilityRange ?? 0;
-    const cd = meta.abilityCooldownSeconds ?? 0;
+    const stats = droneStats(unit.kind, unit.level);
+    let dmg = stats.damage;
+    const range = stats.range;
+    const cd = stats.cooldown;
     if (dmg <= 0 || range <= 0 || cd <= 0) continue;
     if (cooldown > 0) continue;
     if (!unit.targetId) continue;
@@ -313,12 +315,12 @@ export function runUnitAbilities(state: ArenaState, ctx: SimContext) {
     const dy = target.y - unit.y;
     if (dx * dx + dy * dy > range * range) continue;
     // Bullets take a moment to get there: aim at where the target will be.
-    const at = meta.projectileSpeed ? leadPoint(unit, target, meta.projectileSpeed, state) : target;
+    const at = stats.shotSpeed ? leadPoint(unit, target, stats.shotSpeed, state) : target;
     if (!ctx.grids.rocks.inSight(unit, at)) continue;
     // Never through its own ship: it waits until it has flown clear.
     if (ownShipInTheWay(unit, at, state, ctx)) continue;
 
-    if (meta.projectileSpeed && meta.projectileSpeed > 0) {
+    if (stats.shotSpeed > 0) {
       const ownerColor = state.players.get(unit.ownerId)?.color ?? "#ffffff";
       spawnProjectile(
         state,
@@ -326,9 +328,11 @@ export function runUnitAbilities(state: ArenaState, ctx: SimContext) {
         { x: unit.x, y: unit.y, ownerId: unit.ownerId, color: ownerColor },
         at.x,
         at.y,
-        meta.projectileSpeed,
+        stats.shotSpeed,
         dmg,
         range,
+        0,
+        stats.flakRadius,
       );
     } else {
       // Hitscan kinds with a turret-style aim delay can only fire when their
@@ -340,6 +344,13 @@ export function runUnitAbilities(state: ArenaState, ctx: SimContext) {
         if (Math.abs(shortestAngleDelta(unit.rotation, aimAngle)) > FIRE_ALIGNMENT_TOLERANCE) {
           continue;
         }
+      }
+      // Focus: every shot in a row on the same target burns hotter.
+      if (stats.focus > 0) {
+        const last = ctx.focusById.get(unit.id);
+        const shots = last && last.targetId === target.id ? Math.min(FOCUS_SHOTS, last.shots + 1) : 0;
+        ctx.focusById.set(unit.id, { targetId: target.id, shots });
+        dmg *= 1 + (stats.focus * shots) / FOCUS_SHOTS;
       }
       damage(lineOfFire(unit, target, state, ctx), dmg, unit.ownerId, ctx, state);
     }
@@ -383,9 +394,7 @@ export function runExplosions(state: ArenaState, ctx: SimContext) {
       if (unit.hp > 0) continue;
       if (exploded.has(unit.id)) continue;
       exploded.add(unit.id);
-      const meta = UNIT_KIND_META[unit.kind];
-      const radius = meta?.explodeRadius ?? 0;
-      const dmg = meta?.explodeDamage ?? 0;
+      const { blastRadius: radius, blastDamage: dmg } = droneStats(unit.kind, unit.level);
       if (radius <= 0 || dmg <= 0) continue;
       ctx.grids.rocks.blast(unit.x, unit.y, radius * ROCK_BLAST_SHARE);
       const radSq = radius * radius;

@@ -13,7 +13,7 @@ packages/shared/      cross-process source of truth
   modules.ts          MODULE_KIND_META: hull / armor / turret / bay / medbay / shield / engine / cannon / saw / subcore, recycle and salvage math
   rock.ts             rocks: the grid, what touches it, lines through it, packing for the wire
   ores.ts             the five ores, which ore a kind's upgrades take, prices (`Price`, `shortOf`, `payPrice`), ore refunds and salvage
-  fleet.ts            levels for drone kinds: the packed `Player.fleet`, `fleetPrice`, what a level does to a drone
+  fleet.ts            drone levels from sub cores: the packed `Player.fleet` (`fleetOf`), the three upgrades of each kind, `droneStats`
   hull.ts             hull grid: cell transforms, placement, break-off, line of fire, push-out, does-it-fit
   combat.ts           Combatant union; type guards; targeting helpers
   formation.ts        sunflower-disc formation slot layout
@@ -393,15 +393,42 @@ with the hull.
   - `server/scripts/rocks-check.ts` (with `ORES=1` for this part alone) prints
     where each ore is from a start, how much there is, what a full build
     takes, and what ten miners bring home.
-- **Drone levels** (`shared/src/fleet.ts`, `server/src/fleet.ts`): gunners,
-  lasers, repair drones and shielders have a level per pilot, packed two bits
-  to a kind in `Player.fleet`. `upgrade-fleet` pays `fleetPrice` and
-  `fitDrone` refits every drone of the kind; `Unit.level` is what the damage
-  (`drones.ts`), mending (`upkeep.ts`) and bubbles (`bubbles.ts`) read. New
-  drones and ones claimed from a wreck are fitted to their pilot's level. The
-  levels go with the ship (`deaths.ts`), and `salvageFleet` leaves half their
-  ore in the wreck. On the client, Z is the `levels` tool in `building.ts`:
-  the drone cards show the next level's price and `spawn-keys.ts` buys it.
+- **Drone levels** (`shared/src/fleet.ts`, `server/src/fleet.ts`) come from
+  the ship's sub cores, and nothing else is paid for them.
+  - *Families.* A type of core raises a family (`fleetCore`): Fury the
+    gunners and lasers, Bastion the shielders and repair drones, Rift the
+    rammers, Harvest the miners.
+  - *Stacking.* The levels of all finished cores of a type add up
+    (`fleetOf`), to `MAX_FLEET_LEVEL` (12: four cores at level 3). They are
+    packed four bits to a type in `Player.fleet`. The circle and ship bonuses
+    of a core still go by the best one (`coreBonus`).
+  - *Upgrades.* Each kind has three (`UPGRADES`), and a level raises them in
+    turn, the first one first (`upgradeTier`), four steps each. `droneStats`
+    is the one place that says what a drone of a kind is at a level, and it
+    is what `drones.ts` (range, rate, damage, flak, focus, blast),
+    `projectiles.ts` (a flak shot bursts among drones), `bubbles.ts` (hit cap,
+    time down, radius), `upkeep.ts` (reach, share under fire, second beam),
+    `fronts.ts` (speed, afterburner), `digging.ts`, `mining.ts` and
+    `carrier.ts` (hold, speed, digging) read. The client reads the same for
+    its cards and drawing.
+  - *Change.* `rebuildHulls` works out `Hull.fleet` each tick, and
+    `syncFleets` right after it sets `Player.fleet` where that differs, refits
+    the ship's drones (`fitDrone`, which never kills one) and sends a
+    `fleet-level` event to everyone. That one path covers a core finished,
+    raised, broken and recycled. Death clears it without a word. New drones
+    and ones claimed from a wreck are fitted to their ship's level.
+  - *Research time.* A core takes `CORE_RESEARCH_SECONDS` (30) to be repaired
+    and as long for each level: dropping a broken core on sets
+    `Module.upgradesAt`, and `advanceConstruction` raises it then. Break the
+    core first and the level is lost.
+  - *Bosses.* A Dreadnought's and a named boss's sub cores are typed, Fury and
+    Bastion in turn (`BOSS_CORES` in `pirates.ts`), so its drones fly upgraded
+    until those are broken. Pirates get nothing else from them (`guns.ts`,
+    `damage.ts`).
+  - *On screen.* `fleet-notes.ts` has the words. A drone card wears its level
+    in its core's color and lists the three upgrades; the core panel says
+    which drones a type raises and to what; drones wear marks across the tail
+    (a bar for three levels, a dot for each over).
 - **Upgrades** (`shared/src/modules.ts`): `upgrade-module` pays `upgradePrice`
   (`upgradeCost` in gold, and the part's ore if it takes one)
   and sets `Module.upgradesAt`; `advanceConstruction` raises the level then.

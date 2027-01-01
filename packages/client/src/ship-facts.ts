@@ -24,7 +24,7 @@ export function holdsOthers(m: Module, hull: readonly Module[]): boolean {
 
 /** Whether the broken core aboard could go onto this one. */
 export function canUpgrade(m: Module): boolean {
-  return m.kind === "subcore" && m.level > 0 && m.level < MAX_CORE_LEVEL;
+  return m.kind === "subcore" && m.level > 0 && m.level < MAX_CORE_LEVEL && m.upgradesAt <= 0;
 }
 
 /** What the core aboard could be used for right now. */

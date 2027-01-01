@@ -16,6 +16,7 @@ import {
   lookupCombatant,
   teamOf,
   UNDER_FIRE_TICKS,
+  isPirate,
 } from "@openspace/shared";
 import { shelter } from "./bubbles.js";
 import { isLateHome } from "./carrier.js";
@@ -150,7 +151,8 @@ export function damage(
 
 /** The share of a hit that a Bastion core near this part of the ship takes. */
 export function armorBonus(victim: Combatant, ctx: SimContext): number {
-  if (isUnit(victim)) return 0;
+  // A boss's cores are for its drones alone.
+  if (isUnit(victim) || isPirate(teamOf(victim))) return 0;
   const at = isModule(victim) ? victim : { gx: 0, gy: 0 };
   return coreBonus(hullOf(ctx, teamOf(victim)).modules, "bastion", at);
 }

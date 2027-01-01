@@ -13,6 +13,7 @@ import {
   lookupCombatant,
   teamOf,
   lengthOf,
+  droneStats,
 } from "@openspace/shared";
 import {
   TickGrids,
@@ -73,7 +74,7 @@ function focusAsteroidFor(unit: Unit, state: ArenaState): Asteroid | null {
 function isHeld(unit: Unit, target: Combatant, state: ArenaState, meta: UnitKindMeta): boolean {
   const owner = state.players.get(unit.ownerId);
   if (meta.role === "attack" && owner) return inControlRange(owner, target);
-  return lengthOf(target.x - unit.x, target.y - unit.y) <= meta.releaseRadius;
+  return lengthOf(target.x - unit.x, target.y - unit.y) <= droneStats(unit.kind, unit.level).releaseRadius;
 }
 
 /** Whether a working drone's ship could launch it at `target` (`range` from
@@ -98,7 +99,7 @@ export function defaultAcquireTarget(
   if (focus && isDerelict(teamOf(focus))) {
     // Taking the derelict apart can wait while there is an enemy about.
     const notDerelict = (c: Combatant) => !isDerelict(teamOf(c)) && grids.rocks.inSight(unit, c);
-    return gridNearestEnemy(state, grids.combatants, teamOf(unit), unit.x, unit.y, meta.aggroRadius, notDerelict) ?? focus;
+    return gridNearestEnemy(state, grids.combatants, teamOf(unit), unit.x, unit.y, droneStats(unit.kind, unit.level).aggroRadius, notDerelict) ?? focus;
   }
   if (focus) return focus;
 
@@ -117,7 +118,7 @@ export function defaultAcquireTarget(
       return t;
     }
   }
-  return gridNearestEnemy(state, grids.combatants, teamOf(unit), unit.x, unit.y, meta.aggroRadius, (c) => grids.rocks.inSight(unit, c));
+  return gridNearestEnemy(state, grids.combatants, teamOf(unit), unit.x, unit.y, droneStats(unit.kind, unit.level).aggroRadius, (c) => grids.rocks.inSight(unit, c));
 }
 
 /** Gunner, laser, rammer and shielder. */
@@ -132,7 +133,7 @@ const FIGHTER: KindBehavior = { acquireTarget: defaultAcquireTarget };
  */
 const REPAIR_BEHAVIOR: KindBehavior = {
   acquireTarget(unit, state, meta, grids) {
-    const range = meta.repairRange ?? 200;
+    const range = droneStats(unit.kind, unit.level).repairRange;
     const held = unit.targetId ? lookupCombatant(state, unit.targetId) : null;
     const reachable =
       held &&

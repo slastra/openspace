@@ -78,7 +78,6 @@ import {
   shortOf,
   addOre,
   fleetLevel,
-  type UpgradeFleetMessage,
 } from "@openspace/shared";
 import {
   addAsteroidBody,
@@ -98,7 +97,7 @@ import { dockUnit } from "../carrier.js";
 import { isFacing, positionModule, removeModule, setModuleLevel, turnGun, upgradeCore, upgradeModule, useCore } from "../building.js";
 import { createSimContext, hullOf } from "../context.js";
 import { pay } from "../deaths.js";
-import { fitDrone, forgetUnit, ownerSlotIndexes, scrapDrone, takeLowestFreeSlot, upgradeFleet } from "../fleet.js";
+import { fitDrone, forgetUnit, ownerSlotIndexes, scrapDrone, takeLowestFreeSlot } from "../fleet.js";
 import { payOut } from "../mining.js";
 import { simulateTick } from "../simulation.js";
 import { openSpawnPoint } from "../spawning.js";
@@ -296,14 +295,6 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       if (back !== null) client.send("event", { kind: "scrapped" as const, unitKind: payload.kind, refund: back.gold, ore: back.amount });
     });
 
-    this.onMessage<UpgradeFleetMessage>("upgrade-fleet", (client, payload) => {
-      if (!payload || typeof payload.kind !== "string") return;
-      const level = upgradeFleet(this.state, client.sessionId, payload.kind);
-      if (level === null) return;
-      this.telemetry.log("fleet", { id: client.sessionId, kind: payload.kind, level });
-      client.send("event", { kind: "fleet-level" as const, unitKind: payload.kind, level });
-    });
-
     this.onMessage<BuildModuleMessage>("build-module", (client, payload) => {
       if (!payload || !isKnownModuleKind(payload.kind)) return;
       const { kind, gx, gy } = payload;
@@ -337,14 +328,18 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       // It starts out as sound as what it replaces, not as a weak spot.
       if (module && replaced) module.hp = Math.min(module.maxHp, Math.max(module.hp, replaced.hp));
       if (module && meta.captured && isCoreType(payload.core)) {
-        player.hasCore = false;
+        // In the sandbox there is always another, to try stacking with.
+        player.hasCore = DEV_SANDBOX;
         module.core = payload.core;
       }
     });
 
     this.onMessage<UpgradeCoreMessage>("upgrade-core", (client, payload) => {
       if (!payload || typeof payload.id !== "string") return;
-      upgradeCore(this.state, client.sessionId, payload.id);
+      if (!upgradeCore(this.state, client.sessionId, payload.id)) return;
+      // In the sandbox there is always another, to try stacking with.
+      const player = this.state.players.get(client.sessionId);
+      if (DEV_SANDBOX && player) player.hasCore = true;
     });
 
     this.onMessage<UpgradeModuleMessage>("upgrade-module", (client, payload) => {
@@ -489,7 +484,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.state.units.set(unit.id, unit);
     // Counted here, alongside the supplyUsed bump at the call site.
     const owner = this.state.players.get(ownerId);
-    // As good as its pilot has made its kind.
+    // As good as its ship's cores make its kind.
     if (owner && owner.fleet !== 0) {
       fitDrone(unit, fleetLevel(owner.fleet, kind));
       unit.hp = unit.maxHp;
@@ -845,6 +840,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       for (const { event } of result.events) {
         if (event.kind === "kill") this.telemetry.log("kill", { by: event.killerName, of: event.victimName, edge: event.byEdge === true });
         else if (event.kind === "core-used") this.telemetry.log("core-used", { id: event.playerId });
+        else if (event.kind === "fleet-level") this.telemetry.log("fleet", { id: event.playerId, core: event.core, level: event.level, was: event.was });
       }
     }
   }

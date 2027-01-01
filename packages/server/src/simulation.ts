@@ -8,6 +8,7 @@ import { resolveCollisions } from "./damage.js";
 import { cullAndRespawn } from "./deaths.js";
 import { runDigs } from "./digging.js";
 import { readBackUnits, runExplosions, runUnitAbilities, runUnitAI } from "./drones.js";
+import { syncFleets } from "./fleet.js";
 import { coolGrudges } from "./grudges.js";
 import { runModuleAbilities } from "./guns.js";
 import { mine } from "./mining.js";
@@ -37,6 +38,7 @@ export function simulateTick(
   ctx.pendingEvents.length = 0;
   for (const event of ctx.queuedEvents.splice(0)) ctx.pendingEvents.push({ event });
   rebuildHulls(state, ctx.hulls);
+  syncFleets(state, ctx);
   for (const p of state.players.values()) reserveForEngine(p, ctx.hulls.get(p.id));
   coolGrudges(state, ctx);
   applyPlayerInputs(state, inputQueues, bodyRefs, ctx);

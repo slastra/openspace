@@ -1,23 +1,19 @@
 import {
   ArenaState,
+  CORE_TYPES,
   DRONE_SCRAP_SHARE,
   FINE_ORES,
   type Price,
   type Unit,
   UNIT_KIND_META,
   addOre,
-  droneMaxHp,
-  droneMaxShield,
+  coreFleetLevel,
   dronePrice,
+  droneStats,
   fleetLevel,
-  fleetPrice,
-  isFleetKind,
-  payPrice,
-  shortOf,
-  withFleetLevel,
 } from "@openspace/shared";
 import { cargoOf } from "./carrier.js";
-import type { SimContext } from "./context.js";
+import { hullOf, type SimContext } from "./context.js";
 import { BodyRef, PhysicsWorld, removeBody } from "./physics.js";
 import { dropWreckage, sizeWreck } from "./wreckage.js";
 
@@ -84,6 +80,7 @@ export function scrapDrone(
 export function forgetUnit(ctx: SimContext, id: string) {
   ctx.unitCooldownById.delete(id);
   ctx.bubbleHitAt.delete(id);
+  ctx.focusById.delete(id);
 }
 
 /** The `slotIndex` values held by `ownerId`'s units (orphans included,
@@ -107,8 +104,7 @@ export function takeLowestFreeSlot(taken: Set<number>): number {
 /** Make a drone what one of its kind is at a level. HP it gains comes on top
  *  of what it has; losing a level never kills it. */
 export function fitDrone(unit: Unit, level: number) {
-  const maxHp = droneMaxHp(unit.kind, level);
-  const maxShield = droneMaxShield(unit.kind, level);
+  const { maxHp, maxShield } = droneStats(unit.kind, level);
   if (unit.hp > 0) unit.hp = Math.max(1, Math.min(maxHp, unit.hp + Math.max(0, maxHp - unit.maxHp)));
   unit.maxHp = maxHp;
   unit.shield = Math.min(maxShield, unit.shield + Math.max(0, maxShield - unit.maxShield));
@@ -116,21 +112,22 @@ export function fitDrone(unit: Unit, level: number) {
   if (unit.level !== level) unit.level = level;
 }
 
-/** Pay for the next level of all of `id`'s drones of a kind. Those that are
- *  flying or aboard are of it at once, and so is every one bought or taken
- *  from a wreck after. Returns the new level, or null if it wasn't to be had. */
-export function upgradeFleet(state: ArenaState, id: string, kind: string): number | null {
-  const ship = state.players.get(id);
-  if (!ship || ship.hp <= 0 || !isFleetKind(kind)) return null;
-  const price = fleetPrice(ship.fleet, kind);
-  if (!price || shortOf(ship, price) !== null) return null;
-  payPrice(ship, price);
-  ship.invested += price.gold;
-  const level = fleetLevel(ship.fleet, kind) + 1;
-  ship.fleet = withFleetLevel(ship.fleet, kind, level);
-  for (const u of state.units.values()) {
-    if (u.ownerId === id && u.kind === kind && u.wreckageId === "" && u.hp > 0) fitDrone(u, level);
+/** Give every ship the drone levels its cores add up to. Where that changed
+ *  (a core built, raised, lost or recycled), its drones are refitted at once
+ *  and everyone is told. */
+export function syncFleets(state: ArenaState, ctx: SimContext) {
+  for (const ship of state.players.values()) {
+    const fleet = ship.hp > 0 ? hullOf(ctx, ship.id).fleet : 0;
+    if (ship.fleet === fleet) continue;
+    const was = ship.fleet;
+    ship.fleet = fleet;
+    for (const core of CORE_TYPES) {
+      const level = coreFleetLevel(fleet, core);
+      const before = coreFleetLevel(was, core);
+      if (level !== before) ctx.pendingEvents.push({ event: { kind: "fleet-level", playerId: ship.id, core, level, was: before } });
+    }
+    for (const u of state.units.values()) {
+      if (u.ownerId === ship.id && u.wreckageId === "" && u.hp > 0) fitDrone(u, fleetLevel(fleet, u.kind));
+    }
   }
-  return level;
 }
-

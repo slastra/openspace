@@ -7,7 +7,6 @@ import {
   SHIELD_REACH,
   TICK_DT,
   UNDER_FIRE_HEALING,
-  UNIT_KIND_META,
   alliesOf,
   areAllies,
   isInert,
@@ -17,7 +16,8 @@ import {
   repairCost,
   teamOf,
   lengthOf,
-  dronePower,
+  droneStats,
+  type Unit,
 } from "@openspace/shared";
 import { canMend, helpBuild, isPaidRepair, isSite } from "./repairs.js";
 import { hullOf, type SimContext } from "./context.js";
@@ -62,16 +62,16 @@ export function runShieldGenerators(state: ArenaState, ctx: SimContext) {
 }
 
 /** How well something heals right now: badly, for a ship under fire. */
-function healingShare(c: Combatant, ctx: SimContext): number {
+function healingShare(c: Combatant, ctx: SimContext, underFire = UNDER_FIRE_HEALING): number {
   if (isUnit(c)) return 1;
-  return ctx.tickIndex < (ctx.underFireUntil.get(teamOf(c)) ?? 0) ? UNDER_FIRE_HEALING : 1;
+  return ctx.tickIndex < (ctx.underFireUntil.get(teamOf(c)) ?? 0) ? underFire : 1;
 }
 
 /** Heal something by up to `amount`. Work on a pilot's modules is paid for as
  *  it goes, and stops when the minerals run out. The core and drones are free,
  *  so nobody is stuck for lack of them, and so are pirates. */
-function mend(state: ArenaState, ctx: SimContext, c: Combatant, amount: number) {
-  const hp = Math.min(c.maxHp - c.hp, amount * healingShare(c, ctx));
+function mend(state: ArenaState, ctx: SimContext, c: Combatant, amount: number, underFire?: number) {
+  const hp = Math.min(c.maxHp - c.hp, amount * healingShare(c, ctx, underFire));
   if (hp <= 0) return;
   if (isPaidRepair(c)) {
     const owner = state.players.get(teamOf(c));
@@ -113,6 +113,21 @@ export function runMedbays(state: ArenaState, ctx: SimContext) {
  *  new end. */
 const BUILD_HELP_TICKS = 5;
 
+/** The nearest thing of a repair drone's side that is hurt and in reach,
+ *  besides what it is already mending. */
+function secondPatient(state: ArenaState, ctx: SimContext, unit: Unit, range: number): Combatant | null {
+  let best: Combatant | null = null;
+  let bestD2 = range * range;
+  forEachFriendInRadius(state, ctx, teamOf(unit), unit.x, unit.y, range, (c) => {
+    if (c.id === unit.targetId || c.id === unit.id || c.hp >= c.maxHp || isInert(c) || isSite(c)) return;
+    const d2 = (c.x - unit.x) ** 2 + (c.y - unit.y) ** 2;
+    if (d2 >= bestD2) return;
+    bestD2 = d2;
+    best = c;
+  });
+  return best;
+}
+
 /**
  * Per-tick repair pass. For every unit with `repairHps + repairRange` set
  * and a friendly target in range, restore `repairHps * TICK_DT` HP capped
@@ -128,11 +143,15 @@ export function runRepairs(state: ArenaState, ctx: SimContext) {
     if (unit.hp <= 0) continue;
     if (isInert(unit)) continue;
     if (!unit.targetId) continue;
-    const meta = UNIT_KIND_META[unit.kind];
-    const hps = (meta?.repairHps ?? 0) * dronePower(unit.level);
-    const range = meta?.repairRange ?? 0;
+    const stats = droneStats(unit.kind, unit.level);
+    const hps = stats.repairHps;
+    const range = stats.repairRange;
     if (hps <= 0 || range <= 0) continue;
     const target = lookupCombatant(state, unit.targetId);
+    // A twin beam works on whatever else is hurt in reach, its target or no.
+    const aid = stats.twin > 0 ? secondPatient(state, ctx, unit, range) : null;
+    if ((aid?.id ?? "") !== unit.aidId) unit.aidId = aid?.id ?? "";
+    if (aid) mend(state, ctx, aid, hps * stats.twin * TICK_DT, stats.underFire);
     if (!target) continue;
     if (target.hp <= 0 || !areAllies(state, teamOf(target), teamOf(unit))) continue;
     const site = helping && isSite(target) ? target : null;
@@ -140,7 +159,7 @@ export function runRepairs(state: ArenaState, ctx: SimContext) {
     const dx = target.x - unit.x;
     const dy = target.y - unit.y;
     if (dx * dx + dy * dy > range * range) continue;
-    mend(state, ctx, target, hps * TICK_DT);
+    mend(state, ctx, target, hps * TICK_DT, stats.underFire);
     if (site) helpers.set(site, (helpers.get(site) ?? 0) + 1);
   }
   for (const [site, drones] of helpers) {

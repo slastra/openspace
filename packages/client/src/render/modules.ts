@@ -109,6 +109,10 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
   if (kind === "subcore") body.addChildAt(sign, body.children.length - (alarm ? 1 : 0));
   const pips = new Graphics();
   body.addChild(pips);
+  // A core's research ring: not in the body, which fades while it is built.
+  const research = new Graphics();
+  let coreType = "";
+  if (kind === "subcore") container.addChild(research);
   const film = bakedSprite(`film|${color}`, () =>
     new Graphics()
       .rect(-HALF, -HALF, SIZE, SIZE)
@@ -199,6 +203,7 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
       pointBarrel();
     },
     setCore(type, level) {
+      coreType = type;
       drawCoreSign(sign, type, level);
       // A ring there, so the type still shows.
       if (isCoreType(type)) alarm?.clear().circle(0, 0, 13).stroke({ color: INK.danger, width: 2.5 });
@@ -217,6 +222,18 @@ export function createModuleView(kind: string, color: string, opts: { bars?: boo
       pips.fill({ color: lighten(tint, 0.8) }).stroke({ color: VAGUE.bg, width: 1.25, alignment: 0 });
     },
     setConstruction(progress, working = false) {
+      // A core's ring fills in its own color while it is repaired or takes a
+      // level in: when it is full, the ship's drones change.
+      if (isCoreType(coreType)) {
+        research.clear();
+        if (progress < 1) {
+          const color = CORE_COLOR[coreType];
+          research.circle(0, 0, 15).stroke({ color, width: 3, alpha: 0.22 });
+          research
+            .arc(0, 0, 15, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress)
+            .stroke({ color: lighten(color, 0.2), width: 3, cap: "butt" });
+        }
+      }
       if (progress >= 1) {
         if (!building) return;
         building = false;

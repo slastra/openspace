@@ -1,4 +1,4 @@
-import { MAX_SUB_CORES } from "./constants.js";
+import { CORE_RESEARCH_SECONDS, MAX_SUB_CORES } from "./constants.js";
 
 /**
  * Per-kind stats for the modules a player builds onto their ship. Mirrors
@@ -212,7 +212,7 @@ export const SUB_CORE: ModuleKindMeta = {
   hp: 180,
   weight: 15,
   supplyContribution: 0,
-  buildSeconds: 10,
+  buildSeconds: CORE_RESEARCH_SECONDS,
   killBounty: 30,
   maxPerPlayer: MAX_SUB_CORES,
   captured: true,
@@ -295,6 +295,7 @@ export function upgradeCost(m: LeveledPart): number | null {
 
 /** How long the next level takes. The module works on meanwhile. */
 export function upgradeSeconds(m: LeveledPart): number {
+  if (m.kind === "subcore") return CORE_RESEARCH_SECONDS;
   return (MODULE_KIND_META[m.kind]?.buildSeconds ?? 0) * (moduleLevel(m) + 1);
 }
 

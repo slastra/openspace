@@ -46,6 +46,10 @@ export const CORE_REACH = 3;
 /** and from a sub core, by its level: 21, 37 and 69 cells in its circle. */
 export const SUB_CORE_REACH = [2.5, 3.5, 4.5] as const;
 export const MAX_SUB_CORES = 4;
+/** Seconds a sub core takes to be repaired, and then for each level: the ring
+ *  on it fills, and its drones change when it is full. Break it first and the
+ *  level is lost. */
+export const CORE_RESEARCH_SECONDS = 30;
 /** Upper bound on a hull's radius: every sub core at its highest level, strung
  *  out in one line. */
 export const MAX_HULL_RADIUS = (CORE_REACH + MAX_SUB_CORES * SUB_CORE_REACH[2]) * MODULE_CELL + MODULE_RADIUS;

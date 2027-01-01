@@ -1,7 +1,7 @@
 import { upgradeCore, useCore } from "./building.js";
 import { hullOf } from "./context.js";
 import { describe, expect, it } from "vitest";
-import { shortestAngleDelta, CORE_ORE_AMOUNT, addOre, coreOre, ENGINE_CARRIES, LIGHTEST_WEIGHT, LIGHT_MASS, OVERLOAD_WEIGHT, CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld, wreckageHalfSize } from "@openspace/shared";
+import { shortestAngleDelta, CORE_LEVEL_HP, CORE_ORE_AMOUNT, CORE_RESEARCH_SECONDS, TICK_RATE_HZ, moduleOre, addOre, coreOre, ENGINE_CARRIES, LIGHTEST_WEIGHT, LIGHT_MASS, OVERLOAD_WEIGHT, CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld, wreckageHalfSize } from "@openspace/shared";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 import { ContactProbe } from "./contact-probe.js";
 import { createTelemetry } from "./telemetry.js";
@@ -391,6 +391,11 @@ describe("captured cores", () => {
 
 describe("core types", () => {
   /** A ship with a sub core of this type and level at 2,0. */
+  /** Long enough for a level that is on its way to come. */
+  const research = (w: TestWorld) => {
+    for (let i = 0; i <= CORE_RESEARCH_SECONDS * TICK_RATE_HZ; i++) w.tick();
+  };
+
   async function withCore(type: CoreType, level: number) {
     const w = await createTestWorld();
     const ship = w.addPlayer("a", 6000, 6000);
@@ -411,6 +416,7 @@ describe("core types", () => {
       for (let i = 0; i < 3; i++) {
         ship.hasCore = true;
         upgradeCore(w.state, "a", core.id);
+        research(w);
         seen.push(coreBonus([core], type));
       }
       expect(core.level).toBe(3);
@@ -432,7 +438,12 @@ describe("core types", () => {
     expect(core.level).toBe(1);
     ship.ruby = CORE_ORE_AMOUNT;
     expect(upgradeCore(w.state, "a", core.id)).toBe(true);
-    expect([ship.ruby, ship.iron, ship.hasCore, core.level]).toEqual([0, 5000, false, 2]);
+    expect([ship.ruby, ship.iron, ship.hasCore, core.level]).toEqual([0, 5000, false, 1]);
+    // The ore it took is part of what it is worth while the level is on its way.
+    expect(moduleOre(core)).toEqual({ ore: "ruby", amount: CORE_ORE_AMOUNT * 2 });
+    research(w);
+    expect([core.level, core.maxHp]).toEqual([2, MODULE_KIND_META.subcore!.hp + CORE_LEVEL_HP]);
+    expect(moduleOre(core)).toEqual({ ore: "ruby", amount: CORE_ORE_AMOUNT * 2 });
   });
 
   it("cover modules farther out with each level", async () => {
@@ -442,6 +453,7 @@ describe("core types", () => {
     ship.hasCore = true;
     ship.cobalt = CORE_ORE_AMOUNT;
     expect(upgradeCore(w.state, "a", core.id)).toBe(true);
+    research(w);
     expect(coreBonus([core], "bastion", far)).toBeGreaterThan(0);
     // And it holds what is built out there.
     for (let gx = 3; gx <= 5; gx++) w.addModule("a", "hull", gx, 0);

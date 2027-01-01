@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { Projectile, TICK_RATE_HZ, UNIT_KIND_META } from "@openspace/shared";
-import { BUBBLE_DOWN_TICKS, runBubbles } from "./bubbles.js";
+import { BUBBLE_DOWN_SECONDS, Projectile, TICK_RATE_HZ, UNIT_KIND_META } from "@openspace/shared";
+import { runBubbles } from "./bubbles.js";
 import { damage } from "./damage.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
+
+const BUBBLE_DOWN_TICKS = BUBBLE_DOWN_SECONDS * TICK_RATE_HZ;
 
 const SHIELDER = UNIT_KIND_META.shielder!;
 const HOLDS = SHIELDER.maxShield;

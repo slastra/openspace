@@ -29,9 +29,12 @@ import {
   timesPrice,
   coreLevelPrice,
   shortOf,
+  coreFleetLevel,
+  MAX_FLEET_LEVEL,
 } from "@openspace/shared";
 import { sfx } from "./audio.js";
 import { type BuildDrag, createBuildDrag } from "./build-drag.js";
+import { familyStep } from "./fleet-notes.js";
 import { FACING_NAMES, blockedNote, capitalized, coverNote, gunFields, recycleNote, speedNote, upgradeOffer } from "./build-notes.js";
 import { type NotePart, coreCovers, coreEffect, coreNote } from "./core-notes.js";
 import type { LocalPlayer } from "./entities/players.js";
@@ -48,8 +51,7 @@ import { cursorAt } from "./steering.js";
 import type { World } from "./world.js";
 
 /** What a click on one of the ship's parts does, when nothing is being placed. */
-/** "levels" is for the drone cards alone: it leaves the ship to be flown. */
-type Tool = "recycle" | "upgrade" | "turn" | "levels";
+type Tool = "recycle" | "upgrade" | "turn";
 
 /** The ship's own modules. */
 type Parts = ReturnType<World["hulls"]["of"]>;
@@ -109,7 +111,7 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
   };
   const cancel = () => hold(null);
   /** Whether the cursor is for the ship's parts for now. */
-  const working = () => placing !== null || (tool !== null && tool !== "levels");
+  const working = () => placing !== null || tool !== null;
 
   for (const [key, kind] of BUILD_BINDINGS) input.onKeyTap(key, () => hold(placing === kind ? null : kind));
   CORE_TYPES.forEach((type, i) => {
@@ -149,9 +151,6 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
     net.useCore();
   });
   input.onKeyTap("KeyX", () => hold(null, tool === "recycle" ? null : "recycle"));
-  input.onKeyTap("KeyZ", () => {
-    if (w.local && w.local.hp > 0) hold(null, tool === "levels" ? null : "levels");
-  });
   input.onKeyTap("KeyV", () => {
     const { local } = w;
     if (!local || local.hp <= 0) return;
@@ -275,7 +274,10 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
     if (tool === "upgrade") {
       const cell = worldToCell(local.pose, at.x, at.y);
       const target = hulls.of(net.sessionId).find((m) => m.gx === cell.gx && m.gy === cell.gy);
-      if (!target || !canUpgrade(target)) return refuse(target?.level === MAX_CORE_LEVEL ? "That core is at its highest level." : "Pick one of your finished cores.");
+      if (!target || !canUpgrade(target)) {
+        const busy = target?.kind === "subcore" && target.upgradesAt > 0;
+        return refuse(busy ? "That core is still taking in its last level." : target?.level === MAX_CORE_LEVEL ? "That core is at its highest level." : "Pick one of your finished cores.");
+      }
       const price = coreLevelPrice(target.core);
       if (shortOf(local, price) !== null) {
         placementGhost.reject();
@@ -343,7 +345,9 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
       const added = { ...cell, kind, core: coreType, level: 1 };
       const after = withBuilt<NotePart, NotePart>(own, [added]);
       const note = coreNote(coreType, 1, own, after);
-      placementGhost.setNote(note.ok, note.text, true);
+      // Whatever it does for the ship, its family of drones gains a level.
+      const more = coreFleetLevel(local.fleet, coreType) < MAX_FLEET_LEVEL;
+      placementGhost.setNote(note.ok || more, `${note.text} · ${familyStep(coreType, local.fleet)}`, true);
       return { ...cell, reach: subCoreReach(1), color: CORE_COLOR[coreType], covers: coreCovers(coreType, own, after) };
     }
     return null;
@@ -358,7 +362,9 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
       placementGhost.showOpenCells(false);
       placementGhost.showFields([]);
       placementGhost.showPlan([], liveCores(own), dependents(own, cell));
-      placementGhost.setNote(!holds, holds ? "Holds others" : recycleNote(target, local.hasCore));
+      // A core takes its drones' levels with it.
+      const drops = target.finished && isCoreType(target.core) && target.level > 0 ? ` · ${familyStep(target.core, local.fleet, -target.level)}` : "";
+      placementGhost.setNote(!holds, holds ? "Holds others" : `${recycleNote(target, local.hasCore)}${drops}`);
     }
   };
 
@@ -376,7 +382,10 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
       if (isCoreType(target.core)) {
         const note = coreNote(target.core, level, own, raised);
         const price = coreLevelPrice(target.core);
-        placementGhost.setNote(shortOf(local, price) === null, `Level ${level} · ${note.ok ? note.text : coreEffect(target.core, level)} · ${price.amount} ${price.ore}`);
+        placementGhost.setNote(
+          shortOf(local, price) === null,
+          `Level ${level} · ${note.ok ? note.text : coreEffect(target.core, level)} · ${familyStep(target.core, local.fleet)} · ${price.amount} ${price.ore}`,
+        );
         return { ...cell, reach: subCoreReach(level), color: CORE_COLOR[target.core], covers: coreCovers(target.core, own, raised) };
       }
     }
@@ -398,7 +407,7 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
 
   /** Dim what the tool in hand can't be used on, and pulse the rest. */
   const markParts = (now: number) => {
-    if (tool && tool !== "levels") {
+    if (tool) {
       // The few cores to pick from have to stand out from the rest of the ship.
       const pulse = tool !== "recycle" ? 0.88 + 0.12 * Math.sin(now / 140) : 0.55 + 0.35 * Math.sin(now / 140);
       const own = hulls.of(net.sessionId);
@@ -417,7 +426,6 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
     if (tool === "recycle") return isTouch ? "Recycle · tap a part or a drone card" : "Recycle · [Click] a part or press a drone's key · [Esc] done";
     if (tool === "turn") return isTouch ? "Turn · tap a cannon or saw" : "Turn · [Click] a cannon or saw · [Esc] done";
     if (tool === "upgrade") return isTouch ? "Upgrade · tap a core" : "Upgrade · [Click] a core · [Esc] keep it for later";
-    if (tool === "levels") return isTouch ? "Drone levels · tap a drone card" : "Drone levels · press a drone's key · [Esc] done";
     if (placing === null) return "";
     if (placing === "subcore") return `${CORE_TYPE_META[coreType].name} core · ${isTouch ? "tap a cell" : "[Click] a cell · [Esc] keep it for later"}`;
     const raises = hulls.of(net.sessionId).some((m) => m.kind === placing && m.finished && m.upgradesAt <= 0 && upgradeCost(m) !== null);
@@ -432,10 +440,6 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
     },
     get recycling() {
       return tool === "recycle";
-    },
-    /** Whether the drone keys buy levels for now, and not drones. */
-    get leveling() {
-      return tool === "levels";
     },
     /** Whether clicks change the ship, so the cursor doesn't steer it. */
     get busy() {
@@ -476,8 +480,6 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
       markParts(now);
       input.releaseClicks = working();
       hud.inMode = placing !== null || tool !== null;
-      hud.fleetMode = tool === "levels" && local !== null && local.hp > 0;
-      if (tool === "levels" && !hud.fleetMode) cancel();
       hud.canTurn = tool === "turn" || (placing !== null && isFixedGun(placing)) || hulls.of(net.sessionId).some((m) => isFixedGun(m.kind));
       hud.coreMode = tool === "upgrade" ? "upgrade" : placing === "subcore" ? coreType : null;
       hud.modeHint = modeHint();

@@ -47,8 +47,9 @@ export const Player = schema(
     cobalt: t.uint16().default(0),
     ruby: t.uint16().default(0),
     iron: t.uint16().default(0),
-    /** The levels of its drone kinds (fleet.ts), two bits to a kind. */
-    fleet: t.uint8().default(0),
+    /** The levels its sub cores give its drones (fleet.ts), four bits to a
+     *  type of core. */
+    fleet: t.uint16().default(0),
     /** A broken core is aboard: to be repaired into a sub core, dropped onto
      *  one to upgrade it, or used up to heal the ship. One at a time. */
     hasCore: t.boolean().default(false),
@@ -148,8 +149,10 @@ export const Unit = schema(
     /** Server-only. Thrown by a landing ship: no steering until this server time. */
     knockedUntil: t.number().noSync().default(0),
     /** Whole minerals aboard a miner, for show. `hold` is the exact amount. */
-    /** Its level, from its pilot's level for its kind (fleet.ts). */
-    level: t.uint8().default(1),
+    /** A repair drone with a twin beam: the second thing it is mending, "" with none. */
+    aidId: t.string().default(""),
+    /** Its level, from its ship's cores for its kind (fleet.ts): 0 with none. */
+    level: t.uint8().default(0),
     cargo: t.uint8().default(0),
     hold: t.number().noSync().default(0),
     /** The ore that most of it is, as `oreIndex` numbers them: gold is 0. */
@@ -215,6 +218,8 @@ export const Projectile = schema(
     vy: t.int16().default(0),
     /** Server-only: radius of the hole it makes in rock. */
     hole: t.number().noSync().default(0),
+    /** A gunner's flak: the radius it bursts in where it lands, 0 with none. */
+    flak: t.uint8().default(0),
     damage: t.uint16().default(0),
     expiresAt: t.number().default(0),
   },

@@ -177,9 +177,7 @@ class HudState {
   emoteMenu = $state<{ x: number; y: number; tap?: boolean } | null>(null);
   /** Placement or recycle mode active (drives the touch Cancel button). */
   inMode = $state(false);
-  /** The drone cards sell levels for now, and not drones (Z). */
-  fleetMode = $state(false);
-  /** The levels of the pilot's drone kinds, packed (`fleetLevel`). */
+  /** The levels the pilot's cores give their drones, packed (`fleetLevel`). */
   fleet = $state(0);
   /** There is a cannon to turn, on the ship or in hand. */
   canTurn = $state(false);

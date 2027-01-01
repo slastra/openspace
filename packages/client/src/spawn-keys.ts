@@ -1,4 +1,4 @@
-import { type Purse, UNIT_SPAWN_COOLDOWN_MS, dronePrice, fleetLevel, fleetPrice, isFleetKind, priceText, shortOf } from "@openspace/shared";
+import { UNIT_SPAWN_COOLDOWN_MS, dronePrice, priceText } from "@openspace/shared";
 import { capitalized } from "./build-notes.js";
 import { isTouch } from "./hud/device.js";
 import { type BlockReason, hud } from "./hud/hudState.svelte.js";
@@ -11,12 +11,9 @@ const SPAWN_NOTICE_COOLDOWN_MS = 1500;
 /** What the keys are for just now, which the build modes decide. */
 interface Modes {
   readonly recycling: boolean;
-  readonly leveling: boolean;
-  cancel(): void;
 }
 
-/** The keys that buy drones. With Shift or while recycling they scrap one,
- *  and in the levels mode they buy the kind its next level. */
+/** The keys that buy drones. With Shift or while recycling they scrap one. */
 export function createSpawnKeys(w: World, modes: Modes) {
   const { input, net } = w;
   // Hold-to-spawn: bindings checked per frame in the ticker. Tapping fires
@@ -37,17 +34,6 @@ export function createSpawnKeys(w: World, modes: Modes) {
   for (const [key, kind] of SPAWN_BINDINGS) {
     input.onKeyTap(key, () => {
       scrapKeys.delete(key);
-      if (modes.leveling) {
-        scrapKeys.add(key);
-        const { local } = w;
-        if (!local || local.hp <= 0) return;
-        const refusal = levelRefusal(kind, local);
-        if (refusal) return refuse(refusal);
-        net.upgradeFleet(kind);
-        // One at a time: they are dear, and the keys go back to buying drones.
-        modes.cancel();
-        return;
-      }
       if (!modes.recycling && !input.isKeyDown("ShiftLeft") && !input.isKeyDown("ShiftRight")) return;
       scrapKeys.add(key);
       if (!w.local || w.local.hp <= 0) return;
@@ -94,16 +80,6 @@ export function createSpawnKeys(w: World, modes: Modes) {
 
 /** Where the ore something is short of comes from. */
 export const ORE_SOURCE = "Colored ore is in the bigger rocks.";
-
-/** Why a kind's next level can't be bought, or "" when it can. */
-export function levelRefusal(kind: string, purse: Purse & { fleet: number }): string {
-  const name = capitalized(kind);
-  if (!isFleetKind(kind)) return `${name} drones have no levels.`;
-  const price = fleetPrice(purse.fleet, kind);
-  if (!price) return `${name} drones are at the highest level.`;
-  if (shortOf(purse, price) === null) return "";
-  return `${name} level ${fleetLevel(purse.fleet, kind) + 1} costs ${priceText(price)}.`;
-}
 
 /** The on-screen explanation for a unit spawn the server would refuse for
  *  lack of supply or minerals, or "" when the spawn should just be sent. */

@@ -14,6 +14,7 @@ import {
   hullDragFactor,
   LIMP_WEIGHT,
   moduleWorth,
+  coreFleetLevel,
 } from "@openspace/shared";
 import { BOSS_CORE_HP, BOSS_DRONES, BOSS_PART_HP, BOSS_TIERS, type Design, PIRATE_STYLES, SUB_CORE_BUDGET, bossDesign, bossTier, designPirate, oreAboard, rankOf } from "./pirate-designs.js";
 import { Pirates } from "./pirates.js";
@@ -23,6 +24,7 @@ import { setModuleLevel } from "./building.js";
 import { hullOf } from "./context.js";
 import { armStrike } from "./strikes.js";
 import { nearestPart } from "./wreckage.js";
+import { armorBonus } from "./damage.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
 function hire(w: TestWorld, derelict: Player | null = null, wanted: () => Player | null = () => null) {
@@ -419,6 +421,26 @@ describe("the Dreadnought", () => {
     expect(hull.maxHp).toBe(hull.hp);
     const drawn = BOSS_TIERS[0]!.drones.length;
     expect(bossDesign(1).drones.length).toBe(Math.round(drawn * BOSS_DRONES));
+  });
+
+  it("flies better drones for its cores, until they are broken", async () => {
+    const w = await createTestWorld();
+    const { pirates } = hire(w);
+    const boss = w.state.players.get(pirates.spawnBoss({ x: 6000, y: 6000 }, 2)!)!;
+    const cores = [...w.state.modules.values()].filter((m) => m.ownerId === boss.id && m.kind === "subcore");
+    expect(cores.map((m) => [m.core, m.level])).toEqual([["fury", 3], ["bastion", 3]]);
+    w.tick();
+    expect([coreFleetLevel(boss.fleet, "fury"), coreFleetLevel(boss.fleet, "bastion"), coreFleetLevel(boss.fleet, "rift")]).toEqual([3, 3, 0]);
+    const drones = [...w.state.units.values()].filter((u) => u.ownerId === boss.id);
+    const levels = (kind: string) => [...new Set(drones.filter((u) => u.kind === kind).map((u) => u.level))];
+    expect([levels("gunner"), levels("repair"), levels("rammer")]).toEqual([[3], [3], [0]]);
+    // Its guns and armor get nothing from them: they are for the drones.
+    const turret = [...w.state.modules.values()].find((m) => m.ownerId === boss.id && m.kind === "turret")!;
+    expect(armorBonus(turret, w.ctx)).toBe(0);
+    cores[0]!.hp = 0;
+    w.tick();
+    w.tick();
+    expect([levels("gunner"), levels("repair")]).toEqual([[0], [3]]);
   });
 
   it("leaves ore of the kinds its guns and drones would take, as much as its gold", async () => {

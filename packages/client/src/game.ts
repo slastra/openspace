@@ -20,6 +20,7 @@ import {
   FINE_ORES,
   ORES,
   salvageOres,
+  FOCUS_SHOTS,
 } from "@openspace/shared";
 import { createArenaEvents } from "./arena-events.js";
 import { createBuilding } from "./building.js";
@@ -185,10 +186,6 @@ export function startGame({ renderer, input, net }: GameDeps) {
     get recycling() {
       return build.recycling;
     },
-    get leveling() {
-      return build.leveling;
-    },
-    cancel: () => build.cancel(),
   });
   input.onKeyTap("F1", () => debug.toggle());
   input.onKeyTap("F2", () => {
@@ -495,7 +492,12 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const meta = UNIT_KIND_META[u.kind];
       const isHitscan = !!meta && meta.abilityRange !== undefined && !meta.projectileSpeed;
       if (isHitscan && snap.fireCount !== u.lastFireCount && snap.targetId) {
-        impacts.beam(u.view.container, snap.targetId, meta.abilityRange ?? 0, u.color, 1);
+        // A focused laser's beam thickens the longer it keeps to one target,
+        // as its damage does on the server.
+        u.focusShots = u.focusOn === snap.targetId ? Math.min(FOCUS_SHOTS, u.focusShots + 1) : 0;
+        u.focusOn = snap.targetId;
+        const focus = (u.stats.focus * u.focusShots) / FOCUS_SHOTS;
+        impacts.beam(u.view.container, snap.targetId, u.stats.range, u.color, 1, 1 + focus * 0.9);
       }
       if (snap.hp < u.hp) impacts.hit(u.view.container.x, u.view.container.y, u.color);
       u.applyServerUpdate(snap);
@@ -506,7 +508,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       if (!u) return;
       // Visual explosion sized to the kind's actual AOE radius — players can
       // see exactly how much area each death threatens.
-      const radius = UNIT_KIND_META[u.kind]?.explodeRadius ?? 0;
+      const radius = u.stats.blastRadius;
       const { x, y } = u.view.container;
       if (!u.docked) {
         impacts.onRemoved(x, y, () => {
@@ -569,6 +571,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
         impacts.rumble(pos.x, pos.y, 3);
         sfx.play("explode", { x: pos.x, y: pos.y, volume: 0.7 });
       } else {
+        // Flak: it goes off where it lands, and the ring is how far that reaches.
+        if (p.flak > 0) {
+          fx.emit({ x: pos.x, y: pos.y, life: 0.22, size: p.flak * 0.8, endSize: p.flak * 2, color: VAGUE.amber, alpha: 0.45 });
+          fx.sparks(pos.x, pos.y, 7, VAGUE.amber, 190, 0, Math.PI * 2);
+        }
         fx.emit({ x: pos.x, y: pos.y, life: 0.12, size: 11, endSize: 5, color: VAGUE.amber });
         fx.sparks(pos.x, pos.y, 4, VAGUE.amber, 160, p.angle + Math.PI, 1.2);
         sfx.play("hit", { x: pos.x, y: pos.y, volume: 0.6 });

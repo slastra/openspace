@@ -164,8 +164,9 @@ export function priceText(price: Price, brief = false): string {
  *  under way included. */
 export function moduleOre(m: LeveledPart): { ore: FineOre; amount: number } | null {
   const core = m.kind === "subcore" ? coreOre(m.core) : null;
-  // One still being built has no level yet, and has been paid for once.
-  if (core) return { ore: core, amount: CORE_ORE_AMOUNT * Math.max(1, Math.min(m.level ?? 1, MAX_CORE_LEVEL)) };
+  // One still being built has no level yet, and has been paid for once. A
+  // level on its way has been paid for too.
+  if (core) return { ore: core, amount: CORE_ORE_AMOUNT * Math.min(Math.max(1, m.level ?? 1) + ((m.upgradesAt ?? 0) > 0 ? 1 : 0), MAX_CORE_LEVEL) };
   const first = partPrice(m.kind);
   if (!first.ore) return null;
   const paid = moduleLevel(m) - 1 + ((m.upgradesAt ?? 0) > 0 ? 1 : 0);

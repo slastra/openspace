@@ -1,4 +1,4 @@
-import { CREDITS_PER_ASTEROID_HP, ENGINE_CARRIES, MODULE_KIND_META, UNIT_KIND_META, oreFor } from "@openspace/shared";
+import { CREDITS_PER_ASTEROID_HP, ENGINE_CARRIES, MODULE_KIND_META, UNIT_KIND_META, droneStats, oreFor } from "@openspace/shared";
 
 /** One-line role blurb plus a few stat chips for a build card tooltip. */
 export interface KindInfo {
@@ -27,27 +27,27 @@ const BLURBS: Record<string, string> = {
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 const titled = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
-export function kindInfo(kind: string): KindInfo {
+/** `level`: for a drone, what the ship's cores have made of its kind (fleet.ts). */
+export function kindInfo(kind: string, level = 0): KindInfo {
   const blurb = BLURBS[kind] ?? "";
   const u = UNIT_KIND_META[kind];
   if (u) {
+    const now = droneStats(kind, level);
     const stats: KindInfo["stats"] = [
-      ["HP", fmt(u.maxHp)],
+      ["HP", fmt(now.maxHp)],
       ["Supply", fmt(u.supplyCost)],
-      ["Speed", fmt(u.attackSpeed)],
+      ["Speed", fmt(Math.round(now.speed))],
     ];
-    if (u.abilityDamage && u.abilityCooldownSeconds) {
-      stats.push(["DPS", fmt(u.abilityDamage / u.abilityCooldownSeconds)]);
-    }
-    if (u.abilityRange) stats.push(["Range", fmt(u.abilityRange)]);
-    if (u.explodeDamage) stats.push(["Blast", fmt(u.explodeDamage)]);
+    if (now.damage && now.cooldown) stats.push(["DPS", fmt(Math.round((now.damage / now.cooldown) * 10) / 10)]);
+    if (now.range) stats.push(["Range", fmt(Math.round(now.range))]);
+    if (now.blastDamage) stats.push(["Blast", fmt(now.blastDamage)]);
     if (u.miningDps) stats.push(["Minerals/s", fmt(u.miningDps * CREDITS_PER_ASTEROID_HP)]);
-    if (u.cargo) stats.push(["Carries", fmt(u.cargo)]);
-    if (u.repairHps) stats.push(["Heal/s", fmt(u.repairHps)]);
-    if (u.shieldRange) stats.push(["Bubble", fmt(u.maxShield)], ["Reach", fmt(u.shieldRange)]);
+    if (now.cargo) stats.push(["Carries", fmt(now.cargo)]);
+    if (now.repairHps) stats.push(["Heal/s", fmt(now.repairHps)]);
+    if (u.shieldRange) stats.push(["Bubble", fmt(now.maxShield)], ["Reach", fmt(Math.round(now.bubbleRange))]);
     const ore = oreFor(kind);
     if (ore) stats.push(["Ore", titled(ore)]);
-    return { blurb: `${blurb} Shift and its key scraps one for up to half its cost.${ore ? " Z buys the whole kind a level." : ""}`, stats };
+    return { blurb: `${blurb} Shift and its key scraps one for up to half its cost.`, stats };
   }
   const s = MODULE_KIND_META[kind];
   if (!s) return { blurb, stats: [] };

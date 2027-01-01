@@ -24,9 +24,11 @@ export interface Hull {
   modules: Module[];
   weight: number;
   radius: number;
+  /** The levels its cores give its drones (`fleetOf`). */
+  fleet: number;
 }
 
-const BARE_HULL: Hull = { modules: [], weight: LIMP_WEIGHT, radius: PLAYER_CONTACT_RADIUS };
+const BARE_HULL: Hull = { modules: [], weight: LIMP_WEIGHT, radius: PLAYER_CONTACT_RADIUS, fleet: 0 };
 
 /** The hull `ownerId` flies this tick (a bare core if it has no modules). */
 export function hullOf(ctx: SimContext, ownerId: string): Hull {
@@ -119,6 +121,8 @@ export interface SimContext {
   bubbles: Map<string, Unit[]>;
   /** Per shielder: the tick its bubble last took a hit. */
   bubbleHitAt: Map<string, number>;
+  /** A laser with focus: what it last fired at, and how many shots in a row. */
+  focusById: Map<string, { targetId: string; shots: number }>;
   /** What is near what: rebuilt at the top of every tick, and again once
    *  everything has moved. */
   grids: TickGrids;
@@ -197,6 +201,7 @@ export function createSimContext(room: Pick<SimContext, "allocProjectileId" | "a
     moduleCooldownById: new Map(),
     bubbles: new Map(),
     bubbleHitAt: new Map(),
+    focusById: new Map(),
     hulls: new Map(),
     carriers: new Map(),
     crashedUntil: new Map(),
