@@ -17,6 +17,7 @@ import {
 } from "./constants.js";
 import { type CircleObstacle, type HullCell, type HullPose, hullRadius, hullFitter } from "./hull.js";
 import { clamp, clamp01, lengthOf, lerp } from "./math.js";
+import { type RockGrid, rockFitter } from "./rock.js";
 import type { PlayerInput } from "./types.js";
 
 /**
@@ -58,6 +59,12 @@ export function jumpChargeDrag(state: JumpState, weight: number): number {
   return lerp(JUMP_CHARGE_SPEED_LIGHT, JUMP_CHARGE_SPEED, clamp01(weight / JUMP_COOLDOWN_FULL_WEIGHT));
 }
 
+/** What a landing hull has to fit between. */
+export interface LandingSite {
+  rocks: Iterable<RockGrid>;
+  ships?: Iterable<CircleObstacle>;
+}
+
 /** How far the landing spot moves back at a time while something is in the way. */
 const LANDING_STEP = 12;
 /** Landings closer than this aren't worth a cooldown. */
@@ -75,7 +82,7 @@ export function jumpLanding(
   targetY: number,
   range: number,
   hull: readonly HullCell[],
-  obstacles: Iterable<CircleObstacle>,
+  { rocks, ships = [] }: LandingSite,
 ): { x: number; y: number } | null {
   const tx = targetX - pose.x;
   const ty = targetY - pose.y;
@@ -89,15 +96,18 @@ export function jumpLanding(
   const uy = dy / length;
   // Only what lies along the way can be under a landing spot.
   const near: CircleObstacle[] = [];
-  for (const o of obstacles) {
+  for (const o of ships) {
     const along = clamp((o.x - pose.x) * ux + (o.y - pose.y) * uy, 0, length);
     if (lengthOf(o.x - pose.x - ux * along, o.y - pose.y - uy * along) < margin + o.radius) near.push(o);
   }
+  const ahead: RockGrid[] = [];
+  for (const r of rocks) if (r.isNear(pose.x + dx / 2, pose.y + dy / 2, length / 2 + margin)) ahead.push(r);
   const fits = hullFitter(hull, pose.rotation, near);
+  const clears = rockFitter(hull, pose.rotation, ahead);
   for (let d = length; d >= LANDING_MIN; d -= LANDING_STEP) {
     const x = pose.x + ux * d;
     const y = pose.y + uy * d;
-    if (fits(x, y)) return { x, y };
+    if (fits(x, y) && clears(x, y)) return { x, y };
   }
   return null;
 }
@@ -114,7 +124,7 @@ export function stepJump(
   input: PlayerInput,
   weight: number,
   hull: readonly HullCell[],
-  obstacles: () => Iterable<CircleObstacle>,
+  site: () => LandingSite,
   maxTicks = Infinity,
 ): { x: number; y: number } | null {
   if (weight >= LIMP_WEIGHT) {
@@ -129,7 +139,7 @@ export function stepJump(
   const released = input.jump && state.chargeSeq > 0 && ticks >= JUMP_MIN_CHARGE_TICKS;
   state.chargeSeq = 0;
   if (!released) return null;
-  const at = jumpLanding(pose, input.targetX, input.targetY, jumpRange(ticks), hull, obstacles());
+  const at = jumpLanding(pose, input.targetX, input.targetY, jumpRange(ticks), hull, site());
   if (at) state.jumpReadySeq = input.seq + jumpCooldownTicks(weight);
   return at;
 }

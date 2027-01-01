@@ -1,7 +1,7 @@
 import { upgradeCore, useCore } from "./building.js";
 import { hullOf } from "./context.js";
 import { describe, expect, it } from "vitest";
-import { shortestAngleDelta, ENGINE_CARRIES, LIGHTEST_WEIGHT, LIGHT_MASS, OVERLOAD_WEIGHT, CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld, CREDITS_PER_ASTEROID_HP } from "@openspace/shared";
+import { shortestAngleDelta, ENGINE_CARRIES, LIGHTEST_WEIGHT, LIGHT_MASS, OVERLOAD_WEIGHT, CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld } from "@openspace/shared";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 import { ContactProbe } from "./contact-probe.js";
 import { createTelemetry } from "./telemetry.js";
@@ -239,7 +239,7 @@ describe("ships and rocks", () => {
     const w = await createTestWorld();
     const a = w.addPilot("a", 6000, 6000);
     for (const [gx, gy] of BLOCK) w.addModule("a", "armor", gx, gy);
-    w.addAsteroid(6400, rockY, 60, 1e6);
+    w.addRock(6400, rockY, 60);
     const before = health(w, a);
     for (let t = 0; t < ticks; t++) {
       w.pushInput("a", 12_000, 6000);
@@ -469,11 +469,12 @@ describe("core types", () => {
   it("Harvest gets more out of the same rock", async () => {
     const mined = async (level: number) => {
       const { w } = await withCore("harvest", level);
-      const rock = w.addAsteroid(6000, 6200, 40, 1e4);
-      const miner = w.addUnit("a", "miner", 6000, 6200 - 40 - UNIT_KIND_META.miner!.contactRadius);
+      const rock = w.addRock(6000, 6200, 60, 50);
+      const before = rock.minerals;
+      const miner = w.addUnit("a", "miner", 6000, 6200 - 60 - UNIT_KIND_META.miner!.contactRadius);
       for (let i = 0; i < 300; i++) w.tick();
       expect(miner.hp).toBeGreaterThan(0);
-      return (w.state.players.get("a")!.credits + (w.ctx.creditAccrual.get("a") ?? 0)) / (1e4 - rock.hp - miner.hold / CREDITS_PER_ASTEROID_HP);
+      return (w.state.players.get("a")!.credits + (w.ctx.creditAccrual.get("a") ?? 0)) / (before - rock.minerals - miner.hold);
     };
     const [plain, third] = await Promise.all([mined(0), mined(3)]);
     expect(third! / plain!).toBeCloseTo(1.5, 1);

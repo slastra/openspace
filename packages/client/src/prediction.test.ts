@@ -1,3 +1,5 @@
+import { hullWeight } from "@openspace/shared";
+import { createTestWorld } from "../../server/src/testWorld.js";
 import { describe, expect, it } from "vitest";
 import { TICK_DT, stepPlayer } from "@openspace/shared";
 import { LocalPrediction } from "./prediction.js";
@@ -45,5 +47,51 @@ describe("a crash the pilot hears of late", () => {
       back = Math.min(back, last);
     }
     expect(back).toBeLessThan(before - 30);
+  });
+});
+
+describe("predicting a ship among rocks", () => {
+  it.each<[string, number, number, boolean, number]>([
+    ["into the mouth of a crater and along its wall", 3000, 3060, false, 0.25],
+    ["through a tunnel two blocks wide", 3000, 3000, false, 0.1],
+    ["against a flank, sliding off", 3000, 3300, false, 0.1],
+    // It hears of each block a few ticks late.
+    ["digging as it goes", 3000, 3060, true, 1.5],
+  ])("ends where the server has it: %s", async (_name, x, y, digs, most) => {
+    const w = await createTestWorld();
+    const rock = w.addRock(3700, 3000, 400);
+    const carve = (cx: number, cy: number, r: number) => {
+      const { grid } = rock;
+      for (let i = 0; i < grid.fill.length; i++) {
+        if (Math.hypot(grid.cellX(i) - cx, grid.cellY(i) - cy) < r) rock.left[i] = grid.fill[i] = 0;
+      }
+    };
+    carve(3350, 3000, 150);
+    for (let at = 3350; at < 4200; at += 20) carve(at, 3000, 52);
+    const left = rock.left.slice();
+    const fill = rock.grid.fill.slice();
+    const ship = w.addPilot("a", x, y);
+    ship.invulnerableUntil = 1e12;
+    w.addModule("a", "hull", -1, 0);
+    w.addModule("a", "armor", -2, 0);
+    const hull = [...w.state.modules.values()];
+    const client = new LocalPrediction(x, y, { hull: () => hull, rocks: () => [rock.grid] });
+    const weight = hullWeight(hull);
+    const wire: ReturnType<typeof client.step> = [];
+    let worst = 0;
+    for (let i = 0; i < 260; i++) {
+      wire.push(...client.step(1 / 30 + 1e-9, { x: 20_000, y }, weight));
+      if (i < 5) continue;
+      w.inputQueues.get("a")!.push(wire.shift()!);
+      w.tick();
+      if (!digs) {
+        rock.left.set(left);
+        rock.grid.fill.set(fill);
+      }
+      client.onServerUpdate(ship.x, ship.y, ship.rotation, ship.lastProcessedInputSeq, ship.coastedSteps, ship);
+      worst = Math.max(worst, client.lastReconcileDrift);
+      expect(rock.grid.isSolid(ship.x, ship.y)).toBe(false);
+    }
+    expect(worst).toBeLessThan(most);
   });
 });

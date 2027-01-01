@@ -17,3 +17,4 @@ export { BUILD_INFO } from "./build-info.generated.js";
 export * from "./firing.js";
 export * from "./crash.js";
 export * from "./threat.js";
+export * from "./rock.js";

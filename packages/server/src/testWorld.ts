@@ -31,6 +31,8 @@ import {
   initPhysics,
   makeWreck,
 } from "./physics.js";
+import { buildRock } from "./rock-field.js";
+import type { Rock } from "./rocks.js";
 import { positionModule } from "./building.js";
 import { type SimContext, createSimContext } from "./context.js";
 import { simulateTick } from "./simulation.js";
@@ -53,7 +55,10 @@ export interface TestWorld {
   addModule(ownerId: string, kind: string, gx: number, gy: number): Module;
   /** Keep this player's escort drones out in formation with no enemy near. */
   holdEscorts(playerId: string): void;
-  addAsteroid(x: number, y: number, radius: number, hp?: number): Asteroid;
+  /** A round rock with `ore` minerals in every block, or none. */
+  addRock(x: number, y: number, radius: number, ore?: number): Rock;
+  /** A chunk of the derelict. */
+  addSalvage(x: number, y: number, radius: number, hp?: number): Asteroid;
   /** Queue an input for `playerId` with the next sequence number. `weight`
    *  defaults to the ship's current hull weight, as an honest client
    *  with a fresh snapshot would send. */
@@ -180,8 +185,16 @@ export async function createTestWorld(): Promise<TestWorld> {
       );
       return m;
     },
-    addAsteroid(x, y, radius, hp = 10_000) {
+    addRock(x, y, radius, ore = 0) {
+      const rock = buildRock(`k${++counter}`, "mid", [{ x, y, radius, veins: [] }], Math.random, 0);
+      for (let i = 0; i < rock.left.length; i++) rock.ore[i] = rock.left[i]! > 0.4 ? ore : 0;
+      rock.finish();
+      ctx.grids.rocks.add(rock);
+      return rock;
+    },
+    addSalvage(x, y, radius, hp = 10_000) {
       const a = new Asteroid();
+      a.salvage = true;
       a.id = `a${++counter}`;
       a.x = x;
       a.y = y;

@@ -20,7 +20,7 @@ import { LocalPrediction, type MovingShip } from "../prediction.js";
 import { RemoteInterpolator } from "../interpolation.js";
 import { PlayerSnapshot } from "../net/client.js";
 import type { Hulls } from "./modules.js";
-import type { CircleObstacle } from "@openspace/shared";
+import type { RockGrid } from "@openspace/shared";
 import { INK, VAGUE } from "../render/palette.js";
 import { WHOLE } from "../render/destroy.js";
 
@@ -52,7 +52,7 @@ export class LocalPlayer {
     snap: PlayerSnapshot,
     renderer: Renderer,
     private readonly hulls: Hulls,
-    obstacles: () => Iterable<CircleObstacle>,
+    rocks: () => Iterable<RockGrid>,
     ships: () => MovingShip[],
   ) {
     this.id = snap.id;
@@ -70,7 +70,7 @@ export class LocalPlayer {
 
     this.prediction = new LocalPrediction(snap.x, snap.y, {
       hull: () => hulls.of(snap.id),
-      obstacles,
+      rocks,
       ships,
     });
     this.color = snap.color;

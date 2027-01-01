@@ -29,13 +29,9 @@ import { BodyRef, bodyVelocity, drainContacts, PhysicsWorld, WALL_ENTITY_ID } fr
  * Drain Rapier's contact events from the just-stepped world. We only care
  * about `started` (contact begin):
  *   - Wall contact → instakill the combatant (drain shield, zero HP).
- *   - Asteroid contact → static rock takes nothing; the moving combatant
- *     eats damage scaled to its impact speed.
+ *   - Salvage → nothing. Rocks aren't in Rapier at all: see `hitRock`.
  *   - Cross-team combatant contact → both sides take damage scaled by
  *     their RELATIVE speed (head-on collisions hurt more than glancing taps).
- *
- * Mining is handled per-tick by `mineAsteroids` (proximity-based) — asteroid
- * contact events are purely for impact damage now.
  *
  * Rapier's solver pushes overlapping bodies apart, so sustained pressure
  * produces repeated begin events as they re-contact, throttling damage.
@@ -71,24 +67,8 @@ export function resolveCollisions(
     const ub = state.units.get(idB);
     if ((ua && isLateHome(ua)) || (ub && isLateHome(ub))) return;
 
-    // Asteroid contact: rock takes no damage, but the moving combatant
-    // does, scaled by its own impact speed.
-    const aIsAsteroid = state.asteroids.has(idA);
-    const bIsAsteroid = state.asteroids.has(idB);
-    if (aIsAsteroid && bIsAsteroid) return;
-    if (aIsAsteroid || bIsAsteroid) {
-      // Ships fly over chunks of salvage, and drones bump them all the time.
-      if (state.asteroids.get(aIsAsteroid ? idA : idB)?.salvage) return;
-      const victim = lookupCombatant(state, aIsAsteroid ? idB : idA);
-      if (!victim || victim.hp <= 0) return;
-      if (!isUnit(victim)) return; // ships: see hitRock
-      const ref = bodyRefs.get(victim.id);
-      if (!ref) return;
-      const v = bodyVelocity(ref.body);
-      const speed = lengthOf(v.x, v.y);
-      applyDamage(victim, impactDamage(speed));
-      return;
-    }
+    // Ships fly over chunks of salvage, and drones bump them all the time.
+    if (state.asteroids.has(idA) || state.asteroids.has(idB)) return;
 
     const a = lookupCombatant(state, idA);
     const b = lookupCombatant(state, idB);

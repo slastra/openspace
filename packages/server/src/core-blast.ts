@@ -28,6 +28,7 @@ import {
 import type { BodyRef } from "./physics.js";
 import { hullOf, type SimContext } from "./context.js";
 import { damage } from "./damage.js";
+import { ROCK_BLAST_SHARE } from "./rocks.js";
 import { throwBack } from "./steering.js";
 
 /** A core that is about to go up. */
@@ -100,6 +101,7 @@ export function runCoreBlasts(state: ArenaState, ctx: SimContext, bodyRefs: Map<
   if (due.length === 0) return;
   ctx.coreBlasts = ctx.coreBlasts.filter((b) => state.serverTime < b.at);
   for (const blast of due) {
+    ctx.grids.rocks.blast(blast.x, blast.y, blast.radius * ROCK_BLAST_SHARE);
     const worths = new Map<string, number>();
     const caught: { c: Combatant; amount: number; d: number }[] = [];
     ctx.grids.combatants.forEachOtherTeamInRadius(blast.ownerId, blast.x, blast.y, blast.radius, (c) => {

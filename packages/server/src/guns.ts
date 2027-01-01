@@ -31,12 +31,20 @@ import { spawnProjectile } from "./projectiles.js";
 import { leadPoint, lineOfFire } from "./aim.js";
 import { type Hull, hullOf, type SimContext } from "./context.js";
 import { damage } from "./damage.js";
+import { earn } from "./mining.js";
 import { gridNearestEnemy } from "./spatial.js";
 /**
  * A ship's own weapons: turrets, cannons and saws. Each fires when its
  * cooldown is up and something it may attack is where it can reach, past its
  * own hull (`shared/firing.ts`).
  */
+
+/** A saw cuts rock this much wider than its blade, and each bite gets as much
+ *  as a miner does in this long. */
+const SAW_CUTS_ROCK = 24;
+const SAW_BITE_SECONDS = 0.35;
+/** Radius of the hole a cannon shell makes in rock. */
+const SHELL_HOLE = 34;
 
 /** What the rest of its ship casts on each gun, kept until the hull changes. */
 const shadowCache = new WeakMap<Module, { hull: string; shadows: Shadow[] }>();
@@ -100,7 +108,7 @@ export function runModuleAbilities(state: ArenaState, ctx: SimContext) {
         ownerId: s.ownerId,
         color: s.color,
       };
-      spawnProjectile(state, ctx, muzzle, aim.x, aim.y, meta.shellSpeed, dmg, range);
+      spawnProjectile(state, ctx, muzzle, aim.x, aim.y, meta.shellSpeed, dmg, range, SHELL_HOLE);
       fired();
       continue;
     }
@@ -110,7 +118,7 @@ export function runModuleAbilities(state: ArenaState, ctx: SimContext) {
     let shadows: Shadow[] | null = null;
     const inView = (c: Combatant) => {
       shadows ??= gunShadows(s, hullOf(ctx, s.ownerId));
-      return !isShadowed(shadows, Math.atan2(c.y - s.y, c.x - s.x) - ship.rotation);
+      return !isShadowed(shadows, Math.atan2(c.y - s.y, c.x - s.x) - ship.rotation) && ctx.grids.rocks.inSight(s, c);
     };
     // The ship it was ordered onto comes first: the very part, or failing that
     // whatever of the ship is nearest.
@@ -196,6 +204,11 @@ function runSaw(state: ArenaState, ctx: SimContext, saw: Module, reach: number, 
       bite.idle = idle;
     }
   });
+  const ground = ctx.grids.rocks.grind(x, y, reach + SAW_CUTS_ROCK, SAW_BITE_SECONDS);
+  if (ground.cut) {
+    cut = true;
+    if (ground.ore > 0) earn(ctx, ship.id, ground.ore);
+  }
   // A blade is no shot: a shielder's bubble doesn't stop it.
   if (bite.part) damage(bite.part, amount, saw.ownerId, ctx, state, true, true);
   return cut || bite.part !== null;
@@ -239,7 +252,7 @@ function targetAhead(
     if (Math.abs(shortestAngleDelta(gunHeading(gun), offBow)) > arc || isShadowed(shadows, offBow)) return;
     // The derelict comes last even when ordered: it doesn't shoot back.
     const score = isDerelict(teamOf(c)) ? d + range * 3 : d + (team ? 0 : range) - (teamOf(c) === orderedTeam ? range * 2 : 0);
-    if (score >= bestScore) return;
+    if (score >= bestScore || !ctx.grids.rocks.inSight(gun, c)) return;
     bestScore = score;
     best = { x, y, angle };
   });

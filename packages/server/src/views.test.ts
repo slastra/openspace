@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { StateView } from "@colyseus/schema";
-import { AOI_RADIUS_U, JUMP_RANGE_MAX } from "@openspace/shared";
+import { ROCK_MESSAGES, AOI_RADIUS_U, JUMP_RANGE_MAX } from "@openspace/shared";
 import { createTestWorld } from "./testWorld.js";
+import { RockViews } from "./rock-views.js";
 import { recomputeViews } from "./views.js";
 
 /** Ann watching Bob's ship, 300u away and carrying one module. */
@@ -34,14 +35,20 @@ describe("recomputeViews", () => {
   it("sends the rocks where a charging jump would land, and only then", async () => {
     const { w } = await watching();
     const ann = w.state.players.get("ann")!;
-    const rock = w.addAsteroid(12_000, 12_000 + JUMP_RANGE_MAX, 50);
-    const elsewhere = w.addAsteroid(12_000, 12_000 - JUMP_RANGE_MAX, 50);
-    const seen = new Map([["ann", new Set<string>()]]);
-    const clients = [{ sessionId: "ann", view: new StateView() }];
+    const rock = w.addRock(12_000, 12_000 + JUMP_RANGE_MAX, 50);
+    const elsewhere = w.addRock(12_000, 12_000 - JUMP_RANGE_MAX, 50);
+    const views = new RockViews(w.ctx.grids.rocks);
+    const known = new Set<string>();
+    const send = (type: string, message: unknown) => {
+      const { id } = message as { id: string };
+      if (type === ROCK_MESSAGES.rock) known.add(id);
+      if (type === ROCK_MESSAGES.gone) known.delete(id);
+    };
+    let tick = 0;
     const see = () => {
       w.tick();
-      recomputeViews(w.state, w.ctx.grids, clients, seen, () => ({ x: ann.x, y: ann.y + 500 }));
-      return seen.get("ann")!;
+      for (let i = 0; i < 3; i++) views.update(++tick, w.state, [{ sessionId: "ann", send }], () => ({ x: ann.x, y: ann.y + 500 }));
+      return known;
     };
     expect(see().has(rock.id)).toBe(false);
     for (let i = 0; i < 70; i++) {

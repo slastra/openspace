@@ -31,7 +31,7 @@ async function setUp() {
     },
     removeShip: (id) => void w.state.players.delete(id),
     addSalvage: (x, y, minerals) =>
-      Object.assign(w.addAsteroid(x, y, SALVAGE_RADIUS, minerals / CREDITS_PER_ASTEROID_HP), { salvage: true }),
+      Object.assign(w.addSalvage(x, y, SALVAGE_RADIUS, minerals / CREDITS_PER_ASTEROID_HP), { salvage: true }),
     dropCore: (s) => void dropWreckage(w.state, w.ctx, s, s.x, s.y, 0, 0, true),
     announce: (e) => void heard.push(e),
   });
@@ -171,7 +171,7 @@ describe("the derelict", () => {
     const { w, derelict, run, salvage } = await setUp();
     derelict.appear({ x: 9000, y: 9000 });
     const me = w.addPilot("a", 6000, 6000);
-    const chunk = Object.assign(w.addAsteroid(6000, 6000 + 16 + SALVAGE_RADIUS + 1, SALVAGE_RADIUS, 120), { salvage: true });
+    const chunk = Object.assign(w.addSalvage(6000, 6000 + 16 + SALVAGE_RADIUS + 1, SALVAGE_RADIUS, 120), { salvage: true });
     run(3);
     expect(chunk.hp).toBe(120);
     for (let i = 0; i < 3; i++) w.addUnit("a", "miner", 6000 + i * 20, 5950);
@@ -184,7 +184,7 @@ describe("the derelict", () => {
     const { w, derelict, run, partsOf } = await setUp();
     const wreck = derelict.appear({ x: 6000, y: 6000 });
     const me = w.addPilot("a", 6000, 6000 + DERELICT_RADIUS);
-    const chunk = Object.assign(w.addAsteroid(6000, 5700, SALVAGE_RADIUS, 120), { salvage: true });
+    const chunk = Object.assign(w.addSalvage(6000, 5700, SALVAGE_RADIUS, 120), { salvage: true });
     w.addUnit("a", "miner", 6000, 6000 + DERELICT_RADIUS - 60);
     me.focusTargetId = chunk.id;
     run(12);

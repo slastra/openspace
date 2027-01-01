@@ -138,7 +138,7 @@ describe("carrier drones", () => {
 
   it("lasers get around a rock on the way to what they are ordered onto", async () => {
     const { w, ship, drones } = await carrier("laser", 1);
-    w.addAsteroid(ship.x + 300, ship.y, 100, 5000);
+    w.addRock(ship.x + 300, ship.y, 100);
     const foe = w.addPlayer("b", ship.x + 850, ship.y);
     foe.hp = foe.maxHp = 1000;
     ship.focusTargetId = foe.id;
@@ -236,16 +236,16 @@ describe("carrier drones", () => {
 
   it("miners work a rock and come back when it is spent", async () => {
     const { w } = await carrier("miner", 3);
-    const rock = w.addAsteroid(3350, 3000, 30, 60);
-    seconds(w, 6);
-    expect(w.state.asteroids.has(rock.id)).toBe(false);
+    const rock = w.addRock(3350, 3000, 36, 1);
+    seconds(w, 9);
+    expect(rock.faces()).toEqual([]);
     seconds(w, 4);
     expect(deployed(w)).toBe(0);
   });
 
   it("miners carry a load home, and are paid when they dock", async () => {
     const { w, ship, drones } = await carrier("miner", 1);
-    w.addAsteroid(3300, 3000, 60, 5000);
+    w.addRock(3300, 3000, 60, 50);
     const load = UNIT_KIND_META.miner!.cargo!;
     const paid = () => w.ctx.creditAccrual.get(ship.id) ?? 0;
     let most = 0;
@@ -263,7 +263,7 @@ describe("carrier drones", () => {
 
   it("a miner shot down drops what it carried", async () => {
     const { w, drones } = await carrier("miner", 1);
-    w.addAsteroid(3300, 3000, 60, 5000);
+    w.addRock(3300, 3000, 60, 50);
     for (let i = 0; i < 300 && drones[0]!.cargo < 5; i++) w.tick();
     drones[0]!.hp = 0;
     w.tick();
@@ -277,7 +277,7 @@ describe("carrier drones", () => {
   it("a full miner gets clear of its rock whichever side it is on", async () => {
     const { w, ship, drones } = await carrier("miner", 2);
     for (const x of [-1, -2]) w.addModule("a", "bay", x, 0);
-    w.addAsteroid(3000 + 260, 3000 + 260, 45, 5000);
+    w.addRock(3000 + 260, 3000 + 260, 60, 50);
     for (let i = 0; i < 25 * TICK_RATE_HZ; i++) w.tick();
     expect(w.ctx.creditAccrual.get(ship.id) ?? 0).toBeGreaterThan(40);
     expect(drones.every((d) => d.returnSeconds < 5)).toBe(true);
@@ -329,7 +329,7 @@ describe("carrier drones", () => {
 
   it("dock while the ship pushes against a rock", async () => {
     const { w, ship, drones } = await carrier("gunner", 2);
-    w.addAsteroid(3080, 3000, 50);
+    w.addRock(3230, 3000, 200);
     const foe = w.addPilot("b", 3000, 3500);
     foe.invulnerableUntil = 1e12;
     const push = (s: number) => {
@@ -379,8 +379,9 @@ describe("carrier drones", () => {
       done = () => hurt.hp >= hurt.maxHp;
     } else {
       const at = { x: 3000 + Math.cos(2) * 700, y: 3000 + Math.sin(2) * 700 };
-      const rock = w.addAsteroid(at.x, at.y, 30);
-      done = () => rock.hp < rock.maxHp;
+      const rock = w.addRock(at.x, at.y, 40, 10);
+      const before = rock.minerals;
+      done = () => rock.minerals < before;
     }
     let launches = 0;
     let wasDocked = true;

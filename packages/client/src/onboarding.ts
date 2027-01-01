@@ -12,6 +12,8 @@ export interface PilotState {
   slow: boolean;
   /** A part is badly hurt and nothing aboard can mend it. */
   hurt: boolean;
+  /** A big rock is near, and there are the miners for it. */
+  dig: boolean;
   /** There are plenty of minerals for an upgrade, and none was ever made. */
   rich: boolean;
 }
@@ -46,8 +48,8 @@ const STEPS: readonly Step[] = [
   },
   {
     id: "rock",
-    keys: "Fly to an asteroid. Your miners do the rest",
-    touch: "Hold to fly to an asteroid. Your miners do the rest",
+    keys: "Fly to a rock with ore in it. Your miners do the rest",
+    touch: "Hold to fly to a rock with ore in it. Your miners do the rest",
     isDone: (p) => p.minersOut > 0,
   },
   {
@@ -73,7 +75,7 @@ const STEPS: readonly Step[] = [
 ];
 
 /** Said once each, when they first matter. */
-const LATER: readonly { id: "slow" | "hurt" | "rich"; keys: string; touch: string; kind?: string }[] = [
+const LATER: readonly { id: "slow" | "hurt" | "dig" | "rich"; keys: string; touch: string; kind?: string }[] = [
   {
     id: "slow",
     keys: "Your ship is heavy. Add an engine with [Y] to speed up",
@@ -85,6 +87,11 @@ const LATER: readonly { id: "slow" | "hurt" | "rich"; keys: string; touch: strin
     keys: "Damaged parts need mending. Press [G] for a repair drone",
     touch: "Damaged parts need mending. Tap Repair for a drone",
     kind: "repair",
+  },
+  {
+    id: "dig",
+    keys: "More ore lies inside big rocks. [Click] anywhere on one and your miners tunnel there",
+    touch: "More ore lies inside big rocks. Tap anywhere on one and your miners tunnel there",
   },
   {
     id: "rich",

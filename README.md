@@ -21,7 +21,7 @@ rendering, Colyseus state sync, Svelte 5 HUD.
 | Key | Action |
 | --- | --- |
 | Mouse | Steer toward cursor |
-| **Left-click** | Focus a target: attack drones go after the picked enemy, miners the picked asteroid, within 900u of your ship. Click empty space to clear. |
+| **Left-click** | Focus a target: attack drones go after the picked enemy, miners the spot on the rock you picked, tunneling if they have to, within 900u of your ship. Click empty space to clear. |
 | **Space** (hold) | Charge a space jump toward the cursor and call your drones in. Release to jump |
 | **A / S / D / F / G / H** | Buy a rammer / miner / gunner / laser / repair / shielder drone |
 | **Shift + A / S / D / F / G / H** | Scrap one of those drones for up to half its cost, a grounded or hurt one first. Works without Shift in recycle mode. Captured ones pay nothing |
@@ -35,7 +35,7 @@ rendering, Colyseus state sync, Svelte 5 HUD.
 | **F2** | Mark the moment: something looked wrong, save the last few seconds for a look |
 
 You start as a bare core with 20 minerals. Buy a couple of miners, park
-near an asteroid, and spend what they bring in on modules and drones.
+near a rock with ore showing, and spend what they bring in on modules and drones.
 
 - **Your ship is what you build.** Modules go on a grid, up to 3
   cells from the core. Drag to lay several at once. Each takes a few seconds
@@ -55,6 +55,12 @@ near an asteroid, and spend what they bring in on modules and drones.
   can be chained, up to four. Lose one and everything only it reached breaks
   off, so overlap them or guard them. Each level widens a core's circle by a cell
   all around, for building and for its bonus.
+- **Rocks are made of blocks.** Small ones show their ore. Big ones hide most of it:
+  click one and your miners tunnel in there. Only one miner fits at each open
+  block of ore, so a wide seam feeds more of them. Cannons, rammers, strikes and saws
+  break rock too, though a blast wastes some of the ore.
+- **Rock is cover.** Nothing shoots through it, and your own guns hold their fire
+  when it is in the way.
 - **Miners haul.** Each fills up with 10 minerals, flies back to a bay or your
   core, and you are paid when it docks. Shoot one down and it drops its load for
   whoever gets there first. More bays send them out again sooner.

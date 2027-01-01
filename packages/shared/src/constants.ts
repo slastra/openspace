@@ -260,54 +260,20 @@ export const RECONCILE_SNAP_THRESHOLD = 60;
  *  rather than jump. */
 export const RECONCILE_SNAP_THROWN = 240;
 
-/** Number of asteroids the room maintains in the field: about one to every
- *  1150 by 1150 units. */
-export const ASTEROID_COUNT = 3888;
-/** HP of a fresh asteroid; mining damage chips this down. */
-export const ASTEROID_HP = 60;
-/** A rock shrinks as it is mined; this is the fraction of its full radius it
- *  has left just before it is gone. See `asteroidRadius`. */
+/** A chunk of salvage shrinks as it is emptied; this is the fraction of its
+ *  full radius it has left just before it is gone. See `asteroidRadius`. */
 export const ASTEROID_MIN_RADIUS_FRAC = 0.4;
-/** Credits awarded to the owning player on asteroid destruction. */
-export const ASTEROID_REWARD = 5;
-/** Delay (ms) between an asteroid being mined out and a fresh one spawning. */
-export const ASTEROID_RESPAWN_DELAY_MS = 4000;
-/** Inset from the arena edges where new asteroids may spawn: clear of the
+/** Inset from the arena edges where rocks may lie: clear of the
  *  warning a pilot gets on nearing the deadly edge. */
 export const ASTEROID_SPAWN_MARGIN = 700;
-/** Minimum distance between a new asteroid and any existing entity (asteroid or player). */
+/** Least distance from a new rock, or a ship just arriving, to anything else. */
 export const ASTEROID_MIN_SPACING = 120;
-/** Credits awarded per point of asteroid HP mined. Total per rock = HP * this. */
-export const CREDITS_PER_ASTEROID_HP = ASTEROID_REWARD / ASTEROID_HP;
-
-/**
- * Spawnable asteroid tier. ArenaRoom picks one weighted-randomly each spawn
- * — `weight` is unitless, summed across tiers for the roll. HP scales linearly
- * with reward via `CREDITS_PER_ASTEROID_HP` (so big rocks pay more total but
- * the per-second-per-miner rate stays consistent).
- */
-export interface AsteroidTier {
-  radius: number;
-  hp: number;
-  weight: number;
-}
-
-export const ASTEROID_TIERS: AsteroidTier[] = [
-  { radius: 14, hp: 18, weight: 25 }, // tiny — pop in seconds
-  { radius: 22, hp: 40, weight: 30 }, // small
-  { radius: 32, hp: 75, weight: 25 }, // medium
-  { radius: 50, hp: 160, weight: 15 }, // large
-  { radius: 252, hp: 2400, weight: 5 }, // giant — rare, very juicy
-];
-/** The biggest there are. */
-export const ASTEROID_MAX_RADIUS = Math.max(...ASTEROID_TIERS.map((t) => t.radius));
+/** Minerals in a point of salvage's HP. Miners' rates are in HP too. */
+export const CREDITS_PER_ASTEROID_HP = 5 / 60;
 /** Share of a turret's damage that drones near the one it hit take. */
 export const BURST_SHARE = 0.6;
 
-/** Mining DPS the player ship itself contributes when parked on an asteroid.
- *  Intentionally far below MINER.miningDps so dedicated miners stay worth buying. */
-export const PLAYER_MINING_DPS = 5;
-/** Extra slack beyond ship+asteroid radii at which the ship still mines. */
+/** How far beyond its own parts a ship still digs. */
 export const PLAYER_MINING_REACH = 4;
 
 /** Visual + collision radius of a fired projectile. */

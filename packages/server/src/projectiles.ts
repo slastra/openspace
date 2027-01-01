@@ -33,6 +33,8 @@ export function spawnProjectile(
   speed: number,
   damage: number,
   range: number,
+  /** Radius of the hole it makes in rock. */
+  hole = 0,
 ) {
   // Hard cap on simultaneous projectiles. Drops the shot under sustained
   // gunner spam so the snapshot stream doesn't blow out — the firing unit's
@@ -53,6 +55,7 @@ export function spawnProjectile(
   p.vx = Math.round(dx * inv * speed);
   p.vy = Math.round(dy * inv * speed);
   p.damage = damage;
+  p.hole = hole;
   // Lifetime = travel time at max range, plus a small grace so a shot fired
   // exactly at max range still has time to land before expiring mid-flight.
   p.expiresAt = state.serverTime + (range / speed) * 1000 + PROJECTILE_LIFETIME_GRACE_MS;
@@ -105,6 +108,7 @@ export function stepProjectiles(state: ArenaState, ctx: SimContext) {
     // the shot came from, not whichever the grid lists first.
     const fromX = p.x - p.vx * TICK_DT;
     const fromY = p.y - p.vy * TICK_DT;
+    const rock = ctx.grids.rocks.between(fromX, fromY, p.x, p.y);
     let victim = null as Combatant | null;
     let victimD2 = Infinity;
     ctx.grids.combatants.forEachOtherTeamInRadius(p.team, p.x, p.y, PROJECTILE_HIT_QUERY_RADIUS, (c) => {
@@ -120,6 +124,15 @@ export function stepProjectiles(state: ArenaState, ctx: SimContext) {
       victimD2 = d2;
       victim = c;
     });
+    if (rock && !victim) {
+      const { hole } = p;
+      // Into the rock, not on its face.
+      const x = fromX + (p.x - fromX) * rock.t;
+      const y = fromY + (p.y - fromY) * rock.t;
+      const speed = lengthOf(p.vx, p.vy) || 1;
+      if (hole > 0) ctx.grids.rocks.blast(x + (p.vx / speed) * hole * 0.5, y + (p.vy / speed) * hole * 0.5, hole);
+      removed.push(id);
+    }
     if (victim) {
       damage(victim, p.damage, p.ownerId, ctx, state);
       removed.push(id);

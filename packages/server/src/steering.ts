@@ -1,9 +1,8 @@
 import {
   ArenaState,
-  ASTEROID_MAX_RADIUS,
-  asteroidRadius,
   CircleObstacle,
   clamp,
+  clearRocks,
   decayKick,
   hullDragFactor,
   isDerelict,
@@ -13,6 +12,8 @@ import {
   JUMP_SHOCK_REACH,
   JUMP_SHOCK_SPEED,
   jumpChargeDrag,
+  JUMP_RANGE_MAX,
+  type LandingSite,
   kickedVelocity,
   lengthOf,
   MODULE_RADIUS,
@@ -20,9 +21,9 @@ import {
   PLAYER_CONTACT_RADIUS,
   playerDesiredVelocity,
   PlayerInput,
+  ROCK_CELL,
   stepJump,
   TICK_DT,
-  turnClear,
   turnHull,
   type Unit,
   WORLD_HEIGHT,
@@ -160,7 +161,7 @@ function runJump(
     early ? { ...input, charge: false, jump: false } : input,
     weight,
     hull.modules,
-    () => landingObstacles(state, player, ctx),
+    () => landingSite(state, player, ctx),
     ctx.tickIndex - cursor.chargeTick + JUMP_CLOCK_SLACK,
   );
   if (!wasCharging && player.chargeSeq > 0) cursor.chargeTick = ctx.tickIndex;
@@ -183,17 +184,15 @@ function runJump(
 /** What a landing hull has to fit between: rocks, and the ships it can't
  *  crash into (`jumpCrash`). A client predicts with the rocks alone, and is
  *  corrected if such a ship was in the way. */
-function landingObstacles(state: ArenaState, jumper: Player, ctx: SimContext): CircleObstacle[] {
-  const out: CircleObstacle[] = [];
-  for (const a of state.asteroids.values()) {
-    if (a.hp > 0 && !a.salvage) out.push({ x: a.x, y: a.y, radius: asteroidRadius(a.radius, a.hp, a.maxHp) });
-  }
+function landingSite(state: ArenaState, jumper: Player, ctx: SimContext): LandingSite {
+  const ships: CircleObstacle[] = [];
   for (const p of state.players.values()) {
     if (p === jumper || p.hp <= 0 || crashesInto(state, ctx, jumper, p)) continue;
-    out.push({ x: p.x, y: p.y, radius: PLAYER_CONTACT_RADIUS });
-    for (const m of hullOf(ctx, p.id).modules) out.push({ x: m.x, y: m.y, radius: MODULE_RADIUS });
+    ships.push({ x: p.x, y: p.y, radius: PLAYER_CONTACT_RADIUS });
+    for (const m of hullOf(ctx, p.id).modules) ships.push({ x: m.x, y: m.y, radius: MODULE_RADIUS });
   }
-  return out;
+  const reach = JUMP_RANGE_MAX + hullOf(ctx, jumper.id).radius;
+  return { rocks: ctx.grids.rocks.near(jumper.x, jumper.y, reach).map((r) => r.grid), ships };
 }
 
 /** Throw enemy drones near a landing ship outward, the nearest hardest. */
@@ -224,12 +223,8 @@ export function moveShips(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx
     const hull = hullOf(ctx, sessionId);
     const pos = bodyPosition(ref.body);
     if (player.hp > 0) {
-      const rocks: CircleObstacle[] = [];
-      const query = hull.radius * 2 + ASTEROID_MAX_RADIUS;
-      ctx.grids.asteroids.forEachInRadius(pos.x, pos.y, query, (a) => {
-        if (!a.salvage) rocks.push({ x: a.x, y: a.y, radius: asteroidRadius(a.radius, a.hp, a.maxHp) });
-      });
-      const clear = turnClear(pos, player.lastRotation, player.rotation, hull.modules, rocks);
+      const rocks = ctx.grids.rocks.near(pos.x, pos.y, hull.radius + ROCK_CELL).map((r) => r.grid);
+      const clear = clearRocks(pos, player.lastRotation, player.rotation, hull.modules, rocks);
       if (clear.rotation !== player.rotation) {
         player.rotation = clear.rotation;
         setBodyRotation(ref.body, clear.rotation);

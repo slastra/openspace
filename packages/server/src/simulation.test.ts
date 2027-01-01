@@ -17,7 +17,7 @@ import {
   asteroidRadius,
   hullDragFactor,
   LIGHTEST_WEIGHT,
-  turnClear,
+  clearRocks,
   stepPlayer,
   worldToCell,
 } from "@openspace/shared";
@@ -72,17 +72,14 @@ describe("hull flight", () => {
     const ship = w.addPilot("a", 3000, 3000);
     ship.invulnerableUntil = 1e12; // this is about motion, not impact damage
     const cells = LOPSIDED.map(([kind, gx, gy]) => w.addModule("a", kind, gx, gy));
-    const obstacles = rocks.map(([x, y, radius]) => {
-      w.addAsteroid(x, y, radius, 60_000);
-      return { x, y, radius };
-    });
+    const obstacles = rocks.map(([x, y, radius]) => w.addRock(x, y, radius).grid);
     let pos = 0;
     let turn = 0;
     let last = { x: ship.x, y: ship.y, rotation: ship.rotation };
     for (let i = 0; i < ticks; i++) {
       const input = w.pushInput("a", ...target(i));
       const next = stepPlayer(last, input, TICK_DT);
-      Object.assign(next, turnClear(next, last.rotation, next.rotation, cells, obstacles));
+      Object.assign(next, clearRocks(next, last.rotation, next.rotation, cells, obstacles));
       w.tick();
       pos = Math.max(pos, Math.hypot(ship.x - next.x, ship.y - next.y));
       turn = Math.max(turn, Math.abs(ship.rotation - next.rotation));
@@ -105,7 +102,7 @@ describe("hull flight", () => {
     const { w, ship, cells, pos } = await fly(target, 240, [[3420, 3000, 252]]);
     expect(pos).toBeLessThan(0.05);
     for (const m of cells) {
-      expect(Math.hypot(m.x - 3420, m.y - 3000)).toBeGreaterThan(252 + 16 - 1);
+      expect(Math.hypot(m.x - 3420, m.y - 3000)).toBeGreaterThan(252 - 4);
     }
     expect(w.state.players.get("a")).toBe(ship);
   });
@@ -114,7 +111,7 @@ describe("hull flight", () => {
     const w = await createTestWorld();
     w.addPilot("a", 3000, 3000);
     const m = w.addModule("a", "armor", 1, 0);
-    w.addAsteroid(3200, 3000, 100, 60_000);
+    w.addRock(3200, 3000, 100);
     for (let i = 0; i < 90; i++) {
       w.pushInput("a", 9000, 3000);
       w.tick();
@@ -396,7 +393,7 @@ describe("formation", () => {
       // Lasers never engage rocks, and nothing here heals them.
       w.holdEscorts("a");
     for (let i = 0; i < 150; i++) w.addUnit("a", "laser", 2000, 3000);
-      for (const k of rocks) w.addAsteroid(k.x, k.y, k.r);
+      for (const k of rocks) w.addRock(k.x, k.y, k.r);
       for (let i = 0; i < 90; i++) w.tick();
       const hp = () => [...w.state.units.values()].reduce((sum, u) => sum + u.hp, 0);
       const before = hp();
@@ -430,42 +427,29 @@ describe("formation", () => {
 });
 
 describe("ship mining", () => {
-  it("mines any asteroid in reach, including the giant tier", async () => {
-    for (const radius of [14, 252]) {
+  it("digs out the ore it lies against, large rock or small", async () => {
+    for (const radius of [40, 252]) {
       const w = await createTestWorld();
       w.addPlayer("a", 3000, 3000);
-      const rock = w.addAsteroid(3000 + PLAYER_CONTACT_RADIUS + radius + 2, 3000, radius, 100);
-      for (let i = 0; i < 30; i++) w.tick();
-      expect(rock.hp).toBeLessThan(100);
-      expect(w.ctx.creditAccrual.get("a") ?? 0).toBeGreaterThan(0);
+      const rock = w.addRock(3000 + PLAYER_CONTACT_RADIUS + radius + 2, 3000, radius, 10);
+      const before = rock.minerals;
+      for (let i = 0; i < 60; i++) w.tick();
+      expect(rock.minerals).toBeLessThan(before);
+      expect(w.ctx.creditAccrual.get("a")).toBeCloseTo(before - rock.minerals, 1);
     }
   });
 
-  it("shrinks a mined asteroid's collider with its hp", async () => {
+  it("shrinks a chunk of salvage's collider with what is left in it", async () => {
     const w = await createTestWorld();
     w.addPlayer("a", 3000, 3000);
-    const rock = w.addAsteroid(3000 + PLAYER_CONTACT_RADIUS + 50 + 2, 3000, 50, 100);
-    const collider = w.phys.world.getCollider(w.bodyRefs.get(rock.id)!.colliderHandle);
-    expect(collider.radius()).toBe(50);
+    w.addUnit("a", "miner", 3000, 3040);
+    const chunk = w.addSalvage(3080, 3000, 50, 400);
+    const collider = w.phys.world.getCollider(w.bodyRefs.get(chunk.id)!.colliderHandle);
     for (let i = 0; i < 60; i++) w.tick();
-    expect(rock.hp).toBeLessThan(100);
+    expect(chunk.hp).toBeLessThan(400);
     // The schema keeps the full radius; the collider follows the derived one.
-    expect(rock.radius).toBe(50);
-    expect(collider.radius()).toBeLessThan(49.5);
-    expect(collider.radius()).toBeCloseTo(asteroidRadius(50, rock.hp, 100), 0);
-  });
-
-  it("lets miners follow a shrinking rock in until it is gone", async () => {
-    const w = await createTestWorld();
-    w.addPlayer("a", 3000, 3000);
-    for (let i = 0; i < 4; i++) w.addUnit("a", "miner", 3000 + i * 20, 3040);
-    const rock = w.addAsteroid(3160, 3000, 50, 160);
-    let ticks = 0;
-    while (w.state.asteroids.has(rock.id) && ticks < 30 * 90) {
-      w.tick();
-      ticks++;
-    }
-    expect(w.state.asteroids.has(rock.id)).toBe(false);
+    expect(chunk.radius).toBe(50);
+    expect(collider.radius()).toBeCloseTo(asteroidRadius(50, chunk.hp, 400), 0);
   });
 });
 

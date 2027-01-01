@@ -11,6 +11,7 @@ import {
   lookupCombatant,
   MAX_CELLS_PER_BLAST,
   MODULE_CELL,
+  parseRockSpot,
   PLAYER_CONTACT_RADIUS,
   shortestAngleDelta,
   teamOf,
@@ -24,12 +25,15 @@ import {
 import { leadPoint, lineOfFire } from "./aim.js";
 import { KindBehavior, lookupKind, type Target } from "./behaviors.js";
 import { homeTarget, isLateHome } from "./carrier.js";
+import { steerMiner, stopDigging } from "./digging.js";
+import { type Hub, rockRoute } from "./rock-routes.js";
 import { hullOf, type SimContext } from "./context.js";
 import { damage } from "./damage.js";
 import { detourVelocity, holdFormation, planFormations, type SolidShip } from "./formation.js";
 import { mayAttack } from "./grudges.js";
-import { bodyPosition, BodyRef, bodyVelocity, setBodyVelocity } from "./physics.js";
+import { bodyPosition, BodyRef, bodyVelocity, setBodyPosition, setBodyVelocity } from "./physics.js";
 import { spawnProjectile } from "./projectiles.js";
+import { ROCK_BLAST_SHARE } from "./rocks.js";
 
 /** What a deployed drone does in a tick: whom it goes after, how it flies,
  *  where it looks, and when it fires or goes off. */
@@ -81,24 +85,34 @@ export function runUnitAI(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx
     const owner = state.players.get(unit.ownerId) ?? null;
 
     let desired: { vx: number; vy: number } | null = null;
+    let hub: Hub | null = null;
     const slot = formation.get(unitId);
     if (unit.returning && owner) {
       // Home to the nearest bay, around any rocks on the way.
       const home = homeTarget(unit, owner, hullOf(ctx, owner.id));
       desired =
+        (isLateHome(unit) ? null : rockRoute(ctx, unit, home, owner, meta.formationSpeed * ROCK_ROUTE_SPEED)) ??
         (isLateHome(unit) ? null : detourVelocity(unit, home, meta.contactRadius, ctx.grids, meta.formationSpeed * DETOUR_SPEED_FACTOR, ships)) ??
         holdFormation(unit, home, meta.formationSpeed);
     } else if (unit.wreckageId) {
       unit.targetId = "";
     } else {
-      const target = currentTarget(unit, behavior, meta, state, ctx);
-      unit.targetId = target ? target.id : "";
+      const lode = meta.role === "mine" ? ctx.lodes.get(unit.ownerId) : undefined;
+      if (lode) desired = steerMiner(ctx, unit, lode);
+      else {
+        if (meta.role === "mine") stopDigging(ctx, unit.id);
+        const target = currentTarget(unit, behavior, meta, state, ctx);
+        unit.targetId = target ? target.id : "";
+        const party = target && "ownerId" in target ? state.players.get(target.ownerId) : undefined;
+        hub = party ?? target ?? owner;
+      }
     }
     if (!desired) {
       if (slot) {
         // Rounding an obstacle goes slower, so the unit can follow the
         // rim's curve instead of skidding into it.
         desired =
+          rockRoute(ctx, unit, slot, hub, (slot.speed ?? meta.formationSpeed) * ROCK_ROUTE_SPEED) ??
           detourVelocity(unit, slot, meta.contactRadius, ctx.grids, meta.formationSpeed * DETOUR_SPEED_FACTOR, ships) ??
           holdFormation(unit, slot, slot.speed ?? meta.formationSpeed);
       } else {
@@ -124,6 +138,9 @@ const TURN_RATE = 11;
 
 /** Speed a thrown drone keeps from one tick to the next. */
 const KNOCK_DRAG = 0.9;
+
+/** Share of its speed a drone keeps among rocks. */
+const ROCK_ROUTE_SPEED = 0.7;
 
 /** Correction-speed factor while a formation unit detours around an obstacle. */
 const DETOUR_SPEED_FACTOR = 0.5;
@@ -176,6 +193,13 @@ function limitAcceleration(
   return { vx: curVx + dx * scale, vy: curVy + dy * scale };
 }
 
+/** Where the block of a rock is that `id` stands for. */
+function rockSpotAt(ctx: SimContext, id: string): { x: number; y: number } | null {
+  const spot = parseRockSpot(id);
+  const grid = spot && ctx.grids.rocks.byId.get(spot.rockId)?.grid;
+  return grid ? { x: grid.cellX(spot.cell), y: grid.cellY(spot.cell) } : null;
+}
+
 /** How far `ownerId`'s hull reaches from its core toward `bearing`: the far
  *  side of the last part that lies that way. Smooth in the bearing, so that a
  *  drone holding off the hull doesn't jump as it passes a corner: parts beside
@@ -204,12 +228,23 @@ function hullEdge(state: ArenaState, ctx: SimContext, ownerId: string, bearing: 
 const HALF_CELL = MODULE_CELL / 2;
 const EDGE_SOFTNESS = 6;
 
-export function readBackUnits(state: ArenaState, bodyRefs: Map<string, BodyRef>) {
+export function readBackUnits(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx: SimContext) {
   for (const [unitId, unit] of state.units) {
     if (unit.docked) continue;
     const ref = bodyRefs.get(unitId);
     if (!ref) continue;
     const pos = bodyPosition(ref.body);
+    // Rocks aren't in the physics: a drone that flew into one is put back at
+    // its surface, and goes on along it. One late home flies through.
+    const out = isLateHome(unit) ? null : ctx.grids.rocks.pushOut(pos.x, pos.y);
+    if (out) {
+      setBodyPosition(ref.body, out.x, out.y);
+      pos.x = out.x;
+      pos.y = out.y;
+      const v = bodyVelocity(ref.body);
+      const into = v.x * out.nx + v.y * out.ny;
+      if (into < 0) setBodyVelocity(ref.body, v.x - out.nx * into, v.y - out.ny * into);
+    }
     unit.x = clamp(pos.x, 0, WORLD_WIDTH);
     unit.y = clamp(pos.y, 0, WORLD_HEIGHT);
 
@@ -222,7 +257,8 @@ export function readBackUnits(state: ArenaState, bodyRefs: Map<string, BodyRef>)
     if (unit.targetId) {
       const t =
         lookupCombatant(state, unit.targetId) ??
-        state.asteroids.get(unit.targetId);
+        state.asteroids.get(unit.targetId) ??
+        rockSpotAt(ctx, unit.targetId);
       if (t) {
         aimX = t.x - pos.x;
         aimY = t.y - pos.y;
@@ -277,6 +313,7 @@ export function runUnitAbilities(state: ArenaState, ctx: SimContext) {
     if (dx * dx + dy * dy > range * range) continue;
     // Bullets take a moment to get there: aim at where the target will be.
     const at = meta.projectileSpeed ? leadPoint(unit, target, meta.projectileSpeed, state) : target;
+    if (!ctx.grids.rocks.inSight(unit, at)) continue;
     // Never through its own ship: it waits until it has flown clear.
     if (ownShipInTheWay(unit, at, state, ctx)) continue;
 
@@ -349,6 +386,7 @@ export function runExplosions(state: ArenaState, ctx: SimContext) {
       const radius = meta?.explodeRadius ?? 0;
       const dmg = meta?.explodeDamage ?? 0;
       if (radius <= 0 || dmg <= 0) continue;
+      ctx.grids.rocks.blast(unit.x, unit.y, radius * ROCK_BLAST_SHARE);
       const radSq = radius * radius;
       const team = teamOf(unit);
       const cellsByShip = new Map<string, { c: Combatant; d2: number }[]>();

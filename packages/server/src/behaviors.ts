@@ -97,7 +97,7 @@ export function defaultAcquireTarget(
   const focus = focusTargetFor(unit, state);
   if (focus && isDerelict(teamOf(focus))) {
     // Taking the derelict apart can wait while there is an enemy about.
-    const notDerelict = (c: Combatant) => !isDerelict(teamOf(c));
+    const notDerelict = (c: Combatant) => !isDerelict(teamOf(c)) && grids.rocks.inSight(unit, c);
     return gridNearestEnemy(state, grids.combatants, teamOf(unit), unit.x, unit.y, meta.aggroRadius, notDerelict) ?? focus;
   }
   if (focus) return focus;
@@ -117,7 +117,7 @@ export function defaultAcquireTarget(
       return t;
     }
   }
-  return gridNearestEnemy(state, grids.combatants, teamOf(unit), unit.x, unit.y, meta.aggroRadius);
+  return gridNearestEnemy(state, grids.combatants, teamOf(unit), unit.x, unit.y, meta.aggroRadius, (c) => grids.rocks.inSight(unit, c));
 }
 
 /** Gunner, laser, rammer and shielder. */
@@ -150,9 +150,9 @@ const REPAIR_BEHAVIOR: KindBehavior = {
 };
 
 /**
- * Miner: ignores enemies and takes the nearest live asteroid, or the one its
- * pilot ordered. It is kept on `unit.targetId`; the mining itself goes by
- * distance (mining.ts).
+ * Miner: ignores enemies and takes the nearest chunk of salvage, or the one its
+ * pilot ordered. It is kept on `unit.targetId`; the loading itself goes by
+ * distance (mining.ts). With a lode to work it digs instead (digging.ts).
  */
 const MINER: KindBehavior = {
   acquireTarget(unit, state, meta, grids) {

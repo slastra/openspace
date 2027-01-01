@@ -11,6 +11,7 @@ packages/shared/      cross-process source of truth
   kinds.ts            UNIT_KIND_META — rammer / miner / gunner / laser / repair / shielder
   cores.ts            the four core types, their levels and bonuses
   modules.ts          MODULE_KIND_META: hull / armor / turret / bay / medbay / shield / engine / cannon / saw / subcore, recycle and salvage math
+  rock.ts             rocks: the grid, what touches it, lines through it, packing for the wire
   hull.ts             hull grid: cell transforms, placement, break-off, line of fire, push-out, does-it-fit
   combat.ts           Combatant union; type guards; targeting helpers
   formation.ts        sunflower-disc formation slot layout
@@ -42,7 +43,13 @@ packages/server/
   telemetry.ts        the record of play: a JSON line per event, a file per day, when TELEMETRY_DIR is set
   contact-probe.ts    what ships in contact did, summed up per contact, traced tick by tick when one shakes
   crashes.ts          ships pushing each other apart, and crash damage
-  mining.ts           rocks and salvage: what miners and hulls dig out
+  rocks.ts            the rocks: digging, blasting, crumbling, which are near
+  rock-field.ts       how rocks are shaped and where they lie, and replacing them
+  rock-paths.ts       ways into a rock, tunneling included
+  rock-routes.ts      drones' ways around and into rocks
+  digging.ts          which block each miner works on
+  rock-views.ts       which blocks each client is sent
+  mining.ts           what miners and hulls dig out, and what it pays
   wreckage.ts         what the dead leave, who claims it, parts breaking off
   alliances.ts        invitations, who flies with whom, truces
   derelict.ts         when and where the derelict appears, and the salvage that comes off it
@@ -100,20 +107,23 @@ packages/client/
 ## Authority + physics
 
 - **Server runs Rapier.** A ship is one rigid body with a ball collider
-  for the core and one per module; units and asteroids are bodies of their
-  own. Each tick: write desired velocities, step, drain contact events for
+  for the core and one per module; units and chunks of salvage are
+  bodies of their own. Rocks are not in Rapier. Each tick: write desired velocities, step, drain contact events for
   damage, read positions back into the schema.
 - **Hulls are a grid.** Modules sit on 32u cells around the core at (0,0),
   at most 4 cells out and edge to edge. Only `gx`/`gy` are synced. The
   server derives world positions from the ship's pose each tick, and the
   client from the *rendered* ship, so modules never lag their hull.
-- **Rocks push ships in shared code.** The solver ignores ship/asteroid
-  pairs; `resolveHull` moves the hull out instead, on both sides, so
-  prediction agrees while scraping along a rock.
-- **Asteroids shrink as they are mined.** The schema's `radius` is the
+- **Rocks are grids of blocks** (`RockGrid` in `shared/rock.ts`), 32u each and lined
+  up with the world. A block is 0 to 15 full, `at` reads between blocks, and the
+  surface is where that crosses half. Ships, drones, shots and the client's shader
+  all read the same field, so what is drawn is what is there.
+- **Rocks push ships in shared code.** `clearRocks` turns and moves the hull out in
+  gentle half steps, on the server and in the predictor, so both agree
+  while scraping through a crater. Larger steps shook.
+- **Salvage shrinks as it is emptied.** The schema's `radius` is the
   full size and never changes on the wire. Server and client both derive
-  the current radius from hp with `asteroidRadius` (shared), so the
-  collider, mining reach, pathing and the drawn rock stay in step.
+  the current radius from hp with `asteroidRadius` (shared).
 - **Owner-bit collision groups.** Each player gets one of 15 bits at
   join (freed at leave). A ship filters its owner's bit out of its
   collision mask, so its own drones and projectiles pass through the hull
@@ -135,7 +145,7 @@ packages/client/
   ships' predictors know about (`kickVx/Vy`). The pair can't crash again for
   1.5 s, only shove. Rocks work the same way without the kick (`hitRock`).
 - **A wide ship turning against a rock turns only as far as it can** without
-  being flung off it (`turnClear`), on the server and in the predictor.
+  being flung off it (`clearRocks`), on the server and in the predictor.
 - **A ship lying against another turns only as far as doesn't swing it in
   deeper** (`turnBeside`, called from `besideOthers` and the predictor's
   `turnBesideShips`). Steering used to be absolute: two ships in contact each
@@ -188,11 +198,11 @@ with the hull.
   onto their slot without overshoot and sit still on it. A slot clamped
   inside the world edge drops its velocity along that axis; otherwise the
   feed-forward settles the unit past the clamp, into the lethal boundary.
-- **Obstacles**: when the straight path to a slot crosses an asteroid or
-  an enemy hull (or the slot sits inside one), `detourVelocity` takes
+- **Obstacles**: rocks are routed around or through (`rock-routes.ts`). When the
+  straight path to a slot crosses an enemy hull (or the slot sits inside one), `detourVelocity` takes
   over: it circles the obstacle's inflated rim toward the slot's side at
-  half speed, holding the rim radius, so a formation sweeping over rocks
-  flows around them and a slot buried in a rock parks its unit on the rim.
+  half speed, holding the rim radius, so a formation sweeping over one
+  flows around it and a slot buried in one parks its unit on the rim.
 - **Behaviors only describe combat.** `KindBehavior.engage` returns a
   velocity while the unit is engaging, or `null` to hold formation.
   Orphans always hold formation, and returning drones fly to their dock. Boid separation applies only to engaging units.
@@ -286,10 +296,20 @@ with the hull.
   and server agree while engines are hurt or lost. No thrust gives
   `LIMP_WEIGHT`, which also stops a jump. Pilots get a free engine when they
   join and respawn (`addStarterEngine`), pirates in `designPirate`.
-- **Mining**: `mineWithUnits` fills `Unit.hold` up to the kind's `cargo`, a full
+- **Rocks** (server): `rocks.ts` owns them (digging, blasting, crumbs),
+  `rock-field.ts` lays out the arena and replaces what is used up out of sight.
+  - Each miner claims one block (`digging.ts`). `findLode` picks the ore, or the spot
+    that was ordered (`focusTargetId` is `rockId:cell`, see `rockSpotId`).
+  - `rock-paths.ts` searches from the outside with stone as slow ground,
+    so one search both finds the way and says what to dig. It is kept until the
+    rock changes.
+  - They are not in the schema. `rock-views.ts` sends a rock's blocks packed when it
+    comes into view, then only what changed. **Buried ore is never sent.** The
+    giants' places always are, for the mini-map.
+- **Mining**: `mine` fills `Unit.hold` up to the kind's `cargo`, a full
   miner returns (`shouldReturn` in `carrier.ts`), and docking pays (`unload`).
   `Unit.cargo` is the whole-number part, all that clients need. Ships touching a
-  rock still mine a little straight into their account.
+  rock still dig a little straight into their account.
 - **Upgrades** (`shared/src/modules.ts`): `upgrade-module` pays `upgradeCost`
   and sets `Module.upgradesAt`; `advanceConstruction` raises the level then.
   `modulePower` scales damage, healing, launches and thrust, `moduleMaxHp` the HP
@@ -313,7 +333,7 @@ with the hull.
     while charging or cooling down and replays agree. The server also holds
     both to its own tick count, since clients choose their sequence numbers.
   - Skipped inputs (late packets) still run `stepJump`, or a jump could vanish.
-  - The landing can be far outside the streamed area, so `views.ts` also sends
+  - The landing can be far outside the streamed area, so `rock-views.ts` also sends
     the rocks around it while a ship charges. Prediction needs them. The pilot
     doesn't get to see them: the view stays on the ship, and once the
     landing is off screen or past `JUMP_SIGHT` (900u) the marker and the minimap
@@ -338,9 +358,8 @@ with the hull.
     order moves to the nearest one (`keepOrders`).
   - It never leaves by itself. The next one comes 100 s after its core breaks.
   - Lost parts go to `SimContext.lostParts`. `Derelict.update` turns them into
-    chunks: asteroids with `salvage` set, which ships fly over (the predictor
-    skips them too) and can't mine themselves, and
-    which aren't replaced by new rocks. Parts cut off from the core count too
+    chunks: what the schema still calls `Asteroid`. Ships fly over them and
+    can't mine them themselves. Parts cut off from the core count too
     (`severedModules`: core reach doesn't apply to it).
   - One pirate goes there with four miners (`pickClaimant` in `pirates.ts`).
     It leaves 60% of the parts, and the core, for the pilots.
@@ -452,8 +471,7 @@ from which level is in `shared/threat.ts`, because the client announces it.
   its `fury` list instead of `blows`. Beams and barrages go through `armStrike`, which sends a
   `strike` event at once and does the damage when the fuse is up, so what the
   client draws is what will hit. A strike takes at most `STRIKE_CORE_MOST` of a core.
-- Pirates look for rocks in the grid (`rocksNear`). Looping over all of them was a
-  tenth of the server's time with the smaller map.
+- Pirates look ahead along several lanes for rock (`rockAhead`), and stay out of tunnels.
 
 ## The record of play
 

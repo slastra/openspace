@@ -50,11 +50,11 @@ export interface UnitKindMeta {
   shieldRange?: number;
   /** What a bubble left alone gets back per second. */
   shieldRegenPerSec?: number;
-  /** Asteroid HP drained per second while in mining range. Only set on mining kinds. */
+  /** What it digs per second: salvage HP, at CREDITS_PER_ASTEROID_HP each. Only set on mining kinds. */
   miningDps?: number;
   /** Minerals it holds before it has to fly home and unload. */
   cargo?: number;
-  /** Search radius for asteroids. Only set on mining kinds. */
+  /** Search radius for rocks and salvage. Only set on mining kinds. */
   miningRange?: number;
   /** Extra distance beyond (unit + asteroid) radii at which mining still ticks. */
   miningReach?: number;
@@ -94,11 +94,10 @@ export const RAMMER: UnitKindMeta = {
 };
 
 /**
- * Mining drone — ignores enemies, hunts asteroids. Slower and beefier than
- * a rammer (it spends time pressed against asteroids and can't fight back).
- * Mining is applied per tick in `simulation.mineAsteroids`: while a miner is
- * within `miningReach` of its target asteroid, it drains `miningDps * dt` HP.
- * One miner alone can clear a rock; concurrent miners stack linearly.
+ * Mining drone — ignores enemies, hunts ore. Slower and beefier than
+ * a rammer (it spends time pressed against rock and can't fight back).
+ * It claims one block of a rock and digs at that (`digging.ts` on the server),
+ * so there are never more at a seam than it has open blocks.
  */
 export const MINER: UnitKindMeta = {
   role: "mine",

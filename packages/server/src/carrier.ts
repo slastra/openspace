@@ -26,6 +26,7 @@ import {
   setBodyVelocity,
 } from "./physics.js";
 import type { Hull, SimContext } from "./context.js";
+import { findLode, lodeTarget, stopDigging } from "./digging.js";
 import { nearestWork } from "./repairs.js";
 import { gridNearestAsteroid, gridNearestEnemy } from "./spatial.js";
 
@@ -146,6 +147,8 @@ export function runCarriers(
     }
     carrier.threat = contacts.focus ?? contacts.enemy;
     const escorting = state.serverTime < carrier.escortUntil;
+    let mining = 0;
+    for (const u of fleet) if (!u.docked && !u.returning && UNIT_KIND_META[u.kind]?.role === "mine") mining++;
     // Charging a jump calls everyone in: whoever is aboard goes along.
     const recalled = ship.chargeSeq > 0;
 
@@ -158,15 +161,19 @@ export function runCarriers(
         if (recalled || unit.grounded || unit.hp < unit.maxHp * LAUNCH_HP_FRAC) continue;
         const target = launchTarget(meta, contacts, escorting);
         if (target === null) continue;
+        // No more miners than there are places to dig.
+        if (meta.role === "mine" && contacts.rockRoom <= mining) continue;
         const from = docks.find((d) => (carrier.readyAt.get(d.id) ?? 0) <= state.serverTime);
         if (!from) continue; // every launch point is busy: wait for a turn
         carrier.readyAt.set(from.id, state.serverTime + from.intervalMs - TICK_MS / 2);
         launch(unit, target, from, ship, bodyRefs);
+        if (meta.role === "mine") mining++;
         continue;
       }
       if (!unit.returning) unit.returning = recalled || shouldReturn(unit, meta, ship, escorting);
       if (!unit.returning) continue;
       unit.targetId = "";
+      stopDigging(ctx, unit.id);
       const wasLate = isLateHome(unit);
       unit.returnSeconds += TICK_DT;
       if (!wasLate && isLateHome(unit)) {
@@ -203,7 +210,9 @@ interface Contacts {
   focus: Combatant | null;
   enemy: Combatant | null;
   enemyDistance: number;
+  /** What miners should go for, and how many have room there. */
   rockId: string;
+  rockRoom: number;
   /** Something of ours that a repair drone could go and fix, or help build. */
   toRepair: Combatant | null;
 }
@@ -213,10 +222,12 @@ function scan(state: ArenaState, ship: Player, hull: Hull, fleet: Unit[], ctx: S
   const { x, y } = ship;
   const inside = new Set<UnitRole>();
   let fights = false;
+  let mines = false;
   for (const u of fleet) {
     const role = UNIT_KIND_META[u.kind]?.role;
     if (!role) continue;
     if (u.docked) inside.add(role);
+    if (role === "mine") mines = true;
     if (role === "escort" || (role === "attack" && u.docked)) fights = true;
   }
   const ordered = ship.focusTargetId ? lookupCombatant(state, ship.focusTargetId) : null;
@@ -230,13 +241,18 @@ function scan(state: ArenaState, ship: Player, hull: Hull, fleet: Unit[], ctx: S
   const rock =
     orderedRock && orderedRock.hp > 0 && inControlRange(ship, orderedRock)
       ? orderedRock
-      : inside.has("mine") ? gridNearestAsteroid(ctx.grids.asteroids, x, y, miningRange + hull.radius) : null;
+      : mines ? gridNearestAsteroid(ctx.grids.asteroids, x, y, miningRange + hull.radius) : null;
+  // Salvage first: it is soon gone.
+  const lode = mines && !rock ? findLode(ctx, ship, hull, ctx.lodes.get(ship.id) ?? null) : null;
+  if (lode) ctx.lodes.set(ship.id, lode);
+  else ctx.lodes.delete(ship.id);
   const repairRange = UNIT_KIND_META.repair?.repairRange ?? 0;
   return {
     focus,
     enemy,
     enemyDistance: enemy ? lengthOf(enemy.x - x, enemy.y - y) : Infinity,
-    rockId: rock?.id ?? "",
+    rockId: rock?.id ?? (lode ? lodeTarget(lode) : ""),
+    rockRoom: rock ? Infinity : (lode?.room ?? 0),
     toRepair: inside.has("repair")
       ? nearestWork(state, ctx.grids.combatants, ship.id, "", x, y, repairRange + hull.radius)
       : null,

@@ -1,4 +1,5 @@
 import {
+  rockBetween,
   AMBUSHERS_FROM,
   DERELICT_PARTS,
   NAMED_EVERY,
@@ -7,7 +8,6 @@ import {
   WARDENS_FROM,
   namedBossAt,
   type ArenaState,
-  type Asteroid,
   type GameEvent,
   type Module,
   JUMP_FULL_CHARGE_TICKS,
@@ -25,8 +25,6 @@ import {
   UNIT_KIND_META,
   WORLD_HEIGHT,
   WORLD_WIDTH,
-  ASTEROID_MAX_RADIUS,
-  asteroidRadius,
   clamp,
   firstCellHit,
   hullDragFactor,
@@ -61,6 +59,7 @@ import {
   drawnDesign,
   rankOf,
 } from "./pirate-designs.js";
+import type { Rock, Rocks } from "./rocks.js";
 import type { Strike } from "./strikes.js";
 import {
   Threat,
@@ -110,7 +109,7 @@ export interface PirateHost {
    *  null for none. */
   ram(pirateId: string, preyId: string | null): void;
   /** Rocks around there, and perhaps a few beyond. */
-  rocksNear(x: number, y: number, radius: number, each: (rock: Asteroid) => void): void;
+  rocks: Rocks;
   /** Announce a named boss's blow, which lands when it says (strikes.ts). */
   strike(strike: Strike): void;
   /** One is gone: note how it did, for the record of play. */
@@ -229,6 +228,25 @@ const BROOD = { rammer: 12, gunner: 5, most: 130 };
 const PACK_SPACING = 160;
 /** and between theirs and a rock. */
 const ROCK_SPACING = 45;
+/** Lanes looked down for rock, across the width a ship needs. */
+const LANES = [0, -0.35, 0.35, -0.7, 0.7, -1, 1];
+
+/** How bad it is to fly on into what rock lies that way, 0 to 1: worse the
+ *  sooner it would touch, and the more squarely. */
+function rockAhead(rocks: readonly Rock[], from: Point, cos: number, sin: number, width: number, look: number): number {
+  let worst = 0;
+  for (const lane of LANES) {
+    const x = from.x - sin * lane * width;
+    const y = from.y + cos * lane * width;
+    const most = 0.4 + 0.6 * (1 - Math.abs(lane));
+    for (const r of rocks) {
+      const t = rockBetween(r.grid, x, y, x + cos * look, y + sin * look);
+      if (t !== null) worst = Math.max(worst, most * (1 - t));
+    }
+  }
+  return worst;
+}
+
 /** How far ahead they watch for either. */
 const LOOK_AHEAD = 320;
 /** Headings weighed at each step. */
@@ -883,9 +901,9 @@ export class Pirates {
   private hasRoom({ x, y }: Point, fromRocks: number, fromPirates: number): boolean {
     if (Math.min(x, y, WORLD_WIDTH - x, WORLD_HEIGHT - y) < EDGE_MARGIN) return false;
     let clear = true;
-    this.host.rocksNear(x, y, fromRocks + ASTEROID_MAX_RADIUS, (a) => {
-      if (lengthOf(a.x - x, a.y - y) < a.radius + fromRocks) clear = false;
-    });
+    for (const r of this.host.rocks.near(x, y, fromRocks)) {
+      if (lengthOf(r.x - x, r.y - y) < r.radius + fromRocks) clear = false;
+    }
     for (const p of this.host.state.players.values()) {
       if (lengthOf(p.x - x, p.y - y) < (isPirate(p.id) ? fromPirates : SPAWN_DISTANCE[0] - 200)) clear = false;
     }
@@ -1342,9 +1360,7 @@ export class Pirates {
       const dy = o.y - ship.y;
       if (lengthOf(dx, dy) < look + clear) obstacles.push({ dx, dy, clear, weight });
     };
-    this.host.rocksNear(ship.x, ship.y, look + reach + ROCK_SPACING + ASTEROID_MAX_RADIUS, (a) => {
-      if (!a.salvage) consider(a, asteroidRadius(a.radius, a.hp, a.maxHp) + reach + ROCK_SPACING, 3);
-    });
+    const rocks = this.host.rocks.near(ship.x, ship.y, look + reach + ROCK_SPACING);
     for (const other of this.brains.values()) {
       const mate = other === brain ? undefined : this.host.state.players.get(other.id);
       if (mate && mate.hp > 0) consider(mate, reach + this.host.hullOf(other.id).radius + PACK_SPACING, 1.2);
@@ -1374,6 +1390,7 @@ export class Pirates {
         const gap = Math.max(0, along - Math.sqrt(o.clear ** 2 - aside ** 2));
         score -= o.weight * Math.max(0, 1 - gap / look) * (0.4 + 0.6 * (1 - aside / o.clear));
       }
+      if (rocks.length > 0) score -= 3 * rockAhead(rocks, ship, cos, sin, reach + ROCK_SPACING, look);
       const x = ship.x + cos * EDGE_MARGIN;
       const y = ship.y + sin * EDGE_MARGIN;
       const edge = Math.min(x, y, WORLD_WIDTH - x, WORLD_HEIGHT - y);

@@ -6,16 +6,11 @@ import {
   TICK_RATE_HZ,
   type SuggestMessage,
   type TelemetryMessage,
-  ASTEROID_COUNT,
   EMOTE_COOLDOWN_MS,
   EmoteMessage,
   isKnownEmote,
   SPAWN_INVULN_MS,
   ASTEROID_MIN_SPACING,
-  ASTEROID_RESPAWN_DELAY_MS,
-  ASTEROID_SPAWN_MARGIN,
-  ASTEROID_TIERS,
-  AsteroidTier,
   ArenaState,
   Asteroid,
   BuildModuleMessage,
@@ -33,7 +28,6 @@ import {
   MAX_PLAYERS_PER_ROOM,
   MAX_UNITS_PER_PLAYER,
   MODULE_RADIUS,
-  asteroidRadius,
   cellProblem,
   hullUnder,
   moduleWorth,
@@ -57,6 +51,8 @@ import {
   PLAYER_COLORS,
   PLAYER_CONTACT_RADIUS,
   PLAYER_MAX_HP,
+  parseRockSpot,
+  rockFitter,
   Player,
   PlayerInput,
   STARTING_CREDITS,
@@ -68,8 +64,6 @@ import {
   UNIT_KIND_META,
   UNIT_SPAWN_COOLDOWN_MS,
   Unit,
-  WORLD_HEIGHT,
-  WORLD_WIDTH,
   isKnownKind,
   isKnownModuleKind,
   isCoreType,
@@ -104,6 +98,8 @@ import { Alliances } from "../alliances.js";
 import { Derelict } from "../derelict.js";
 import { Pirates } from "../pirates.js";
 import { armStrike } from "../strikes.js";
+import { RockField } from "../rock-field.js";
+import { RockViews } from "../rock-views.js";
 import { recomputeViews } from "../views.js";
 import { ContactProbe } from "../contact-probe.js";
 import { cleanSuggestion, keepSuggestion } from "../suggestions.js";
@@ -139,8 +135,6 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
   /** Per-player wall-clock time of last accepted emote. Drives the
    *  EMOTE_COOLDOWN_MS rate limit so a player can't spam the feed. */
   private lastEmoteAt = new Map<string, number>();
-  /** Simulation-clock times (serverTime) at which a fresh asteroid should spawn. */
-  private pendingAsteroidRespawnAt: number[] = [];
   /** Per-player Rapier collision-group bit (0..14). Lets drones
    *  pass through their own ship — see physics.ts. Bits are recycled from
    *  the free pool on leave so a re-join doesn't exhaust the cap. */
@@ -184,17 +178,18 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     laps: this.laps,
   });
 
+  private field = new RockField(this.simCtx.grids.rocks);
+  private rockViews = new RockViews(this.simCtx.grids.rocks);
+
   private derelict = new Derelict({
     state: this.state,
     takeLostParts: () => this.simCtx.lostParts.splice(0),
-    isClear: (x, y, radius) => this.isAsteroidPlacementClear(x, y, radius),
+    isClear: (x, y, radius) => this.field.isClear(x, y, radius) && this.isClearOfShips(x, y, radius),
     addDerelict: (id, x, y, rotation) => this.addDerelict(id, { x, y }, rotation),
     removeModules: (id) => this.removeModulesOf(id),
     removeShip: (id) => this.removeShip(id),
     addSalvage: (x, y, minerals) => {
-      const chunk = this.addAsteroid(x, y, SALVAGE_RADIUS, minerals / CREDITS_PER_ASTEROID_HP);
-      chunk.salvage = true;
-      return chunk;
+      return this.addSalvage(x, y, minerals);
     },
     dropCore: (ship) => void dropWreckage(this.state, this.simCtx, ship, ship.x, ship.y, 0, 0, true),
     announce: (event) => this.broadcast("event", event),
@@ -226,7 +221,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     provoke: (pirateId, pilotId) => provoke(this.state, this.simCtx, pirateId, pilotId),
     ram: (pirateId, preyId) => void (preyId ? this.simCtx.rams.set(pirateId, preyId) : this.simCtx.rams.delete(pirateId)),
     tell: (playerId, event) => this.clients.find((c) => c.sessionId === playerId)?.send("event", event),
-    rocksNear: (x, y, radius, each) => this.simCtx.grids.asteroids.forEachInRadius(x, y, radius, each),
+    rocks: this.simCtx.grids.rocks,
     strike: (strike) => armStrike(this.state, this.simCtx, strike),
     ended: (career) => this.telemetry.log("pirate", { ...career }),
   });
@@ -241,7 +236,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     await initPhysics();
     this.physics = createPhysicsWorld();
     addWorldWalls(this.physics);
-    for (let i = 0; i < ASTEROID_COUNT; i++) this.spawnAsteroid();
+    this.field.fill();
 
     // Fixed-dt loop: every step advances the sim by exactly TICK_DT and
     // serverTime by exactly TICK_MS, and a late wake-up runs catch-up steps
@@ -398,6 +393,12 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
         player.focusTargetId = payload.targetId;
         return;
       }
+      const spot = parseRockSpot(payload.targetId);
+      const rock = spot && this.simCtx.grids.rocks.byId.get(spot.rockId);
+      if (rock && spot.cell < rock.left.length && rock.left[spot.cell]! > 0) {
+        player.focusTargetId = payload.targetId;
+        return;
+      }
       // Unknown id — silently ignore (stale click during a fast respawn).
     });
 
@@ -487,7 +488,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     if (this.freeOwnerBits.length === 0) this.pirates.makeRoom();
     const name = sanitizeName(options?.name, this.colorCursor);
     const color = PLAYER_COLORS[this.colorCursor % PLAYER_COLORS.length] ?? "#ffffff";
-    const player = this.addShip(client.sessionId, name, color, openSpawnPoint(this.state));
+    const player = this.addShip(client.sessionId, name, color, openSpawnPoint(this.state, this.simCtx.grids.rocks));
     this.addStarterEngine(player);
     if (DEV_SANDBOX) {
       player.credits = DEV_SANDBOX_CREDITS;
@@ -560,6 +561,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.joinedAt.delete(client.sessionId);
     this.reports.forget(client.sessionId);
     this.suggestions.forget(client.sessionId);
+    this.rockViews.forget(client.sessionId);
     this.removeShip(client.sessionId);
     console.log(`[ArenaRoom] leave ${client.sessionId}`);
   }
@@ -617,6 +619,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.simCtx.pendingRespawnSet.delete(id);
     this.simCtx.deathsHandled.delete(id);
     this.simCtx.extraCores.delete(id);
+    this.simCtx.lodes.delete(id);
     this.simCtx.killsByPlayer.delete(id);
     this.simCtx.underFireUntil.delete(id);
     // Also drop any entries where the leaver was the attacker — stale references.
@@ -706,7 +709,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       units: this.state.units.size,
       parts: this.state.modules.size,
       shots: this.state.projectiles.size,
-      rocks: this.state.asteroids.size,
+      rocks: this.simCtx.grids.rocks.byId.size,
       rssMb: Math.round(process.memoryUsage.rss() / 1e6),
     });
     this.tickTimes = [];
@@ -774,9 +777,6 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const ship = this.state.players.get(id);
       if (ship) this.addStarterEngine(ship);
     }
-    for (let i = 0; i < result.culledAsteroidIds.length; i++) {
-      this.pendingAsteroidRespawnAt.push(now + ASTEROID_RESPAWN_DELAY_MS);
-    }
     // Flush whole-credit parts from the accrual map onto player.credits.
     // Fractional remainder stays in the accumulator until it crosses 1.
     for (const [sessionId, accrued] of this.simCtx.creditAccrual) {
@@ -786,23 +786,11 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const player = this.state.players.get(sessionId);
       if (player) player.credits += whole;
     }
-    if (this.pendingAsteroidRespawnAt.length > 0) {
-      // Drain any that are due. Order doesn't matter — each entry is just
-      // a "spawn one fresh asteroid now" cue.
-      let kept: number[] | null = null;
-      for (let i = 0; i < this.pendingAsteroidRespawnAt.length; i++) {
-        const due = this.pendingAsteroidRespawnAt[i]!;
-        if (due <= now) {
-          this.spawnAsteroid();
-        } else {
-          (kept ??= []).push(due);
-        }
-      }
-      this.pendingAsteroidRespawnAt = kept ?? [];
-    }
+    this.field.update(tick, now, [...this.state.players.values()], (x, y, reach) => this.isClearOfShips(x, y, reach));
     this.recomputeLeaderboard();
     this.laps?.lap("leaderboard");
-    recomputeViews(this.state, this.simCtx.grids, this.clients, this.visibleByClient, (id) => {
+    recomputeViews(this.state, this.simCtx.grids, this.clients, this.visibleByClient);
+    this.rockViews.update(tick, this.state, this.clients, (id) => {
       const last = this.simCtx.inputCursors.get(id)?.last;
       return last ? { x: last.targetX, y: last.targetY } : null;
     });
@@ -872,39 +860,18 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     }
   }
 
-  /**
-   * Pick a position not too close to any existing asteroid or player and
-   * drop a fresh asteroid there. Bails after a few attempts (the field
-   * just stays one short for a tick — next cull adds another respawn cue).
-   */
-  private spawnAsteroid() {
-    const tier = pickAsteroidTier();
-    const lo = ASTEROID_SPAWN_MARGIN + tier.radius;
-    const hiX = WORLD_WIDTH - ASTEROID_SPAWN_MARGIN - tier.radius;
-    const hiY = WORLD_HEIGHT - ASTEROID_SPAWN_MARGIN - tier.radius;
-    let x = 0;
-    let y = 0;
-    let placed = false;
-    for (let attempt = 0; attempt < 20; attempt++) {
-      x = lo + Math.random() * (hiX - lo);
-      y = lo + Math.random() * (hiY - lo);
-      if (this.isAsteroidPlacementClear(x, y, tier.radius)) {
-        placed = true;
-        break;
-      }
-    }
-    if (placed) this.addAsteroid(x, y, tier.radius, tier.hp);
-  }
-
-  private addAsteroid(x: number, y: number, radius: number, hp: number): Asteroid {
+  /** A piece of the derelict with minerals still in it. */
+  private addSalvage(x: number, y: number, minerals: number): Asteroid {
+    const hp = minerals / CREDITS_PER_ASTEROID_HP;
     const asteroid = new Asteroid();
     asteroid.id = `a${++this.asteroidCounter}`;
     asteroid.x = Math.round(x);
     asteroid.y = Math.round(y);
-    asteroid.radius = radius;
+    asteroid.radius = SALVAGE_RADIUS;
+    asteroid.salvage = true;
     asteroid.hp = hp;
     asteroid.maxHp = hp;
-    asteroid.resourceValue = Math.round(hp * CREDITS_PER_ASTEROID_HP);
+    asteroid.resourceValue = Math.round(minerals);
     asteroid.lastHitBy = "";
     this.state.asteroids.set(asteroid.id, asteroid);
     this.simCtx.grids.rocksIndexed = -1;
@@ -913,7 +880,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       entityId: asteroid.id,
       x,
       y,
-      radius,
+      radius: SALVAGE_RADIUS,
     });
     this.bodyRefs.set(asteroid.id, ref);
     return asteroid;
@@ -925,11 +892,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
 
   /** Whether a rock or someone else's ship is in the way of a new module. */
   private isCellBlocked(ownerId: string, x: number, y: number): boolean {
-    for (const a of this.state.asteroids.values()) {
-      if (a.salvage) continue; // ships fly over it
-      const r = asteroidRadius(a.radius, a.hp, a.maxHp) + MODULE_RADIUS;
-      if (lengthOf(a.x - x, a.y - y) < r) return true;
-    }
+    const rocks = this.simCtx.grids.rocks.near(x, y, MODULE_RADIUS).map((r) => r.grid);
+    if (!rockFitter([], 0, rocks)(x, y)) return true;
     for (const p of this.state.players.values()) {
       if (p.id === ownerId || p.hp <= 0) continue;
       if (hullReaches(p, hullOf(this.simCtx, p.id).modules, x, y, MODULE_RADIUS)) return true;
@@ -982,13 +946,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     return takeLowestFreeSlot(ownerSlotIndexes(this.state, ownerId));
   }
 
-  private isAsteroidPlacementClear(x: number, y: number, radius: number): boolean {
-    // ASTEROID_MIN_SPACING is the minimum *gap* between rock surfaces
-    // (and between any rock surface and a player). Adding the candidate's
-    // radius + the existing rock's radius keeps giants from overlapping.
-    for (const a of this.state.asteroids.values()) {
-      if (lengthOf(a.x - x, a.y - y) < radius + a.radius + ASTEROID_MIN_SPACING) return false;
-    }
+  private isClearOfShips(x: number, y: number, radius: number): boolean {
     for (const p of this.state.players.values()) {
       const reach = radius + hullOf(this.simCtx, p.id).radius + ASTEROID_MIN_SPACING;
       if (lengthOf(p.x - x, p.y - y) < reach) return false;
@@ -1026,15 +984,4 @@ function isValidInput(p: unknown): p is PlayerInput {
 function refundFor(m: Module): number {
   const cost = moduleWorth(m);
   return m.completesAt > 0 ? cost : moduleRecycleRefund(cost, m.maxHp > 0 ? m.hp / m.maxHp : 0);
-}
-
-/** Weighted random pick from `ASTEROID_TIERS` using each tier's `weight`. */
-function pickAsteroidTier(): AsteroidTier {
-  const total = ASTEROID_TIERS.reduce((s, t) => s + t.weight, 0);
-  let roll = Math.random() * total;
-  for (const tier of ASTEROID_TIERS) {
-    roll -= tier.weight;
-    if (roll <= 0) return tier;
-  }
-  return ASTEROID_TIERS[ASTEROID_TIERS.length - 1]!;
 }

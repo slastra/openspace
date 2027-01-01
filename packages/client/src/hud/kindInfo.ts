@@ -17,7 +17,7 @@ const BLURBS: Record<string, string> = {
   cannon: "Heavy shells in one direction, any side of the ship you like. Turn your ship to aim it, and keep the cells in front of it clear.",
   saw: "A blade out of one side of your ship, any side you like. It cuts the enemy part you press it against, bubble or not, and shreds drones that fly into it. Flying it into something doesn't hurt it, a jump does. Keep the cell in front of it empty.",
   rammer: "Cheap kamikaze. Launches at nearby enemies and explodes on contact.",
-  miner: "Mines nearby asteroids and flies back to a bay or your core to unload. Shot down, it drops what it carries. More bays turn miners around faster.",
+  miner: "Digs ore out of nearby rocks, one miner to a block, and flies back to a bay or your core to unload. Shot down, it drops what it carries. Click a big rock to have it tunneled.",
   gunner: "Launches at enemies and circles them, firing shots that can be dodged.",
   laser: "Escort. Holds position around your ship in a fight and fires a long-range beam.",
   repair: "Heals damaged modules and drones, and helps build new parts and upgrades. The more of them, the faster. Mending modules costs minerals.",

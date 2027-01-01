@@ -1,7 +1,8 @@
 import { Container, Graphics } from "pixi.js";
-import { MODULE_RADIUS, PLAYER_CONTACT_RADIUS, UNIT_KIND_META } from "@openspace/shared";
+import { ROCK_CELL, MODULE_RADIUS, PLAYER_CONTACT_RADIUS, UNIT_KIND_META } from "@openspace/shared";
 import type { LocalPlayer, RemotePlayer } from "../entities/players.js";
 import type { Unit } from "../entities/units.js";
+import type { Rocks } from "../entities/rocks.js";
 import type { Asteroid } from "../entities/asteroids.js";
 import type { Module } from "../entities/modules.js";
 import { resolveRenderedPosition } from "../entities/lookup.js";
@@ -51,6 +52,7 @@ export class DebugOverlay {
     local: LocalPlayer | null,
     remotes: Map<string, RemotePlayer>,
     units: Map<string, Unit>,
+    rocks: Rocks,
     asteroids: Map<string, Asteroid>,
     modules: Map<string, Module>,
     localSessionId: string,
@@ -93,6 +95,14 @@ export class DebugOverlay {
         .circle(a.view.container.x, a.view.container.y, a.radius)
         .stroke({ color: COLOR_ASTEROID, width: 0.75, alpha: 0.65 });
     }
+
+    // Rocks: every block there is, as far as it is there.
+    for (const { grid } of rocks.byId.values()) {
+      for (let i = 0; i < grid.fill.length; i++) {
+        if (grid.fill[i]! > 7) this.g.rect(grid.cellX(i) - ROCK_CELL / 2, grid.cellY(i) - ROCK_CELL / 2, ROCK_CELL, ROCK_CELL);
+      }
+    }
+    this.g.stroke({ color: COLOR_ASTEROID, width: 0.5, alpha: 0.35 });
 
     // Units: hitboxes + target lines.
     for (const u of units.values()) {

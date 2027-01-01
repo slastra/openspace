@@ -6,7 +6,7 @@ import type { World } from "./world.js";
 
 /** The arrows to things off the screen. */
 export function createPointers(w: World, derelictSign: DerelictSign) {
-  const { renderer, net, asteroids, wreckages } = w;
+  const { renderer, net, wreckages } = w;
 
   /** Which way the pilot's own richest wreck lies, while it is off screen. */
   function pointToWreck(from: { x: number; y: number }, serverNow: number): WreckPointer | null {
@@ -26,18 +26,9 @@ export function createPointers(w: World, derelictSign: DerelictSign) {
     return way && { ...way, status: derelictStatus(wreck) };
   }
 
-  /** The way to the nearest asteroid, unless one is on the screen. */
+  /** The way to the nearest minerals, unless they are on the screen. */
   function pointToRock(from: { x: number; y: number }) {
-    let nearest: { x: number; y: number } | null = null;
-    let best = Infinity;
-    for (const a of asteroids.values()) {
-      const { x, y } = a.view.container;
-      const d = Math.hypot(x - from.x, y - from.y) - a.radius;
-      if (d < best) {
-        best = d;
-        nearest = { x, y };
-      }
-    }
+    const nearest = w.rocks.nearestMinerals(from);
     return nearest && wayTo(from, nearest);
   }
 

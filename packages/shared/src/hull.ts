@@ -468,8 +468,6 @@ export function resolveHull(
   return { x, y };
 }
 
-/** Farthest a hull lets its own turning shove it off a rock in one tick. */
-const MAX_TURN_SHOVE = 10;
 
 /**
  * How far a hull lying against other ships gets with a turn from one rotation
@@ -570,34 +568,4 @@ const TURN_SWEEP = 3;
  *  aside, the more slowly the nearer they are in size. */
 export function turnGive(own: number, other: number): number {
   return (TURN_SWEEP * Math.max(0, own - other)) / (own + other + 2);
-}
-
-/**
- * Clear a hull at (`at.x`, `at.y`) of rocks as it turns from one rotation to
- * another, and return where it ends up. A wide ship swings its wings faster
- * than it flies, so against a rock it turns only as far as doesn't fling it
- * away. Shared, so the server and the predictor agree.
- */
-export function turnClear(
-  at: { x: number; y: number },
-  from: number,
-  to: number,
-  modules: readonly HullCell[],
-  obstacles: Iterable<CircleObstacle>,
-): HullPose {
-  const turn = shortestAngleDelta(from, to);
-  const rocks = [...obstacles];
-  let best: HullPose = { x: at.x, y: at.y, rotation: to };
-  let least = Infinity;
-  for (const part of [1, 0.5, 0.25, 0.125, 0]) {
-    const rotation = part === 1 ? to : from + turn * part;
-    const clear = resolveHull({ x: at.x, y: at.y, rotation }, modules, rocks);
-    const shove = lengthOf(clear.x - at.x, clear.y - at.y);
-    if (shove < least - 1) {
-      least = shove;
-      best = { ...clear, rotation };
-    }
-    if (shove <= MAX_TURN_SHOVE || turn === 0) break;
-  }
-  return best;
 }

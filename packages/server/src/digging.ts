@@ -1,0 +1,245 @@
+import {
+  type Player,
+  ROCK_CELL,
+  ROCK_OPEN,
+  TICK_DT,
+  UNIT_KIND_META,
+  type Unit,
+  lengthOf,
+  parseRockSpot,
+  rockSpotId,
+} from "@openspace/shared";
+import { CONTROL_RANGE, load } from "./carrier.js";
+import type { Hull, SimContext } from "./context.js";
+import { rockRoute } from "./rock-routes.js";
+import { STONE_COST, leadsNowhere, nextBlock, standingAt } from "./rock-paths.js";
+import type { Rock } from "./rocks.js";
+
+/**
+ * What a ship's miners do at a rock. They share a lode: the ore that lies open
+ * around the place their pilot ordered, or around the nearest there is. Each
+ * works a block of its own, so how much comes in depends on how much of the
+ * ore has been laid open. Ordered at solid stone they tunnel to it.
+ */
+export interface Lode {
+  rock: Rock;
+  /** The block ordered, or the first one found. */
+  aim: number;
+  ordered: boolean;
+  /** The ore to work, or the stone to get to. */
+  goals: number[];
+  /** Ore in sight that still has stone on every side. */
+  closed: number[];
+  /** How many miners have room there. */
+  room: number;
+}
+
+/** The block a miner is working on. */
+export interface Dig {
+  rock: Rock;
+  cell: number;
+}
+
+/** A lode is the ore this near to its aim, and no more blocks than this. */
+const LODE_REACH = 9 * ROCK_CELL;
+const LODE_BLOCKS = 40;
+/** Miners sent at stone: they make a tunnel as wide as there are of them. */
+const TUNNELERS = 6;
+/** A miner works a block from this far, and keeps at it up to here. */
+const DIG_REACH = 50;
+const ORE_REACH = 76;
+/** Where it holds, from the middle of the block. */
+const DIG_STANDOFF = 29;
+/** Miners past the number of open blocks that are sent along, to take turns. */
+const SPARE_MINERS = 1;
+/** And this many more to dig the stone off ore that can be seen. */
+const UNCOVERERS = 6;
+
+const isOpen = (rock: Rock, i: number) => rock.grid.fill[i]! <= ROCK_OPEN;
+const isOre = (rock: Rock, i: number) => rock.ore[i]! > 0 && rock.isOpenTo(i);
+
+/** The ore around a block: what can be worked, and what is still shut in. */
+function oreAround(rock: Rock, aim: number): { goals: number[]; closed: number[]; room: number } {
+  const { grid } = rock;
+  const x = grid.cellX(aim);
+  const y = grid.cellY(aim);
+  const far = (i: number) => lengthOf(grid.cellX(i) - x, grid.cellY(i) - y);
+  const near = rock.faces().filter((i) => far(i) < LODE_REACH);
+  const goals = near.length > LODE_BLOCKS ? near.sort((a, b) => far(a) - far(b)).slice(0, LODE_BLOCKS) : near;
+  const closed: number[] = [];
+  const span = LODE_REACH / ROCK_CELL;
+  for (let dy = -span; dy <= span; dy++) {
+    for (let dx = -span; dx <= span; dx++) {
+      const i = grid.cellAt(x + dx * ROCK_CELL, y + dy * ROCK_CELL);
+      if (i >= 0 && rock.shown[i] && !rock.isOpenTo(i)) closed.push(i);
+    }
+  }
+  return { goals, closed, room: goals.length + SPARE_MINERS + Math.min(closed.length, UNCOVERERS) };
+}
+
+/** The lode this ship's miners should be at, given the one they had. An order
+ *  that has been seen through is cleared. */
+export function findLode(ctx: SimContext, ship: Player, hull: Hull, last: Lode | null): Lode | null {
+  const { rocks } = ctx.grids;
+  const inRange = (rock: Rock, i: number, range: number) =>
+    rocks.byId.get(rock.id) === rock && lengthOf(rock.grid.cellX(i) - ship.x, rock.grid.cellY(i) - ship.y) <= range;
+  const spot = parseRockSpot(ship.focusTargetId);
+  if (spot) {
+    const rock = rocks.byId.get(spot.rockId);
+    if (!rock || spot.cell >= rock.ore.length) ship.focusTargetId = "";
+    // Out of range it stands, and they see to what is near meanwhile.
+    else if (inRange(rock, spot.cell, CONTROL_RANGE)) {
+      const aim = spot.cell;
+      if (!isOpen(rock, aim) && !isOre(rock, aim)) return { rock, aim, ordered: true, goals: [aim], closed: [], room: TUNNELERS };
+      const ore = oreAround(rock, aim);
+      if (ore.goals.length > 0) return { rock, aim, ordered: true, ...ore };
+      ship.focusTargetId = "";
+    }
+  }
+  const range = (UNIT_KIND_META.miner?.miningRange ?? 0) + hull.radius;
+  if (last && !last.ordered && inRange(last.rock, last.aim, range)) {
+    const ore = oreAround(last.rock, last.aim);
+    if (ore.goals.length > 0) return { ...last, ...ore };
+  }
+  const found = rocks.nearestOre(ship.x, ship.y, range);
+  if (!found) return null;
+  return { rock: found.rock, aim: found.cell, ordered: false, ...oreAround(found.rock, found.cell) };
+}
+
+/** What a miner sent to this lode is after until it gets there. */
+export function lodeTarget(lode: Lode): string {
+  return rockSpotId(lode.rock.id, lode.aim);
+}
+
+export function stopDigging(ctx: SimContext, unitId: string) {
+  const dig = ctx.digs.get(unitId);
+  if (!dig) return;
+  if (dig.rock.claims.get(dig.cell) === unitId) dig.rock.claims.delete(dig.cell);
+  ctx.digs.delete(unitId);
+}
+
+function startDigging(ctx: SimContext, unitId: string, rock: Rock, cell: number) {
+  const dig = ctx.digs.get(unitId);
+  if (dig?.rock === rock && dig.cell === cell) return;
+  stopDigging(ctx, unitId);
+  rock.claims.set(cell, unitId);
+  ctx.digs.set(unitId, { rock, cell });
+}
+
+/** The ore nearest to a miner that is within its reach and nobody else's. */
+function freeOre(rock: Rock, unit: Unit, from: number): number {
+  const { grid, claims } = rock;
+  let best = -1;
+  let least = ORE_REACH;
+  for (let dy = -2; dy <= 2; dy++) {
+    for (let dx = -2; dx <= 2; dx++) {
+      const i = from + dy * grid.w + dx;
+      if (i < grid.w || i >= grid.fill.length - grid.w || !isOre(rock, i)) continue;
+      const taken = claims.get(i);
+      if (taken !== undefined && taken !== unit.id) continue;
+      const d = lengthOf(grid.cellX(i) - unit.x, grid.cellY(i) - unit.y);
+      if (d >= least) continue;
+      least = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
+/** The stone a miner at `from` should dig at: what lies ahead, or beside that
+ *  if somebody is at it already, which makes for a wider tunnel. */
+function freeStone(rock: Rock, unit: Unit, far: Float32Array, from: number): number {
+  const { grid, claims } = rock;
+  let best = -1;
+  let least = far[from]! + 1.5;
+  for (const i of [from - 1, from + 1, from - grid.w, from + grid.w]) {
+    if (i < 0 || i >= grid.fill.length || isOpen(rock, i) || far[i]! >= least) continue;
+    const taken = claims.get(i);
+    if (taken !== undefined && taken !== unit.id) continue;
+    least = far[i]!;
+    best = i;
+  }
+  return best;
+}
+
+const CRUISE = UNIT_KIND_META.miner!.attackSpeed;
+/** How quickly (1/s) a miner settles where it is going. */
+const SETTLE = 9;
+
+function toward(unit: Unit, x: number, y: number, speed: number): { vx: number; vy: number } {
+  const dx = x - unit.x;
+  const dy = y - unit.y;
+  const d = lengthOf(dx, dy);
+  if (d < 1e-3) return { vx: 0, vy: 0 };
+  const v = Math.min(speed, d * SETTLE);
+  return { vx: (dx / d) * v, vy: (dy / d) * v };
+}
+
+/** Hold off `cell`, facing it from where the miner is now. */
+function holdAt(rock: Rock, unit: Unit, cell: number): { vx: number; vy: number } {
+  const x = rock.grid.cellX(cell);
+  const y = rock.grid.cellY(cell);
+  const d = lengthOf(unit.x - x, unit.y - y) || 1;
+  return toward(unit, x + ((unit.x - x) / d) * DIG_STANDOFF, y + ((unit.y - y) / d) * DIG_STANDOFF, CRUISE);
+}
+
+/** One tick of a miner at its ship's lode: what it works on and how it flies. */
+export function steerMiner(ctx: SimContext, unit: Unit, lode: Lode): { vx: number; vy: number } {
+  const { rock } = lode;
+  const { grid } = rock;
+  const dig = ctx.digs.get(unit.id);
+  if (dig) {
+    const ore = isOre(dig.rock, dig.cell);
+    const reach = ore ? ORE_REACH : DIG_REACH;
+    const near = lengthOf(grid.cellX(dig.cell) - unit.x, grid.cellY(dig.cell) - unit.y) <= reach;
+    // Stone is left for ore as soon as some comes within reach.
+    if (dig.rock === rock && !isOpen(rock, dig.cell) && near && (ore || lode.goals.length > 0)) {
+      if (ore) return holdAt(rock, unit, dig.cell);
+    } else stopDigging(ctx, unit.id);
+  }
+  unit.targetId = lodeTarget(lode);
+  const here = standingAt(rock, unit.x, unit.y);
+  if (here >= 0) {
+    const ore = freeOre(rock, unit, here);
+    if (ore >= 0) {
+      startDigging(ctx, unit.id, rock, ore);
+      return holdAt(rock, unit, ore);
+    }
+  }
+  // With every open block taken, the rest dig out more.
+  const taken = lode.closed.length > 0 && lode.goals.every((i) => rock.claims.has(i));
+  const far = ctx.paths.to(rock, `${taken ? "closed" : "lode"} ${unit.ownerId}`, taken ? lode.closed : lode.goals, STONE_COST);
+  if (far && here >= 0 && !leadsNowhere(far[here]!)) {
+    const next = nextBlock(rock, far, here);
+    const stone = freeStone(rock, unit, far, here);
+    if (stone >= 0 && (next < 0 || far[stone]! <= far[next]!)) {
+      startDigging(ctx, unit.id, rock, stone);
+      return holdAt(rock, unit, stone);
+    }
+    stopDigging(ctx, unit.id);
+    if (next >= 0) return toward(unit, grid.cellX(next), grid.cellY(next), CRUISE);
+    // Everything here is taken: wait for a turn, out of the others' way.
+    return { vx: 0, vy: 0 };
+  }
+  stopDigging(ctx, unit.id);
+  const aim = { x: grid.cellX(lode.aim), y: grid.cellY(lode.aim), vx: 0, vy: 0 };
+  return rockRoute(ctx, unit, aim, null, CRUISE) ?? toward(unit, aim.x, aim.y, CRUISE);
+}
+
+/** Every miner takes its tick's worth out of the block it is at. */
+export function runDigs(ctx: SimContext, units: { get(id: string): Unit | undefined }) {
+  for (const [id, { rock, cell }] of ctx.digs) {
+    const unit = units.get(id);
+    if (!unit || unit.hp <= 0 || unit.docked || unit.returning || unit.wreckageId) {
+      stopDigging(ctx, id);
+      continue;
+    }
+    const spot = rockSpotId(rock.id, cell);
+    if (unit.targetId !== spot) unit.targetId = spot;
+    const reach = rock.ore[cell]! > 0 ? ORE_REACH : DIG_REACH;
+    if (lengthOf(rock.grid.cellX(cell) - unit.x, rock.grid.cellY(cell) - unit.y) > reach) continue;
+    const room = (UNIT_KIND_META[unit.kind]?.cargo ?? 0) - unit.hold;
+    const got = rock.dig(cell, TICK_DT, 1, room);
+    if (got > 0) load(unit, unit.hold + got);
+  }
+}

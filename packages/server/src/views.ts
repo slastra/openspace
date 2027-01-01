@@ -1,4 +1,4 @@
-import { AOI_HYSTERESIS_U, AOI_RADIUS_U, ArenaState, type Player, type Projectile, jumpRange } from "@openspace/shared";
+import { AOI_HYSTERESIS_U, AOI_RADIUS_U, ArenaState, type Projectile } from "@openspace/shared";
 import type { StateView } from "@colyseus/schema";
 import type { TickGrids } from "./spatial.js";
 
@@ -18,8 +18,7 @@ export interface Viewer {
  * A module is visible exactly when its ship is, since clients place it by
  * the ship's pose.
  *
- * A jump can land well outside that circle, so while a ship charges one its
- * client is also sent the rocks around where it would come down.
+ * Rocks go their own way (rock-views.ts).
  *
  * Always-visible: the client's own ship, owned units, and owned modules
  * (so the camera entourage doesn't pop in/out as the ship moves).
@@ -29,8 +28,6 @@ export function recomputeViews(
   grids: TickGrids,
   clients: Iterable<Viewer>,
   visibleByClient: Map<string, Set<string>>,
-  /** Where a player is steering. */
-  aimOf: (sessionId: string) => { x: number; y: number } | null = () => null,
 ) {
   const radius = AOI_RADIUS_U;
   const radiusSq = radius * radius;
@@ -121,7 +118,7 @@ export function recomputeViews(
       }
     }
 
-    // Asteroids: same AOI gate, simpler (no team filter).
+    // Salvage: same AOI gate, simpler (no team filter).
     grids.asteroids.forEachInRadius(px, py, radius + AOI_HYSTERESIS_U, (a, d2) => {
       const id = a.id;
       if (!prev.has(id)) {
@@ -130,19 +127,6 @@ export function recomputeViews(
       }
       next.add(id);
     });
-
-    for (const at of landingLookout(player, aimOf(sessionId))) {
-      const reach = LANDING_VIEW + AOI_HYSTERESIS_U;
-      grids.asteroids.forEachInRadius(at.x, at.y, reach, (a, d2) => {
-        const id = a.id;
-        if (next.has(id)) return;
-        if (!prev.has(id)) {
-          if (d2 > LANDING_VIEW * LANDING_VIEW) return;
-          view.add(a);
-        }
-        next.add(id);
-      });
-    }
 
     // Projectiles + wreckages aren't in the spatial grid (transient /
     // sparse). Linear walk over the positions read above: the cap is small
@@ -186,24 +170,6 @@ export function recomputeViews(
     }
     visibleByClient.set(sessionId, next);
   }
-}
-
-/** How far around a coming landing rocks are sent. */
-const LANDING_VIEW = 1000;
-/** Ticks of charge looked ahead, so they arrive before they matter. */
-const LANDING_LEAD_TICKS = 15;
-
-/** Points along a charging ship's jump whose surroundings its pilot needs:
- *  the landing spot, and the way back to what they can see already. */
-function landingLookout(ship: Player, aim: { x: number; y: number } | null): { x: number; y: number }[] {
-  if (ship.chargeSeq === 0 || ship.hp <= 0 || !aim) return [];
-  const angle = Math.atan2(aim.y - ship.y, aim.x - ship.x);
-  const range = jumpRange(ship.lastProcessedInputSeq - ship.chargeSeq + LANDING_LEAD_TICKS);
-  const out: { x: number; y: number }[] = [];
-  for (let d = range; d > AOI_RADIUS_U - LANDING_VIEW; d -= LANDING_VIEW) {
-    out.push({ x: ship.x + Math.cos(angle) * d, y: ship.y + Math.sin(angle) * d });
-  }
-  return out;
 }
 
 function groupByOwner<T extends { ownerId: string }>(items: Iterable<T>): Map<string, T[]> {

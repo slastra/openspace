@@ -2,6 +2,7 @@ import type { EffectManager } from "./effects/manager.js";
 import type { Asteroid } from "./entities/asteroids.js";
 import type { Hulls, Module } from "./entities/modules.js";
 import type { LocalPlayer, RemotePlayer } from "./entities/players.js";
+import type { Rocks } from "./entities/rocks.js";
 import type { Unit } from "./entities/units.js";
 import type { Wreckage } from "./entities/wreckages.js";
 import type { InputState } from "./input.js";
@@ -21,6 +22,8 @@ export interface World {
   readonly local: LocalPlayer | null;
   readonly remotes: ReadonlyMap<string, RemotePlayer>;
   readonly units: ReadonlyMap<string, Unit>;
+  readonly rocks: Rocks;
+  /** Chunks of the derelict. */
   readonly asteroids: ReadonlyMap<string, Asteroid>;
   readonly modules: ReadonlyMap<string, Module>;
   /** The same modules, grouped into ships. */

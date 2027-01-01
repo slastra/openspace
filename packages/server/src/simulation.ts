@@ -6,10 +6,11 @@ import { hullOf, type SimContext, type TickResult } from "./context.js";
 import { runCoreBlasts } from "./core-blast.js";
 import { resolveCollisions } from "./damage.js";
 import { cullAndRespawn } from "./deaths.js";
+import { runDigs } from "./digging.js";
 import { readBackUnits, runExplosions, runUnitAbilities, runUnitAI } from "./drones.js";
 import { coolGrudges } from "./grudges.js";
 import { runModuleAbilities } from "./guns.js";
-import { mineAsteroids } from "./mining.js";
+import { mine } from "./mining.js";
 import { BodyRef, PhysicsWorld, stepWorld } from "./physics.js";
 import { stepProjectiles } from "./projectiles.js";
 import { reserveForEngine } from "./repairs.js";
@@ -41,6 +42,7 @@ export function simulateTick(
   applyPlayerInputs(state, inputQueues, bodyRefs, ctx);
   advanceConstruction(state);
   rebuildTickGrids(ctx.grids, state);
+  ctx.paths.start(ctx.tickIndex);
   ctx.laps?.lap("ships");
   runCarriers(state, bodyRefs, (id) => hullOf(ctx, id), ctx);
   ctx.laps?.lap("carriers");
@@ -52,13 +54,15 @@ export function simulateTick(
   moveShips(state, bodyRefs, ctx);
   resolveCollisions(state, phys, bodyRefs, ctx);
   ctx.laps?.lap("collisions");
-  readBackUnits(state, bodyRefs);
+  readBackUnits(state, bodyRefs, ctx);
   // Re-index at the post-step positions so every pass below (abilities,
   // auras, projectiles, explosions, and the room's AOI views) queries
   // where things are now, not where they were before the physics step.
   reindexMovers(ctx.grids, state);
   ctx.laps?.lap("reindex");
-  mineAsteroids(state, ctx, phys, bodyRefs);
+  runDigs(ctx, state.units);
+  mine(state, ctx, phys, bodyRefs);
+  ctx.grids.rocks.tidy(ctx.tickIndex);
   runUnitAbilities(state, ctx);
   runModuleAbilities(state, ctx);
   runRepairs(state, ctx);

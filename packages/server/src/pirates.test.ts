@@ -45,7 +45,7 @@ function hire(w: TestWorld, derelict: Player | null = null, wanted: () => Player
     wanted,
     provoke: (pirateId, pilotId) => provoke(w.state, w.ctx, pirateId, pilotId),
     ram: (pirateId, preyId) => void (preyId ? w.ctx.rams.set(pirateId, preyId) : w.ctx.rams.delete(pirateId)),
-    rocksNear: (x, y, radius, each) => w.ctx.grids.asteroids.forEachInRadius(x, y, radius, each),
+    rocks: w.ctx.grids.rocks,
     strike: (strike) => armStrike(w.state, w.ctx, strike),
     ended: () => {},
   });
@@ -313,7 +313,7 @@ describe("how pirates fly", () => {
     const { pirates } = hire(w);
     const me = w.addPlayer("a", 6000, 6000);
     for (let i = 0; i < 16; i++) w.addModule("a", "armor", -1 - (i % 4), Math.floor(i / 4));
-    for (const [x, y, radius] of rocks) w.addAsteroid(x, y, radius, 1e6);
+    for (const [x, y, radius] of rocks) w.addRock(x, y, radius);
     const foe = w.state.players.get(pirates.spawn(budget, PIRATE_STYLES[style]!, { x: 7600, y: 6300 })!)!;
     const step = () => {
       for (const c of [me, foe, ...w.state.modules.values()]) c.hp = c.maxHp;
@@ -503,7 +503,7 @@ describe("a pirate's course", () => {
   async function dithers(style: number, pack: number) {
     const w = await createTestWorld();
     const pilot = w.addPlayer("a", 6000, 6000);
-    for (const [x, y, r] of [[6330, 6100, 50], [5700, 5800, 32], [6050, 6420, 50], [6300, 5600, 32]] as const) w.addAsteroid(x, y, r, 1e6);
+    for (const [x, y, r] of [[6330, 6100, 50], [5700, 5800, 32], [6050, 6420, 50], [6300, 5600, 32]] as const) w.addRock(x, y, r);
     const { pirates } = hire(w);
     const ids = Array.from({ length: pack }, (_, i) => {
       const at = { x: 6000 + 900 * Math.cos(i * 2.1 + 0.3), y: 6000 + 900 * Math.sin(i * 2.1 + 0.3) };

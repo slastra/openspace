@@ -6,5 +6,5 @@
 </script>
 
 {#if p}
-  <Pointer angle={p.angle} color="var(--text)">Asteroid · {p.distance.toLocaleString("en-US")}u</Pointer>
+  <Pointer angle={p.angle} color="var(--text)">Minerals · {p.distance.toLocaleString("en-US")}u</Pointer>
 {/if}

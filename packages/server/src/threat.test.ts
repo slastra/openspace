@@ -43,7 +43,7 @@ function hire(w: TestWorld, random = Math.random) {
       wanted: () => null,
       provoke: (pirateId, pilotId) => provoke(w.state, w.ctx, pirateId, pilotId),
       ram: () => {},
-      rocksNear: (x, y, radius, each) => w.ctx.grids.asteroids.forEachInRadius(x, y, radius, each),
+      rocks: w.ctx.grids.rocks,
       strike: (strike) => armStrike(w.state, w.ctx, strike),
       ended: (career) => void careers.push(career),
     },

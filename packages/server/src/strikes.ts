@@ -1,6 +1,7 @@
 import { type ArenaState, type Combatant, isInert, isPlayer, teamOf } from "@openspace/shared";
 import { mayAttack } from "./grudges.js";
 import type { SimContext } from "./context.js";
+import { ROCK_BLAST_SHARE } from "./rocks.js";
 import { damage } from "./damage.js";
 
 /**
@@ -67,6 +68,8 @@ export function runStrikes(state: ArenaState, ctx: SimContext) {
         ctx.grids.combatants.forEachOtherTeamInRadius(s.ownerId, from.x + cos * d, from.y + sin * d, step / 2 + s.radius, consider);
       }
     }
+    if (s.shape === "blast") ctx.grids.rocks.blast(s.x, s.y, s.radius * ROCK_BLAST_SHARE);
+    else for (let d = s.radius; d <= s.length; d += s.radius) ctx.grids.rocks.blast(from.x + cos * d, from.y + sin * d, s.radius);
     for (const c of caught) damage(c, isPlayer(c) ? Math.min(s.damage, c.maxHp * STRIKE_CORE_MOST) : s.damage, s.ownerId, ctx, state);
   }
 }

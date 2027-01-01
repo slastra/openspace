@@ -8,6 +8,7 @@ import {
 } from "@openspace/shared";
 import type { Unit } from "@openspace/shared";
 import { mayAttack } from "./grudges.js";
+import { Rocks } from "./rocks.js";
 
 /** Cell edge length in world units. Sized just above the largest aggro
  *  radius (~460u) so most queries (target acquire, separation) only touch
@@ -126,7 +127,9 @@ export interface TickGrids {
   combatants: SpatialGrid<Combatant>;
   /** Live non-orphan units only. Used for unit-vs-unit separation. */
   units: SpatialGrid<Unit>;
-  /** Live asteroids. Used for miner targeting + ship mining reach. */
+  /** Everything made of blocks. These index themselves. */
+  rocks: Rocks;
+  /** Chunks of salvage. */
   asteroids: SpatialGrid<Asteroid>;
   /** How many rocks there were when they were last indexed, or -1 to have it
    *  done again: whoever adds or removes one says so. */
@@ -139,6 +142,7 @@ export function createTickGrids(): TickGrids {
   return {
     combatants: new SpatialGrid<Combatant>(),
     units: new SpatialGrid<Unit>(),
+    rocks: new Rocks(),
     asteroids: new SpatialGrid<Asteroid>(),
     rocksIndexed: -1,
     modules: new SpatialGrid<Module>(),

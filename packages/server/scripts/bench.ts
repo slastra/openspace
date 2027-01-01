@@ -13,6 +13,7 @@ import { MODULE_KIND_META, TICK_RATE_HZ } from "@openspace/shared";
 import { Laps } from "../src/laps.js";
 import { BOSS_TIERS, drawnDesign } from "../src/pirate-designs.js";
 import { setModuleLevel } from "../src/building.js";
+import { makeRock, RockField } from "../src/rock-field.js";
 import { createTestWorld } from "../src/testWorld.js";
 import { recomputeViews } from "../src/views.js";
 
@@ -36,11 +37,15 @@ const w = await createTestWorld();
 const laps = new Laps();
 w.ctx.laps = laps;
 
-for (let i = 0; i < 3000; i++) w.addAsteroid(Math.random() * 70_000 + 1000, Math.random() * 70_000 + 1000, 30 + Math.random() * 40, 400);
-for (let i = 0; i < 60; i++) {
-  const angle = Math.random() * Math.PI * 2;
+// A whole arena of rocks, and a few more right where the battle is.
+const field = new RockField(w.ctx.grids.rocks);
+field.fill();
+for (let i = 0; i < 12; i++) {
+  const angle = (i / 12) * Math.PI * 2;
   const far = 900 + Math.random() * 1400;
-  w.addAsteroid(CENTER + Math.cos(angle) * far, CENTER + Math.sin(angle) * far, 30 + Math.random() * 40, 400);
+  const x = CENTER + Math.cos(angle) * far;
+  const y = CENTER + Math.sin(angle) * far;
+  w.ctx.grids.rocks.add(makeRock(`b${i}`, i % 4 === 0 ? "mid" : "patch", x, y, Math.random));
 }
 
 const ids = Array.from({ length: SHIPS }, (_, i) => `ship${i}`);

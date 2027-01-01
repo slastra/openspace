@@ -12,6 +12,8 @@ const SLOW_PERCENT = 70;
 const WORTH_AN_ENGINE = 4;
 /** A part this hurt is worth a word about repairs. */
 const HURT_BELOW = 0.6;
+/** Miners worth telling that they can tunnel. */
+const DIGGERS = 3;
 /** This many times an upgrade's price is minerals to spare. */
 const RICH_TIMES = 3;
 
@@ -20,6 +22,7 @@ export function pilotState(
   hull: readonly Module[],
   owned: Record<string, number>,
   launched: Record<string, number>,
+  nearBigRock: boolean,
 ): PilotState {
   let parts = 0;
   let arms = 0;
@@ -47,6 +50,7 @@ export function pilotState(
     jumped: hud.jumpCooldown > 0,
     slow: hud.speed.percent < SLOW_PERCENT && speedPercent([...hull, { kind: "engine" }]) >= hud.speed.percent + WORTH_AN_ENGINE,
     hurt: hurt && !mends,
+    dig: nearBigRock && (owned.miner ?? 0) >= DIGGERS,
     rich: !upgraded && local.credits >= cheapest * RICH_TIMES,
   };
 }

@@ -1,6 +1,5 @@
 import {
   isDerelict,
-  ASTEROID_MAX_RADIUS,
   asteroidRadius,
   ArenaState,
   MODULE_RADIUS,
@@ -294,9 +293,11 @@ export function holdFormation(
 
 /** Gap kept between a detouring unit and an obstacle's surface. */
 const OBSTACLE_CLEARANCE = 8;
+/** And from the circle around a whole rock. */
+export const DETOUR_CLEARANCE = 12;
 
 /** Largest obstacle radius, so one grid query finds every candidate. */
-const MAX_OBSTACLE_RADIUS = Math.max(MODULE_RADIUS, ASTEROID_MAX_RADIUS);
+const MAX_OBSTACLE_RADIUS = MODULE_RADIUS;
 
 /** A whole ship as something to go around. */
 export interface SolidShip {
@@ -378,7 +379,16 @@ export function detourVelocity(
   }
   if (!block) return null;
 
-  const { cx, cy, vx, vy, r } = block;
+  return aroundCircle(unit, target, block, maxSpeed);
+}
+
+/** Fly around a circle toward `target`, holding to its rim. */
+export function aroundCircle(
+  { x: sx, y: sy }: { x: number; y: number },
+  target: { x: number; y: number; vx: number; vy: number },
+  { cx, cy, vx, vy, r }: { cx: number; cy: number; vx: number; vy: number; r: number },
+  maxSpeed: number,
+): { vx: number; vy: number } {
   const ru = lengthOf(sx - cx, sy - cy);
   // Outward normal at the unit, and the tangent turning toward the slot.
   const nx = ru > 1e-6 ? (sx - cx) / ru : 1;

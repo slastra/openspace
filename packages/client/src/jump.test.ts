@@ -23,11 +23,8 @@ describe("predicted space jump", () => {
     ship.invulnerableUntil = 1e12;
     for (const [kind, gx, gy] of HULL) w.addModule("a", kind, gx, gy);
     const hull = [...w.state.modules.values()];
-    const obstacles = rocks.map(([x, y, radius]) => {
-      w.addAsteroid(x, y, radius, 60_000);
-      return { x, y, radius };
-    });
-    const client = new LocalPrediction(3000, 3000, { hull: () => hull, obstacles: () => obstacles });
+    const grids = rocks.map(([x, y, radius]) => w.addRock(x, y, radius).grid);
+    const client = new LocalPrediction(3000, 3000, { hull: () => hull, rocks: () => grids });
     const weight = hullWeight([...w.state.modules.values()]);
     // The server hears each input 5 ticks after the client made it.
     const wire: Parameters<typeof w.inputQueues.set>[1] = [];

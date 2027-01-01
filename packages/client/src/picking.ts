@@ -2,6 +2,7 @@ import { MODULE_RADIUS, PLAYER_CONTACT_RADIUS, UNIT_KIND_META } from "@openspace
 import type { Asteroid } from "./entities/asteroids.js";
 import type { Module } from "./entities/modules.js";
 import type { RemotePlayer } from "./entities/players.js";
+import type { Rocks } from "./entities/rocks.js";
 import type { Unit } from "./entities/units.js";
 
 /** Where something is drawn. That is where the pilot clicked. */
@@ -15,7 +16,7 @@ const PICK_PADDING = 1.4;
 
 /**
  * Pick a click target for designation. Iterates enemy units → enemy
- * modules → remote players → asteroids and returns the first hit.
+ * modules → remote players → salvage → blocks of rock and returns the first hit.
  * Friendly entities (own units / modules / self) are skipped — server
  * would reject them anyway, so we don't bother sending. Returns null
  * when the click hit nothing pickable.
@@ -27,6 +28,7 @@ export function pickTarget(
   modules: ReadonlyMap<string, Pick<Module, "id" | "ownerId" | "worldX" | "worldY">>,
   remotes: ReadonlyMap<string, Pick<RemotePlayer, "id" | "hp" | "renderedX" | "renderedY">>,
   asteroids: ReadonlyMap<string, Pick<Asteroid, "id" | "radius"> & Drawn>,
+  rocks: Pick<Rocks, "spotAt"> | null,
   ownerId: string,
 ): { id: string } | null {
   // Enemy units first — small + numerous, want them most pickable.
@@ -54,13 +56,14 @@ export function pickTarget(
     const dy = r.renderedY - y;
     if (r.hp > 0 && dx * dx + dy * dy <= rad * rad) return { id: r.id };
   }
-  // Asteroids last — large rocks otherwise eat clicks meant for the
-  // turret sitting on them.
+  // Salvage and rocks last: large ones otherwise eat clicks meant for the
+  // turret in front of them.
   for (const a of asteroids.values()) {
     const r = a.radius * PICK_PADDING;
     const dx = a.view.container.x - x;
     const dy = a.view.container.y - y;
     if (dx * dx + dy * dy <= r * r) return { id: a.id };
   }
-  return null;
+  const spot = rocks?.spotAt(x, y);
+  return spot ? { id: spot } : null;
 }

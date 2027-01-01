@@ -3,7 +3,9 @@ import { CarrierState } from "./carrier.js";
 import type { ContactProbe } from "./contact-probe.js";
 import type { CoreBlast } from "./core-blast.js";
 import { FormationState } from "./formation.js";
+import type { Dig, Lode } from "./digging.js";
 import type { Laps } from "./laps.js";
+import { RockPaths } from "./rock-paths.js";
 import { TickGrids, createTickGrids } from "./spatial.js";
 import type { Strike } from "./strikes.js";
 
@@ -40,7 +42,6 @@ export function hullOf(ctx: SimContext, ownerId: string): Hull {
 export interface TickResult {
   /** Pilots who came back to life this tick, as bare cores. */
   respawnedIds: string[];
-  culledAsteroidIds: string[];
   events: TickEvent[];
 }
 
@@ -119,6 +120,12 @@ export interface SimContext {
   /** What is near what: rebuilt at the top of every tick, and again once
    *  everything has moved. */
   grids: TickGrids;
+  /** Ways through the rocks (rock-paths.ts). */
+  paths: RockPaths;
+  /** Per ship: the ore its miners are at. */
+  lodes: Map<string, Lode>;
+  /** Per miner: the block it is working on. */
+  digs: Map<string, Dig>;
   /** Monotonically increasing tick counter. Used to stagger heavy AI
    *  passes (e.g. target re-acquisition) across ticks so we don't pay the
    *  full cost every frame. */
@@ -179,6 +186,9 @@ export function createSimContext(room: Pick<SimContext, "allocProjectileId" | "a
     formations: new Map(),
     inputCursors: new Map(),
     grids: createTickGrids(),
+    paths: new RockPaths(),
+    lodes: new Map(),
+    digs: new Map(),
     tickIndex: 0,
     unitCooldownById: new Map(),
     moduleCooldownById: new Map(),

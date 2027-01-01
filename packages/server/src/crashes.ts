@@ -29,6 +29,8 @@ import {
   turnBeside, TURN_LOOKOUT,
   turnGive,
   CircleObstacle,
+  rockContact,
+  type RockGrid,
   resolveHull,
   WORLD_HEIGHT,
   WORLD_WIDTH,
@@ -407,7 +409,7 @@ export function hitRock(
   hull: Hull,
   sunk: { x: number; y: number },
   clear: { x: number; y: number },
-  rocks: CircleObstacle[],
+  rocks: RockGrid[],
   state: ArenaState,
   ctx: SimContext,
 ) {
@@ -417,23 +419,10 @@ export function hitRock(
   const speed = -(ship.movedVx * (clear.x - sunk.x) + ship.movedVy * (clear.y - sunk.y)) / depth;
   if (speed < CRASH_MIN_SPEED) return;
   ctx.crashedUntil.set(key, ctx.tickIndex + CRASH_AGAIN_TICKS);
-  let hit: Combatant = ship;
-  let deepest = -Infinity;
-  let at = { x: ship.x, y: ship.y };
-  for (const part of [ship, ...hull.modules]) {
-    if (part.hp <= 0) continue;
-    const p = isModule(part) ? cellToWorld({ ...sunk, rotation: ship.rotation }, part.gx, part.gy) : sunk;
-    for (const r of rocks) {
-      const d = lengthOf(r.x - p.x, r.y - p.y);
-      const overlap = contactRadiusOf(part) + r.radius - d;
-      if (overlap <= deepest) continue;
-      deepest = overlap;
-      hit = part;
-      at = { x: r.x + ((p.x - r.x) / d) * r.radius, y: r.y + ((p.y - r.y) / d) * r.radius };
-    }
-  }
+  const contact = rockContact({ ...sunk, rotation: ship.rotation }, hull.modules, rocks);
+  const hit: Combatant = (contact && hull.modules[contact.part]) ?? ship;
   crush([hit], (speed - CRASH_MIN_SPEED / 2) * ROCK_DAMAGE_PER_SPEED, undefined, false, state, ctx);
-  reportCrash(ship, at, speed);
+  reportCrash(ship, contact ?? ship, speed);
 }
 
 /** Tell clients about it, for the sparks. */

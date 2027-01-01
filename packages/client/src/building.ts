@@ -70,7 +70,7 @@ const BUILD_BINDINGS: ReadonlyArray<readonly [string, ModuleKindName]> = [
  * what a click does.
  */
 export function createBuilding(w: World, leaving: ModuleRemovals) {
-  const { renderer, input, net, hulls, modules, remotes, asteroids } = w;
+  const { renderer, input, net, hulls, modules, remotes, rocks } = w;
   /** The kind the next click places. Never set along with `tool`. */
   let placing: ModuleKindName | null = null;
   let tool: Tool | null = null;
@@ -160,7 +160,7 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
     if (kind === "subcore" && (!local.hasCore || run.length > 0 || ordered.some((o) => o.kind === kind))) return "core";
     let spent = run.length * costOf(kind);
     for (const o of ordered) spent += costOf(o.kind);
-    return placeBlock(kind, cell, own, local.credits - spent, local, remotes.values(), hulls, asteroids.values());
+    return placeBlock(kind, cell, own, local.credits - spent, local, remotes.values(), hulls, rocks.grids());
   };
   const isHullAt = (kind: string, c: HullCell) => hullUnder(hulls.of(net.sessionId), kind, c.gx, c.gy) !== undefined;
   /** The module a click with `kind` in hand would upgrade: one of the same. */

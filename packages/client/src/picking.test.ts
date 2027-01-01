@@ -12,11 +12,11 @@ describe("pickTarget", () => {
   const rock = { id: "a1", radius: 60, ...at(100, 100) };
 
   it("takes the drone before the part, the ship and the rock under it", () => {
-    const all = () => pickTarget(100, 100, new Map([["u1", drone]]), new Map([["m1", part]]), new Map([["foe", ship]]), new Map([["a1", rock]]), "me");
+    const all = () => pickTarget(100, 100, new Map([["u1", drone]]), new Map([["m1", part]]), new Map([["foe", ship]]), new Map([["a1", rock]]), null, "me");
     expect(all()).toEqual({ id: "u1" });
-    expect(pickTarget(100, 100, none, new Map([["m1", part]]), new Map([["foe", ship]]), new Map([["a1", rock]]), "me")).toEqual({ id: "m1" });
-    expect(pickTarget(100, 100, none, none, new Map([["foe", ship]]), new Map([["a1", rock]]), "me")).toEqual({ id: "foe" });
-    expect(pickTarget(100, 100, none, none, none, new Map([["a1", rock]]), "me")).toEqual({ id: "a1" });
+    expect(pickTarget(100, 100, none, new Map([["m1", part]]), new Map([["foe", ship]]), new Map([["a1", rock]]), null, "me")).toEqual({ id: "m1" });
+    expect(pickTarget(100, 100, none, none, new Map([["foe", ship]]), new Map([["a1", rock]]), null, "me")).toEqual({ id: "foe" });
+    expect(pickTarget(100, 100, none, none, none, new Map([["a1", rock]]), null, "me")).toEqual({ id: "a1" });
   });
 
   it("passes over the pilot's own, a drone aboard and a dead ship", () => {
@@ -26,13 +26,19 @@ describe("pickTarget", () => {
     ]);
     const modules = new Map([["own", { ...part, id: "own", ownerId: "me" }]]);
     const remotes = new Map([["foe", { ...ship, hp: 0 }]]);
-    expect(pickTarget(100, 100, units, modules, remotes, none, "me")).toBeNull();
+    expect(pickTarget(100, 100, units, modules, remotes, none, null, "me")).toBeNull();
   });
 
   it("gives a small drone some slack, and a part none", () => {
     const reach = UNIT_KIND_META.gunner!.contactRadius;
-    expect(pickTarget(100 + reach * 1.3, 100, new Map([["u1", drone]]), none, none, none, "me")).toEqual({ id: "u1" });
-    expect(pickTarget(100 + reach * 1.5, 100, new Map([["u1", drone]]), none, none, none, "me")).toBeNull();
-    expect(pickTarget(100 + MODULE_RADIUS + 1, 100, none, new Map([["m1", part]]), none, none, "me")).toBeNull();
+    expect(pickTarget(100 + reach * 1.3, 100, new Map([["u1", drone]]), none, none, none, null, "me")).toEqual({ id: "u1" });
+    expect(pickTarget(100 + reach * 1.5, 100, new Map([["u1", drone]]), none, none, none, null, "me")).toBeNull();
+    expect(pickTarget(100 + MODULE_RADIUS + 1, 100, none, new Map([["m1", part]]), none, none, null, "me")).toBeNull();
+  });
+
+  it("orders miners to a block when there is nothing else there", () => {
+    const rocks = { spotAt: () => "k1:20" };
+    expect(pickTarget(100, 100, none, none, none, none, rocks, "me")).toEqual({ id: "k1:20" });
+    expect(pickTarget(100, 100, new Map([["u1", drone]]), none, none, none, rocks, "me")).toEqual({ id: "u1" });
   });
 });

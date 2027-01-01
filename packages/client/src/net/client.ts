@@ -20,6 +20,11 @@ import {
   PlayerInput,
   SuggestMessage, TelemetryMessage,
   Projectile,
+  type GiantsMessage,
+  ROCK_MESSAGES,
+  type RockBlocksMessage,
+  type RockGoneMessage,
+  type RockMessage,
   ROOM_NAME,
   SERVER_PORT,
   SpawnUnitMessage,
@@ -191,6 +196,12 @@ export interface NetClientHandlers {
   onUnitAdd?: (snap: UnitSnapshot) => void;
   onUnitUpdate?: (snap: UnitSnapshot) => void;
   onUnitRemove?: (id: string) => void;
+  /** A rock came into sight, lost blocks, or is out of sight or used up. */
+  onRock?: (rock: RockMessage) => void;
+  onRockBlocks?: (change: RockBlocksMessage) => void;
+  onRockGone?: (rock: RockGoneMessage) => void;
+  onGiants?: (giants: GiantsMessage) => void;
+  /** Chunks of the derelict. */
   onAsteroidAdd?: (snap: AsteroidSnapshot) => void;
   onAsteroidUpdate?: (snap: AsteroidSnapshot) => void;
   onAsteroidRemove?: (id: string) => void;
@@ -358,6 +369,14 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
   room.onLeave((code) => handlers.onDisconnect?.(code));
   room.onError((code, message) => handlers.onError?.(code, message ?? ""));
   room.onMessage("event", (event: GameEvent) => handlers.onEvent?.(event));
+  // Rocks come as messages, each only once, so what arrives before there is
+  // anyone to hand it to is kept.
+  let early: (() => void)[] | null = [];
+  const deliver = (hand: () => void) => void (early ? early.push(hand) : hand());
+  room.onMessage(ROCK_MESSAGES.rock, (m: RockMessage) => deliver(() => handlers.onRock?.(m)));
+  room.onMessage(ROCK_MESSAGES.blocks, (m: RockBlocksMessage) => deliver(() => handlers.onRockBlocks?.(m)));
+  room.onMessage(ROCK_MESSAGES.gone, (m: RockGoneMessage) => deliver(() => handlers.onRockGone?.(m)));
+  room.onMessage(ROCK_MESSAGES.giants, (m: GiantsMessage) => deliver(() => handlers.onGiants?.(m)));
   let answerSuggestion: ((ok: boolean) => void) | null = null;
   room.onMessage("suggested", ({ ok }: { ok: boolean }) => answerSuggestion?.(ok));
 
@@ -470,6 +489,9 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
     },
     setHandlers(next) {
       handlers = next;
+      const waiting = early ?? [];
+      early = null;
+      for (const hand of waiting) hand();
     },
     async leave() {
       await room.leave();

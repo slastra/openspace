@@ -8,6 +8,7 @@ import {
   isPirate,
   lengthOf,
   lookupCombatant,
+  parseRockSpot,
   type Module,
   MODULE_KIND_META,
   moduleBuildProgress,
@@ -36,13 +37,9 @@ import { breakOff, dropWreckage, isUpgraded, keepOrders, scatterCores } from "./
 const SPILL_RADIUS = 30;
 
 /**
- * Remove dead units + asteroids (and their bodies). Asteroid kills award
- * `resourceValue` credits to the lastHitBy player. Respawn dead players:
+ * Remove dead units and spent salvage (and their bodies). Respawn dead players:
  * teleport their body to a fresh spawn, reset HP/shield, increment
  * deathCount (so clients fire FX), and drop all of their owned units.
- *
- * Returns the IDs of asteroids culled this tick so the room can schedule
- * replacements.
  */
 export function cullAndRespawn(
   state: ArenaState,
@@ -52,7 +49,7 @@ export function cullAndRespawn(
 ): TickResult {
   cullUnits(state, bodyRefs, phys, ctx);
   cullModules(state, bodyRefs, phys, ctx);
-  const culledAsteroidIds = cullAsteroids(state, ctx.grids, bodyRefs, phys);
+  cullSalvage(state, ctx.grids, bodyRefs, phys);
 
   // Dead players: on the first dead tick, break up the ship and spawn a
   // wreckage holding its credits and part of its modules' cost, and orphan
@@ -76,8 +73,8 @@ export function cullAndRespawn(
     respawnedIds.push(id);
   }
 
-  dropStaleFocus(state);
-  return { respawnedIds, culledAsteroidIds, events: ctx.pendingEvents };
+  dropStaleFocus(state, ctx);
+  return { respawnedIds, events: ctx.pendingEvents };
 }
 
 /** Drones that were destroyed this tick. */
@@ -174,21 +171,16 @@ export function shareBounty(state: ArenaState, attacker: Player, at: { x: number
   return shares.filter(([, share]) => share > 0);
 }
 
-/** Mined-out asteroids → removed. Credit reward already streamed during
- *  mining (see mineAsteroids); destruction itself awards nothing extra. The
- *  ids are those to grow back. */
-function cullAsteroids(state: ArenaState, grids: TickGrids, bodyRefs: Map<string, BodyRef>, phys: PhysicsWorld): string[] {
-  const culledAsteroidIds: string[] = [];
+/** Chunks the miners have emptied. */
+function cullSalvage(state: ArenaState, grids: TickGrids, bodyRefs: Map<string, BodyRef>, phys: PhysicsWorld) {
   for (const [id, asteroid] of state.asteroids) {
     if (asteroid.hp > 0) continue;
-    if (!asteroid.salvage) culledAsteroidIds.push(id);
     const ref = bodyRefs.get(id);
     if (ref) removeBody(phys, ref);
     bodyRefs.delete(id);
     state.asteroids.delete(id);
     grids.rocksIndexed = -1;
   }
-  return culledAsteroidIds;
 }
 
 /** The first tick of a ship being dead: the kill is told, its parts and
@@ -274,13 +266,16 @@ function shipDestroyed(
  *  mined out this tick. Once its id no longer resolves to anything, drop the
  *  focus so client UI and behavior fall back to auto-acquire on the next AI
  *  pass. Cheap — N players × O(1) lookup. */
-function dropStaleFocus(state: ArenaState) {
+function dropStaleFocus(state: ArenaState, ctx: SimContext) {
   for (const player of state.players.values()) {
     if (!player.focusTargetId) continue;
     const combatant = lookupCombatant(state, player.focusTargetId);
     if (combatant && combatant.hp > 0 && !isInert(combatant)) continue;
     const asteroid = state.asteroids.get(player.focusTargetId);
     if (asteroid && asteroid.hp > 0) continue;
+    // Whether there is anything left to dig there is for the miners to say.
+    const spot = parseRockSpot(player.focusTargetId);
+    if (spot && ctx.grids.rocks.byId.has(spot.rockId)) continue;
     player.focusTargetId = "";
   }
 }

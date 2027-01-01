@@ -16,6 +16,8 @@ import {
   type Kick,
   TICK_DT,
   clamp01,
+  clearRocks,
+  type RockGrid,
   decayKick,
   jumpChargeDrag,
   jumpChargeFrac,
@@ -29,7 +31,6 @@ import {
   stepPlayer,
   turnBeside,
   TURN_LOOKOUT,
-  turnClear,
   turnGive,
 } from "@openspace/shared";
 
@@ -41,7 +42,7 @@ const RECONCILE_ERROR_DECAY_RATE = 8;
 export interface PredictionWorld {
   /** The local ship's modules. */
   hull: () => readonly HullCell[];
-  obstacles: () => Iterable<CircleObstacle>;
+  rocks: () => Iterable<RockGrid>;
   /** Other ships nearby, where the newest snapshot has them. */
   ships?: () => MovingShip[];
 }
@@ -79,7 +80,7 @@ export interface JumpPreview {
   ready: boolean;
 }
 
-const EMPTY_WORLD: PredictionWorld = { hull: () => [], obstacles: () => [] };
+const EMPTY_WORLD: PredictionWorld = { hull: () => [], rocks: () => [] };
 
 /**
  * Client-side prediction for the local player.
@@ -198,7 +199,7 @@ export class LocalPrediction {
       out.push(input);
 
       const from = { x: this.curX, y: this.curY, rotation: this.curRot };
-      const next = this.advance(from, this.jump, input, this.world.hull(), this.world.obstacles());
+      const next = this.advance(from, this.jump, input, this.world.hull(), [...this.world.rocks()]);
       this.curX = next.x;
       this.curY = next.y;
       this.curRot = next.rotation;
@@ -221,9 +222,9 @@ export class LocalPrediction {
     jump: JumpState,
     input: PlayerInput,
     hull: readonly HullCell[],
-    obstacles: Iterable<CircleObstacle>,
+    rocks: readonly RockGrid[],
   ): HullPose & { jumped: boolean } {
-    const landing = stepJump(jump, from, input, input.weight, hull, () => obstacles);
+    const landing = stepJump(jump, from, input, input.weight, hull, () => ({ rocks }));
     this.stepsAhead++;
     if (landing) {
       this.kick = { kickVx: 0, kickVy: 0 };
@@ -233,7 +234,7 @@ export class LocalPrediction {
     decayKick(this.kick);
     const rotation = this.turnBesideShips(from, next, hull);
     const at = this.passShips(from, { ...next, rotation }, hull);
-    return { ...turnClear(at, from.rotation, rotation, hull, obstacles), jumped: false };
+    return { ...clearRocks(at, from.rotation, rotation, hull, rocks), jumped: false };
   }
 
   /** How far the turn to `to` gets with other ships lying against the hull,
@@ -343,7 +344,7 @@ export class LocalPrediction {
         target.y,
         range,
         this.world.hull(),
-        this.world.obstacles(),
+        { rocks: this.world.rocks() },
       ),
       charge: jumpChargeFrac(ticks),
       ready: this.jumpCooldown === 0,
@@ -405,17 +406,17 @@ export class LocalPrediction {
     // so we end up at the same place the live tick would have produced.
     let state = { x, y, rotation };
     const hull = this.world.hull();
-    const obstacles = [...this.world.obstacles()];
+    const rocks = [...this.world.rocks()];
     this.jump = { chargeSeq: ship.chargeSeq, jumpReadySeq: ship.jumpReadySeq };
     this.kick = { kickVx: ship.kickVx ?? 0, kickVy: ship.kickVy ?? 0 };
     this.stepsAhead = 0;
     this.buffer.forEach((input, i) => {
       if (i < coastedSteps) {
-        const landing = stepJump(this.jump, state, input, input.weight, hull, () => obstacles);
+        const landing = stepJump(this.jump, state, input, input.weight, hull, () => ({ rocks }));
         if (landing) state = { ...landing, rotation: state.rotation };
         return;
       }
-      const next = this.advance(state, this.jump, input, hull, obstacles);
+      const next = this.advance(state, this.jump, input, hull, rocks);
       state = { x: next.x, y: next.y, rotation: next.rotation };
     });
 

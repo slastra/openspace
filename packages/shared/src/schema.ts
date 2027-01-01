@@ -197,6 +197,8 @@ export const Projectile = schema(
     y: t.float32().default(0),
     vx: t.int16().default(0),
     vy: t.int16().default(0),
+    /** Server-only: radius of the hole it makes in rock. */
+    hole: t.number().noSync().default(0),
     damage: t.uint16().default(0),
     expiresAt: t.number().default(0),
   },

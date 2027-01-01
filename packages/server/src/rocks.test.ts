@@ -1,0 +1,191 @@
+import { MODULE_CELL, ROCK_CELL, ROCK_MESSAGES, type RockBlocksMessage, RockGrid, type RockMessage, TICK_RATE_HZ, rockSpotId, unpackBlocks, unpackRock } from "@openspace/shared";
+import { describe, expect, it } from "vitest";
+import { buildRock } from "./rock-field.js";
+import { RockViews } from "./rock-views.js";
+import type { Rock } from "./rocks.js";
+import { type TestWorld, createTestWorld } from "./testWorld.js";
+
+/** A stone rock with a lump of ore in the middle. */
+function withLode(w: TestWorld, x: number, y: number, radius: number, each: number): Rock {
+  const rock = w.addRock(x, y, radius);
+  for (let i = 0; i < rock.left.length; i++) {
+    if (Math.hypot(rock.grid.cellX(i) - x, rock.grid.cellY(i) - y) < 70) rock.ore[i] = each;
+  }
+  rock.finish();
+  return rock;
+}
+
+async function miners(count: number) {
+  const w = await createTestWorld();
+  const ship = w.addPilot("a", 6000, 6000);
+  const drones = Array.from({ length: count }, () => w.addUnit("a", "miner", 6000, 6000));
+  for (const d of drones) d.docked = true;
+  for (let i = 0; i < 5; i++) w.addModule("a", "bay", -2 - i, 0);
+  const run = (seconds: number, each?: () => void) => {
+    for (let i = 0; i < seconds * TICK_RATE_HZ; i++) {
+      w.tick();
+      each?.();
+    }
+  };
+  return { w, ship, drones, run, paid: () => w.ctx.creditAccrual.get("a") ?? 0 };
+}
+
+const middle = (rock: Rock) => rock.grid.cellAt(rock.x, rock.y);
+
+describe("digging", () => {
+  it("one miner to a block, and no more sent than there is room for", async () => {
+    const { w, drones, run } = await miners(12);
+    const rock = w.addRock(6300, 6000, 100);
+    const faces = [...rock.left.keys()].filter((i) => rock.left[i]! > 0.4 && rock.isOpenTo(i)).sort((a, b) => rock.grid.cellX(a) - rock.grid.cellX(b)).slice(0, 4);
+    for (const i of faces) rock.ore[i] = 1000;
+    rock.finish();
+    run(12, () => {
+      const at = [...w.ctx.digs.values()].map((d) => d.cell);
+      expect(new Set(at).size).toBe(at.length);
+    });
+    expect(drones.filter((d) => !d.docked && !d.returning).length).toBeLessThanOrEqual(5);
+    expect(rock.minerals).toBeLessThan(4000);
+  });
+
+  it("leaves buried ore alone until ordered at it, then tunnels there and brings it home", async () => {
+    const { w, ship, drones, run, paid } = await miners(5);
+    const rock = withLode(w, 6450, 6000, 260, 30);
+    run(6);
+    expect(drones.every((d) => d.docked)).toBe(true);
+    ship.focusTargetId = rockSpotId(rock.id, middle(rock));
+    run(45);
+    expect(paid()).toBeGreaterThan(40);
+    // A tunnel, not the whole side of the rock.
+    const gone = [...rock.left].filter((v, i) => v < 0.2 && Math.hypot(rock.grid.cellX(i) - rock.x, rock.grid.cellY(i) - rock.y) < 240).length;
+    expect(gone).toBeLessThan(60);
+    expect(drones.every((d) => d.hp > 0)).toBe(true);
+    // And out again when it is used up, with the order done.
+    run(150);
+    expect(rock.minerals).toBe(0);
+    expect(ship.focusTargetId).toBe("");
+    run(8);
+    expect(drones.every((d) => d.docked)).toBe(true);
+  });
+
+  it("gets to ore in a hollow around the corner", async () => {
+    const { w, run, paid } = await miners(3);
+    const rock = withLode(w, 6420, 6000, 240, 40);
+    // An open way in from the far side.
+    for (let i = 0; i < rock.left.length; i++) {
+      if (rock.grid.cellX(i) > rock.x + 20 && Math.abs(rock.grid.cellY(i) - rock.y) < 50) rock.left[i] = rock.ore[i] = 0;
+    }
+    rock.finish();
+    run(30);
+    expect(paid()).toBeGreaterThan(30);
+  });
+
+  it("lets a saw cut into it", async () => {
+    const w = await createTestWorld();
+    const ship = w.addPilot("a", 6000, 6000);
+    w.addModule("a", "saw", 1, 0);
+    const rock = w.addRock(6000 + 2 * MODULE_CELL + 200, 6000, 200, 20);
+    for (let i = 0; i < 150; i++) {
+      w.pushInput("a", 9000, 6000);
+      w.tick();
+    }
+    expect(w.ctx.creditAccrual.get("a")).toBeGreaterThan(30);
+    expect(rock.minerals).toBeGreaterThan(0);
+    expect(ship.hp).toBeGreaterThan(0);
+  });
+});
+
+describe("blasting", () => {
+  it("opens stone, loses half the ore it reaches, and lets crumbs go", async () => {
+    const w = await createTestWorld();
+    const rock = withLode(w, 6000, 6000, 200, 40);
+    const before = rock.minerals;
+    w.ctx.grids.rocks.blast(6000, 5900, 90);
+    expect(w.ctx.grids.rocks.isSolid(6000, 5880)).toBe(false);
+    expect(rock.minerals).toBeLessThan(before);
+    expect(rock.minerals).toBeGreaterThan(before * 0.5);
+    expect(rock.faces().length).toBeGreaterThan(0);
+    const speck = rock.grid.cellAt(6000, 5880);
+    rock.left[speck] = 1;
+    rock.grid.fill[speck] = 15;
+    rock.crumble();
+    expect(rock.grid.fill[speck]).toBe(0);
+  });
+
+  it("a cannon shell stops at a rock and breaks some off", async () => {
+    const w = await createTestWorld();
+    w.addPilot("a", 6000, 6000);
+    w.addModule("a", "cannon", 1, 0);
+    const foe = w.addPilot("b", 6400, 6000);
+    const rock = w.addRock(6230, 6000, 60);
+    const whole = rock.left.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < 60; i++) w.tick();
+    // It can't see the other ship, so it holds its fire.
+    expect(w.state.projectiles.size).toBe(0);
+    expect(foe.hp).toBe(foe.maxHp);
+    expect(rock.left.reduce((a, b) => a + b, 0)).toBeGreaterThan(whole - 0.5);
+  });
+});
+
+describe("cover", () => {
+  it("keeps turrets and gunners from hitting through rock", async () => {
+    for (const hidden of [true, false]) {
+      const w = await createTestWorld();
+      w.addPilot("a", 6000, 6000);
+      w.addModule("a", "turret", 1, 0);
+      const foe = w.addPilot("b", 6260, 6000);
+      foe.invulnerableUntil = 0;
+      if (hidden) w.addRock(6140, 6000, 60);
+      for (let i = 0; i < 90; i++) w.tick();
+      const hurt = foe.hp < foe.maxHp || [...w.state.modules.values()].some((m) => m.ownerId === "b" && m.hp < m.maxHp);
+      expect(hurt).toBe(!hidden);
+    }
+  });
+});
+
+describe("what pilots are told of rocks", () => {
+  it("is what they look like, never what is buried in them", async () => {
+    const w = await createTestWorld();
+    w.addPilot("a", 6000, 6000);
+    const rock = withLode(w, 6500, 6000, 240, 40);
+    const views = new RockViews(w.ctx.grids.rocks);
+    let seen: RockGrid | null = null;
+    let gone = false;
+    const send = (type: string, message: unknown) => {
+      if (type === ROCK_MESSAGES.rock) {
+        const m = message as RockMessage;
+        seen = new RockGrid(m.id, m.gx, m.gy, m.w, m.h);
+        expect(unpackRock(seen, m.blocks)).toBe(true);
+      } else if (type === ROCK_MESSAGES.blocks) unpackBlocks(seen!, (message as RockBlocksMessage).blocks);
+      else if (type === ROCK_MESSAGES.gone) gone = true;
+    };
+    let tick = 0;
+    const look = () => {
+      for (let i = 0; i < 3; i++) views.update(++tick, w.state, [{ sessionId: "a", send }]);
+      return seen!;
+    };
+    expect(look().ore.every((o) => o === 0)).toBe(true);
+    expect(look().fill).toEqual(rock.grid.fill);
+    w.ctx.grids.rocks.blast(6500, 5850, 110);
+    look();
+    expect(look().fill).toEqual(rock.grid.fill);
+    expect(look().ore.some((o) => o > 0)).toBe(true);
+    for (let i = 0; i < rock.ore.length; i++) if (!rock.shown[i]) expect(look().ore[i]).toBe(0);
+    w.state.players.get("a")!.x = 20_000;
+    look();
+    expect(gone).toBe(true);
+  });
+});
+
+describe("the shape of rocks", () => {
+  it("stays inside its grid and holds what it was given", () => {
+    for (let n = 0; n < 30; n++) {
+      const rock = buildRock("k", "giant", [{ x: 5000, y: 5000, radius: 800, veins: [{ atSurface: false, blocks: 60, minerals: 6000 }, { atSurface: true, blocks: 12, minerals: 300 }] }], Math.random);
+      const { w, h, fill } = rock.grid;
+      expect(rock.minerals).toBeCloseTo(6300, 0);
+      for (let x = 0; x < w; x++) for (const y of [0, 1, h - 2, h - 1]) expect(fill[y * w + x]! + fill[x * w + y]!).toBe(0);
+      expect(rock.radius).toBeLessThan((w * ROCK_CELL) / 2);
+      // What starts in the open can be worked at once.
+      expect(rock.faces().length).toBeGreaterThan(0);
+    }
+  });
+});

@@ -2,6 +2,7 @@ import {
   BUILD_INFO,
   MODULE_CELL,
   MODULE_RADIUS,
+  ROCK_CELL,
   PLAYER_CONTACT_RADIUS,
   coreBonus,
   modulePower,
@@ -33,12 +34,12 @@ import { createAllies } from "./allies.js";
 import { createModuleRemovals } from "./module-removals.js";
 import { shipValue, coreUses } from "./ship-facts.js";
 import { pilotState, pushLeaderboard, sameRecord, pushHudUpdates } from "./hud-sync.js";
-import { rockObstacles } from "./placing.js";
 import { pickTarget } from "./picking.js";
 import { collectDebugMetrics, pushBounded } from "./debug-metrics.js";
 import { NetClient } from "./net/client.js";
 import { LocalPlayer, RemotePlayer, spawnInvulnAlpha } from "./entities/players.js";
 import { Unit, renderUnits } from "./entities/units.js";
+import { Rocks } from "./entities/rocks.js";
 import { Asteroid, tickAsteroids } from "./entities/asteroids.js";
 import { Projectile, renderProjectiles } from "./entities/projectiles.js";
 import { Hulls, Module } from "./entities/modules.js";
@@ -98,6 +99,8 @@ const LOW_CORE = 0.35;
 export function startGame({ renderer, input, net }: GameDeps) {
   const remotes = new Map<string, RemotePlayer>();
   const units = new Map<string, Unit>();
+  const rocks = new Rocks(renderer);
+  /** Chunks of the derelict. */
   const asteroids = new Map<string, Asteroid>();
   const projectiles = new Map<string, Projectile>();
   const modules = new Map<string, Module>();
@@ -138,7 +141,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
   const derelictSign = new DerelictSign(renderer.entities);
   const minimap = new Minimap(renderer.app);
   const world: World = {
-    renderer, input, net, effects, minimap, remotes, units, asteroids, modules, hulls, wreckages,
+    renderer, input, net, effects, minimap, remotes, units, rocks, asteroids, modules, hulls, wreckages,
     get local() {
       return local;
     },
@@ -270,6 +273,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
     const anchor = () => {
       const a = asteroids.get(focusId);
       if (a) return { x: a.view.container.x, y: a.view.container.y };
+      const spot = rocks.placeOf(focusId);
+      if (spot) return spot;
       return resolveRenderedPosition(focusId, local, net.sessionId, remotes, units, modules);
     };
     focusCrosshair = createTargetCrosshair(anchor, radius, color);
@@ -289,6 +294,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     if (remotes.has(id)) return isDerelict(id) ? PLAYER_CONTACT_RADIUS : hullRadius(hulls.of(id)) * 0.6;
     const a = asteroids.get(id);
     if (a) return a.radius;
+    if (rocks.placeOf(id)) return ROCK_CELL / 2;
     return FOCUS_FALLBACK_RADIUS;
   }
 
@@ -298,7 +304,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     // Default click: designate a focus target. Picks the topmost enemy
     // entity (unit > module > remote player) under the cursor, then
     // falls through to asteroids. Empty pick clears the focus.
-    const picked = pickTarget(at.x, at.y, units, modules, remotes, asteroids, net.sessionId);
+    const picked = pickTarget(at.x, at.y, units, modules, remotes, asteroids, rocks, net.sessionId);
     const owner = picked && (units.get(picked.id)?.ownerId ?? modules.get(picked.id)?.ownerId ?? picked.id);
     if (owner && remotes.get(owner)?.ally) return refuse(`${remotes.get(owner)!.name} is your ally.`);
     if (owner && allies.inTruce(owner)) return refuse("You have a truce for a few more seconds.");
@@ -310,7 +316,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       clock.observe(snap.serverTime);
       // Prediction moves the hull out of rocks exactly as the server does;
       // without them, every contact would end in a correction.
-      local = new LocalPlayer(snap, renderer, hulls, () => rockObstacles(asteroids.values()), solidShips);
+      local = new LocalPlayer(snap, renderer, hulls, () => rocks.grids(), solidShips);
       renderer.camera.setTarget(snap.x, snap.y);
     },
     onLocalUpdate(snap) {
@@ -474,6 +480,15 @@ export function startGame({ renderer, input, net }: GameDeps) {
       }
       u.destroy(renderer);
       units.delete(id);
+    },
+    onRock: (rock) => rocks.add(rock),
+    onRockBlocks(change) {
+      const lost = rocks.change(change, fx);
+      if (lost) sfx.play("rockBreak", { x: lost.x, y: lost.y, volume: Math.min(1, 0.25 + lost.count / 25) });
+    },
+    onRockGone: ({ id }) => rocks.remove(id),
+    onGiants({ giants }) {
+      rocks.giants = giants;
     },
     onAsteroidAdd(snap) {
       clock.observe(snap.serverTime);
@@ -714,11 +729,12 @@ export function startGame({ renderer, input, net }: GameDeps) {
     renderUnits(units, renderTime, clock.latest, dt, fx);
     renderProjectiles(projectiles, serverNow, fx);
     hulls.tick(dt, fx);
+    rocks.tick(dt, fx);
     tickAsteroids(asteroids, dt, fx);
     tickWreckages(wreckages, dt, serverNow, fx);
     renderWards(remotes, (id) => hullRadius(hulls.of(id)), now / 1000, fx);
     healTethers.render(units, modules, local, remotes, net.sessionId, now / 1000);
-    miningParticles.render(asteroids, units, local, remotes.values(), hulls, dt);
+    miningParticles.render(rocks, asteroids, units, local, remotes.values(), hulls, dt);
     sfx.loop("mine", miningParticles.work.strength, miningParticles.work.x, miningParticles.work.y);
     sfx.loop("repair", healTethers.work.strength, healTethers.work.x, healTethers.work.y);
     sfx.loop("engine", local && local.hp > 0 ? local.ship.burn : 0);
@@ -729,7 +745,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     allies.track(now, dt, local?.pose ?? null);
     threats.render(remotes.values(), renderer.camera, local !== null && local.hp > 0);
     minimap.render(
-      asteroids.values(),
+      rocks,
       units.values(),
       wreckages.values(),
       local,
@@ -739,7 +755,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     );
     effects.update(dt);
     fx.update(dt);
-    debug.render(local, remotes, units, asteroids, modules, net.sessionId);
+    debug.render(local, remotes, units, rocks, asteroids, modules, net.sessionId);
 
     // F1 debug metrics: only refresh the panel when the overlay is on, and
     // throttle to 4Hz so the numbers are readable instead of vibrating.
@@ -757,7 +773,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
           interpDelayMs: clock.delay.delayMs,
           local,
           unitsCount: units.size,
-          asteroidsCount: asteroids.size,
+          asteroidsCount: rocks.byId.size,
           projectilesCount: projectiles.size,
           playersCount: remotes.size + (local ? 1 : 0),
           now,
@@ -798,7 +814,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     }
     hud.wreckPointer = local && local.hp > 0 ? pointers.toWreck(local.pose, serverNow) : null;
     hud.derelictPointer = local && local.hp > 0 ? pointers.toDerelict(local.pose) : null;
-    showTip(tips.next(local && local.hp > 0 && !build.busy ? pilotState(local, hulls.of(net.sessionId), owned, launched) : null, now));
+    showTip(tips.next(local && local.hp > 0 && !build.busy ? pilotState(local, hulls.of(net.sessionId), owned, launched, rocks.isBigNear(local.pose, 500)) : null, now));
     if (local && local.hp > 0) run.track(shipValue(hulls.of(net.sessionId), owned));
     if (local && local.hp > 0 && edge.check(local.pose, hullRadius(hulls.of(net.sessionId)))) {
       hud.pushFeedEntry({ kind: "notice", text: "Turn back. The edge of the arena destroys whatever touches it." });

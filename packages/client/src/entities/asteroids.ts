@@ -6,7 +6,7 @@ import { AsteroidSnapshot } from "../net/client.js";
 import { WHOLE } from "../render/destroy.js";
 
 /**
- * Client-side mirror of a server Asteroid. Static — no interpolation
+ * A chunk of the derelict: salvage for miners, and ships fly over it. Static — no interpolation
  * needed; position is set once on add and never changes server-side.
  * Visible state is just hp, which drives the damage bar and the rock's size:
  * it shrinks as it is mined (`asteroidRadius`, same as the server collider).
@@ -14,8 +14,6 @@ import { WHOLE } from "../render/destroy.js";
 export class Asteroid {
   readonly id: string;
   readonly view: AsteroidView;
-  /** A chunk of the derelict: ships fly over it. */
-  readonly salvage: boolean;
   /** Radius when fresh; what the view was built at. */
   readonly fullRadius: number;
   /** Current radius, shrinking with hp. */
@@ -27,10 +25,9 @@ export class Asteroid {
 
   constructor(snap: AsteroidSnapshot, renderer: Renderer) {
     this.id = snap.id;
-    this.salvage = snap.salvage;
     this.fullRadius = snap.radius;
     this.radius = asteroidRadius(snap.radius, snap.hp, snap.maxHp);
-    this.view = createAsteroidView(snap.radius, asteroidSeed(snap.id), snap.salvage);
+    this.view = createAsteroidView(snap.radius, asteroidSeed(snap.id));
     this.view.container.x = snap.x;
     this.view.container.y = snap.y;
     // Start invisible and small; tick() ramps both up over FADE_IN.

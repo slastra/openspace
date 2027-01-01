@@ -89,9 +89,9 @@ describe("fronts", () => {
     expect(closest(drones)).toBeGreaterThan(30);
   });
 
-  it("miners share out the face of a rock", async () => {
+  it("miners share out a chunk of salvage", async () => {
     const { w, drones } = await scene({ miner: 5 });
-    const rock = w.addAsteroid(6000, 6350, 50, 1e7);
+    const rock = w.addSalvage(6000, 6350, 50, 1e7);
     run(w, 120, { each: () => drones.forEach((u) => (u.hold = 0)) });
     for (const u of drones) {
       expect(Math.hypot(u.x - rock.x, u.y - rock.y)).toBeLessThan(50 + UNIT_KIND_META.miner!.contactRadius + UNIT_KIND_META.miner!.miningReach!);

@@ -1,6 +1,6 @@
 import { Application, Container, Graphics } from "pixi.js";
 import { clamp, isDerelict, AOI_RADIUS_U, JUMP_RANGE_MAX, WORLD_HEIGHT, WORLD_WIDTH } from "@openspace/shared";
-import type { Asteroid } from "../entities/asteroids.js";
+import type { Rocks } from "../entities/rocks.js";
 import type { LocalPlayer, RemotePlayer } from "../entities/players.js";
 import type { Unit } from "../entities/units.js";
 import type { Wreckage } from "../entities/wreckages.js";
@@ -84,6 +84,8 @@ export class Minimap {
     this.streaks.push({ from: { ...from }, to: { ...to }, color: parseHexColor(color), at: performance.now() });
   }
 
+  private giants: readonly Point[] = [];
+
   /** The derelict, or null while there is none. */
   derelict: { x: number; y: number } | null = null;
 
@@ -99,7 +101,7 @@ export class Minimap {
   }
 
   render(
-    asteroids: Iterable<Asteroid>,
+    rocks: Rocks,
     units: Iterable<Unit>,
     wreckages: Iterable<Wreckage>,
     local: LocalPlayer | null,
@@ -134,17 +136,23 @@ export class Minimap {
     // The deadly edge, where it is in reach.
     d.rect(mx(0), my(0), WORLD_WIDTH * s, WORLD_HEIGHT * s).stroke({ color: INK.danger, width: 2, alpha: 0.8 });
 
-    let anyRock = false;
-    for (const a of asteroids) {
+    // The giants are landmarks: known from anywhere, and an outline until seen.
+    for (const g of rocks.giants) if (!rocks.byId.has(g.id)) d.circle(mx(g.x), my(g.y), g.radius * s * 0.85);
+    d.stroke({ color: ASTEROID_COLOR, width: 1, alpha: 0.8 });
+    const inSight = [...rocks.byId.values()].filter(
       // A long jump streams rocks from beyond the pilot's sight, so prediction
       // lands where the server does. They would give the place away.
-      if (local && Math.hypot(a.view.container.x - local.pose.x, a.view.container.y - local.pose.y) > AOI_RADIUS_U + a.radius) continue;
-      const r = Math.max(1, a.radius * s * 1.1);
-      d.circle(mx(a.view.container.x), my(a.view.container.y), r);
-      anyRock = true;
-    }
+      (r) => !local || Math.hypot(r.x - local.pose.x, r.y - local.pose.y) <= AOI_RADIUS_U + r.size,
+    );
+    for (const r of inSight) d.circle(mx(r.x), my(r.y), Math.max(1, r.size * s * 1.1));
     // With nothing to fill, Pixi fills the shape before: the whole arena.
-    if (anyRock) d.fill({ color: ASTEROID_COLOR, alpha: 0.8 });
+    if (inSight.length > 0) d.fill({ color: ASTEROID_COLOR, alpha: 0.8 });
+    const rich = inSight.filter((r) => r.ore.length > 0);
+    for (const r of rich) {
+      const i = r.ore[0]!;
+      d.rect(mx(r.grid.cellX(i)) - 0.75, my(r.grid.cellY(i)) - 0.75, 1.5, 1.5);
+    }
+    if (rich.length > 0) d.fill({ color: INK.mineral });
 
     // Own fleet: one batched fill of tiny squares.
     let fleetColor: number = VAGUE.fg;
@@ -240,6 +248,7 @@ export class Minimap {
         .fill({ color: fleetColor, alpha: 1 })
         .stroke({ color: VAGUE.fg, width: 1, alpha: 0.95 });
     }
+    this.giants = rocks.giants;
     this.drawWhole(d, camera, now);
   }
 
@@ -252,6 +261,7 @@ export class Minimap {
       const [x, y] = at(p.x, p.y);
       d.rect(x - 1, y - 1, 2, 2).fill({ color });
     };
+    for (const g of this.giants) dot(g, ASTEROID_COLOR);
     if (this.derelict) dot(this.derelict, INK.mineral);
     if (this.boss && now - this.boss.at < BOSS_STALE_MS) dot(this.boss, VAGUE.rose);
     for (const a of this.allies) dot(a, parseHexColor(a.color));

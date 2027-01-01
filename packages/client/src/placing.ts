@@ -1,6 +1,5 @@
-import { type CellProblem, cellProblem, cellToWorld, type CircleObstacle, type HullCell, type HullPart, hullUnder, MODULE_KIND_META, MODULE_RADIUS, type ModuleKindName, PLAYER_CONTACT_RADIUS } from "@openspace/shared";
+import { type CellProblem, cellProblem, cellToWorld, type HullCell, type HullPart, hullUnder, MODULE_KIND_META, MODULE_RADIUS, type ModuleKindName, PLAYER_CONTACT_RADIUS, rockFitter, type RockGrid } from "@openspace/shared";
 import { recycleValue } from "./build-notes.js";
-import type { Asteroid } from "./entities/asteroids.js";
 import { type Hulls, Module } from "./entities/modules.js";
 import type { LocalPlayer, RemotePlayer } from "./entities/players.js";
 
@@ -29,7 +28,7 @@ export function placeBlock(
   local: LocalPlayer,
   remotes: Iterable<RemotePlayer>,
   hulls: Hulls,
-  asteroids: Iterable<Asteroid>,
+  rocks: Iterable<RockGrid>,
 ): PlaceBlock | null {
   const meta = MODULE_KIND_META[kind];
   if (!meta) return "limit";
@@ -42,19 +41,11 @@ export function placeBlock(
   }
   const at = cellToWorld(local.pose, cell.gx, cell.gy);
   const hits = (x: number, y: number, r: number) => Math.hypot(x - at.x, y - at.y) < r + MODULE_RADIUS;
-  for (const a of rockObstacles(asteroids)) if (hits(a.x, a.y, a.radius)) return "blocked";
+  if (!rockFitter([], 0, rocks)(at.x, at.y)) return "blocked";
   for (const r of remotes) {
     if (r.hp <= 0) continue;
     if (hits(r.renderedX, r.renderedY, PLAYER_CONTACT_RADIUS)) return "blocked";
     for (const m of hulls.of(r.id)) if (hits(m.worldX, m.worldY, MODULE_RADIUS)) return "blocked";
   }
   return null;
-}
-
-/** Rocks at their current, mined-down size. */
-export function* rockObstacles(asteroids: Iterable<Asteroid>): Iterable<CircleObstacle> {
-  for (const a of asteroids) {
-    if (a.salvage) continue; // ships fly over it
-    yield { x: a.view.container.x, y: a.view.container.y, radius: a.radius };
-  }
 }
