@@ -1,3 +1,4 @@
+import { type CoreType, MAX_CORE_LEVEL, isCoreType } from "./cores.js";
 import { UNIT_KIND_META } from "./kinds.js";
 import { type LeveledPart, MODULE_KIND_META, moduleLevel, moduleRecycleRefund, upgradeCost } from "./modules.js";
 
@@ -6,7 +7,8 @@ import { type LeveledPart, MODULE_KIND_META, moduleLevel, moduleRecycleRefund, u
  * belong to one of a ship's systems: whatever is part of it takes that ore
  * besides, from the first one built to its last upgrade. Gold alone buys the
  * frame of a ship (hull, armor, engines, bays, saws) and the drones that get
- * the rest: miners, and rammers to see them home.
+ * the rest: miners, and rammers to see them home. A sub core takes the most
+ * ore of anything, and which ore goes by what it is made into.
  */
 export const ORES = ["gold", "jade", "cobalt", "ruby", "iron"] as const;
 export type Ore = (typeof ORES)[number];
@@ -86,19 +88,44 @@ const FIRST_ORE = 0.5;
 /** Ore for levels 2 and 3 of a part, in times the gold its kind costs. */
 const LEVEL_ORE = [1, 3] as const;
 
+/** The ore a sub core takes, by what it is repaired into: the one nearest
+ *  to what it does. */
+const CORE_ORE: Record<CoreType, FineOre> = {
+  bastion: "cobalt",
+  fury: "ruby",
+  rift: "iron",
+  harvest: "jade",
+};
+/** Ore to repair a broken core into a sub core, and again for each level a
+ *  further broken core raises it. Most of a mid-size rock's. */
+export const CORE_ORE_AMOUNT = 200;
+
+export function coreOre(type: string | undefined): FineOre | null {
+  return isCoreType(type) ? CORE_ORE[type] : null;
+}
+
 function firstPrice(kind: string, gold: number): Price {
   const ore = oreFor(kind);
   return { gold, ore, amount: ore ? Math.ceil(gold * FIRST_ORE) : 0 };
 }
 
-/** What a new part costs. */
-export function partPrice(kind: string): Price {
-  return firstPrice(kind, MODULE_KIND_META[kind]?.cost ?? 0);
+/** What a new part costs. A sub core's ore goes by the type it is given, on
+ *  top of the broken core. */
+export function partPrice(kind: string, core?: string): Price {
+  const gold = MODULE_KIND_META[kind]?.cost ?? 0;
+  const ore = kind === "subcore" ? coreOre(core) : null;
+  return ore ? { gold, ore, amount: CORE_ORE_AMOUNT } : firstPrice(kind, gold);
 }
 
 /** What a new drone costs. */
 export function dronePrice(kind: string): Price {
   return firstPrice(kind, UNIT_KIND_META[kind]?.cost ?? 0);
+}
+
+/** What raising a sub core a level costs, on top of the broken core. */
+export function coreLevelPrice(type: string | undefined): Price {
+  const ore = coreOre(type);
+  return { gold: 0, ore, amount: ore ? CORE_ORE_AMOUNT : 0 };
 }
 
 /** A price `times` over. */
@@ -136,6 +163,9 @@ export function priceText(price: Price, brief = false): string {
 /** The ore put into a part: what it took to build, and its upgrades, one
  *  under way included. */
 export function moduleOre(m: LeveledPart): { ore: FineOre; amount: number } | null {
+  const core = m.kind === "subcore" ? coreOre(m.core) : null;
+  // One still being built has no level yet, and has been paid for once.
+  if (core) return { ore: core, amount: CORE_ORE_AMOUNT * Math.max(1, Math.min(m.level ?? 1, MAX_CORE_LEVEL)) };
   const first = partPrice(m.kind);
   if (!first.ore) return null;
   const paid = moduleLevel(m) - 1 + ((m.upgradesAt ?? 0) > 0 ? 1 : 0);

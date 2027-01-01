@@ -410,6 +410,8 @@ export interface CoreUses {
    *  next level gives. */
   upgradable: number;
   upgrade: string;
+  /** The type of that one, "" with none or several. */
+  raises: string;
   /** Types for the whole ship that are aboard already: another adds nothing. */
   spare: CoreType[];
   /** HP it would mend if used up now. */

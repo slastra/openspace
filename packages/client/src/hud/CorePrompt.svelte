@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CORE_TYPES, CORE_TYPE_META, type CoreType, MAX_SUB_CORES, MODULE_KIND_META } from "@openspace/shared";
+  import { CORE_ORE_AMOUNT, CORE_TYPES, CORE_TYPE_META, type CoreType, FINE_ORES, type FineOre, MAX_SUB_CORES, MODULE_KIND_META, coreOre } from "@openspace/shared";
   import { coreEffect } from "../core-notes.js";
   import CoreSign, { CORE_CSS } from "./CoreSign.svelte";
   import { isTouch } from "./device.js";
@@ -21,12 +21,15 @@
     return coreEffect(type, 1);
   }
   const scope = (type: CoreType) => (CORE_TYPE_META[type].scope === "ship" ? "Whole ship" : "In its circle");
+  // Each type takes its own ore, to repair and again for each level.
+  const lacks = (ore: FineOre | null) => ore !== null && (hud.ores[FINE_ORES.indexOf(ore)] ?? 0) < CORE_ORE_AMOUNT;
+  const raiseOre = $derived(coreOre(core.raises));
 
   const upgrade = $derived(
     core.upgradable > 1
-      ? ["Raise one a level", "And widen its circle"]
+      ? ["Raise one a level", `${CORE_ORE_AMOUNT} of its ore`]
       : core.upgradable === 1
-        ? [core.upgrade, "And a wider circle"]
+        ? [core.upgrade, ""]
         : core.placed > 0
           ? ["None can go higher", "Right now"]
           : ["Place a core first", "Then stack onto it"],
@@ -61,7 +64,7 @@
     {#each CORE_TYPES as type, i (type)}
       <button
         type="button"
-        class:off={core.place !== "ok"}
+        class:off={core.place !== "ok" || lacks(coreOre(type))}
         class:spare={core.spare.includes(type)}
         class:on={hud.coreMode === type}
         style:--type={CORE_CSS[type]}
@@ -70,6 +73,7 @@
         <span class="name">{#if !isTouch}<Key k={`${i + 1}`} />{/if}<CoreSign {type} />{CORE_TYPE_META[type].name}</span>
         <span class="perk">{perk(type)}</span>
         <span class="scope">{scope(type)}</span>
+        <span class="price {coreOre(type)}" class:short={lacks(coreOre(type))}>{CORE_ORE_AMOUNT} {coreOre(type)}</span>
       </button>
     {/each}
   </div>
@@ -77,7 +81,11 @@
     <button type="button" class:off={core.upgradable === 0} class:on={hud.coreMode === "upgrade"} onpointerdown={tap("KeyI")}>
       <span class="name">{#if !isTouch}<Key k="I" />{/if}Upgrade</span>
       <span class="perk">{upgrade[0]}</span>
-      <span class="scope">{upgrade[1]}</span>
+      {#if core.upgradable === 1 && raiseOre}
+        <span class="price {raiseOre}" class:short={lacks(raiseOre)}>{CORE_ORE_AMOUNT} {raiseOre}</span>
+      {:else}
+        <span class="scope">{upgrade[1]}</span>
+      {/if}
     </button>
     <button type="button" class:off={core.mends === 0} onpointerdown={tap("KeyC")}>
       <span class="name">{#if !isTouch}<Key k="C" />{/if}Heal</span>
@@ -137,6 +145,41 @@
   .cost {
     color: var(--mineral);
   }
+  /* The ore a type takes, in that ore's color. Its mark keeps the color when
+   * there isn't enough, so it still says which. */
+  .price {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-family: var(--font-num);
+    font-size: 9px;
+    font-variant-numeric: tabular-nums;
+  }
+  .price::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    background: var(--ore-ink);
+  }
+  .price.jade {
+    --ore-ink: var(--jade);
+    color: var(--jade);
+  }
+  .price.cobalt {
+    --ore-ink: var(--cobalt);
+    color: var(--cobalt);
+  }
+  .price.ruby {
+    --ore-ink: var(--ruby);
+    color: var(--ruby);
+  }
+  .price.iron {
+    --ore-ink: var(--iron);
+    color: var(--iron);
+  }
+  .price.short {
+    color: var(--danger);
+  }
   .short {
     color: var(--danger);
   }
@@ -176,6 +219,10 @@
   }
   button.off > * {
     opacity: 0.45;
+  }
+  /* What it is short of stays plain to read. */
+  button.off > .price.short {
+    opacity: 1;
   }
   .name {
     display: flex;
@@ -238,7 +285,8 @@
     }
     .title,
     .perk,
-    .scope {
+    .scope,
+    .price {
       display: none;
     }
     .busy {

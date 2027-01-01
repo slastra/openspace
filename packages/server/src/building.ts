@@ -3,6 +3,7 @@ import {
   cellToWorld,
   CORE_HEAL,
   CORE_LEVEL_HP,
+  coreLevelPrice,
   FACINGS,
   hullRadius,
   hullWeight,
@@ -145,6 +146,9 @@ export function upgradeCore(state: ArenaState, id: string, moduleId: string): bo
   const m = state.modules.get(moduleId);
   if (!ship || ship.hp <= 0 || !ship.hasCore || !m || m.ownerId !== id || m.hp <= 0) return false;
   if (m.kind !== "subcore" || m.level < 1 || m.level >= MAX_CORE_LEVEL) return false;
+  const price = coreLevelPrice(m.core);
+  if (shortOf(ship, price) !== null) return false;
+  payPrice(ship, price);
   ship.hasCore = false;
   m.level++;
   m.maxHp += CORE_LEVEL_HP;

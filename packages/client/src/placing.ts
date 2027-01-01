@@ -30,6 +30,8 @@ export function placeBlock(
   remotes: Iterable<RemotePlayer>,
   hulls: Hulls,
   rocks: Iterable<RockGrid>,
+  /** What a sub core is to be repaired into: its ore goes by that. */
+  core?: string,
 ): PlaceBlock | null {
   const meta = MODULE_KIND_META[kind];
   if (!meta) return "limit";
@@ -37,7 +39,7 @@ export function placeBlock(
   const problem = cellProblem(replaced ? own.filter((m) => m !== replaced) : own, cell.gx, cell.gy);
   if (problem) return problem;
   // Hull swapped for something goes toward its gold, never its ore.
-  const price = partPrice(kind);
+  const price = partPrice(kind, core);
   const short = shortOf(purse, { ...price, gold: price.gold - (replaced instanceof Module ? recycleValue(replaced) : 0) });
   if (short !== null) return short === "gold" ? "credits" : "ore";
   if (meta.maxPerPlayer !== undefined && own.filter((m) => m.kind === kind).length >= meta.maxPerPlayer) {

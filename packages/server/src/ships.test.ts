@@ -1,7 +1,7 @@
 import { upgradeCore, useCore } from "./building.js";
 import { hullOf } from "./context.js";
 import { describe, expect, it } from "vitest";
-import { shortestAngleDelta, ENGINE_CARRIES, LIGHTEST_WEIGHT, LIGHT_MASS, OVERLOAD_WEIGHT, CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld, wreckageHalfSize } from "@openspace/shared";
+import { shortestAngleDelta, CORE_ORE_AMOUNT, addOre, coreOre, ENGINE_CARRIES, LIGHTEST_WEIGHT, LIGHT_MASS, OVERLOAD_WEIGHT, CORE_DROP_WORTH, CORE_HEAL, CORE_TYPES, type CoreType, MODULE_KIND_META, UNIT_KIND_META, coreBonus, hullWeight, MODULE_CELL, type Player, cellToWorld, wreckageHalfSize } from "@openspace/shared";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 import { ContactProbe } from "./contact-probe.js";
 import { createTelemetry } from "./telemetry.js";
@@ -406,6 +406,8 @@ describe("core types", () => {
       const { w, ship, core } = await withCore(type, 1);
       const seen = [coreBonus([core], type)];
       expect(upgradeCore(w.state, "a", core.id)).toBe(false);
+      addOre(ship, coreOre(type)!, 1000);
+      expect(upgradeCore(w.state, "a", core.id)).toBe(false);
       for (let i = 0; i < 3; i++) {
         ship.hasCore = true;
         upgradeCore(w.state, "a", core.id);
@@ -413,10 +415,24 @@ describe("core types", () => {
       }
       expect(core.level).toBe(3);
       expect(ship.hasCore).toBe(true); // the one too many is kept
+      expect(ship[coreOre(type)!]).toBe(1000 - 2 * CORE_ORE_AMOUNT);
       expect(seen[1]).toBeGreaterThan(seen[0]!);
       expect(seen[2]).toBeGreaterThan(seen[1]!);
       expect(seen[3]).toBe(seen[2]);
     }
+  });
+
+  it("take their own ore for each level, and keep the broken core without it", async () => {
+    const { w, ship, core } = await withCore("fury", 1);
+    ship.hasCore = true;
+    ship.iron = 5000;
+    ship.ruby = CORE_ORE_AMOUNT - 1;
+    expect(upgradeCore(w.state, "a", core.id)).toBe(false);
+    expect(ship.hasCore).toBe(true);
+    expect(core.level).toBe(1);
+    ship.ruby = CORE_ORE_AMOUNT;
+    expect(upgradeCore(w.state, "a", core.id)).toBe(true);
+    expect([ship.ruby, ship.iron, ship.hasCore, core.level]).toEqual([0, 5000, false, 2]);
   });
 
   it("cover modules farther out with each level", async () => {
@@ -424,6 +440,7 @@ describe("core types", () => {
     const far = { gx: 5, gy: 0 }; // 3 from the core at 2,0
     expect(coreBonus([core], "bastion", far)).toBe(0);
     ship.hasCore = true;
+    ship.cobalt = CORE_ORE_AMOUNT;
     expect(upgradeCore(w.state, "a", core.id)).toBe(true);
     expect(coreBonus([core], "bastion", far)).toBeGreaterThan(0);
     // And it holds what is built out there.

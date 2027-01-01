@@ -256,6 +256,8 @@ export interface LeveledPart {
   level?: number;
   /** Server time the next level is done, 0 or missing with none on the way. */
   upgradesAt?: number;
+  /** Sub cores: what it was repaired into (cores.ts). */
+  core?: string;
 }
 
 /** 1 to MAX_MODULE_LEVEL. Always 1 for kinds that minerals can't upgrade. */

@@ -41,6 +41,7 @@ export function coreUses(ship: LocalPlayer, hull: readonly Module[]): CoreUses {
     placed: cores.length,
     upgradable: raisable.length,
     upgrade: only && isCoreType(only.core) ? `${CORE_TYPE_META[only.core].name}: ${coreEffect(only.core, only.level + 1)}` : "",
+    raises: only?.core ?? "",
     spare: CORE_TYPES.filter((type) => CORE_TYPE_META[type].scope === "ship" && cores.some((m) => m.core === type)),
     // In tens, so it doesn't flicker as repairs go on.
     mends: Math.min(CORE_HEAL, Math.ceil(missing / 10) * 10),

@@ -315,8 +315,9 @@ with the hull.
   `CORE_DROP_WORTH`; a Dreadnought carries one per tier, and a derelict leaves one
   when its core is destroyed (not when it falls apart by itself). Claiming it sets
   `Player.hasCore`; a claimer who has one leaves the core behind. `build-module`
-  spends it and minerals on a sub core of a type (`Module.core`), `upgrade-core`
-  adds a level, `use-core` heals `CORE_HEAL`. `level` stays 0 until the sub core
+  spends it, minerals and 200 of the type's ore on a sub core of a type
+  (`Module.core`), `upgrade-core` adds a level for 200 more, `use-core` heals
+  `CORE_HEAL`. `level` stays 0 until the sub core
   is built, so `coreBonus` needs no other check. Rift works through
   `hullWeight`, which prediction shares. Losing a level 2 or 3 core drops a
   broken one.
@@ -349,8 +350,8 @@ with the hull.
   (cannons, gunners). They are the brake on progression: a price is gold plus
   at most one ore, and whatever belongs to a system takes its ore from the
   first one built. Gold alone buys the frame of a ship (hull, armor, engines,
-  bays, saws, sub cores) and the drones that fetch the rest (miners, and
-  rammers to guard them), so a new pilot's first errand is an ore rock.
+  bays, saws) and the drones that fetch the rest (miners, and rammers to
+  guard them), so a new pilot's first errand is an ore rock.
   - *In the rock.* `Rock.kinds` holds the ore of every block, and
     `RockGrid.kind` only what shows, as with the ore itself. A block on the
     wire is 16 bits (`packBlock`: kind, fill, ore). Patches are gold only.
@@ -370,6 +371,10 @@ with the hull.
     (`placing.ts`) and the drone keys (`spawn-keys.ts`) read the same two, so
     nothing is offered that would be refused. `upgradePrice` adds ore to a
     part's upgrade (once and three times its price for levels 2 and 3).
+    A sub core takes the most of anything: `CORE_ORE_AMOUNT` (200) to repair
+    one and again for each level (`partPrice` with its type,
+    `coreLevelPrice`), of the ore nearest to what the type does: cobalt for
+    Bastion, ruby for Fury, iron for Rift, jade for Harvest.
     `moduleOreRefund` gives the same share back as of the gold, a scrapped
     drone likewise (`scrapDrone`), and `salvageOres` puts half of what the
     lost parts took in a wreck. A wreck holds the

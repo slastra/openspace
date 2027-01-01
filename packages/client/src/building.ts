@@ -27,6 +27,8 @@ import {
   priceText,
   type Purse,
   timesPrice,
+  coreLevelPrice,
+  shortOf,
 } from "@openspace/shared";
 import { sfx } from "./audio.js";
 import { type BuildDrag, createBuildDrag } from "./build-drag.js";
@@ -41,6 +43,7 @@ import { NO_CORE_TEXT, PLACE_BLOCK_TEXT, type PlaceBlock, placeBlock } from "./p
 import { createPlacementGhost } from "./render/modules.js";
 import { CORE_COLOR } from "./render/palette.js";
 import { canUpgrade, dependents, holdsOthers } from "./ship-facts.js";
+import { ORE_SOURCE } from "./spawn-keys.js";
 import { cursorAt } from "./steering.js";
 import type { World } from "./world.js";
 
@@ -90,7 +93,7 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
   let drag: BuildDrag | null = null;
   /** Asked of the server and not on the ship yet. They count as built for the
    *  next placement, which is why each has a time to give up on it. */
-  const ordered: (HullPart & { until: number })[] = [];
+  const ordered: (HullPart & { until: number; core?: string })[] = [];
   // Lives in world space, and shows while there is something to point at.
   const placementGhost = createPlacementGhost();
   placementGhost.container.visible = false;
@@ -119,6 +122,8 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
       if (!local.hasCore) return refuse(NO_CORE_TEXT);
       if (hud.core?.place === "limit") return refuse("Your ship can't hold more cores. Upgrade one instead.");
       if (hud.core?.place === "credits") return refuse(`Repairing a core takes ${hud.core.short} more minerals.`);
+      const price = partPrice("subcore", type);
+      if (shortOf(local, price) !== null) return refuse(`A ${CORE_TYPE_META[type].name} core costs ${priceText(price)}. ${ORE_SOURCE}`);
       coreType = type;
       hold("subcore");
     });
@@ -171,13 +176,13 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
     if (run[0] && isHullAt(kind, run[0]) !== isHullAt(kind, cell)) return "occupied";
     // One core aboard at most, so one sub core at a time.
     if (kind === "subcore" && (!local.hasCore || run.length > 0 || ordered.some((o) => o.kind === kind))) return "core";
-    return placeBlock(kind, cell, own, purseAfter(local, [...ordered.map((o) => o.kind), ...run.map(() => kind)]), local, remotes.values(), hulls, rocks.grids());
+    return placeBlock(kind, cell, own, purseAfter(local, [...ordered, ...run.map(() => ({ kind }))]), local, remotes.values(), hulls, rocks.grids(), kind === "subcore" ? coreType : undefined);
   };
-  /** What a pilot has left once parts of these kinds are paid for. */
-  const purseAfter = (local: LocalPlayer, kinds: readonly string[]): Purse => {
+  /** What a pilot has left once these parts are paid for. */
+  const purseAfter = (local: LocalPlayer, parts: readonly { kind: string; core?: string }[]): Purse => {
     const { credits, jade, cobalt, ruby, iron } = local;
     const purse = { credits, jade, cobalt, ruby, iron };
-    for (const kind of kinds) payPrice(purse, partPrice(kind));
+    for (const part of parts) payPrice(purse, partPrice(part.kind, part.core));
     return purse;
   };
   const isHullAt = (kind: string, c: HullCell) => hullUnder(hulls.of(net.sessionId), kind, c.gx, c.gy) !== undefined;
@@ -195,7 +200,7 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
     const { local } = w;
     if (!local) return false;
     // What is left once everything ordered so far is paid for.
-    const purse = purseAfter(local, ordered.map((o) => o.kind));
+    const purse = purseAfter(local, ordered);
     for (const r of run) {
       const price = upgradePrice(upgradeTarget(kind, r) ?? m);
       if (price) payPrice(purse, price);
@@ -243,7 +248,7 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
     // Stays in placement mode, for the next click or drag.
     for (const { gx, gy } of done.cells) {
       net.buildModule(placing, gx, gy, placing === "subcore" ? coreType : undefined, isFixedGun(placing) ? facing : undefined);
-      ordered.push({ kind: placing, gx, gy, facing, until: performance.now() + ORDER_WAIT_MS });
+      ordered.push({ kind: placing, gx, gy, facing, core: placing === "subcore" ? coreType : undefined, until: performance.now() + ORDER_WAIT_MS });
     }
     if (placing === "subcore") cancel(); // that was the only one
   });
@@ -271,6 +276,11 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
       const cell = worldToCell(local.pose, at.x, at.y);
       const target = hulls.of(net.sessionId).find((m) => m.gx === cell.gx && m.gy === cell.gy);
       if (!target || !canUpgrade(target)) return refuse(target?.level === MAX_CORE_LEVEL ? "That core is at its highest level." : "Pick one of your finished cores.");
+      const price = coreLevelPrice(target.core);
+      if (shortOf(local, price) !== null) {
+        placementGhost.reject();
+        return refuse(`Raising that core takes ${price.amount} ${price.ore}. ${ORE_SOURCE}`);
+      }
       net.upgradeCore(target.id);
       cancel();
       return;
@@ -312,7 +322,7 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
     const total = [count, swapNote, block ? "" : coverNote(own, next), block ? "" : speedNote(own, next)].filter(Boolean).join(" · ");
     placementGhost.setNote(
       block === null || run.length > 1,
-      block && run.length <= 1 ? (block === "ore" ? `${capitalized(kind)} costs ${priceText(partPrice(kind))}` : PLACE_BLOCK_TEXT[block]) : blind ? (isFixedGun(kind) ? `${blockedNote(kind)}${isTouch ? "" : ", V turns it"}` : "Armor or guns block its shots") : total,
+      block && run.length <= 1 ? (block === "ore" ? `${kind === "subcore" ? `${CORE_TYPE_META[coreType].name} core` : capitalized(kind)} costs ${priceText(partPrice(kind, coreType))}` : PLACE_BLOCK_TEXT[block]) : blind ? (isFixedGun(kind) ? `${blockedNote(kind)}${isTouch ? "" : ", V turns it"}` : "Armor or guns block its shots") : total,
     );
     if (raised.length > 1) {
       const all = { gold: 0, ore: oreFor(kind), amount: 0 };
@@ -365,7 +375,8 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
       placementGhost.showPlan([], liveCores(raised), []);
       if (isCoreType(target.core)) {
         const note = coreNote(target.core, level, own, raised);
-        placementGhost.setNote(true, `Level ${level} · ${note.ok ? note.text : coreEffect(target.core, level)}`);
+        const price = coreLevelPrice(target.core);
+        placementGhost.setNote(shortOf(local, price) === null, `Level ${level} · ${note.ok ? note.text : coreEffect(target.core, level)} · ${price.amount} ${price.ore}`);
         return { ...cell, reach: subCoreReach(level), color: CORE_COLOR[target.core], covers: coreCovers(target.core, own, raised) };
       }
     }

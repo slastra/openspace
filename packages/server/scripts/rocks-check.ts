@@ -59,7 +59,7 @@ for (const [kind, n, order] of only ? [ALL[Number(only)]!] : ALL) {
  * miners bring one home: the numbers the prices are set against. Run with
  * ORES=1 to see only this part.
  */
-import { FINE_ORES, FLEET_KINDS, WORLD_HEIGHT, WORLD_WIDTH, dronePrice, fleetPrice, oreAt, oreFor, partPrice, upgradePrice, withFleetLevel } from "@openspace/shared";
+import { CORE_TYPES, FINE_ORES, FLEET_KINDS, MAX_CORE_LEVEL, coreLevelPrice, coreOre, WORLD_HEIGHT, WORLD_WIDTH, dronePrice, fleetPrice, oreAt, oreFor, partPrice, upgradePrice, withFleetLevel } from "@openspace/shared";
 {
   const withOre = field.sites.filter((s) => s.rock.fine > 0);
   console.log("\nore rocks", withOre.length, "of", field.sites.length);
@@ -113,6 +113,11 @@ import { FINE_ORES, FLEET_KINDS, WORLD_HEIGHT, WORLD_WIDTH, dronePrice, fleetPri
       need.gold! += price.gold;
       need[oreFor(kind)!]! += price.amount;
     }
+  }
+  // One sub core of each type, raised to the top.
+  for (const type of CORE_TYPES) {
+    pay(partPrice("subcore", type), 1);
+    need[coreOre(type)!]! += coreLevelPrice(type).amount * (MAX_CORE_LEVEL - 1);
   }
   console.log("a full build takes", JSON.stringify(need), "ore in all", FINE_ORES.reduce((a, o) => a + need[o]!, 0));
   console.log("of that, to build it all at level 1 and fly one set of drones:", JSON.stringify(first));

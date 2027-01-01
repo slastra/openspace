@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addOre, dronePrice, moduleOre, moduleOreRefund, moveOres, oreFor, partPrice, payPrice, priceText, salvageOres, shortOf, timesPrice, upgradePrice } from "./ores.js";
+import { addOre, coreLevelPrice, dronePrice, moduleOre, moduleOreRefund, moveOres, oreFor, partPrice, payPrice, priceText, salvageOres, shortOf, timesPrice, upgradePrice } from "./ores.js";
 
 const purse = (credits: number, more: Partial<Record<"jade" | "cobalt" | "ruby" | "iron", number>> = {}) => ({ credits, jade: 0, cobalt: 0, ruby: 0, iron: 0, ...more });
 
@@ -20,6 +20,26 @@ describe("what building costs", () => {
     expect(timesPrice(partPrice("turret"), 3)).toEqual({ gold: 60, ore: "ruby", amount: 30 });
     expect(shortOf(purse(500), partPrice("turret"))).toBe("ruby");
     expect(shortOf(purse(500, { ruby: 10 }), partPrice("turret"))).toBeNull();
+  });
+
+  it("is a great deal of ore for a sub core, and which ore goes by what it is made into", () => {
+    expect(partPrice("subcore", "bastion")).toEqual({ gold: 40, ore: "cobalt", amount: 200 });
+    expect(partPrice("subcore", "fury")).toEqual({ gold: 40, ore: "ruby", amount: 200 });
+    expect(partPrice("subcore", "rift")).toEqual({ gold: 40, ore: "iron", amount: 200 });
+    expect(partPrice("subcore", "harvest")).toEqual({ gold: 40, ore: "jade", amount: 200 });
+    // As much again for each level, and no gold.
+    expect(coreLevelPrice("fury")).toEqual({ gold: 0, ore: "ruby", amount: 200 });
+    expect(shortOf(purse(0, { ruby: 199 }), coreLevelPrice("fury"))).toBe("ruby");
+    // One with no type, a pirate's, has none in it.
+    expect(moduleOre({ kind: "subcore", level: 3 })).toBeNull();
+    // One still being built has no level yet, and was paid for once.
+    expect(moduleOre({ kind: "subcore", core: "rift", level: 0 })).toEqual({ ore: "iron", amount: 200 });
+    expect(moduleOre({ kind: "subcore", core: "rift", level: 3 })).toEqual({ ore: "iron", amount: 600 });
+    expect(moduleOreRefund({ kind: "subcore", core: "rift", level: 0 }, 0.1, true)).toEqual({ ore: "iron", amount: 200 });
+    expect(moduleOreRefund({ kind: "subcore", core: "rift", level: 2 }, 1)).toEqual({ ore: "iron", amount: 300 });
+    const wreck = purse(0);
+    salvageOres([{ kind: "subcore", core: "harvest", level: 3 }], wreck);
+    expect(wreck).toEqual(purse(0, { jade: 300 }));
   });
 });
 

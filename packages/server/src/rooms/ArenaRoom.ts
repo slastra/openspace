@@ -316,7 +316,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const modules = replaced ? all.filter((m) => m !== replaced) : all;
       if (cellProblem(modules, gx, gy) !== null) return;
       // Hull swapped for something goes toward its gold, never its ore.
-      const price = partPrice(kind);
+      const price = partPrice(kind, payload.core);
       const cost = price.gold - (replaced ? refundFor(replaced) : 0);
       if (shortOf(player, { ...price, gold: cost }) !== null) return;
       if (
