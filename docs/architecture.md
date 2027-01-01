@@ -98,7 +98,7 @@ packages/client/
     module-art.ts     how each part, core and hull outline is drawn, per level, and the light on a hull
     light.ts          where the light comes from, and rims drawn by it
     bake.ts           drawings turned into textures, one per kind, color and level
-    showcase.ts       the ship behind the join screen
+    showcase.ts       the ship behind the join screen, and the rocks it passes
   effects/            core blast, respawn pulse, explosions, beams, jumps, hull breakup, emote bubbles
   hud/                Svelte 5 components — Hud (root), StatsPanel, PlayerList, BuildHud,
                       JoinOverlay, RespawnOverlay, EventFeed (top-center toasts),
