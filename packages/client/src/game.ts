@@ -21,6 +21,7 @@ import {
 import { createArenaEvents } from "./arena-events.js";
 import { createBuilding } from "./building.js";
 import { createImpacts } from "./impacts.js";
+import { createScrapes } from "./scrapes.js";
 import { createJumps } from "./jumps.js";
 import { refuse } from "./notices.js";
 import { createPointers } from "./pointers.js";
@@ -241,6 +242,15 @@ export function startGame({ renderer, input, net }: GameDeps) {
     }
     return out;
   };
+
+  const scrapes = createScrapes(fx);
+  /** Ships that can be seen to scrape along a rock. */
+  function* scraping() {
+    if (local && local.hp > 0) yield { id: local.id, pose: local.pose, hull: hulls.of(local.id) };
+    for (const r of remotes.values()) {
+      if (r.hp > 0 && !isDerelict(r.id)) yield { id: r.id, pose: { x: r.renderedX, y: r.renderedY, rotation: r.renderedRotation }, hull: hulls.of(r.id) };
+    }
+  }
 
   /** Living drones the player owns, in and out of the ship, as of last frame. */
   let fleet = 0;
@@ -730,6 +740,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     renderProjectiles(projectiles, serverNow, fx);
     hulls.tick(dt, fx);
     rocks.tick(dt, fx);
+    scrapes.tick(dt, scraping(), () => rocks.grids());
     tickAsteroids(asteroids, dt, fx);
     tickWreckages(wreckages, dt, serverNow, fx);
     renderWards(remotes, (id) => hullRadius(hulls.of(id)), now / 1000, fx);

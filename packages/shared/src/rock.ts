@@ -334,6 +334,38 @@ export function rockContact(pose: HullPose, modules: readonly HullCell[], rocks:
   return deepest(pose.x, pose.y, feelers(outline, pose.rotation), outline.part, near, contact) ? contact : null;
 }
 
+/** How near the surface a hull is scraping along it. */
+const GRAZE = 1.6;
+
+/**
+ * Where this hull runs along rock: the place on the surface nearest its
+ * outline, and the way out of the rock there. Null when it is clear of it.
+ * Only for show: a ship at rest against a rock is this near too.
+ */
+export function rockGraze(pose: HullPose, modules: readonly HullCell[], rocks: Iterable<RockGrid>): { x: number; y: number; nx: number; ny: number } | null {
+  const near = nearHull(rocks, pose.x, pose.y, hullRadius(modules));
+  if (near.length === 0) return null;
+  const points = feelers(outlineOf(modules), pose.rotation);
+  let least = GRAZE;
+  let at: { x: number; y: number; nx: number; ny: number } | null = null;
+  for (const rock of near) {
+    for (let c = 0; c < points.length; c += 2) {
+      const x = pose.x + points[c]!;
+      const y = pose.y + points[c + 1]!;
+      if (!sample(rock, x, y)) continue;
+      const slope = Math.sqrt(found.dx * found.dx + found.dy * found.dy);
+      if (slope < 1e-4) continue;
+      const off = (SURFACE - found.v) / Math.max(slope, LEAST_SLOPE);
+      if (off - REST >= least) continue;
+      least = off - REST;
+      const nx = -found.dx / slope;
+      const ny = -found.dy / slope;
+      at = { x: x - nx * off, y: y - ny * off, nx, ny };
+    }
+  }
+  return at;
+}
+
 /** Ask of any number of places whether a hull turned to `rotation` fits there. */
 export function rockFitter(modules: readonly HullCell[], rotation: number, rocks: Iterable<RockGrid>): (x: number, y: number) => boolean {
   const all = [...rocks];
