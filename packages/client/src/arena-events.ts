@@ -6,6 +6,7 @@ import {
   type StrikeEvent,
   type ThreatEvent,
   type WantedEvent,
+  isPirate,
   moduleName,
 } from "@openspace/shared";
 import type { Allies } from "./allies.js";
@@ -46,6 +47,9 @@ const NEAR_DERELICT = 350;
 
 /** What the server tells everyone, or this pilot, happened: said in the feed,
  *  heard, and shown where it was. */
+/** Seconds into the charging sound at which it peaks. */
+const BEAM_CHARGE_PEAK = 1.85;
+
 export function createArenaEvents(w: World, { allies, derelictSign, impacts, scored }: { allies: Allies; derelictSign: DerelictSign; impacts: Impacts; scored: () => void }) {
   const { renderer, effects, minimap, net, remotes } = w;
   const { fx } = renderer;
@@ -56,6 +60,8 @@ export function createArenaEvents(w: World, { allies, derelictSign, impacts, sco
   /** What destroyed parts paid since the last frame. */
   const partRewards: Reward[] = [];
   const partKills: PartKill[] = [];
+  /** The names bosses have gone by, to tell one from a pirate when it sinks. */
+  const bosses = new Set<string>();
 
   /** A core is going up: a ship's own after a moment's warning. */
   function hearCoreBlast({ ownerId, x, y, radius, color, fuseMs }: CoreBlastEvent) {
@@ -81,13 +87,16 @@ export function createArenaEvents(w: World, { allies, derelictSign, impacts, sco
     const color = remotes.get(ownerId)?.color;
     if (!color) return;
     if (shape === "beam") {
-      sfx.play("alarm");
+      // Sped up or slowed so that it peaks as the beam fires.
+      sfx.play("beamCharge", { rate: Math.max(0.8, Math.min(1.4, BEAM_CHARGE_PEAK / (fuseMs / 1000))) });
       effects.add(
         createBeamStrike(fx, boss, { angle, length, radius, color, seconds: fuseMs / 1000 }, () => {
           const at = boss();
           if (!at) return;
-          sfx.play("bigExplode", { ...at, volume: 1.2 });
-          sfx.play("cannon", { ...at, volume: 1.5 });
+          // Heard from the place along it nearest the pilot.
+          const { local } = w;
+          const along = local && local.hp > 0 ? Math.max(0, Math.min(length, (local.pose.x - at.x) * Math.cos(angle) + (local.pose.y - at.y) * Math.sin(angle))) : 0;
+          sfx.play("beamFire", { x: at.x + Math.cos(angle) * along, y: at.y + Math.sin(angle) * along, volume: 1.2 });
           rumble(at.x, at.y, 16);
         }),
       );
@@ -98,7 +107,7 @@ export function createArenaEvents(w: World, { allies, derelictSign, impacts, sco
         if (!boss()) return;
         effects.add(createExplosion(fx, x, y, radius, color));
         rumble(x, y, 9);
-        sfx.play("explode", { x, y, volume: 1.4 });
+        sfx.play("bomb", { x, y, volume: 1.2 });
       }),
     );
   }
@@ -120,7 +129,8 @@ export function createArenaEvents(w: World, { allies, derelictSign, impacts, sco
     else if (!known || hud.wanted?.reward !== reward) hud.wanted = { id, reward };
     if (phase === "here") return;
     hud.pushFeedEntry({ kind: "wanted", phase, own, name, color, reward, by: by && { name: by.id === net.sessionId ? "You" : by.name, color: by.color } });
-    if (phase === "on") sfx.play("alarm");
+    if (phase === "on") sfx.play("hunted");
+    if (phase === "claimed" && by?.id === net.sessionId) sfx.play("kill");
     if (phase === "claimed" && by?.id === net.sessionId) effects.add(createCreditPopup(event.x, event.y, reward));
     // Collected by a ship that is gone already, by its core's blast for one.
     if (phase === "claimed" && by?.id === net.sessionId && hud.isDead) {
@@ -147,7 +157,11 @@ export function createArenaEvents(w: World, { allies, derelictSign, impacts, sco
     // highlight is computed here (NetClient handler is the only place
     // we both have the event AND know the local sessionId).
     if (event.kind === "kill") {
-      if (event.killerId === net.sessionId) scored();
+      if (event.killerId === net.sessionId) {
+        scored();
+        // A pirate is one of many: a pilot or a boss is the one that counts.
+        sfx.play("kill", { volume: isPirate(event.victimId) && !bosses.has(event.victimName) ? 0.5 : 1 });
+      }
       hud.pushFeedEntry({
         kind: "kill",
         killerName: event.killerName,
@@ -211,7 +225,7 @@ export function createArenaEvents(w: World, { allies, derelictSign, impacts, sco
       }
     } else if (event.kind === "hunted") {
       hud.pushFeedEntry({ kind: "hunted", name: event.name, color: event.color, ramming: event.ramming, bounty: event.bounty, pack: event.pack, called: event.called, scouted: event.scouted });
-      sfx.play("alarm");
+      sfx.play("hunted");
     } else if (event.kind === "scout") {
       const text = {
         here: "A Scout is sizing up your ship. Sink it before it gets away",
@@ -219,13 +233,13 @@ export function createArenaEvents(w: World, { allies, derelictSign, impacts, sco
         sunk: "The Scout is sunk, and what it saw with it",
       }[event.phase];
       hud.pushFeedEntry({ kind: "notice", good: event.phase === "sunk", text });
-      if (event.phase !== "sunk") sfx.play("alarm");
+      sfx.play(event.phase === "here" ? "hunted" : event.phase === "sunk" ? "kill" : "alarm");
     } else if (event.kind === "fury") {
       hud.pushFeedEntry({ kind: "notice", good: false, text: `The ${event.name} is furious and attacks faster` });
       sfx.play("alarm");
     } else if (event.kind === "fleet-level") {
       hud.pushFeedEntry({ kind: "notice", good: true, text: `${capitalized(event.unitKind)} drones are now level ${event.level}` });
-      sfx.play("claim");
+      sfx.play("levelUp");
     } else if (event.kind === "scrapped") {
       const name = `${capitalized(event.unitKind)} drone`;
       hud.pushFeedEntry({ kind: "notice", good: true, text: event.refund > 0 ? `${name} scrapped, +${event.refund} mineral${event.refund === 1 ? "" : "s"}` : `${name} scrapped` });
@@ -233,9 +247,10 @@ export function createArenaEvents(w: World, { allies, derelictSign, impacts, sco
       hearWanted(event);
     } else if (event.kind === "boss") {
       minimap.markBoss(event.x, event.y, event.cores);
+      bosses.add(event.name);
       if (event.arrived) {
         hud.pushFeedEntry({ kind: "boss", name: event.name, color: event.color, cores: event.cores, named: event.named });
-        sfx.play("alarm");
+        sfx.play("horn");
       }
     } else if (event.kind === "derelict") {
       hearDerelict(event);

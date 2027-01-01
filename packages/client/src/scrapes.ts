@@ -15,6 +15,10 @@ interface Track {
   /** Seconds until it is looked at again. */
   wait: number;
   seen: boolean;
+  /** How hard it grinds as of the last look, 0 to 1, and where. */
+  grind: number;
+  gx: number;
+  gy: number;
 }
 
 export interface Scraper {
@@ -29,7 +33,7 @@ export interface Scraper {
  * this: it is worked out from where ships are drawn, with the same outline
  * the collision uses.
  */
-export function createScrapes(fx: Fx) {
+export function createScrapes(fx: Pick<Fx, "sparks" | "chips" | "smoke" | "light">) {
   const tracks = new Map<string, Track>();
   return {
     tick(dt: number, ships: Iterable<Scraper>, rocks: () => Iterable<RockGrid>) {
@@ -38,7 +42,7 @@ export function createScrapes(fx: Fx) {
       for (const { id, pose, hull } of ships) {
         let t = tracks.get(id);
         if (!t) {
-          t = { x: pose.x, y: pose.y, wait: Math.random() * EVERY, seen: true };
+          t = { x: pose.x, y: pose.y, wait: Math.random() * EVERY, seen: true, grind: 0, gx: pose.x, gy: pose.y };
           tracks.set(id, t);
           continue;
         }
@@ -47,6 +51,7 @@ export function createScrapes(fx: Fx) {
         if (t.wait > 0) continue;
         const since = EVERY - t.wait;
         t.wait = EVERY;
+        t.grind = 0;
         const vx = (pose.x - t.x) / since;
         const vy = (pose.y - t.y) / since;
         t.x = pose.x;
@@ -60,6 +65,9 @@ export function createScrapes(fx: Fx) {
         const along = Math.abs(vx * -at.ny + vy * at.nx);
         if (along < SLOWEST) continue;
         const hard = Math.min(1, (along - SLOWEST) / (FASTEST - SLOWEST));
+        t.grind = 0.45 + 0.55 * hard;
+        t.gx = at.x;
+        t.gy = at.y;
         const back = Math.atan2(-vy, -vx);
         // Thrown back along the rock, and a little out from it.
         const out = Math.atan2(Math.sin(back) + at.ny * 0.6, Math.cos(back) + at.nx * 0.6);
@@ -69,6 +77,16 @@ export function createScrapes(fx: Fx) {
         fx.light(at.x, at.y, 9 + 9 * hard, VAGUE.amber, 0.35 + 0.3 * hard);
       }
       for (const [id, t] of tracks) if (!t.seen) tracks.delete(id);
+    },
+    /** The scrape that sounds loudest from (x, y): how hard, and where. */
+    loudest(x: number, y: number): { strength: number; x: number; y: number } {
+      let best: Track | null = null;
+      let most = 0;
+      for (const t of tracks.values()) {
+        const heard = t.grind / (1 + Math.hypot(t.gx - x, t.gy - y) / 300);
+        if (heard > most) [best, most] = [t, heard];
+      }
+      return best ? { strength: best.grind, x: best.gx, y: best.gy } : { strength: 0, x, y };
     },
   };
 }

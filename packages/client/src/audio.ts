@@ -6,7 +6,9 @@ import { RECIPES } from "./synth.js";
  *
  * World sounds are panned, fade with distance from the camera and lose their
  * highs on the way. Each name is rate-limited and varies a little in pitch,
- * so a 200-drone fight is neither noise nor a machine repeating itself.
+ * so a 200-drone fight is neither noise nor a machine repeating itself. A
+ * name with no clip falls back to a synthesized recipe (synth.ts), or to
+ * silence.
  *
  * The AudioContext can only start after a user gesture, so `unlock()` is
  * called from the join button; before that every call is a no-op.
@@ -41,7 +43,15 @@ export type SfxName =
   | "jumpReady"
   | "derelict"
   | "core"
-  | "claim";
+  | "claim"
+  | "horn"
+  | "beamCharge"
+  | "beamFire"
+  | "bomb"
+  | "partLost"
+  | "hunted"
+  | "levelUp"
+  | "kill";
 
 /** The two that are set apart from each other. */
 export type Channel = "fx" | "music";
@@ -51,7 +61,7 @@ export interface ChannelLevel {
   off: boolean;
 }
 
-export type LoopName = "engine" | "mine" | "repair";
+export type LoopName = "engine" | "mine" | "repair" | "sawing" | "scrape";
 
 interface PlayOpts {
   /** World position; omit for UI sounds (centered, no falloff). */
@@ -59,6 +69,8 @@ interface PlayOpts {
   y?: number;
   /** Extra gain multiplier (0..1+). */
   volume?: number;
+  /** How fast it plays, and so how high: 1 is as recorded. */
+  rate?: number;
 }
 
 /** Beyond this distance from the camera, world sounds are silent. */
@@ -78,7 +90,7 @@ const RULES: Record<SfxName, { gap: number; gain: number; stray?: number }> = {
   laser: { gap: 45, gain: 0.24, stray: 0.07 },
   gun: { gap: 40, gain: 0.17, stray: 0.09 },
   cannon: { gap: 80, gain: 0.42, stray: 0.05 },
-  saw: { gap: 110, gain: 0.3, stray: 0.1 },
+  saw: { gap: 160, gain: 0.26, stray: 0.1 },
   hit: { gap: 35, gain: 0.2, stray: 0.12 },
   shield: { gap: 70, gain: 0.24, stray: 0.08 },
   bubbleBurst: { gap: 120, gain: 0.4, stray: 0.06 },
@@ -104,8 +116,16 @@ const RULES: Record<SfxName, { gap: number; gain: number; stray?: number }> = {
   derelict: { gap: 1000, gain: 0.4 },
   core: { gap: 400, gain: 0.34 },
   claim: { gap: 400, gain: 0.3 },
+  horn: { gap: 3000, gain: 0.45 },
+  beamCharge: { gap: 400, gain: 0.45 },
+  beamFire: { gap: 200, gain: 0.8, stray: 0.03 },
+  bomb: { gap: 90, gain: 0.5, stray: 0.08 },
+  partLost: { gap: 600, gain: 0.42, stray: 0.05 },
+  hunted: { gap: 1500, gain: 0.36 },
+  levelUp: { gap: 250, gain: 0.4, stray: 0.03 },
+  kill: { gap: 1500, gain: 0.42 },
 };
-const LOOPS: Record<LoopName, number> = { engine: 0.1, mine: 0.1, repair: 0.07 };
+const LOOPS: Record<LoopName, number> = { engine: 0.1, mine: 0.1, repair: 0.07, sawing: 0.2, scrape: 0.16 };
 const MUSIC_GAIN = 0.26;
 /** Seconds, about, for the music to come and go. */
 const MUSIC_FADE = 1;
@@ -280,7 +300,7 @@ class Sfx {
     if (clip) {
       const source = ctx.createBufferSource();
       source.buffer = clip;
-      source.playbackRate.value = 1 + (Math.random() * 2 - 1) * (rule.stray ?? 0);
+      source.playbackRate.value = (opts.rate ?? 1) * (1 + (Math.random() * 2 - 1) * (rule.stray ?? 0));
       source.connect(out);
       source.onended = done;
       source.start();

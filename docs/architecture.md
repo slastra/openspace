@@ -70,7 +70,7 @@ packages/client/
   building.ts         a part in hand, or a tool: keys, clicks, the ghost and its notes
   arena-events.ts     what the server says happened: feed, sound, and where it was
   impacts.ts          shots, hits, crashes and things falling apart
-  scrapes.ts          sparks and dust where a hull slides along a rock
+  scrapes.ts          sparks, dust and the grinding sound where a hull slides along a rock
   jumps.ts            a jump's charge, landing marker, cooldown and flash
   pointers.ts         arrows to things off the screen
   spawn-keys.ts       the keys that buy drones, and scrap them
@@ -141,6 +141,8 @@ packages/client/
 - **A hull that slides along a rock throws sparks** (`scrapes.ts`). Nothing is
   sent for it: the client asks `rockGraze` where each ship in view lies along
   a rock, with the outline the collision uses, and how fast it runs along it.
+  The same answer drives the `scrape` sound loop, from whichever ship grinds
+  loudest as heard from the camera.
 - **Rocks stop ships in shared code.** `clearRocks` runs on the server and in the
   predictor, so both agree while scraping through a crater. It works in three
   steps, each there because a ship held against a rock used to shake. First

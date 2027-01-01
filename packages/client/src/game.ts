@@ -74,6 +74,7 @@ import { MiningParticleLayer } from "./render/mining-particles.js";
 import { Minimap } from "./render/minimap.js";
 import { DerelictSign } from "./render/derelict.js";
 import { Threats } from "./render/threats.js";
+import { WorkSpot } from "./render/work-spot.js";
 import { hud } from "./hud/hudState.svelte.js";
 
 export interface GameDeps {
@@ -86,6 +87,10 @@ export interface GameDeps {
 const SHIP_POP = 70;
 /** A ship this near to a wreck that goes (from its hull) is who took it. */
 const CLAIM_REACH = 90;
+
+/** How much higher or lower than gold each ore ticks as it comes aboard, in
+ *  the order of FINE_ORES. */
+const ORE_PITCH = [1.12, 1.26, 1.41, 0.84];
 
 /** Share of its HP below which the pilot's core counts as about to go. */
 const LOW_CORE = 0.35;
@@ -254,6 +259,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
   };
 
   const scrapes = createScrapes(fx);
+  /** Saws that are biting, for the sound of it. A saw bites five times a
+   *  second, so one counts as cutting for a little longer than that. */
+  const sawing = new WorkSpot();
+  const SAW_LINGERS = 320;
   /** Ships that can be seen to scrape along a rock. */
   function* scraping() {
     if (local && local.hp > 0) yield { id: local.id, pose: local.pose, hull: hulls.of(local.id) };
@@ -579,7 +588,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       if (!s) return;
       if (snap.level > s.level && (s.level > 0 || snap.level > 1)) {
         effects.add(createRespawnPulse(fx, s.worldX, s.worldY, s.color));
-        sfx.play("claim", { x: s.worldX, y: s.worldY });
+        sfx.play("levelUp", { x: s.worldX, y: s.worldY });
         if (s.ownerId === net.sessionId && isCoreType(s.core)) {
           hud.pushFeedEntry({ kind: "notice", text: `${CORE_TYPE_META[s.core].name} core upgraded to level ${snap.level}` });
         } else if (s.ownerId === net.sessionId) {
@@ -603,6 +612,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
           const at = { x: s.worldX + Math.cos(out) * (SAW_OFFSET + 10), y: s.worldY + Math.sin(out) * (SAW_OFFSET + 10) };
           fx.sparks(at.x, at.y, 5, VAGUE.amber, 210, out + Math.PI / 2, 0.9);
           sfx.play("saw", at);
+          sawing.mark(s.id, at.x, at.y, SAW_LINGERS);
         }
         if (s.kind === "cannon" && s.ownerId === net.sessionId) renderer.camera.shake(1.6 + 0.8 * modulePower(s));
       }
@@ -763,6 +773,10 @@ export function startGame({ renderer, input, net }: GameDeps) {
     sfx.loop("mine", miningParticles.work.strength, miningParticles.work.x, miningParticles.work.y);
     sfx.loop("repair", healTethers.work.strength, healTethers.work.x, healTethers.work.y);
     sfx.loop("engine", local && local.hp > 0 ? local.ship.burn : 0);
+    sawing.settle();
+    sfx.loop("sawing", sawing.strength * 2, sawing.x, sawing.y);
+    const scrape = scrapes.loudest(renderer.camera.x, renderer.camera.y);
+    sfx.loop("scrape", scrape.strength, scrape.x, scrape.y);
     const wreck = derelictSign.current;
     if (wreck && local && local.hp > 0) events.nearDerelict(wreck, local.pose);
     derelictSign.render(isDerelict(modules.get(lastFocusId)?.ownerId ?? lastFocusId));
@@ -821,7 +835,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
       hud.fleet = ship.fleet;
       const ores = FINE_ORES.map((ore) => ship[ore]);
       if (ores.some((n, i) => n !== hud.ores[i])) {
-        if (ores.some((n, i) => n > hud.ores[i]!)) sfx.play("mineral");
+        // Each ore ticks at its own pitch.
+        const gained = ores.findIndex((n, i) => n > hud.ores[i]!);
+        if (gained >= 0) sfx.play("mineral", { rate: ORE_PITCH[gained] });
         hud.setOres(ores);
       }
     }

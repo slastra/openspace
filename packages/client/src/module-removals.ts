@@ -71,7 +71,7 @@ export function createModuleRemovals({ net, renderer, effects, hulls, shipOf }: 
             kind: "notice",
             text: others > 0 ? `Sub core lost, and ${others} ${others === 1 ? "module" : "modules"} with it.` : "Sub core lost.",
           });
-          sfx.play("alarm");
+          sfx.play("partLost");
         }
         let adrift = 0;
         for (const m of gone) {
@@ -104,7 +104,7 @@ export function createModuleRemovals({ net, renderer, effects, hulls, shipOf }: 
               kind: "notice",
               text: adrift === 1 ? "A module broke away." : `${adrift} modules broke away.`,
             });
-            sfx.play("alarm");
+            sfx.play("partLost");
           }
           renderer.camera.shake(8);
         }
