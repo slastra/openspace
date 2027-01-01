@@ -12,6 +12,8 @@ packages/shared/      cross-process source of truth
   cores.ts            the four core types, their levels and bonuses
   modules.ts          MODULE_KIND_META: hull / armor / turret / bay / medbay / shield / engine / cannon / saw / subcore, recycle and salvage math
   rock.ts             rocks: the grid, what touches it, lines through it, packing for the wire
+  ores.ts             the five ores, which ore a kind's upgrades take, prices (`Price`, `shortOf`, `payPrice`), ore refunds and salvage
+  fleet.ts            levels for drone kinds: the packed `Player.fleet`, `fleetPrice`, what a level does to a drone
   hull.ts             hull grid: cell transforms, placement, break-off, line of fire, push-out, does-it-fit
   combat.ts           Combatant union; type guards; targeting helpers
   formation.ts        sunflower-disc formation slot layout
@@ -339,7 +341,48 @@ with the hull.
   miner returns (`shouldReturn` in `carrier.ts`), and docking pays (`unload`).
   `Unit.cargo` is the whole-number part, all that clients need. Ships touching a
   rock still dig a little straight into their account.
-- **Upgrades** (`shared/src/modules.ts`): `upgrade-module` pays `upgradeCost`
+- **Ores** (`shared/src/ores.ts`): gold, which is `Player.credits` and buys
+  everything at level 1, and four fine ores, each for one system: jade
+  (medbays, repair drones), cobalt (shield generators, shielders), ruby
+  (lasers), iron (turrets, cannons, gunners). They are the brake on
+  progression: a price is gold plus at most one ore.
+  - *In the rock.* `Rock.kinds` holds the ore of every block, and
+    `RockGrid.kind` only what shows, as with the ore itself. A block on the
+    wire is 16 bits (`packBlock`: kind, fill, ore). Patches are gold only.
+    Every mid-size rock and giant has one fine ore (`Rock.fine`), dealt so
+    that all four are near any spot (`RockField.deal`), with a vein of it at
+    the surface and the bulk buried. A miner takes 0.8 a second of it against
+    2.5 of gold (`oreRate`). A rock is used up by its fine ore, and its
+    replacement has the same.
+  - *In the hold.* A miner's load is kept by ore on the server
+    (`Unit.heldJade` and so on, `stow` and `cargoOf` in `carrier.ts`);
+    clients get `cargoOre`, the ore most of it is, for its color. `earn` and
+    `credit` in `mining.ts` add to `fineAccrual` beside `creditAccrual`, and
+    `payOut` moves whole units to the pilot.
+  - *Spent.* `upgradePrice` adds ore to a part's upgrade (once and three times
+    its price for levels 2 and 3), `moduleOreRefund` gives the same share back
+    as of the gold, and `salvageOres` puts half in a wreck. A wreck holds the
+    ore its ship carried as well (`Wreckage.jade` and so on). A pirate holds
+    ore by what it flies (`oreAboard` in `pirate-designs.ts`): a tenth of its
+    budget, and a Dreadnought as much as its gold.
+  - *On screen.* `ORE_INK` in `render/palette.ts` and the `--jade` family in
+    `hud/theme.css` are the colors, and the rock shader has the same four
+    stops per ore. The mini-map draws giants in their ore's color and keeps
+    the ore rocks seen.
+  - `server/scripts/rocks-check.ts` (with `ORES=1` for this part alone) prints
+    where each ore is from a start, how much there is, what a full build
+    takes, and what ten miners bring home.
+- **Drone levels** (`shared/src/fleet.ts`, `server/src/fleet.ts`): gunners,
+  lasers, repair drones and shielders have a level per pilot, packed two bits
+  to a kind in `Player.fleet`. `upgrade-fleet` pays `fleetPrice` and
+  `fitDrone` refits every drone of the kind; `Unit.level` is what the damage
+  (`drones.ts`), mending (`upkeep.ts`) and bubbles (`bubbles.ts`) read. New
+  drones and ones claimed from a wreck are fitted to their pilot's level. The
+  levels go with the ship (`deaths.ts`), and `salvageFleet` leaves half their
+  ore in the wreck. On the client, Z is the `levels` tool in `building.ts`:
+  the drone cards show the next level's price and `spawn-keys.ts` buys it.
+- **Upgrades** (`shared/src/modules.ts`): `upgrade-module` pays `upgradePrice`
+  (`upgradeCost` in gold, and the part's ore if it takes one)
   and sets `Module.upgradesAt`; `advanceConstruction` raises the level then.
   `modulePower` scales damage, healing, launches and thrust, `moduleMaxHp` the HP
   (armor by the full power curve).
