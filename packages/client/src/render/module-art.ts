@@ -436,8 +436,8 @@ export function createHullLight(): HullLight {
           const x = gx * SIZE;
           const y = gy * SIZE;
           // The edge of its plate.
-          strip(x, y, -HALF + 1.2, HALF - 1.2, HALF - 2.1, HALF - 1.2);
-          g.fill({ color: 0xffffff, alpha: 0.45 });
+          strip(x, y, -HALF + 1.2, HALF - 1.2, HALF - 2.5, HALF - 1.2);
+          g.fill({ color: 0xffffff, alpha: 0.6 });
           if (at(gx + nx, gy + ny)) continue;
           // The rim of the hull, as far as the next side or a braced corner.
           const end = (t: number) => {

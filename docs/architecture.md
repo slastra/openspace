@@ -68,6 +68,7 @@ packages/client/
   building.ts         a part in hand, or a tool: keys, clicks, the ghost and its notes
   arena-events.ts     what the server says happened: feed, sound, and where it was
   impacts.ts          shots, hits, crashes and things falling apart
+  scrapes.ts          sparks and dust where a hull slides along a rock
   jumps.ts            a jump's charge, landing marker, cooldown and flash
   pointers.ts         arrows to things off the screen
   spawn-keys.ts       the keys that buy drones, and scrap them
@@ -94,7 +95,8 @@ packages/client/
                       wreckages, mining particles, heal tethers, build icons)
     renderer.ts       the camera, and the order the layers are drawn in
     fx.ts             all light, sparks and smoke, in pooled batches; drone flames have their own
-    module-art.ts     how each part, core and hull outline is drawn, per level
+    module-art.ts     how each part, core and hull outline is drawn, per level, and the light on a hull
+    light.ts          where the light comes from, and rims drawn by it
     bake.ts           drawings turned into textures, one per kind, color and level
     showcase.ts       the ship behind the join screen
   effects/            core blast, respawn pulse, explosions, beams, jumps, hull breakup, emote bubbles
@@ -124,6 +126,19 @@ packages/client/
   bed for a vein, a deposit nearly all gold. Pieces go one at a time as it is
   dug, none changes size, and nothing reaches past its block. What is drawn
   glides toward what is there (`RockView.tick`).
+- **One light for everything.** It comes from up and to the left
+  (`render/light.ts`), as the rock shader has it. Salvage and wrecks don't turn,
+  so their edges are painted by how they face it. A ship turns, so the rim of
+  its hull and the edges of its plates are drawn once per way they can face
+  (`createHullLight`: four sides and four braces) and each is only made
+  brighter or darker as the hull turns. Debris off a rock is in the rock's own
+  two tones (`INK.stone`, `INK.stoneShaded`).
+- **Parts that work keep moving** (`WORKS` in `module-art.ts`): a shield
+  emitter's field turns and a medbay's light breathes, as a sprite over the
+  baked deck, so nothing is redrawn.
+- **A hull that slides along a rock throws sparks** (`scrapes.ts`). Nothing is
+  sent for it: the client asks `rockGraze` where each ship in view lies along
+  a rock, with the outline the collision uses, and how fast it runs along it.
 - **Rocks stop ships in shared code.** `clearRocks` runs on the server and in the
   predictor, so both agree while scraping through a crater. It works in three
   steps, each there because a ship held against a rock used to shake. First
