@@ -1,8 +1,8 @@
-import { MODULE_CELL, ROCK_CELL, ROCK_MESSAGES, ROCK_OPEN, type RockBlocksMessage, RockGrid, type RockMessage, TICK_RATE_HZ, rockSpotId, unpackBlocks, unpackRock } from "@openspace/shared";
+import { FINE_ORES, MODULE_CELL, ROCK_CELL, ROCK_MESSAGES, ROCK_OPEN, type RockBlocksMessage, RockGrid, type RockMessage, TICK_RATE_HZ, oreIndex, rockSpotId, unpackBlocks, unpackRock } from "@openspace/shared";
 import { describe, expect, it } from "vitest";
-import { buildRock, makeRock } from "./rock-field.js";
+import { RockField, buildRock, makeRock } from "./rock-field.js";
 import { RockViews } from "./rock-views.js";
-import type { Rock } from "./rocks.js";
+import { type Rock, Rocks } from "./rocks.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
 /** A stone rock with a lump of ore in the middle. */
@@ -211,3 +211,53 @@ describe("the shape of rocks", () => {
   });
 });
 
+describe("the ores of a rock", () => {
+  it("shows its own ore in its face, keeps the rest to itself, and is slow to give it up", () => {
+    const jade = oreIndex("jade");
+    for (const kind of ["mid", "giant"] as const) {
+      const rock = makeRock("k", kind, 5000, 5000, Math.random, jade);
+      expect(rock.fine).toBe(jade);
+      expect(rock.fineLeft).toBe(kind === "mid" ? 320 : 5400);
+      const shown = [...rock.grid.kind.keys()].filter((i) => rock.grid.ore[i]! > 0 && rock.grid.kind[i] === jade);
+      expect(shown.length).toBeGreaterThan(0);
+      // Nothing is told of ore that nobody has uncovered, not even which it is.
+      for (let i = 0; i < rock.ore.length; i++) if (!rock.shown[i]) expect(rock.block(i) >> 8).toBe(0);
+      expect(rock.kinds.filter((k) => k === jade).length).toBeGreaterThan(shown.length);
+      const gold = rock.faces().find((i) => rock.kinds[i] === 0)!;
+      expect(rock.dig(shown[0]!, 1)).toBeLessThan(rock.dig(gold, 1) * 0.7);
+      expect(rock.fineLeft).toBeLessThan(kind === "mid" ? 320 : 5400);
+    }
+    expect(makeRock("k", "patch", 5000, 5000, Math.random, jade).fine).toBe(0);
+  });
+
+  it("deals all four out evenly, each within reach of anywhere", () => {
+    const rocks = new Rocks();
+    const field = new RockField(rocks);
+    field.fill();
+    const fine = FINE_ORES.map(oreIndex);
+    const giants = field.sites.filter((s) => s.kind === "giant");
+    for (const ore of fine) expect(giants.filter((s) => s.rock.fine === ore).length).toBe(giants.length / 4);
+    expect(field.sites.filter((s) => s.kind === "patch").every((s) => s.rock.fine === 0)).toBe(true);
+    // From any rock, the nearest of the ore that is farthest to go for.
+    const far = field.sites.map((from) => Math.max(...fine.map((ore) => Math.min(...field.sites.filter((s) => s.rock.fine === ore).map((s) => Math.hypot(s.x - from.x, s.y - from.y))))));
+    far.sort((a, b) => a - b);
+    expect(far[Math.floor(far.length / 2)]).toBeLessThan(9000);
+    expect(far[Math.floor(far.length * 0.95)]).toBeLessThan(16_000);
+  });
+
+  it("is replaced once its own ore is gone, by one with the same", () => {
+    const rocks = new Rocks();
+    const field = new RockField(rocks);
+    field.fill();
+    const site = field.sites.find((s) => s.kind === "mid")!;
+    const { rock } = site;
+    for (let i = 0; i < rock.ore.length; i++) if (rock.kinds[i] !== 0 && rock.ore[i]! > 0) rock.dig(i, 10_000);
+    expect(rock.fineLeft).toBe(0);
+    expect(rock.minerals).toBeGreaterThan(100);
+    const before = field.sites.filter((s) => s.rock.fine === rock.fine).length;
+    field.update(0, 0, [], () => true);
+    field.update(0, 200_000, [], () => true);
+    expect(rocks.byId.has(rock.id)).toBe(false);
+    expect(field.sites.filter((s) => s.rock.fine === rock.fine).length).toBe(before);
+  });
+});

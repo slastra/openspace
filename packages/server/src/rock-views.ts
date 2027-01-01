@@ -80,7 +80,7 @@ export class RockViews {
           const { gx, gy, w, h } = r.grid;
           // What is still to be told of it is in here already, and told once
           // more with the next round: the same news twice does no harm.
-          const message: RockMessage = { id: r.id, gx, gy, w, h, blocks: packRock(r.block, r.grid.fill.length) };
+          const message: RockMessage = { id: r.id, gx, gy, w, h, ore: r.fine, blocks: packRock(r.block, r.grid.fill.length) };
           client.send(ROCK_MESSAGES.rock, message);
           known.add(r);
         }
@@ -102,7 +102,7 @@ export class RockViews {
     const key = giants.map((r) => r.id).join();
     if (this.told.get(client.sessionId) === key) return;
     this.told.set(client.sessionId, key);
-    const message: GiantsMessage = { giants: giants.map((r) => ({ id: r.id, x: Math.round(r.x), y: Math.round(r.y), radius: Math.round(r.radius) })) };
+    const message: GiantsMessage = { giants: giants.map((r) => ({ id: r.id, x: Math.round(r.x), y: Math.round(r.y), radius: Math.round(r.radius), ore: r.fine })) };
     client.send(ROCK_MESSAGES.giants, message);
   }
 }

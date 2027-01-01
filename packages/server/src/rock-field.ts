@@ -1,4 +1,4 @@
-import { ASTEROID_MIN_SPACING, ASTEROID_SPAWN_MARGIN, ROCK_CELL, ROCK_FULL, ROCK_MARGIN, ROCK_OPEN, WORLD_HEIGHT, WORLD_WIDTH, clamp01, lengthOf } from "@openspace/shared";
+import { ASTEROID_MIN_SPACING, ASTEROID_SPAWN_MARGIN, FINE_ORES, ROCK_CELL, ROCK_FULL, ROCK_MARGIN, ROCK_OPEN, WORLD_HEIGHT, WORLD_WIDTH, clamp01, lengthOf, oreIndex } from "@openspace/shared";
 import { Rock, type RockKind, type Rocks } from "./rocks.js";
 
 /** Where the rocks are and what is in them. They lie in winding belts with
@@ -9,6 +9,8 @@ interface Vein {
   atSurface: boolean;
   blocks: number;
   minerals: number;
+  /** Which ore, as `oreIndex` numbers them: gold if left out. */
+  ore?: number;
 }
 
 interface Plan {
@@ -113,6 +115,7 @@ function layVein(rock: Rock, cx: number, cy: number, edge: (angle: number) => nu
   }
   for (const i of blocks) {
     ore[i] = vein.minerals / blocks.length;
+    rock.kinds[i] = vein.ore ?? 0;
     // Whole, even at the edge: ore is hard.
     left[i] = Math.max(left[i]!, 0.75);
   }
@@ -145,6 +148,12 @@ export interface Site {
   usedUpAt: number | null;
 }
 
+/** Whether there is nothing left in a rock to come for. One with an ore
+ *  besides gold is there for that. */
+function isUsedUp(rock: Rock): boolean {
+  return (rock.fine !== 0 ? rock.fineLeft : rock.minerals) <= USED_UP;
+}
+
 export class RockField {
   readonly sites: Site[] = [];
   private counter = 0;
@@ -169,12 +178,13 @@ export class RockField {
     if (tick % CHECK_TICKS !== 0) return;
     const unseen = (x: number, y: number, reach: number) => pilots.every((p) => lengthOf(p.x - x, p.y - y) > reach + UNSEEN);
     for (const [n, site] of this.sites.entries()) {
-      if (site.rock.minerals > USED_UP) continue;
+      if (!isUsedUp(site.rock)) continue;
       site.usedUpAt ??= now;
       if (now - site.usedUpAt < REPLACE_SECONDS * 1000 || !unseen(site.x, site.y, site.reach)) continue;
       this.sites.splice(n, 1);
       this.rocks.remove(site.rock);
-      this.place(site.kind, (x, y, reach) => unseen(x, y, reach) && isFree(x, y, reach));
+      // The same ore again, so that what is where stays as it was dealt.
+      this.place(site.kind, (x, y, reach) => unseen(x, y, reach) && isFree(x, y, reach), site.rock.fine);
       return; // one at a time: the next has its turn in a moment
     }
   }
@@ -184,7 +194,30 @@ export class RockField {
     return this.rocks.near(x, y, radius + ASTEROID_MIN_SPACING).every((r) => lengthOf(r.x - x, r.y - y) > r.radius + radius + ASTEROID_MIN_SPACING);
   }
 
-  private place(kind: RockKind, accept: (x: number, y: number, reach: number) => boolean) {
+  /** The ore a new rock gets besides gold. Of those there are fewest rocks
+   *  of its size with, the one that is farthest to go for from there: so that
+   *  there is as much of each, and all four within reach of anywhere. */
+  private deal(kind: RockKind, x: number, y: number): number {
+    if (kind === "patch") return 0;
+    const ores = FINE_ORES.map(oreIndex);
+    const count = (ore: number) => this.sites.filter((s) => s.kind === kind && s.rock.fine === ore).length;
+    const fewest = Math.min(...ores.map(count));
+    let best: number[] = [];
+    let most = -1;
+    for (const ore of ores) {
+      if (count(ore) > fewest) continue;
+      let near = Infinity;
+      for (const s of this.sites) if (s.rock.fine === ore) near = Math.min(near, lengthOf(s.x - x, s.y - y));
+      if (near > most) best = [];
+      if (near >= most) {
+        most = near;
+        best.push(ore);
+      }
+    }
+    return best[Math.floor(this.random() * best.length)]!;
+  }
+
+  private place(kind: RockKind, accept: (x: number, y: number, reach: number) => boolean, fine?: number) {
     const plan = PLANS[kind];
     const margin = ASTEROID_SPAWN_MARGIN + plan.reach;
     for (let tries = 0; tries < 500; tries++) {
@@ -194,7 +227,7 @@ export class RockField {
       if (this.random() > Math.max(STRAY, belt)) continue;
       if (this.sites.some((s) => lengthOf(s.x - x, s.y - y) < s.reach + plan.reach + plan.gap)) continue;
       if (!accept(x, y, plan.reach)) continue;
-      const rock = makeRock(`k${++this.counter}`, kind, x, y, this.random);
+      const rock = makeRock(`k${++this.counter}`, kind, x, y, this.random, fine ?? this.deal(kind, x, y));
       this.rocks.add(rock);
       this.sites.push({ kind, x, y, reach: plan.reach, rock, usedUpAt: null });
       return;
@@ -202,19 +235,44 @@ export class RockField {
   }
 }
 
-/** A rock of a kind, with what is usually in one. */
-export function makeRock(id: string, kind: RockKind, x: number, y: number, random: () => number): Rock {
+/** A rock of a kind, with what is usually in one. `fine` is the ore it has
+ *  besides gold, as `oreIndex` numbers them: some of it in its face, to tell
+ *  what rock it is by, and the bulk of it inside. Patches are gold alone. */
+export function makeRock(id: string, kind: RockKind, x: number, y: number, random: () => number, fine = 0): Rock {
+  const rock = layRock(id, kind, x, y, random, fine);
+  if (kind !== "patch") rock.fine = fine;
+  return rock;
+}
+
+function layRock(id: string, kind: RockKind, x: number, y: number, random: () => number, fine: number): Rock {
   if (kind === "giant") {
-    const deposits: Vein[] = Array.from({ length: 4 }, () => ({ atSurface: false, blocks: 80, minerals: 6400 }));
-    const seams: Vein[] = Array.from({ length: 5 }, (_, i) => ({ atSurface: i < 4, blocks: 24, minerals: 840 }));
-    return buildRock(id, kind, [{ x, y, radius: 740 + random() * 120, veins: [...deposits, ...seams] }], random);
+    const gold = fine === 0 ? 4 : 2;
+    const deposits: Vein[] = Array.from({ length: gold }, () => ({ atSurface: false, blocks: 80, minerals: 6400 }));
+    const seams: Vein[] = Array.from({ length: fine === 0 ? 5 : 3 }, (_, i) => ({ atSurface: i < (fine === 0 ? 4 : 2), blocks: 24, minerals: 840 }));
+    // First what tells it apart, while there is room for it in the face.
+    const own: Vein[] =
+      fine === 0
+        ? []
+        : [
+            ...Array.from({ length: 2 }, (): Vein => ({ atSurface: true, blocks: 24, minerals: 300, ore: fine })),
+            ...Array.from({ length: 2 }, (): Vein => ({ atSurface: false, blocks: 80, minerals: 2400, ore: fine })),
+          ];
+    return buildRock(id, kind, [{ x, y, radius: 740 + random() * 120, veins: [...own, ...deposits, ...seams] }], random);
   }
   if (kind === "mid") {
-    const veins: Vein[] = [
-      { atSurface: true, blocks: 12, minerals: 360 },
-      { atSurface: false, blocks: 20, minerals: 800 },
-      { atSurface: random() < 0.5, blocks: 12, minerals: 360 },
-    ];
+    const veins: Vein[] =
+      fine === 0
+        ? [
+            { atSurface: true, blocks: 12, minerals: 360 },
+            { atSurface: false, blocks: 20, minerals: 800 },
+            { atSurface: random() < 0.5, blocks: 12, minerals: 360 },
+          ]
+        : [
+            { atSurface: true, blocks: 8, minerals: 80, ore: fine },
+            { atSurface: true, blocks: 12, minerals: 360 },
+            { atSurface: false, blocks: 16, minerals: 240, ore: fine },
+            { atSurface: false, blocks: 20, minerals: 800 },
+          ];
     return buildRock(id, kind, [{ x, y, radius: 260 + random() * 90, veins }], random);
   }
   const count = 3 + Math.floor(random() * 2);

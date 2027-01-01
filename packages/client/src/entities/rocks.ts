@@ -1,6 +1,6 @@
 import { type GiantsMessage, ROCK_CELL, ROCK_OPEN, type RockBlocksMessage, RockGrid, type RockMessage, oreGrade, parseRockSpot, rockSpotId, unpackBlocks, unpackRock } from "@openspace/shared";
 import type { Fx } from "../render/fx.js";
-import { INK } from "../render/palette.js";
+import { INK, oreInk } from "../render/palette.js";
 import type { Renderer } from "../render/renderer.js";
 import { type RockView, createRockView } from "../render/rocks.js";
 
@@ -22,6 +22,8 @@ export interface Rock {
   big: boolean;
   /** Blocks of ore in sight. */
   ore: number[];
+  /** The ore it has besides gold, as `oreIndex` numbers them: 0 for none. */
+  fine: number;
   age: number;
   stale: boolean;
 }
@@ -34,11 +36,11 @@ export class Rocks {
 
   constructor(private readonly renderer: Renderer) {}
 
-  add({ id, gx, gy, w, h, blocks }: RockMessage) {
+  add({ id, gx, gy, w, h, ore, blocks }: RockMessage) {
     this.remove(id);
     const grid = new RockGrid(id, gx, gy, w, h);
     if (!unpackRock(grid, blocks)) return;
-    const rock: Rock = { grid, view: createRockView(grid), x: 0, y: 0, size: 0, big: false, ore: [], age: 0, stale: false };
+    const rock: Rock = { grid, view: createRockView(grid), x: 0, y: 0, size: 0, big: false, ore: [], fine: ore, age: 0, stale: false };
     rock.view.setAlpha(0);
     measure(rock);
     this.byId.set(id, rock);
@@ -54,20 +56,22 @@ export class Rocks {
     let spilled = 0;
     let found = 0;
     const { grid } = rock;
-    unpackBlocks(grid, blocks, (i, was, oreWas) => {
+    unpackBlocks(grid, blocks, (i, was, oreWas, kindWas) => {
       // The last of the ore in a block comes loose.
       if (oreWas > 0 && grid.ore[i] === 0 && spilled++ < MOST_BURSTS) {
-        fx.chips(grid.cellX(i), grid.cellY(i), 3 + 3 * oreGrade(oreWas), INK.mineral, 95, 3.5);
-        fx.sparks(grid.cellX(i), grid.cellY(i), 2 + 2 * oreGrade(oreWas), INK.mineralBright, 150);
-        fx.emit({ x: grid.cellX(i), y: grid.cellY(i), life: 0.3, size: 30, endSize: 10, color: INK.mineral, alpha: 0.5 });
+        const ink = oreInk(kindWas);
+        fx.chips(grid.cellX(i), grid.cellY(i), 3 + 3 * oreGrade(oreWas), ink.main, 95, 3.5);
+        fx.sparks(grid.cellX(i), grid.cellY(i), 2 + 2 * oreGrade(oreWas), ink.bright, 150);
+        fx.emit({ x: grid.cellX(i), y: grid.cellY(i), life: 0.3, size: 30, endSize: 10, color: ink.main, alpha: 0.5 });
       }
       // Ore that digging has just uncovered catches the light.
       if (oreWas === 0 && grid.ore[i]! > 0 && found++ < MOST_BURSTS) {
         const x = grid.cellX(i);
         const y = grid.cellY(i);
-        fx.emit({ x, y, life: 0.55, size: 8, endSize: 30, color: INK.mineral, alpha: 0.45 });
-        fx.emit({ x, y, vx: 0.01, life: 0.45, size: 1.8, endSize: 0.4, color: INK.mineralBright, stretch: 12 });
-        fx.emit({ x, y, vy: 0.01, life: 0.45, size: 1.8, endSize: 0.4, color: INK.mineralBright, stretch: 12 });
+        const ink = oreInk(grid.kind[i]!);
+        fx.emit({ x, y, life: 0.55, size: 8, endSize: 30, color: ink.main, alpha: 0.45 });
+        fx.emit({ x, y, vx: 0.01, life: 0.45, size: 1.8, endSize: 0.4, color: ink.bright, stretch: 12 });
+        fx.emit({ x, y, vy: 0.01, life: 0.45, size: 1.8, endSize: 0.4, color: ink.bright, stretch: 12 });
       }
       if (was <= ROCK_OPEN || grid.fill[i]! > ROCK_OPEN) return;
       const x = grid.cellX(i);
@@ -106,8 +110,9 @@ export class Rocks {
         const i = rock.ore[Math.floor(Math.random() * rock.ore.length)]!;
         const x = rock.grid.cellX(i);
         const y = rock.grid.cellY(i);
-        fx.emit({ x, y, life: 0.5, size: 18, endSize: 6, color: INK.mineral, alpha: 0.7 });
-        fx.emit({ x, y, vx: 0.01, life: 0.35, size: 1.4, color: INK.mineralBright, stretch: 9 });
+        const ink = oreInk(rock.grid.kind[i]!);
+        fx.emit({ x, y, life: 0.5, size: 18, endSize: 6, color: ink.main, alpha: 0.7 });
+        fx.emit({ x, y, vx: 0.01, life: 0.35, size: 1.4, color: ink.bright, stretch: 9 });
       }
     }
   }

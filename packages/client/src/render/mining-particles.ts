@@ -12,7 +12,7 @@ import type { Rocks } from "../entities/rocks.js";
 import type { Hulls, Module } from "../entities/modules.js";
 import type { Unit } from "../entities/units.js";
 import type { Fx } from "./fx.js";
-import { INK, VAGUE } from "./palette.js";
+import { INK, VAGUE, oreInk } from "./palette.js";
 import { WorkSpot } from "./work-spot.js";
 
 const COLOR = INK.mineral;
@@ -47,6 +47,8 @@ interface Particle {
   age: number;
   size: number;
   spin: number;
+  /** The ore it is a chip of, if not gold. */
+  color?: number;
 }
 
 /**
@@ -132,8 +134,9 @@ export class MiningParticleLayer {
       if (Math.random() < 0.3) this.fx.smoke(bx, by, 1, 9, 8);
       return;
     }
-    this.particles.push({ sx: bx, sy: by, ex: mx, ey: my, age: 0, size: 2.6 + 2.4 * Math.random(), spin: (Math.random() - 0.5) * 16 });
-    if (Math.random() < 0.35) this.fx.sparks(bx, by, 2, INK.mineral, 110, angle, 1.2);
+    const color = oreInk(grid.kind[cell]!).main;
+    this.particles.push({ sx: bx, sy: by, ex: mx, ey: my, age: 0, size: 2.6 + 2.4 * Math.random(), spin: (Math.random() - 0.5) * 16, color });
+    if (Math.random() < 0.35) this.fx.sparks(bx, by, 2, color, 110, angle, 1.2);
   }
 
   private fly(dt: number) {
@@ -149,8 +152,8 @@ export class MiningParticleLayer {
       const eased = t * t; // accelerate as ore is "pulled in"
       const x = p.sx + (p.ex - p.sx) * eased;
       const y = p.sy + (p.ey - p.sy) * eased;
-      fx.light(x, y, p.size * 1.8, COLOR, 0.4 * (1 - t * 0.6));
-      fx.chip(x, y, p.size * (1 - t * 0.4), p.spin * (p.age + 1), COLOR, 1);
+      fx.light(x, y, p.size * 1.8, p.color ?? COLOR, 0.4 * (1 - t * 0.6));
+      fx.chip(x, y, p.size * (1 - t * 0.4), p.spin * (p.age + 1), p.color ?? COLOR, 1);
     }
   }
 }

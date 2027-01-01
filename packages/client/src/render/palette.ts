@@ -55,6 +55,22 @@ export const INK = {
   stoneShaded: 0x3a3a42,
 } as const;
 
+/** Each ore, as `oreIndex` numbers them: what it looks like, and where the
+ *  light glints off it. Gold first. The rock shader (render/rocks.ts) and
+ *  hud/theme.css have the same. */
+export const ORE_INK: readonly { main: number; bright: number }[] = [
+  { main: INK.mineral, bright: INK.mineralBright },
+  { main: 0x5fc26f, bright: 0xccffd6 },
+  { main: 0x5580f5, bright: 0xc7e0ff },
+  { main: 0xeb4466, bright: 0xffc2d1 },
+  { main: 0x9ad1cc, bright: 0xedfffa },
+];
+
+/** The color of an ore, gold for one that isn't known. */
+export function oreInk(ore: number): { main: number; bright: number } {
+  return ORE_INK[ore] ?? ORE_INK[0]!;
+}
+
 /** What each type of core glows. Mirrored in hud/CorePrompt.svelte. */
 export const CORE_COLOR: Record<CoreType, number> = {
   bastion: VAGUE.lavender,

@@ -32,7 +32,7 @@ const FRAGMENT = `#version 300 es
 in vec2 vAt;
 out vec4 finalColor;
 // In its upper half: left of the block, left of its ore, ore nearby, and how deep inside it lies.
-// In the lower: whether it is part of a slab of sixteen, and the grade of its ore.
+// In the lower: whether it is part of a slab of sixteen, the grade of its ore, and which ore it or its neighbor is.
 uniform sampler2D uRock;
 uniform vec2 uSize;
 uniform vec2 uOrigin;
@@ -82,10 +82,19 @@ float depth(vec2 p) { return soft(p).a * 255.0 / ${DEPTH_STEPS}.0; }
 
 // From shadow to light.
 vec3 stone(float t) { return mix(vec3(0.085, 0.085, 0.105), vec3(0.50, 0.50, 0.535), t); }
-vec3 crystal(float t) {
-  vec3 c = mix(vec3(0.11, 0.06, 0.02), vec3(0.45, 0.28, 0.08), smoothstep(0.0, 0.35, t));
-  c = mix(c, vec3(0.85, 0.63, 0.27), smoothstep(0.35, 0.65, t));
-  return mix(c, vec3(1.0, 0.93, 0.72), smoothstep(0.65, 1.0, t));
+// Each ore from its darkest to where the light glints off it: gold, jade,
+// cobalt, ruby, iron.
+const vec3 ORE[20] = vec3[20](
+  vec3(0.11, 0.06, 0.02), vec3(0.45, 0.28, 0.08), vec3(0.85, 0.63, 0.27), vec3(1.0, 0.93, 0.72),
+  vec3(0.02, 0.08, 0.04), vec3(0.09, 0.33, 0.17), vec3(0.34, 0.74, 0.43), vec3(0.80, 1.0, 0.84),
+  vec3(0.02, 0.04, 0.13), vec3(0.09, 0.17, 0.52), vec3(0.29, 0.47, 0.96), vec3(0.78, 0.88, 1.0),
+  vec3(0.12, 0.02, 0.05), vec3(0.46, 0.06, 0.16), vec3(0.92, 0.23, 0.38), vec3(1.0, 0.76, 0.82),
+  vec3(0.04, 0.07, 0.08), vec3(0.19, 0.33, 0.35), vec3(0.60, 0.82, 0.80), vec3(0.93, 1.0, 0.98)
+);
+vec3 crystal(float t, int ore) {
+  vec3 c = mix(ORE[ore * 4], ORE[ore * 4 + 1], smoothstep(0.0, 0.35, t));
+  c = mix(c, ORE[ore * 4 + 2], smoothstep(0.35, 0.65, t));
+  return mix(c, ORE[ore * 4 + 3], smoothstep(0.65, 1.0, t));
 }
 
 // Inside a rectangle with its corners cut off: how far from the edge, and the
@@ -151,7 +160,9 @@ void main() {
 
   // Ore lights up the stone around it.
   float glow = soft(vAt).b;
-  color += vec3(0.90, 0.68, 0.30) * glow * 0.17;
+  int ore = int(texelFetch(uRock, ivec2(cell + vec2(0.0, uSize.y)), 0).b * 5.0 + 0.5);
+  vec3 ours = ORE[ore * 4 + 2];
+  color += ours * 1.07 * glow * 0.17;
 
   // Ore is the block itself, with gold set in it: a few chips in the stone
   // for a trace, nuggets in a dark bed for a vein, and a deposit nearly all
@@ -162,7 +173,7 @@ void main() {
     vec2 lean = vec2(bed(vAt + vec2(1.0, 0.0)) - bed(vAt - vec2(1.0, 0.0)), bed(vAt + vec2(0.0, 1.0)) - bed(vAt - vec2(0.0, 1.0))) * 0.5;
     float per = max(length(lean), 0.012);
     float into = (body - 0.58) / per;
-    vec3 dark = mix(vec3(0.105, 0.078, 0.052), vec3(0.17, 0.115, 0.05), smoothstep(0.5, 0.9, glow));
+    vec3 dark = mix(vec3(0.045) + ours * 0.07, vec3(0.02) + ours * 0.17, smoothstep(0.5, 0.9, glow));
     // Sunk a little: its walls are in shadow under the light and lit across from it.
     dark *= 1.0 + (1.0 - smoothstep(1.2, 2.6 + unit, into)) * dot(lean / per, LIGHT) * 0.4 * fine;
     color = mix(color, dark, clamp(into / unit + 0.5, 0.0, 1.0));
@@ -204,10 +215,10 @@ void main() {
       // Worn bright along its edge where the light falls.
       lit += 0.25 * (1.0 - smoothstep(0.5, 1.1 + unit, d)) * max(dot(normalize(from + 0.001), LIGHT), 0.0) * fine;
       color *= 1.0 - 0.6 * smoothstep(-1.5, 0.0, d) * there * fine;
-      color = mix(color, crystal(clamp(lit, 0.0, 1.0)), clamp(d / unit + 0.5, 0.0, 1.0) * there);
+      color = mix(color, crystal(clamp(lit, 0.0, 1.0), ore), clamp(d / unit + 0.5, 0.0, 1.0) * there);
     }
     // From far off the pieces are too small to see: the block is as gold as it is rich.
-    color = mix(color, crystal(0.62), (1.0 - fine) * here * (0.3 + 0.7 * share) * (grade < 1.5 ? 0.2 : grade < 2.5 ? 0.45 : 0.8));
+    color = mix(color, crystal(0.62, ore), (1.0 - fine) * here * (0.3 + 0.7 * share) * (grade < 1.5 ? 0.2 : grade < 2.5 ? 0.45 : 0.8));
   }
 
   // The edge of it all: a cut face, and a line brightest where the light falls.
@@ -219,6 +230,9 @@ void main() {
 }`;
 
 let program: GlProgram | null = null;
+
+/** Which ore a block is, as the shader reads it: fifths of a byte. */
+const ORE_STEP = 51;
 
 /** How much light each grade of ore sheds, from none. */
 const GLOW = [0, 0.16, 0.45, 1] as const;
@@ -303,10 +317,22 @@ export function createRockView(grid: RockGrid): RockView {
 
   function refresh() {
     describe(grid, goal);
-    // Its grade stays with a block, so that the last of its gold can fade.
+    // Its grade and which ore it is stay with a block, so that the last of it
+    // can fade. The stone beside it is lit in its color.
+    const lower = w * h;
     for (let i = 0; i < grid.ore.length; i++) {
       const grade = oreGrade(grid.ore[i]!);
-      if (grade > 0) pixels[(w * h + i) * 4 + 1] = grade * 85;
+      if (grade === 0) continue;
+      pixels[(lower + i) * 4 + 1] = grade * 85;
+      pixels[(lower + i) * 4 + 2] = grid.kind[i]! * ORE_STEP;
+    }
+    for (let i = 0; i < grid.ore.length; i++) {
+      if (pixels[(lower + i) * 4 + 1] !== 0) continue;
+      for (const j of [i - 1, i + 1, i - w, i + w, i - w - 1, i - w + 1, i + w - 1, i + w + 1]) {
+        if (!grid.ore[j]) continue;
+        pixels[(lower + i) * 4 + 2] = grid.kind[j]! * ORE_STEP;
+        break;
+      }
     }
     moving = true;
   }

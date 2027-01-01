@@ -117,16 +117,20 @@ describe("packing", () => {
   it("brings back the same blocks, and the largest rock is small on the wire", () => {
     const rock = round(26);
     rock.ore[rock.w * 20 + 20] = 9;
-    const block = (i: number) => packBlock(rock.fill[i]!, rock.ore[i]!);
+    rock.kind[rock.w * 20 + 20] = 3;
+    const block = (i: number) => packBlock(rock.fill[i]!, rock.ore[i]!, rock.kind[i]!);
     const data = packRock(block, rock.fill.length);
-    expect(data.length).toBeLessThan(2400);
+    expect(data.length).toBeLessThan(3600);
     const copy = new RockGrid("r1", 0, 0, rock.w, rock.h);
     expect(unpackRock(copy, data)).toBe(true);
     expect(copy.fill).toEqual(rock.fill);
     expect(copy.ore).toEqual(rock.ore);
+    expect(copy.kind).toEqual(rock.kind);
     rock.fill[1500] = 3;
+    rock.ore[1500] = 7;
+    rock.kind[1500] = 4;
     unpackBlocks(copy, packBlocks([1500], block));
-    expect(copy.fill[1500]).toBe(3);
+    expect([copy.fill[1500], copy.ore[1500], copy.kind[1500]]).toEqual([3, 7, 4]);
     expect(unpackRock(copy, data.slice(0, 20))).toBe(false);
   });
 

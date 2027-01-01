@@ -31,6 +31,8 @@ export class RockGrid {
   readonly fill: Uint8Array;
   /** What is left of the ore in it, 0 to ROCK_FULL: none that is known of is 0. */
   readonly ore: Uint8Array;
+  /** Which ore that is, as `oreIndex` numbers them. Only told where it shows. */
+  readonly kind: Uint8Array;
 
   constructor(
     readonly id: string,
@@ -42,6 +44,7 @@ export class RockGrid {
   ) {
     this.fill = new Uint8Array(w * h);
     this.ore = new Uint8Array(w * h);
+    this.kind = new Uint8Array(w * h);
   }
 
   /** Middle of a block, in the world. */
@@ -492,7 +495,6 @@ export function rockBetween(rock: RockGrid, ax: number, ay: number, bx: number, 
   return rock.isSolid(ax + dx * t1, ay + dy * t1) ? t1 : null;
 }
 
-/** One block as a byte: what is left of it, and of the ore in it. */
 /** How much ore a block began with: a trace, a vein's worth, or a deposit's. */
 export type OreGrade = 1 | 2 | 3;
 const GRADE_STEPS = 5;
@@ -513,8 +515,16 @@ export function oreShare(level: number): number {
   return level === 0 ? 0 : (((level - 1) % GRADE_STEPS) + 1) / GRADE_STEPS;
 }
 
-export function packBlock(fill: number, ore: number): number {
-  return (fill << 4) | ore;
+/** One block as two bytes: what is left of it and of the ore in it, and which
+ *  ore that is. */
+export function packBlock(fill: number, ore: number, kind = 0): number {
+  return (kind << 8) | (fill << 4) | ore;
+}
+
+function unpackBlock(rock: RockGrid, i: number, low: number, kind: number) {
+  rock.fill[i] = low >> 4;
+  rock.ore[i] = low & 15;
+  rock.kind[i] = kind;
 }
 
 /** All blocks, as runs of the same one. Rocks are mostly solid stone. */
@@ -524,7 +534,7 @@ export function packRock(blocks: (i: number) => number, count: number): Uint8Arr
     const value = blocks(i);
     let run = 1;
     while (run < 255 && i + run < count && blocks(i + run) === value) run++;
-    out.push(run, value);
+    out.push(run, value & 255, value >> 8);
     i += run;
   }
   return Uint8Array.from(out);
@@ -533,32 +543,34 @@ export function packRock(blocks: (i: number) => number, count: number): Uint8Arr
 /** Fill in a rock from what `packRock` made. False if it doesn't fit. */
 export function unpackRock(rock: RockGrid, data: Uint8Array): boolean {
   let at = 0;
-  for (let i = 0; i + 1 < data.length; i += 2) {
-    const end = at + data[i]!;
+  for (let n = 0; n + 2 < data.length; n += 3) {
+    const end = at + data[n]!;
     if (end > rock.fill.length) return false;
-    rock.fill.fill(data[i + 1]! >> 4, at, end);
-    rock.ore.fill(data[i + 1]! & 15, at, end);
+    for (let i = at; i < end; i++) unpackBlock(rock, i, data[n + 1]!, data[n + 2]!);
     at = end;
   }
   return at === rock.fill.length;
 }
 
-/** Blocks that changed: three bytes each. */
+/** Blocks that changed: four bytes each. */
 export function packBlocks(cells: Iterable<number>, blocks: (i: number) => number): Uint8Array {
   const out: number[] = [];
-  for (const i of cells) out.push(i >> 8, i & 255, blocks(i));
+  for (const i of cells) {
+    const value = blocks(i);
+    out.push(i >> 8, i & 255, value & 255, value >> 8);
+  }
   return Uint8Array.from(out);
 }
 
-export function unpackBlocks(rock: RockGrid, data: Uint8Array, each?: (i: number, fillWas: number, oreWas: number) => void) {
-  for (let n = 0; n + 2 < data.length; n += 3) {
+export function unpackBlocks(rock: RockGrid, data: Uint8Array, each?: (i: number, fillWas: number, oreWas: number, kindWas: number) => void) {
+  for (let n = 0; n + 3 < data.length; n += 4) {
     const i = (data[n]! << 8) | data[n + 1]!;
     if (i >= rock.fill.length) continue;
     const was = rock.fill[i]!;
     const oreWas = rock.ore[i]!;
-    rock.fill[i] = data[n + 2]! >> 4;
-    rock.ore[i] = data[n + 2]! & 15;
-    each?.(i, was, oreWas);
+    const kindWas = rock.kind[i]!;
+    unpackBlock(rock, i, data[n + 2]!, data[n + 3]!);
+    each?.(i, was, oreWas, kindWas);
   }
 }
 
@@ -569,6 +581,8 @@ export interface RockMessage {
   gy: number;
   w: number;
   h: number;
+  /** The ore it has besides gold, as `oreIndex` numbers them: 0 for none. */
+  ore: number;
   blocks: Uint8Array;
 }
 
@@ -587,7 +601,7 @@ export interface RockGoneMessage {
 
 /** Where the giant rocks are. */
 export interface GiantsMessage {
-  giants: { id: string; x: number; y: number; radius: number }[];
+  giants: { id: string; x: number; y: number; radius: number; ore: number }[];
 }
 
 export const ROCK_MESSAGES = { rock: "rock", blocks: "rock-blocks", gone: "rock-gone", giants: "giants" } as const;

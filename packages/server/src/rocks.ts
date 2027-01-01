@@ -24,13 +24,17 @@ const BLAST_EDGE = ROCK_CELL * 1.5;
 
 export type RockKind = "patch" | "mid" | "giant";
 
-/** Minerals a miner gets out of a block of ore per second. Rich ore is hard. */
-export function oreRate(richness: number): number {
-  return gradeOf(richness) === 3 ? 1.2 : 2.5;
+/** What a miner gets out of a block of ore per second. Rich gold is hard, and
+ *  the other ores harder: they are what a ship is a long time getting. */
+export function oreRate(richness: number, kind = 0): number {
+  return kind !== 0 ? FINE_ORE_RATE : gradeOf(richness) === 3 ? 1.2 : 2.5;
 }
+const FINE_ORE_RATE = 0.8;
 
-/** How the clients draw a block that began with this many minerals. */
-export function gradeOf(richness: number): OreGrade {
+/** How the clients draw a block that began with this much in it. There is
+ *  less of the other ores to a block than of gold. */
+export function gradeOf(richness: number, kind = 0): OreGrade {
+  if (kind !== 0) return richness >= 25 ? 3 : richness >= 12 ? 2 : 1;
   return richness >= 60 ? 3 : richness >= 20 ? 2 : 1;
 }
 
@@ -41,6 +45,8 @@ export class Rock {
   /** Minerals left in each block, and what it began with. */
   readonly ore: Float32Array;
   readonly rich: Float32Array;
+  /** Which ore each block holds, as `oreIndex` numbers them. */
+  readonly kinds: Uint8Array;
   /** Ore the pilots can see. */
   readonly shown: Uint8Array;
   /** Blocks the clients haven't heard the latest about. */
@@ -54,6 +60,9 @@ export class Rock {
   y = 0;
   radius = 0;
   minerals = 0;
+  /** The ore it has besides gold (0 for none), and how much of that is left. */
+  fine = 0;
+  fineLeft = 0;
   private open: number[] | null = null;
   loose = false;
 
@@ -69,6 +78,7 @@ export class Rock {
     this.left = new Float32Array(w * h);
     this.ore = new Float32Array(w * h);
     this.rich = new Float32Array(w * h);
+    this.kinds = new Uint8Array(w * h);
     this.shown = new Uint8Array(w * h);
   }
 
@@ -80,9 +90,11 @@ export class Rock {
     let x1 = -Infinity;
     let y1 = -Infinity;
     this.minerals = 0;
+    this.fineLeft = 0;
     for (let i = 0; i < left.length; i++) {
       grid.fill[i] = Math.round(left[i]! * ROCK_FULL);
       this.minerals += ore[i]!;
+      if (this.kinds[i] !== 0) this.fineLeft += ore[i]!;
       this.rich[i] = ore[i]!;
       if (grid.fill[i] === 0) continue;
       x0 = Math.min(x0, grid.cellX(i));
@@ -100,7 +112,11 @@ export class Rock {
   }
 
   /** What the clients are told of a block. */
-  readonly block = (i: number): number => packBlock(this.grid.fill[i]!, this.grid.ore[i]!);
+  readonly block = (i: number): number => packBlock(this.grid.fill[i]!, this.grid.ore[i]!, this.grid.kind[i]!);
+
+  private level(i: number): number {
+    return oreLevel(gradeOf(this.rich[i]!, this.kinds[i]!), this.ore[i]! / this.rich[i]!);
+  }
 
   /** Ore a miner can get at. */
   faces(): number[] {
@@ -126,7 +142,8 @@ export class Rock {
 
   private show(i: number) {
     this.shown[i] = 1;
-    this.grid.ore[i] = oreLevel(gradeOf(this.rich[i]!), this.ore[i]! / this.rich[i]!);
+    this.grid.ore[i] = this.level(i);
+    this.grid.kind[i] = this.kinds[i]!;
     this.changed.add(i);
   }
 
@@ -134,7 +151,7 @@ export class Rock {
    *  most `room` minerals. Returns what it got. */
   dig(i: number, seconds: number, power = 1, room = Infinity): number {
     if (this.ore[i]! > 0) {
-      const got = Math.min(this.ore[i]!, oreRate(this.rich[i]!) * power * seconds, room);
+      const got = Math.min(this.ore[i]!, oreRate(this.rich[i]!, this.kinds[i]!) * power * seconds, room);
       this.takeOre(i, got);
       return got;
     }
@@ -143,21 +160,26 @@ export class Rock {
   }
 
   private takeOre(i: number, amount: number) {
+    const isFine = this.kinds[i] !== 0;
     this.ore[i]! -= amount;
     this.minerals -= amount;
+    if (isFine) this.fineLeft -= amount;
     if (this.ore[i]! <= DREGS) {
       this.minerals -= this.ore[i]!;
+      if (isFine) this.fineLeft -= this.ore[i]!;
       // Sums of small numbers drift.
       if (this.minerals < DREGS) this.minerals = 0;
+      if (this.fineLeft < DREGS) this.fineLeft = 0;
       this.ore[i] = 0;
       this.shown[i] = 0;
       this.grid.ore[i] = 0;
+      this.grid.kind[i] = 0;
       this.setLeft(i, 0);
       return;
     }
     const share = this.ore[i]! / this.rich[i]!;
     if (this.shown[i]) {
-      const level = oreLevel(gradeOf(this.rich[i]!), share);
+      const level = this.level(i);
       if (level !== this.grid.ore[i]) {
         this.grid.ore[i] = level;
         this.changed.add(i);
