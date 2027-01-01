@@ -308,7 +308,8 @@ with the hull.
     so one search both finds the way and says what to dig. It is kept until the
     rock changes.
   - They are not in the schema. `rock-views.ts` sends a rock's blocks packed when it
-    comes into view, then only what changed. **Buried ore is never sent.** The
+    comes into view, then only what changed. **Buried ore is never sent**: only ore in a block that touches open
+    space, corners included (`ORE_SHOWS_THROUGH`). The
     giants' places always are, for the mini-map.
 - **Mining**: `mine` fills `Unit.hold` up to the kind's `cargo`, a full
   miner returns (`shouldReturn` in `carrier.ts`), and docking pays (`unload`).

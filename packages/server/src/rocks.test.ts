@@ -1,6 +1,6 @@
-import { MODULE_CELL, ROCK_CELL, ROCK_MESSAGES, type RockBlocksMessage, RockGrid, type RockMessage, TICK_RATE_HZ, rockSpotId, unpackBlocks, unpackRock } from "@openspace/shared";
+import { MODULE_CELL, ROCK_CELL, ROCK_MESSAGES, ROCK_OPEN, type RockBlocksMessage, RockGrid, type RockMessage, TICK_RATE_HZ, rockSpotId, unpackBlocks, unpackRock } from "@openspace/shared";
 import { describe, expect, it } from "vitest";
-import { buildRock } from "./rock-field.js";
+import { buildRock, makeRock } from "./rock-field.js";
 import { RockViews } from "./rock-views.js";
 import type { Rock } from "./rocks.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
@@ -188,4 +188,26 @@ describe("the shape of rocks", () => {
       expect(rock.faces().length).toBeGreaterThan(0);
     }
   });
+
+  it("shows ore only in blocks that touch open space, before and after digging", () => {
+    for (const kind of ["patch", "mid", "giant"] as const) {
+      const rock = makeRock("k", kind, 5000, 5000, Math.random);
+      const { fill, ore, w } = rock.grid;
+      const check = () => {
+        let shown = 0;
+        for (let i = 0; i < ore.length; i++) {
+          if (ore[i] === 0) continue;
+          shown++;
+          const around = [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1].map((d) => fill[i + d]!);
+          expect(Math.min(...around)).toBeLessThanOrEqual(ROCK_OPEN);
+        }
+        return shown;
+      };
+      expect(check()).toBeGreaterThan(0);
+      // Dig the open ore out: what was behind it comes to light, and no more.
+      for (const i of rock.faces().slice()) rock.dig(i, 1000);
+      check();
+    }
+  });
 });
+

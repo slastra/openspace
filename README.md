@@ -55,7 +55,7 @@ near a rock with ore showing, and spend what they bring in on modules and drones
   can be chained, up to four. Lose one and everything only it reached breaks
   off, so overlap them or guard them. Each level widens a core's circle by a cell
   all around, for building and for its bonus.
-- **Rocks are made of blocks.** Small ones show their ore. Big ones hide most of it:
+- **Rocks are made of blocks.** You only ever see the ore in a rock's outermost blocks; what lies behind comes to light as you dig. Big rocks hide most of theirs:
   click one and your miners tunnel in there. Only one miner fits at each open
   block of ore, so a wide seam feeds more of them. Cannons, rammers, strikes and saws
   break rock too, though a blast wastes some of the ore.

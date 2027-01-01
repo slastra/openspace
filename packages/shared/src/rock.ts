@@ -20,8 +20,9 @@ export const ROCK_FULL = 15;
 const SURFACE = 0.5;
 /** A block with this much of itself left or less is open: drones fly through. */
 export const ROCK_OPEN = 4;
-/** Buried ore shows through this many blocks of stone. */
-export const ORE_SHOWS_THROUGH = 2;
+/** Ore shows only in blocks this near to open space: the outermost, corners
+ *  included. What lies behind them is found by digging. */
+export const ORE_SHOWS_THROUGH = 1;
 /** Empty blocks around every rock, so that nothing reads past its edge. */
 export const ROCK_MARGIN = 3;
 
