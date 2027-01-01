@@ -13,6 +13,10 @@ import {
   TICK_DT,
   isInert,
   UNIT_KIND_META,
+  ORES,
+  FINE_ORES,
+  addOre,
+  type Player,
 } from "@openspace/shared";
 import { BodyRef, PhysicsWorld } from "./physics.js";
 import { load } from "./carrier.js";
@@ -109,8 +113,9 @@ function mineWithShips(state: ArenaState, ctx: SimContext) {
     for (const m of hull.modules) look(m.x, m.y);
     const spot = best as { rock: Rock; cell: number } | null;
     if (!spot) continue;
+    const ore = spot.rock.kinds[spot.cell]!;
     const got = spot.rock.dig(spot.cell, TICK_DT * SHIP_DIG_TICKS, SHIP_DIG_POWER);
-    if (got > 0) earn(ctx, id, got);
+    if (got > 0) earn(ctx, id, got, ore);
   }
 }
 
@@ -118,8 +123,40 @@ function mineWithShips(state: ArenaState, ctx: SimContext) {
 const SHIP_DIG_REACH = ROCK_CELL + PLAYER_MINING_REACH * 2;
 const AROUND = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => [dx, dy] as const));
 
-/** Minerals a ship dug up itself go straight into its account. */
-export function earn(ctx: SimContext, id: string, minerals: number) {
-  const bonus = 1 + coreBonus(hullOf(ctx, id).modules, "harvest");
-  ctx.creditAccrual.set(id, (ctx.creditAccrual.get(id) ?? 0) + minerals * bonus);
+/** What a ship dug up itself goes straight into its account. `ore` is which,
+ *  as `oreIndex` numbers them. */
+export function earn(ctx: SimContext, id: string, amount: number, ore = 0) {
+  credit(ctx, id, ore, amount * (1 + coreBonus(hullOf(ctx, id).modules, "harvest")));
+}
+
+/** Add to what a pilot has of an ore. Parts of one wait until they make a
+ *  whole (see `payOut`). */
+export function credit(ctx: SimContext, id: string, ore: number, amount: number) {
+  if (ore === 0) {
+    ctx.creditAccrual.set(id, (ctx.creditAccrual.get(id) ?? 0) + amount);
+    return;
+  }
+  let fine = ctx.fineAccrual.get(id);
+  if (!fine) ctx.fineAccrual.set(id, (fine = ORES.map(() => 0)));
+  fine[ore]! += amount;
+}
+
+/** Hand the pilots the whole units of what has come in for them. */
+export function payOut(ctx: SimContext, players: { get(id: string): Player | undefined }) {
+  for (const [id, accrued] of ctx.creditAccrual) {
+    if (accrued < 1) continue;
+    const whole = Math.floor(accrued);
+    ctx.creditAccrual.set(id, accrued - whole);
+    const player = players.get(id);
+    if (player) player.credits += whole;
+  }
+  for (const [id, fine] of ctx.fineAccrual) {
+    const player = players.get(id);
+    FINE_ORES.forEach((ore, n) => {
+      const whole = Math.floor(fine[n + 1]!);
+      if (whole < 1) return;
+      fine[n + 1]! -= whole;
+      if (player) addOre(player, ore, whole);
+    });
+  }
 }

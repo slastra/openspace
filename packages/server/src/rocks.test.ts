@@ -1,6 +1,7 @@
 import { FINE_ORES, MODULE_CELL, ROCK_CELL, ROCK_MESSAGES, ROCK_OPEN, type RockBlocksMessage, RockGrid, type RockMessage, TICK_RATE_HZ, oreIndex, rockSpotId, unpackBlocks, unpackRock } from "@openspace/shared";
 import { describe, expect, it } from "vitest";
 import { RockField, buildRock, makeRock } from "./rock-field.js";
+import { payOut } from "./mining.js";
 import { RockViews } from "./rock-views.js";
 import { type Rock, Rocks } from "./rocks.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
@@ -45,6 +46,28 @@ describe("digging", () => {
     });
     expect(drones.filter((d) => !d.docked && !d.returning).length).toBeLessThanOrEqual(5);
     expect(rock.minerals).toBeLessThan(4000);
+  });
+
+  it("brings each ore home as what it is, the fine ones slower than gold", async () => {
+    const { w, ship, drones, run, paid } = await miners(6);
+    const jade = oreIndex("jade");
+    const rock = w.addRock(6300, 6000, 100);
+    const faces = [...rock.left.keys()].filter((i) => rock.left[i]! > 0.4 && rock.isOpenTo(i)).sort((a, b) => rock.grid.cellX(a) - rock.grid.cellX(b)).slice(0, 4);
+    faces.forEach((i, n) => {
+      rock.ore[i] = n % 2 ? 1000 : 50;
+      rock.kinds[i] = n % 2 ? jade : 0;
+    });
+    rock.finish();
+    let seen = false;
+    run(40, () => (seen ||= drones.some((d) => d.cargoOre === jade && d.cargo > 0)));
+    expect(seen).toBe(true);
+    const fine = w.ctx.fineAccrual.get("a")!;
+    expect(fine[jade]).toBeGreaterThan(8);
+    expect(paid()).toBeGreaterThan(fine[jade]! * 1.5);
+    payOut(w.ctx, w.state.players);
+    expect(ship.jade).toBeGreaterThan(7);
+    expect(ship.jade + fine[jade]!).toBeGreaterThan(8);
+    expect([ship.cobalt, ship.ruby, ship.iron]).toEqual([0, 0, 0]);
   });
 
   it("leaves buried ore alone until ordered at it, then tunnels there and brings it home", async () => {

@@ -42,6 +42,11 @@ export const Player = schema(
     coastedSteps: t.uint8().default(0),
     /** Resource counter — accrued by mining asteroids with owned miner units. */
     credits: t.uint32().default(0),
+    /** The other ores aboard (ores.ts): what upgrades take besides. */
+    jade: t.uint16().default(0),
+    cobalt: t.uint16().default(0),
+    ruby: t.uint16().default(0),
+    iron: t.uint16().default(0),
     /** A broken core is aboard: to be repaired into a sub core, dropped onto
      *  one to upgrade it, or used up to heal the ship. One at a time. */
     hasCore: t.boolean().default(false),
@@ -143,6 +148,13 @@ export const Unit = schema(
     /** Whole minerals aboard a miner, for show. `hold` is the exact amount. */
     cargo: t.uint8().default(0),
     hold: t.number().noSync().default(0),
+    /** The ore that most of it is, as `oreIndex` numbers them: gold is 0. */
+    cargoOre: t.uint8().default(0),
+    /** Server-only: how much of `hold` is each of the other ores. */
+    heldJade: t.number().noSync().default(0),
+    heldCobalt: t.number().noSync().default(0),
+    heldRuby: t.number().noSync().default(0),
+    heldIron: t.number().noSync().default(0),
     /** Inside its ship: hidden, untouchable and healing. `x`, `y` are stale. */
     docked: t.boolean().default(false),
     /** Server-only. On its way back to a bay (see server/src/carrier.ts). */
@@ -268,6 +280,11 @@ export const Wreckage = schema(
     ownerId: t.string().default(""),
     ownerName: t.string().default(""),
     credits: t.uint32().default(0),
+    /** The other ores in it (ores.ts). */
+    jade: t.uint16().default(0),
+    cobalt: t.uint16().default(0),
+    ruby: t.uint16().default(0),
+    iron: t.uint16().default(0),
     /** There is a core in it for whoever has room for one. */
     core: t.boolean().default(false),
     /** Visual + claim-hitbox half-extent. Scaled from credits at spawn so a

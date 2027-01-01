@@ -9,7 +9,7 @@ import {
   parseRockSpot,
   rockSpotId,
 } from "@openspace/shared";
-import { CONTROL_RANGE, load } from "./carrier.js";
+import { CONTROL_RANGE, stow } from "./carrier.js";
 import type { Hull, SimContext } from "./context.js";
 import { rockRoute } from "./rock-routes.js";
 import { STONE_COST, leadsNowhere, nextBlock, standingAt } from "./rock-paths.js";
@@ -239,7 +239,8 @@ export function runDigs(ctx: SimContext, units: { get(id: string): Unit | undefi
     const reach = rock.ore[cell]! > 0 ? ORE_REACH : DIG_REACH;
     if (lengthOf(rock.grid.cellX(cell) - unit.x, rock.grid.cellY(cell) - unit.y) > reach) continue;
     const room = (UNIT_KIND_META[unit.kind]?.cargo ?? 0) - unit.hold;
+    const ore = rock.kinds[cell]!;
     const got = rock.dig(cell, TICK_DT, 1, room);
-    if (got > 0) load(unit, unit.hold + got);
+    if (got > 0) stow(unit, ore, got);
   }
 }

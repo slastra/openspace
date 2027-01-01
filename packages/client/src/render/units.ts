@@ -17,7 +17,8 @@ export interface UnitView {
   setHp: (frac: number) => void;
   setShield: (frac: number) => void;
   /** How full a miner is: the nugget it carries grows with it. */
-  setCargo: (frac: number) => void;
+  /** How full a miner is, and of which ore, as `oreIndex` numbers them. */
+  setCargo: (frac: number, ore: number) => void;
 }
 
 /** The medic's green, bright enough for so small a cross. */
@@ -78,6 +79,7 @@ export function createUnitSpriteView(kind: string, color: string): UnitView {
   const body = bakedSprite(`unit|${kind}|${color}`, () => createUnitBody(kind, color));
   container.addChild(body);
   let nugget: Graphics | null = null;
+  let carried = 0;
   if (UNIT_KIND_META[kind]?.cargo) {
     nugget = new Graphics();
     drawGem(nugget, 0, 0, 9.5, Math.random);
@@ -93,8 +95,12 @@ export function createUnitSpriteView(kind: string, color: string): UnitView {
     },
     setHp: meters.hp,
     setShield: meters.shield,
-    setCargo(frac) {
+    setCargo(frac, ore) {
       if (!nugget) return;
+      if (frac > 0 && ore !== carried) {
+        carried = ore;
+        drawGem(nugget.clear(), 0, 0, 9.5, Math.random, ore);
+      }
       nugget.visible = frac > 0;
       nugget.scale.set(0.35 + 0.65 * Math.min(1, frac));
     },

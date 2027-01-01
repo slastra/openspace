@@ -41,6 +41,10 @@ export class LocalPlayer {
   maxShield: number;
   deathCount: number;
   credits: number;
+  jade: number;
+  cobalt: number;
+  ruby: number;
+  iron: number;
   hasCore: boolean;
   supplyCap: number;
   supplyUsed: number;
@@ -81,6 +85,10 @@ export class LocalPlayer {
     this.maxShield = snap.maxShield;
     this.deathCount = snap.deathCount;
     this.credits = snap.credits;
+    this.jade = snap.jade;
+    this.cobalt = snap.cobalt;
+    this.ruby = snap.ruby;
+    this.iron = snap.iron;
     this.hasCore = snap.hasCore;
     this.supplyCap = snap.supplyCap;
     this.supplyUsed = snap.supplyUsed;
@@ -102,6 +110,10 @@ export class LocalPlayer {
     this.maxShield = snap.maxShield;
     this.deathCount = snap.deathCount;
     this.credits = snap.credits;
+    this.jade = snap.jade;
+    this.cobalt = snap.cobalt;
+    this.ruby = snap.ruby;
+    this.iron = snap.iron;
     this.hasCore = snap.hasCore;
     this.supplyCap = snap.supplyCap;
     this.supplyUsed = snap.supplyUsed;

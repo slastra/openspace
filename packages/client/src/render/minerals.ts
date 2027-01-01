@@ -3,9 +3,18 @@ import { mix } from "./colors.js";
 
 type Vec = readonly [x: number, y: number, z: number];
 
-/** Raw gold by how squarely it meets the light, from none to full. */
-const TONES = [0x1c0f05, 0x4f2f0e, 0x96641f, 0xd9a144, 0xf8d384, 0xfff6d8] as const;
-const EDGE = 0x0d0703;
+/** Each ore by how squarely it meets the light, from none to full, and the
+ *  line around a piece of it: gold, jade, cobalt, ruby, iron, as `oreIndex`
+ *  numbers them. The rock shader (rocks.ts) has the same. */
+const TONES: readonly (readonly number[])[] = [
+  [0x1c0f05, 0x4f2f0e, 0x96641f, 0xd9a144, 0xf8d384, 0xfff6d8],
+  [0x05140a, 0x0f3a1d, 0x27783f, 0x57bd6e, 0xa6efb6, 0xe4ffe9],
+  [0x050a21, 0x0f1f5c, 0x2a4cb3, 0x4a78f5, 0x9ec0ff, 0xe3eeff],
+  [0x1f050d, 0x5c0e22, 0xb32044, 0xeb3b61, 0xff9db3, 0xffe3ea],
+  [0x0a1214, 0x24403f, 0x5a8f8c, 0x99d1cc, 0xcff2ee, 0xf4fffd],
+];
+const EDGES = [0x0d0703, 0x030a05, 0x03050f, 0x0f0306, 0x05090a] as const;
+let tones = TONES[0]!;
 /** Toward the light: top left, as on rocks, and well in front. */
 const LIGHT = unit([-0.55, -0.62, 0.56]);
 /** Each face is this many strips of small triangles, each a shade of its own. */
@@ -21,9 +30,9 @@ const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const minus = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 function tone(light: number): number {
-  const at = Math.max(0, Math.min(1, light)) * (TONES.length - 1);
-  const i = Math.min(TONES.length - 2, Math.floor(at));
-  return mix(TONES[i]!, TONES[i + 1]!, at - i);
+  const at = Math.max(0, Math.min(1, light)) * (tones.length - 1);
+  const i = Math.min(tones.length - 2, Math.floor(at));
+  return mix(tones[i]!, tones[i + 1]!, at - i);
 }
 
 /** Points spread over a ball, no two close together, each a bit in or out. */
@@ -65,7 +74,9 @@ function facesOf(points: readonly Vec[]): { face: [Vec, Vec, Vec]; normal: Vec }
  * few large flat faces, metal bright where they meet the light and nearly
  * black where they don't, and worn. Any two look alike but never the same.
  */
-export function drawGem(g: Graphics, x: number, y: number, size: number, rng: () => number) {
+export function drawGem(g: Graphics, x: number, y: number, size: number, rng: () => number, ore = 0) {
+  tones = TONES[ore] ?? TONES[0]!;
+  const EDGE = EDGES[ore] ?? EDGES[0];
   const faces = facesOf(corners(9 + Math.floor(rng() * 4), rng));
   const flat = (f: readonly Vec[]) => f.flatMap((p) => [x + p[0] * size, y + p[1] * size]);
   for (const { face } of faces) g.poly(flat(face)).stroke({ color: EDGE, width: Math.max(1.4, size * 0.13), join: "round" });

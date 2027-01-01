@@ -1,4 +1,4 @@
-import { ORE_SHOWS_THROUGH, type OreGrade, ROCK_CELL, ROCK_FULL, ROCK_OPEN, RockGrid, lengthOf, oreLevel, packBlock, pushOut, rockBetween } from "@openspace/shared";
+import { ORES, ORE_SHOWS_THROUGH, type OreGrade, ROCK_CELL, ROCK_FULL, ROCK_OPEN, RockGrid, lengthOf, oreLevel, packBlock, pushOut, rockBetween } from "@openspace/shared";
 
 /**
  * The rocks of an arena, as the server knows them: exactly how much is left of
@@ -344,9 +344,10 @@ export class Rocks {
     for (const r of this.near(x, y, radius + BLAST_EDGE)) r.blast(x, y, radius);
   }
 
-  /** Work every block around a point at once. What came of it. */
-  grind(x: number, y: number, radius: number, seconds: number): { cut: boolean; ore: number } {
-    const out = { cut: false, ore: 0 };
+  /** Work every block around a point at once. What came of it: whether there
+   *  was anything to cut, and how much of each ore, by `oreIndex`. */
+  grind(x: number, y: number, radius: number, seconds: number): { cut: boolean; ore: number[] } {
+    const out = { cut: false, ore: ORES.map(() => 0) };
     for (const r of this.near(x, y, radius)) {
       const { grid } = r;
       const span = Math.ceil(radius / ROCK_CELL);
@@ -354,7 +355,7 @@ export class Rocks {
         for (let dx = -span; dx <= span; dx++) {
           const i = grid.cellAt(x + dx * ROCK_CELL, y + dy * ROCK_CELL);
           if (i < 0 || grid.fill[i] === 0 || lengthOf(grid.cellX(i) - x, grid.cellY(i) - y) > radius) continue;
-          out.ore += r.dig(i, seconds);
+          out.ore[r.kinds[i]!]! += r.dig(i, seconds);
           out.cut = true;
         }
       }

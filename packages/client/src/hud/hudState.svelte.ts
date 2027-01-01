@@ -63,6 +63,10 @@ class HudState {
   /** Live owned-unit count for the local player. */
   fleetSize = $state(0);
   minerals = $state(0);
+  /** The fine ores aboard, in `FINE_ORES` order, and whether the pilot has
+   *  had any yet: until then there is nothing to show of them. */
+  ores = $state<number[]>([0, 0, 0, 0]);
+  oresKnown = $state(false);
   hp = $state(0);
   maxHp = $state(0);
   shield = $state(0);
@@ -83,6 +87,8 @@ class HudState {
   killedBy = $state<{ name: string; color: string } | null>(null);
   /** Credits the local ship carried when it died, i.e. what its wreck holds. */
   wreckCredits = $state(0);
+  /** The fine ores in it, in `FINE_ORES` order. */
+  wreckOres = $state<number[]>([0, 0, 0, 0]);
   /** Drones the ship had when it died, left circling the wreck. */
   wreckDrones = $state(0);
   /** How the life that just ended went. */
@@ -143,6 +149,11 @@ class HudState {
   /** Mineral counter pulse — bumped on increase to drive a CSS animation. */
   mineralBumpToken = $state(0);
   private lastMinerals = 0;
+
+  setOres(ores: number[]) {
+    this.ores = ores;
+    if (ores.some((n) => n > 0)) this.oresKnown = true;
+  }
 
   setMinerals(value: number) {
     if (value > this.lastMinerals) this.mineralBumpToken++;

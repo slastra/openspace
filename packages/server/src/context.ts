@@ -63,6 +63,8 @@ export interface SimContext {
   /** Per-player fractional credit accumulator. Mining drips into this and
    *  the room flushes integer parts into player.credits each tick. */
   creditAccrual: Map<string, number>;
+  /** The same for the other ores, by `oreIndex` (see `credit` in mining.ts). */
+  fineAccrual: Map<string, number[]>;
   /** What came off the derelict this tick (derelict.ts turns it to salvage). */
   lostParts: LostPart[];
   /** Per-pilot minerals owed for repairs, under one (see `mend`). */
@@ -174,6 +176,7 @@ export function createSimContext(room: Pick<SimContext, "allocProjectileId" | "a
   return {
     ...room,
     creditAccrual: new Map(),
+    fineAccrual: new Map(),
     lostParts: [],
     repairDebt: new Map(),
     owed: new Map(),

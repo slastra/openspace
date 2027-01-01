@@ -16,6 +16,7 @@ import {
   type Player,
   type Module,
   lengthOf,
+  moveOres,
 } from "@openspace/shared";
 import { BodyRef, PhysicsWorld, removeBody, setColliderOwnerBit } from "./physics.js";
 import { removeModule } from "./building.js";
@@ -80,6 +81,7 @@ export function claimWreckages(
     if (w.core && !leaveCore) claimer.hasCore = true;
     claimer.credits += w.credits;
     w.credits = 0;
+    moveOres(w, claimer);
     const claimerBit = ctx.ownerBitOf?.(claimerId);
     const takenSlots = ownerSlotIndexes(state, claimerId);
     for (const u of state.units.values()) {

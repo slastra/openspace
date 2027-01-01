@@ -47,6 +47,7 @@ export class Unit {
   targetId: string;
   /** Minerals a miner has aboard. */
   cargo: number;
+  cargoOre: number;
   /** Inside its ship: not drawn once it has slipped in, and nothing on screen
    *  should point at it. */
   docked: boolean;
@@ -104,6 +105,7 @@ export class Unit {
     this.maxShield = snap.maxShield;
     this.targetId = snap.targetId;
     this.cargo = snap.cargo;
+    this.cargoOre = snap.cargoOre;
     this.docked = snap.docked;
     this.orphaned = snap.orphaned;
     this.lastFireCount = snap.fireCount;
@@ -136,6 +138,7 @@ export class Unit {
     this.maxShield = snap.maxShield;
     this.targetId = snap.targetId;
     this.cargo = snap.cargo;
+    this.cargoOre = snap.cargoOre;
     this.orphaned = snap.orphaned;
   }
 
@@ -212,7 +215,7 @@ export class Unit {
       this.view.container.scale.set(0.3 + 0.7 * (this.launchAge / LAUNCH_POP_SECONDS));
     }
     this.view.setRotation(sample.rotation);
-    this.view.setCargo(this.cargo / (UNIT_KIND_META[this.kind]?.cargo ?? 1));
+    this.view.setCargo(this.cargo / (UNIT_KIND_META[this.kind]?.cargo ?? 1), this.cargoOre);
     this.view.setHp(this.maxHp > 0 ? this.hp / this.maxHp : 0);
     this.view.setShield(this.maxShield > 0 ? this.shield / this.maxShield : 0);
   }

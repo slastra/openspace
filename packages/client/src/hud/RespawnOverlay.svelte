@@ -1,10 +1,13 @@
 <script lang="ts">
-  import { CORE_BLAST_FUSE_MS, WRECKAGE_LIFETIME_MS } from "@openspace/shared";
+  import { CORE_BLAST_FUSE_MS, FINE_ORES, WRECKAGE_LIFETIME_MS } from "@openspace/shared";
   import Key from "./Key.svelte";
   import { isTouch } from "./device.js";
   import { hud } from "./hudState.svelte.js";
 
   let { onRespawn }: { onRespawn: () => void } = $props();
+
+  /** The fine ores that are in the wreck. */
+  const wreckOres = $derived(FINE_ORES.map((ore, i) => ({ ore, n: hud.wreckOres[i] ?? 0 })).filter((o) => o.n > 0));
 
   let now = $state(performance.now());
   /** Hold the panel back so the pilot sees their core go up, and whom it takes
@@ -65,11 +68,11 @@
         </p>
       {/if}
       <div class="cell">
-      {#if (hud.wreckCredits > 0 || hud.wreckDrones > 0) && wreckSecondsLeft > 0}
+      {#if (hud.wreckCredits > 0 || hud.wreckDrones > 0 || wreckOres.length > 0) && wreckSecondsLeft > 0}
         <p class="wreck">
-          {#if hud.wreckCredits > 0}
+          {#if hud.wreckCredits > 0 || wreckOres.length > 0}
             Your wreck holds <span class="minerals">{hud.wreckCredits.toLocaleString("en-US")}</span>
-            minerals{hud.wreckDrones > 0 ? " and your surviving drones" : ""}.
+            minerals{#each wreckOres as { ore, n } (ore)}, <span class="ore {ore}">{n.toLocaleString("en-US")} {ore}</span>{/each}{hud.wreckDrones > 0 ? " and your surviving drones" : ""}.
           {:else}
             Your surviving drones are circling your wreck.
           {/if}
@@ -179,6 +182,22 @@
     font-family: var(--font-num);
     font-weight: 600;
     color: var(--mineral);
+  }
+  .ore {
+    font-family: var(--font-num);
+    font-weight: 600;
+  }
+  .ore.jade {
+    color: var(--jade);
+  }
+  .ore.cobalt {
+    color: var(--cobalt);
+  }
+  .ore.ruby {
+    color: var(--ruby);
+  }
+  .ore.iron {
+    color: var(--iron);
   }
   .secs {
     font-family: var(--font-num);

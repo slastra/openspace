@@ -1,4 +1,4 @@
-import { SALVAGE_LOCK_MS, clamp } from "@openspace/shared";
+import { FINE_ORES, SALVAGE_LOCK_MS, clamp } from "@openspace/shared";
 import type { Fx } from "../render/fx.js";
 import { Renderer } from "../render/renderer.js";
 import { WreckageView, createWreckageView } from "../render/wreckages.js";
@@ -15,6 +15,8 @@ export class Wreckage {
   readonly ownerId: string;
   readonly expiresAt: number;
   credits: number;
+  /** The fine ores in it, in `FINE_ORES` order. */
+  ores: number[];
   readonly core: boolean;
   /** Server time from which it can be picked up. */
   private readonly claimableAt: number;
@@ -24,12 +26,14 @@ export class Wreckage {
     this.ownerId = snap.ownerId;
     this.expiresAt = snap.expiresAt;
     this.credits = snap.credits;
+    this.ores = oresOf(snap);
     this.core = snap.core;
     this.claimableAt = snap.claimableAt;
     this.view = createWreckageView(snap.color, snap.ownerName, snap.halfSize, snap.core);
     this.view.container.x = snap.x;
     this.view.container.y = snap.y;
     this.view.setCredits(snap.credits);
+    this.view.setOres(oresOf(snap));
     // A core shows over the debris it lies in.
     if (snap.core) this.view.container.zIndex = 3;
     renderer.entities.addChildAt(this.view.container, 0);
@@ -40,6 +44,8 @@ export class Wreckage {
       this.credits = snap.credits;
       this.view.setCredits(snap.credits);
     }
+    const ores = oresOf(snap);
+    if (ores.some((n, i) => n !== this.ores[i])) this.view.setOres((this.ores = ores));
   }
 
   tick(dt: number, serverNow: number, fx: Fx) {
@@ -54,4 +60,8 @@ export class Wreckage {
 
 export function tickWreckages(wreckages: Map<string, Wreckage>, dt: number, serverNow: number, fx: Fx) {
   for (const w of wreckages.values()) w.tick(dt, serverNow, fx);
+}
+
+function oresOf(snap: WreckageSnapshot): number[] {
+  return FINE_ORES.map((ore) => snap[ore]);
 }

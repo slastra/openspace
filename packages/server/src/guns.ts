@@ -207,7 +207,7 @@ function runSaw(state: ArenaState, ctx: SimContext, saw: Module, reach: number, 
   const ground = ctx.grids.rocks.grind(x, y, reach + SAW_CUTS_ROCK, SAW_BITE_SECONDS);
   if (ground.cut) {
     cut = true;
-    if (ground.ore > 0) earn(ctx, ship.id, ground.ore);
+    ground.ore.forEach((got, ore) => got > 0 && earn(ctx, ship.id, got, ore));
   }
   // A blade is no shot: a shielder's bubble doesn't stop it.
   if (bite.part) damage(bite.part, amount, saw.ownerId, ctx, state, true, true);

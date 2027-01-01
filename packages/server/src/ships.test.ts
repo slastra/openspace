@@ -303,6 +303,16 @@ describe("captured cores", () => {
     return { w, ship, me, sink, claim, wreck };
   }
 
+  it("leave their ore in the wreck, for whoever takes it", async () => {
+    const { ship, me, sink, claim, wreck } = await killed("b", "a");
+    ship.ruby = 40;
+    ship.iron = 7;
+    sink();
+    expect([wreck()!.ruby, wreck()!.iron, ship.ruby]).toEqual([40, 7, 0]);
+    claim();
+    expect([me.jade, me.cobalt, me.ruby, me.iron]).toEqual([0, 0, 40, 7]);
+  });
+
   it("come from pilots someone killed, not from crashes or ordinary pirates", async () => {
     for (const [id, by, core] of [["b", "a", true], ["b", undefined, false], ["pirate:1", "a", false]] as const) {
       const { sink, wreck } = await killed(id, by);

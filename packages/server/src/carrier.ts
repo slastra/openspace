@@ -27,6 +27,7 @@ import {
 } from "./physics.js";
 import type { Hull, SimContext } from "./context.js";
 import { findLode, lodeTarget, stopDigging } from "./digging.js";
+import { credit } from "./mining.js";
 import { nearestWork } from "./repairs.js";
 import { gridNearestAsteroid, gridNearestEnemy } from "./spatial.js";
 
@@ -189,18 +190,43 @@ export function runCarriers(
   }
 }
 
-/** Set what a miner carries. Clients only hear of whole minerals. */
-export function load(unit: Unit, minerals: number) {
-  unit.hold = minerals;
-  const whole = Math.floor(minerals + 1e-6);
+/** How much of what a miner carries is each of the fine ores. */
+const HELD = ["heldJade", "heldCobalt", "heldRuby", "heldIron"] as const;
+
+/** Set how much a miner carries. Clients only hear of whole units, and of
+ *  the ore that most of it is. Emptied, it carries none of any. */
+export function load(unit: Unit, amount: number) {
+  unit.hold = amount;
+  const whole = Math.floor(amount + 1e-6);
   if (unit.cargo !== whole) unit.cargo = whole;
+  if (amount <= 0) for (const key of HELD) unit[key] = 0;
+  let most = 0;
+  let gold = amount;
+  HELD.forEach((key, n) => {
+    gold -= unit[key];
+    if (unit[key] > (most === 0 ? 0 : unit[HELD[most - 1]!])) most = n + 1;
+  });
+  if (most !== 0 && gold > unit[HELD[most - 1]!]) most = 0;
+  if (unit.cargoOre !== most) unit.cargoOre = most;
+}
+
+/** Take some of an ore aboard, which `oreIndex` numbers. */
+export function stow(unit: Unit, ore: number, amount: number) {
+  const key = HELD[ore - 1];
+  if (key) unit[key] += amount;
+  load(unit, unit.hold + amount);
 }
 
 /** A miner has docked: what it carries is its ship's now. */
 function unload(unit: Unit, hull: Hull, ctx: SimContext) {
   if (unit.hold <= 0) return;
-  const bonus = coreBonus(hull.modules, "harvest");
-  ctx.creditAccrual.set(unit.ownerId, (ctx.creditAccrual.get(unit.ownerId) ?? 0) + unit.hold * (1 + bonus));
+  const times = 1 + coreBonus(hull.modules, "harvest");
+  let gold = unit.hold;
+  HELD.forEach((key, n) => {
+    gold -= unit[key];
+    if (unit[key] > 0) credit(ctx, unit.ownerId, n + 1, unit[key] * times);
+  });
+  if (gold > 0) credit(ctx, unit.ownerId, 0, gold * times);
   load(unit, 0);
 }
 

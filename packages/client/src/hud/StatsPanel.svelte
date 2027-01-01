@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { NAMED_EVERY } from "@openspace/shared";
+  import { FINE_ORES, NAMED_EVERY } from "@openspace/shared";
   import Wordmark from "./Wordmark.svelte";
   import { hud } from "./hudState.svelte.js";
   import { onMount } from "svelte";
   import { Tween } from "svelte/motion";
   import { cubicOut } from "svelte/easing";
   import PilotStrip from "./PilotStrip.svelte";
+  import { MEDIA } from "./breakpoints.js";
   import SoundToggle from "./SoundToggle.svelte";
   import SuggestBox from "./SuggestBox.svelte";
 
@@ -16,6 +17,23 @@
   });
 
   let { onSuggest }: { onSuggest: (text: string) => Promise<boolean> } = $props();
+
+  /** On a phone held upright there is room for four figures of each, no more. */
+  const narrow = matchMedia(MEDIA.narrow);
+  let tight = $state(narrow.matches);
+  onMount(() => {
+    const changed = () => (tight = narrow.matches);
+    narrow.addEventListener("change", changed);
+    return () => narrow.removeEventListener("change", changed);
+  });
+  /** A count in as few figures as say it: 940, 1.2k, 12k. */
+  function brief(n: number): string {
+    return n < 1000 ? String(n) : n < 10_000 ? `${(Math.floor(n / 100) / 10).toFixed(1)}k` : `${Math.floor(n / 1000)}k`;
+  }
+  const gold = $derived.by(() => {
+    const n = Math.round(shown.current);
+    return tight && hud.oresKnown && n >= 10_000 ? brief(n) : n.toLocaleString("en-US");
+  });
 
   let mineralEl: HTMLSpanElement;
   let hpEl: HTMLDivElement;
@@ -101,8 +119,15 @@
       <path fill="#7a4f19" d="M8.6 4.9 13.6 4.4 10.6 11Z" />
       <path fill="#4f2f0e" d="M13.6 4.4 13.9 10.6 9.2 14 2.2 9.8 10.6 11Z" />
     </svg>
-    <span class="mineral-value" bind:this={mineralEl}>{Math.round(shown.current).toLocaleString("en-US")}</span>
+    <span class="mineral-value" bind:this={mineralEl}>{gold}</span>
     </span>
+    {#if hud.oresKnown}
+      <span class="ores">
+        {#each FINE_ORES as ore, i (ore)}
+          <span class="ore {ore}" class:none={hud.ores[i] === 0} title={ore}>{tight ? brief(hud.ores[i] ?? 0) : hud.ores[i]}</span>
+        {/each}
+      </span>
+    {/if}
   </div>
 
   <div class="cell threat" class:high={hud.threat >= NAMED_EVERY} title="Sink a Dreadnought or a named boss to raise it. Your best: {hud.bestThreat}">
@@ -228,6 +253,60 @@
     display: flex;
     align-items: center;
     gap: 7px;
+  }
+  /* The other ores, once there are any: a square of each and how much. */
+  .minerals:has(.ores) {
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-areas: "label ores" "amount ores";
+    align-content: center;
+    column-gap: 16px;
+  }
+  .minerals:has(.ores) .hud-label {
+    grid-area: label;
+  }
+  .minerals:has(.ores) .amount {
+    grid-area: amount;
+  }
+  .ores {
+    grid-area: ores;
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 5px 12px;
+    align-content: center;
+  }
+  .ore {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 34px;
+    font-family: var(--font-num);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: var(--ore);
+  }
+  .ore::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    background: var(--ore);
+  }
+  .ore.none {
+    opacity: 0.35;
+  }
+  .ore.jade {
+    --ore: var(--jade);
+  }
+  .ore.cobalt {
+    --ore: var(--cobalt);
+  }
+  .ore.ruby {
+    --ore: var(--ruby);
+  }
+  .ore.iron {
+    --ore: var(--iron);
   }
   .threat {
     grid-area: threat;
@@ -446,6 +525,22 @@
     }
     .minerals {
       padding-inline: 10px 6px;
+    }
+    /* With ores to show there is no room for more than the numbers. */
+    .minerals:has(.ores) {
+      column-gap: 8px;
+      padding-inline: 8px 6px;
+    }
+    .minerals:has(.ores) .crystal,
+    .ore::before {
+      display: none;
+    }
+    .ores {
+      gap: 4px 7px;
+    }
+    .ore {
+      min-width: 0;
+      font-size: 10px;
     }
     .fleet .hud-label,
     .threat .hud-label {

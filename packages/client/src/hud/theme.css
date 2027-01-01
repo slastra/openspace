@@ -51,6 +51,11 @@
   --accent-hi: #e4e4e6;
   --accent-soft: rgba(205, 205, 205, 0.1);
   --mineral: #e6ba62;
+  /* The other ores: render/palette.ts has the same. */
+  --jade: #5fc26f;
+  --cobalt: #6b90f7;
+  --ruby: #eb4466;
+  --iron: #9ad1cc;
   --ok: #7fa563;
   --ok-hi: #a5c88c;
   --danger: #d8647e;

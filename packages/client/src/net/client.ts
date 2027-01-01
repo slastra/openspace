@@ -52,6 +52,11 @@ export interface PlayerSnapshot {
   lastProcessedInputSeq: number;
   coastedSteps: number;
   credits: number;
+  /** The other ores aboard. */
+  jade: number;
+  cobalt: number;
+  ruby: number;
+  iron: number;
   hasCore: boolean;
   supplyCap: number;
   supplyUsed: number;
@@ -90,6 +95,10 @@ export interface WreckageSnapshot {
   ownerId: string;
   ownerName: string;
   credits: number;
+  jade: number;
+  cobalt: number;
+  ruby: number;
+  iron: number;
   core: boolean;
   halfSize: number;
   claimableAt: number;
@@ -181,6 +190,8 @@ export interface UnitSnapshot {
   targetId: string;
   /** Minerals a miner has aboard. */
   cargo: number;
+  /** The ore most of that is, as `oreIndex` numbers them. */
+  cargoOre: number;
   docked: boolean;
   /** Its ship is dead: it belongs to a wreck until someone claims it. */
   orphaned: boolean;
@@ -515,6 +526,10 @@ function toPlayerSnapshot(p: Player, serverTime: number): PlayerSnapshot {
     lastProcessedInputSeq: p.lastProcessedInputSeq,
     coastedSteps: p.coastedSteps,
     credits: p.credits,
+    jade: p.jade,
+    cobalt: p.cobalt,
+    ruby: p.ruby,
+    iron: p.iron,
     hasCore: p.hasCore,
     supplyCap: p.supplyCap,
     supplyUsed: p.supplyUsed,
@@ -545,6 +560,10 @@ function toWreckageSnapshot(w: Wreckage, id: string): WreckageSnapshot {
     ownerId: w.ownerId,
     ownerName: w.ownerName,
     credits: w.credits,
+    jade: w.jade,
+    cobalt: w.cobalt,
+    ruby: w.ruby,
+    iron: w.iron,
     core: w.core,
     halfSize: w.halfSize,
     claimableAt: w.claimableAt,
@@ -640,6 +659,7 @@ function toUnitSnapshot(
     fireCount: u.fireCount,
     targetId: u.targetId,
     cargo: u.cargo,
+    cargoOre: u.cargoOre,
     docked: u.docked,
     orphaned: u.wreckageId !== "",
     serverTime,

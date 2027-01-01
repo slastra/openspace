@@ -17,6 +17,7 @@ import {
   gunHeading,
   SAW_OFFSET,
   isDerelict,
+  FINE_ORES,
 } from "@openspace/shared";
 import { createArenaEvents } from "./arena-events.js";
 import { createBuilding } from "./building.js";
@@ -359,6 +360,8 @@ export function startGame({ renderer, input, net }: GameDeps) {
         hud.lastRun = run.end(performance.now());
         hud.wreckDrones = fleet;
         hud.wreckCredits = local.credits + salvageValue(hulls.of(net.sessionId));
+        const { jade, cobalt, ruby, iron } = local;
+        hud.wreckOres = [jade, cobalt, ruby, iron];
         hud.diedAt = performance.now();
       }
       if (snap.hasCore && !local.hasCore && !justRespawned) {
@@ -801,6 +804,14 @@ export function startGame({ renderer, input, net }: GameDeps) {
       }
       hud.setMinerals(local.credits);
       lastCredits = local.credits;
+    }
+    if (local) {
+      const ship = local;
+      const ores = FINE_ORES.map((ore) => ship[ore]);
+      if (ores.some((n, i) => n !== hud.ores[i])) {
+        if (ores.some((n, i) => n > hud.ores[i]!)) sfx.play("mineral");
+        hud.setOres(ores);
+      }
     }
 
     build.render(dt, now);

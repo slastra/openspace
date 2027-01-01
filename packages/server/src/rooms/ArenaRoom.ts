@@ -69,6 +69,8 @@ import {
   isCoreType,
   LIGHTEST_WEIGHT,
   lengthOf,
+  FINE_ORES,
+  DEV_SANDBOX_ORE,
 } from "@openspace/shared";
 import {
   addAsteroidBody,
@@ -89,6 +91,7 @@ import { isFacing, positionModule, removeModule, setModuleLevel, turnGun, upgrad
 import { createSimContext, hullOf } from "../context.js";
 import { pay } from "../deaths.js";
 import { forgetUnit, ownerSlotIndexes, scrapDrone, takeLowestFreeSlot } from "../fleet.js";
+import { payOut } from "../mining.js";
 import { simulateTick } from "../simulation.js";
 import { openSpawnPoint } from "../spawning.js";
 import { dropWreckage, nearestPart } from "../wreckage.js";
@@ -492,6 +495,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     this.addStarterEngine(player);
     if (DEV_SANDBOX) {
       player.credits = DEV_SANDBOX_CREDITS;
+      for (const ore of FINE_ORES) player[ore] = DEV_SANDBOX_ORE;
       player.supplyCap = DEV_SANDBOX_SUPPLY_CAP;
       player.hasCore = true;
     }
@@ -557,6 +561,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       secs: since ? Math.round((Date.now() - since) / 1000) : 0,
       parts: hullOf(this.simCtx, client.sessionId).modules.length,
       minerals: ship?.credits,
+      ores: ship && FINE_ORES.map((ore) => ship[ore]),
     });
     this.joinedAt.delete(client.sessionId);
     this.reports.forget(client.sessionId);
@@ -613,6 +618,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       this.freeOwnerBits.push(leaverBit);
     }
     this.simCtx.creditAccrual.delete(id);
+    this.simCtx.fineAccrual.delete(id);
     this.simCtx.repairDebt.delete(id);
     this.simCtx.owed.delete(id);
     this.simCtx.lastAttackerByVictim.delete(id);
@@ -777,15 +783,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const ship = this.state.players.get(id);
       if (ship) this.addStarterEngine(ship);
     }
-    // Flush whole-credit parts from the accrual map onto player.credits.
-    // Fractional remainder stays in the accumulator until it crosses 1.
-    for (const [sessionId, accrued] of this.simCtx.creditAccrual) {
-      if (accrued < 1) continue;
-      const whole = Math.floor(accrued);
-      this.simCtx.creditAccrual.set(sessionId, accrued - whole);
-      const player = this.state.players.get(sessionId);
-      if (player) player.credits += whole;
-    }
+    payOut(this.simCtx, this.state.players);
     this.field.update(tick, now, [...this.state.players.values()], (x, y, reach) => this.isClearOfShips(x, y, reach));
     this.recomputeLeaderboard();
     this.laps?.lap("leaderboard");

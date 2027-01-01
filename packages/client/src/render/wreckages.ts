@@ -3,13 +3,15 @@ import { lighten, parseHexColor } from "./colors.js";
 import type { Fx } from "./fx.js";
 import { rim } from "./light.js";
 import { metal } from "./module-art.js";
-import { CANVAS_FONT, INK, VAGUE } from "./palette.js";
+import { CANVAS_FONT, INK, VAGUE, oreInk } from "./palette.js";
 import { drawGem } from "./minerals.js";
 import { mulberry32 } from "./random.js";
 
 export interface WreckageView {
   container: Container;
   setCredits: (n: number) => void;
+  /** How much of each of the fine ores is in it, in `FINE_ORES` order. */
+  setOres: (ores: readonly number[]) => void;
   /** Drives the breathing glow. `locked` runs from 1 to 0 while fresh
    *  salvage can't be claimed yet: it stays dim inside a closing ring. */
   tick: (dt: number, locked: number, fx: Fx) => void;
@@ -17,6 +19,8 @@ export interface WreckageView {
 
 const MINERAL_GOLD = INK.mineral;
 const MINERAL_BRIGHT = INK.mineralBright;
+/** From one ore's count under a wreck to the next. */
+const ORE_LABEL_GAP = 26;
 /** A new wreck swells out of the explosion instead of covering it. */
 const GROW_SECONDS = 0.7;
 
@@ -107,6 +111,7 @@ export function createWreckageView(
   creditsLabel.position.set(0, half + 4);
   container.addChild(creditsLabel);
 
+  const oreLabels: (Text | undefined)[] = [];
   let elapsed = 0;
   const drawAura = (locked: number) => {
     aura.clear();
@@ -127,6 +132,24 @@ export function createWreckageView(
     setCredits(n) {
       const str = core ? (n > 0 ? `Core + ${n}` : "Core") : String(n);
       if (creditsLabel.text !== str) creditsLabel.text = str;
+    },
+    setOres(ores) {
+      // Each in its color, side by side under the gold.
+      const held = ores.map((n, i) => ({ n, i })).filter(({ n }) => n > 0);
+      held.forEach(({ n, i }, at) => {
+        let label = oreLabels[i];
+        if (!label) {
+          label = oreLabels[i] = new Text({ text: "", style: { fontFamily: CANVAS_FONT, fontSize: 10, fontWeight: "700", fill: oreInk(i + 1).main } });
+          label.anchor.set(0.5, 0);
+          container.addChild(label);
+        }
+        label.text = String(n);
+        label.visible = true;
+        label.position.set((at - (held.length - 1) / 2) * ORE_LABEL_GAP, half + 19);
+      });
+      oreLabels.forEach((label, i) => {
+        if (label && !(ores[i]! > 0)) label.visible = false;
+      });
     },
     tick(dt, locked, fx) {
       elapsed += dt;

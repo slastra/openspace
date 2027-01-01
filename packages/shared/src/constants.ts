@@ -29,6 +29,7 @@ export const STARTING_SUPPLY_CAP = 4;
  *  `pnpm dev` script sets): joining players get these instead, so a big
  *  swarm can be fielded immediately for testing. Never set in production. */
 export const DEV_SANDBOX_CREDITS = 100_000;
+export const DEV_SANDBOX_ORE = 5000;
 export const DEV_SANDBOX_SUPPLY_CAP = 2_000;
 /** Edge length (world units) of one square cell of a ship's build grid. */
 export const MODULE_CELL = 32;
