@@ -40,7 +40,8 @@ uniform vec2 uOrigin;
 uniform float uAlpha;
 
 const float CELL = ${ROCK_CELL}.0;
-// How far apart the shards of ore are.
+// How far apart the flecks of a trace are, and the shards of a bed.
+const float FLECK = 6.5;
 const float SHARD = 17.0;
 // They all grow about this way, and are this much longer than they are wide.
 const vec2 GROWN = vec2(0.5, -0.866);
@@ -173,24 +174,28 @@ void main() {
   float glow = soft(vAt).b;
   color += vec3(0.90, 0.68, 0.30) * glow * 0.17;
 
-  // Traces: gold in the cracks of the stone.
+  // Traces: flecks of gold in the stone, fewer as it is dug out.
   float trace = texelFetch(uRock, ivec2(cell), 0).g;
   if (trace > 0.0 && trace < 0.25) {
-    vec2 best;
-    vec2 next;
-    vec2 id;
-    vec2 beside;
-    // Larger than the shards of a bed, so that the cracks are few.
-    shards((vAt + uOrigin * CELL) * 0.8, best, next, id, beside);
-    float between = dot((best + next) * 0.5, normalize(next - best)) / 0.8;
-    // Not every crack has gold in it.
-    float pick = hash(id + beside + 9.0);
-    float wide = 0.35 + 0.8 * hash(id + beside);
-    float crack = (1.0 - smoothstep(wide, wide + 0.5 + unit, between)) * step(0.42, pick);
+    float many = 0.3 + 0.45 * clamp((trace - 0.05) / 0.19, 0.0, 1.0);
+    vec2 ground = vAt + uOrigin * CELL;
+    vec2 tile = floor(ground / FLECK);
     vec2 in_ = CELL * 0.5 - abs(vAt - cell * CELL);
-    float here_ = smoothstep(-0.5, 3.0, min(in_.x, in_.y));
-    color *= 1.0 - 0.55 * (1.0 - smoothstep(wide, wide + 2.0, between)) * step(0.42, pick) * here_ * fine;
-    color = mix(color, crystal(0.55 + 0.4 * hash(id + beside + 3.0)), crack * here_ * (0.5 + 2.0 * trace));
+    float inside = smoothstep(0.5, 3.5, min(in_.x, in_.y));
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      vec2 t = tile + vec2(x, y);
+      float there = smoothstep(1.0 - many - 0.06, 1.0 - many, hash(t + 9.0));
+      if (there <= 0.0) continue;
+      vec2 p = ground - (t + 0.5 + (vec2(hash(t + 2.0), hash(t + 61.0)) - 0.5) * 0.9) * FLECK;
+      float turn = hash(t + 31.0) * 6.2832;
+      vec2 q = vec2(cos(turn) * p.x - sin(turn) * p.y, sin(turn) * p.x + cos(turn) * p.y);
+      // A chip with corners, a little longer than wide, half of it to the light.
+      float size = FLECK * (0.2 + 0.26 * hash(t + 23.0)) * there;
+      float d = size - (abs(q.x) * 0.8 + abs(q.y) * 1.25);
+      float lit = 0.5 + 0.3 * hash(t + 47.0) + 0.2 * sign(dot(p, LIGHT));
+      color *= 1.0 - 0.5 * smoothstep(-1.6, 0.0, d) * inside * fine;
+      color = mix(color, crystal(lit), clamp(d / unit + 0.5, 0.0, 1.0) * inside);
+    }
   }
 
   // The ore: one body of shards across all its blocks, drawing back from the
