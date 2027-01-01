@@ -11,10 +11,14 @@ import {
   moduleRecycleRefund,
   moduleWorth,
   openField,
-  upgradeCost,
   withBuilt,
   type HullPart,
   type MassPart,
+  upgradePrice,
+  shortOf,
+  priceText,
+  type Purse,
+  moduleOreRefund,
 } from "@openspace/shared";
 import type { Module } from "./entities/modules.js";
 import type { GunField } from "./render/modules.js";
@@ -48,16 +52,16 @@ export function speedNote(own: readonly BuiltPart[], next: readonly HullPart[]):
 
 /** What a click on `m` with its own kind in hand would do, for the cursor.
  *  `busy`: nothing for now, and nothing is wrong. */
-export function upgradeOffer(m: BuiltPart, credits: number): { ok: boolean; busy?: boolean; text: string } {
+export function upgradeOffer(m: BuiltPart, purse: Purse): { ok: boolean; busy?: boolean; text: string } {
   if (!m.finished) return { ok: false, busy: true, text: "Building" };
   const next = moduleLevel(m) + 1;
   if (m.upgradesAt > 0) return { ok: false, busy: true, text: `Upgrading to level ${next}` };
-  const price = upgradeCost(m);
+  const price = upgradePrice(m);
   if (price === null) return { ok: false, text: "Highest level" };
-  if (credits < price) return { ok: false, text: `Level ${next} costs ${price} minerals` };
+  if (shortOf(purse, price) !== null) return { ok: false, text: `Level ${next} costs ${priceText(price)}` };
   const gain = modulePower({ kind: m.kind, level: next }) / modulePower(m);
   const what = { turret: "damage", cannon: "damage", saw: "damage", engine: "thrust", bay: "launches", medbay: "healing", shield: "shield", armor: "HP" }[m.kind] ?? "output";
-  return { ok: true, text: `Level ${next} for ${price} · +${Math.round((gain - 1) * 100)}% ${what}` };
+  return { ok: true, text: `Level ${next} for ${priceText(price, true)} · +${Math.round((gain - 1) * 100)}% ${what}` };
 }
 
 /** How many parts the shield generator being placed would cover, the core
@@ -73,7 +77,8 @@ export function coverNote(own: readonly BuiltPart[], next: readonly HullPart[]):
 
 /** What recycling `m` would give back. A core just placed comes back as one. */
 export function recycleNote(m: BuiltPart, hasCore: boolean): string {
-  const pays = `+${recycleValue(m)}`;
+  const ore = m.finished ? moduleOreRefund(m, m.hp / m.maxHp) : null;
+  const pays = `+${recycleValue(m)}${ore && ore.amount > 0 ? `, +${ore.amount} ${ore.ore}` : ""}`;
   if (m.kind !== "subcore" || m.finished) return pays;
   return hasCore ? `${pays}, core lost` : `${pays}, core back`;
 }

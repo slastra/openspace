@@ -17,6 +17,7 @@ import {
   type Module,
   lengthOf,
   moveOres,
+  salvageOres,
 } from "@openspace/shared";
 import { BodyRef, PhysicsWorld, removeBody, setColliderOwnerBit } from "./physics.js";
 import { removeModule } from "./building.js";
@@ -177,7 +178,7 @@ export function breakOff(
     keepOrders(state, m.id, ownerId, ctx);
   }
   if (dead) return;
-  dropWreckage(state, ctx, ship, x, y, salvageValue(loose), SALVAGE_LOCK_MS, loose.some(isUpgraded));
+  salvageOres(loose, dropWreckage(state, ctx, ship, x, y, salvageValue(loose), SALVAGE_LOCK_MS, loose.some(isUpgraded)));
 }
 
 /** Whoever was ordered onto part `lostId` of the derelict goes on to the part

@@ -18,6 +18,7 @@ import {
   SAW_OFFSET,
   isDerelict,
   FINE_ORES,
+  salvageOres,
 } from "@openspace/shared";
 import { createArenaEvents } from "./arena-events.js";
 import { createBuilding } from "./building.js";
@@ -361,7 +362,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
         hud.wreckDrones = fleet;
         hud.wreckCredits = local.credits + salvageValue(hulls.of(net.sessionId));
         const { jade, cobalt, ruby, iron } = local;
-        hud.wreckOres = [jade, cobalt, ruby, iron];
+        const ores = { jade, cobalt, ruby, iron };
+        salvageOres(hulls.of(net.sessionId), ores);
+        hud.wreckOres = FINE_ORES.map((ore) => ores[ore]);
         hud.diedAt = performance.now();
       }
       if (snap.hasCore && !local.hasCore && !justRespawned) {

@@ -20,6 +20,10 @@ import {
   upgradeCost,
   withBuilt,
   worldToCell,
+  upgradePrice,
+  payPrice,
+  oreFor,
+  priceText,
 } from "@openspace/shared";
 import { sfx } from "./audio.js";
 import { type BuildDrag, createBuildDrag } from "./build-drag.js";
@@ -174,10 +178,17 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
   const raiseFits = (kind: string) => (c: HullCell, run: readonly HullCell[]) => {
     const m = upgradeTarget(kind, c);
     if (!m) return false;
-    let spent = 0;
-    for (const o of ordered) spent += costOf(o.kind);
-    for (const r of run) spent += upgradeCost(upgradeTarget(kind, r) ?? m) ?? 0;
-    return upgradeOffer(m, (w.local?.credits ?? 0) - spent).ok;
+    const { local } = w;
+    if (!local) return false;
+    // What is left once everything ordered so far is paid for.
+    const { credits, jade, cobalt, ruby, iron } = local;
+    const purse = { credits, jade, cobalt, ruby, iron };
+    for (const o of ordered) purse.credits -= costOf(o.kind);
+    for (const r of run) {
+      const price = upgradePrice(upgradeTarget(kind, r) ?? m);
+      if (price) payPrice(purse, price);
+    }
+    return upgradeOffer(m, purse).ok;
   };
   const cellAt = (sx: number, sy: number): HullCell => {
     const world = renderer.camera.screenToWorld(sx, sy);
@@ -292,15 +303,19 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
       block && run.length <= 1 ? PLACE_BLOCK_TEXT[block] : blind ? (isFixedGun(kind) ? `${blockedNote(kind)}${isTouch ? "" : ", V turns it"}` : "Armor or guns block its shots") : total,
     );
     if (raised.length > 1) {
-      let price = 0;
-      for (const c of raised) price += upgradeCost(upgradeTarget(kind, c) ?? { kind }) ?? 0;
-      placementGhost.setNote(true, `${raised.length} upgrades for ${price}`);
+      const all = { gold: 0, ore: oreFor(kind), amount: 0 };
+      for (const c of raised) {
+        const price = upgradePrice(upgradeTarget(kind, c) ?? { kind });
+        all.gold += price?.gold ?? 0;
+        all.amount += price?.amount ?? 0;
+      }
+      placementGhost.setNote(true, `${raised.length} upgrades for ${priceText(all, true)}`);
     } else if (target && run.length === 0) {
-      const offer = upgradeOffer(target, local.credits);
+      const offer = upgradeOffer(target, local);
       placementGhost.setNote(offer.ok || offer.busy === true, offer.text);
     } else if (raised.length === 1) {
       const first = upgradeTarget(kind, raised[0]!);
-      if (first) placementGhost.setNote(true, upgradeOffer(first, local.credits).text);
+      if (first) placementGhost.setNote(true, upgradeOffer(first, local).text);
     }
     if (kind === "subcore" && block === null) {
       const added = { ...cell, kind, core: coreType, level: 1 };

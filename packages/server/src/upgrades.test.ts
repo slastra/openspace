@@ -13,8 +13,9 @@ describe("upgrading modules", () => {
     const me = w.addPlayer("a", 3000, 3000);
     const gun = w.addModule("a", "turret", 1, 0);
     me.credits = 200;
+    me.iron = 80;
     expect(upgradeModule(w.state, "a", gun.id)).toBe(true);
-    expect(me.credits).toBe(160);
+    expect([me.credits, me.iron]).toEqual([160, 60]);
     // One at a time, and it is still a level 1 until the work is done.
     expect(upgradeModule(w.state, "a", gun.id)).toBe(false);
     expect(gun.maxHp).toBe(120);
@@ -22,7 +23,7 @@ describe("upgrading modules", () => {
     seconds(w, 25);
     expect([gun.level, gun.hp, gun.maxHp]).toEqual([2, 160, 180]);
     expect(upgradeModule(w.state, "a", gun.id)).toBe(true);
-    expect(me.credits).toBe(60);
+    expect([me.credits, me.iron]).toEqual([60, 0]);
     seconds(w, 37);
     expect([gun.level, gun.maxHp]).toEqual([3, 240]);
     expect(upgradeCost(gun)).toBeNull();
@@ -38,11 +39,16 @@ describe("upgrading modules", () => {
     me.credits = 39;
     expect(upgradeModule(w.state, "a", gun.id)).toBe(false);
     me.credits = 500;
+    // A gun takes iron as well, and no other ore will do.
+    me.iron = 19;
+    me.ruby = 500;
+    expect(upgradeModule(w.state, "a", gun.id)).toBe(false);
+    me.iron = 100;
     expect(upgradeModule(w.state, "b", gun.id)).toBe(false);
     expect(upgradeModule(w.state, "a", armor.id)).toBe(false);
     gun.completesAt = w.state.serverTime + 1000;
     expect(upgradeModule(w.state, "a", gun.id)).toBe(false);
-    expect(me.credits).toBe(500);
+    expect([me.credits, me.iron, me.ruby]).toEqual([500, 100, 500]);
   });
 
   it("makes armor tougher, at the same weight", async () => {

@@ -8,22 +8,26 @@ const part = (kind: string, gx: number, gy: number, more: Partial<BuiltPart> = {
   return { kind, gx, gy, level: 1, finished: true, upgradesAt: 0, hp, maxHp: hp, ...more };
 };
 
+const purse = (credits: number, iron = 0) => ({ credits, jade: 0, cobalt: 0, ruby: 0, iron });
+
 describe("upgradeOffer", () => {
   it("names the price and what it buys", () => {
     const turret = part("turret", 1, 0);
     const price = upgradeCost(turret)!;
-    expect(upgradeOffer(turret, price)).toEqual({ ok: true, text: `Level 2 for ${price} · +50% damage` });
-    expect(upgradeOffer(part("armor", 1, 0), 1000).text).toContain("HP");
-    expect(upgradeOffer(part("saw", 1, 0), 1000).text).toContain("damage");
+    expect(upgradeOffer(turret, purse(price, 20))).toEqual({ ok: true, text: `Level 2 for ${price} + 20 iron · +50% damage` });
+    expect(upgradeOffer(part("armor", 1, 0), purse(1000)).text).toBe("Level 2 for 12 · +50% HP");
+    expect(upgradeOffer(part("saw", 1, 0), purse(1000)).text).toContain("damage");
   });
 
   it("says why not", () => {
     const turret = part("turret", 1, 0);
     const price = upgradeCost(turret)!;
-    expect(upgradeOffer(turret, price - 1)).toEqual({ ok: false, text: `Level 2 costs ${price} minerals` });
-    expect(upgradeOffer(part("turret", 1, 0, { level: 3 }), 1000)).toEqual({ ok: false, text: "Highest level" });
-    expect(upgradeOffer(part("turret", 1, 0, { finished: false }), 1000)).toMatchObject({ ok: false, busy: true });
-    expect(upgradeOffer(part("turret", 1, 0, { upgradesAt: 5 }), 1000)).toMatchObject({ ok: false, busy: true, text: "Upgrading to level 2" });
+    expect(upgradeOffer(turret, purse(price - 1, 20))).toEqual({ ok: false, text: `Level 2 costs ${price} minerals and 20 iron` });
+    expect(upgradeOffer(turret, purse(price, 19))).toEqual({ ok: false, text: `Level 2 costs ${price} minerals and 20 iron` });
+    expect(upgradeOffer(part("turret", 1, 0, { level: 2 }), purse(1000, 59)).text).toBe("Level 3 costs 100 minerals and 60 iron");
+    expect(upgradeOffer(part("turret", 1, 0, { level: 3 }), purse(1000, 1000))).toEqual({ ok: false, text: "Highest level" });
+    expect(upgradeOffer(part("turret", 1, 0, { finished: false }), purse(1000, 1000))).toMatchObject({ ok: false, busy: true });
+    expect(upgradeOffer(part("turret", 1, 0, { upgradesAt: 5 }), purse(1000, 1000))).toMatchObject({ ok: false, busy: true, text: "Upgrading to level 2" });
   });
 });
 

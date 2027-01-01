@@ -71,6 +71,8 @@ import {
   lengthOf,
   FINE_ORES,
   DEV_SANDBOX_ORE,
+  moduleOreRefund,
+  addOre,
 } from "@openspace/shared";
 import {
   addAsteroidBody,
@@ -352,6 +354,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       if (looseModules(rest).length > 0) return;
       const unfinished = module.completesAt > 0;
       const refund = refundFor(module);
+      const ore = moduleOreRefund(module, module.maxHp > 0 ? module.hp / module.maxHp : 0);
+      if (ore) addOre(player, ore.ore, ore.amount);
       player.credits += refund;
       player.invested = Math.max(0, player.invested - refund);
       if (unfinished && meta.captured) player.hasCore = true;

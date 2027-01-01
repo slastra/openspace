@@ -14,8 +14,10 @@ import {
   moduleMaxHp,
   type Player,
   TICK_DT,
-  upgradeCost,
   upgradeSeconds,
+  upgradePrice,
+  shortOf,
+  payPrice,
 } from "@openspace/shared";
 import { type Hull, hullOf, type SimContext } from "./context.js";
 import { BodyRef, PhysicsWorld, removeBody } from "./physics.js";
@@ -90,10 +92,10 @@ export function upgradeModule(state: ArenaState, id: string, moduleId: string): 
   const ship = state.players.get(id);
   const m = state.modules.get(moduleId);
   if (!ship || ship.hp <= 0 || !m || m.ownerId !== id || m.hp <= 0) return false;
-  const price = upgradeCost(m);
-  if (price === null || m.completesAt > 0 || m.upgradesAt > 0 || ship.credits < price) return false;
-  ship.credits -= price;
-  ship.invested += price;
+  const price = upgradePrice(m);
+  if (price === null || m.completesAt > 0 || m.upgradesAt > 0 || shortOf(ship, price) !== null) return false;
+  payPrice(ship, price);
+  ship.invested += price.gold;
   m.upgradesAt = state.serverTime + upgradeSeconds(m) * 1000;
   return true;
 }
