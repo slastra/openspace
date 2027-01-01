@@ -16,6 +16,10 @@ export interface PilotState {
   dig: boolean;
   /** There are plenty of minerals for an upgrade, and none was ever made. */
   rich: boolean;
+  /** A rock with an ore of its own is near, and the pilot never held any. */
+  ore: boolean;
+  /** A level for a kind of drone can be paid for, and none was ever bought. */
+  levels: boolean;
 }
 
 export interface Tip {
@@ -75,7 +79,7 @@ const STEPS: readonly Step[] = [
 ];
 
 /** Said once each, when they first matter. */
-const LATER: readonly { id: "slow" | "hurt" | "dig" | "rich"; keys: string; touch: string; kind?: string }[] = [
+const LATER: readonly { id: "slow" | "hurt" | "dig" | "rich" | "ore" | "levels"; keys: string; touch: string; kind?: string }[] = [
   {
     id: "slow",
     keys: "Your ship is heavy. Add an engine with [Y] to speed up",
@@ -97,6 +101,16 @@ const LATER: readonly { id: "slow" | "hurt" | "dig" | "rich"; keys: string; touc
     id: "rich",
     keys: "Minerals to spare? Pick a part, then [Click] one you have to upgrade it, or drag across several",
     touch: "Minerals to spare? Pick a part, then tap one you have to upgrade it, or drag across several",
+  },
+  {
+    id: "ore",
+    keys: "Colored ore buys the upgrades gold can't: iron for guns, cobalt for shields, jade for mending, ruby for lasers. It digs slowly",
+    touch: "Colored ore buys the upgrades gold can't: iron for guns, cobalt for shields, jade for mending, ruby for lasers. It digs slowly",
+  },
+  {
+    id: "levels",
+    keys: "Enough ore for a drone level. Press [Z], then a drone's key, and every drone of that kind gets better",
+    touch: "Enough ore for a drone level. Tap Levels, then a drone card, and every drone of that kind gets better",
   },
 ];
 

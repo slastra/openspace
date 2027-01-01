@@ -848,7 +848,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     }
     hud.wreckPointer = local && local.hp > 0 ? pointers.toWreck(local.pose, serverNow) : null;
     hud.derelictPointer = local && local.hp > 0 ? pointers.toDerelict(local.pose) : null;
-    showTip(tips.next(local && local.hp > 0 && !build.busy ? pilotState(local, hulls.of(net.sessionId), owned, launched, rocks.isBigNear(local.pose, 500)) : null, now));
+    showTip(tips.next(local && local.hp > 0 && !build.busy ? pilotState(local, hulls.of(net.sessionId), owned, launched, rocks.isBigNear(local.pose, 500), rocks.isOreNear(local.pose, 700)) : null, now));
     if (local && local.hp > 0) run.track(shipValue(hulls.of(net.sessionId), owned));
     if (local && local.hp > 0 && edge.check(local.pose, hullRadius(hulls.of(net.sessionId)))) {
       hud.pushFeedEntry({ kind: "notice", text: "Turn back. The edge of the arena destroys whatever touches it." });

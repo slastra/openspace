@@ -37,6 +37,7 @@ import {
   shadowsOn,
   shortestAngleDelta,
   lengthOf,
+  moveOres,
 } from "@openspace/shared";
 import { shipWorth } from "./core-blast.js";
 import {
@@ -55,8 +56,10 @@ import {
   WARDEN,
   bossTier,
   counterTo,
+  PIRATE_ORE_SHARE,
   designPirate,
   drawnDesign,
+  oreAboard,
   rankOf,
 } from "./pirate-designs.js";
 import type { Rock, Rocks } from "./rocks.js";
@@ -793,6 +796,8 @@ export class Pirates {
       if (m.ownerId === id) m.hp = m.maxHp = Math.round(m.maxHp * BOSS_PART_HP * tough);
     }
     ship.credits = credits;
+    // As much ore as gold, of the kinds its guns and drones would take.
+    moveOres(oreAboard(design, credits), ship);
     ship.hasCore = true; // the prize for sinking it
     this.host.stowCores(id, cores - 1);
     const brain = this.brains.get(id)!;
@@ -825,6 +830,7 @@ export class Pirates {
     for (const m of design.modules) this.host.addModule(ship, m.kind, m.gx, m.gy, m.level);
     for (const kind of design.drones) this.host.addDrone(ship, kind);
     ship.credits = Math.round(5 + budget * 0.25);
+    moveOres(oreAboard(design, budget * PIRATE_ORE_SHARE), ship);
     ship.invulnerableUntil = 0;
     this.brains.set(id, {
       id,

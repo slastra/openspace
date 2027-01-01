@@ -162,6 +162,12 @@ export class Rocks {
     return best;
   }
 
+  /** Whether a rock with an ore of its own is within `reach` of its face. */
+  isOreNear({ x, y }: { x: number; y: number }, reach: number): boolean {
+    for (const r of this.byId.values()) if (r.fine > 0 && Math.hypot(r.x - x, r.y - y) < r.size + reach) return true;
+    return false;
+  }
+
   isBigNear({ x, y }: { x: number; y: number }, reach: number): boolean {
     for (const r of this.byId.values()) if (r.big && Math.hypot(r.x - x, r.y - y) < r.size + reach) return true;
     return false;

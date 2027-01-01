@@ -6,7 +6,7 @@ import type { Unit } from "../entities/units.js";
 import type { Wreckage } from "../entities/wreckages.js";
 import type { Camera } from "./camera.js";
 import { parseHexColor } from "./colors.js";
-import { INK, VAGUE } from "./palette.js";
+import { INK, VAGUE, oreInk } from "./palette.js";
 
 interface Point {
   x: number;
@@ -26,6 +26,9 @@ const WHOLE = 34;
 const MAP_SIZE = 168;
 const ASTEROID_COLOR = VAGUE.comment;
 const WRECK_COLOR = INK.mineral;
+/** A remembered rock is forgotten when the pilot is this near, in shares of
+ *  their sight, and it isn't there. */
+const FORGET_WITHIN = 0.7;
 /** Minimum interval (ms) between minimap redraws. 10 Hz looks identical
  *  to per-frame for map-scale motion and skips most Graphics rebuilds. */
 const MIN_RENDER_INTERVAL_MS = 100;
@@ -84,7 +87,9 @@ export class Minimap {
     this.streaks.push({ from: { ...from }, to: { ...to }, color: parseHexColor(color), at: performance.now() });
   }
 
-  private giants: readonly Point[] = [];
+  private giants: readonly (Point & { ore: number })[] = [];
+  /** Rocks seen that hold an ore of their own, by id: where, and which ore. */
+  private readonly known = new Map<string, Point & { ore: number }>();
 
   /** The derelict, or null while there is none. */
   derelict: { x: number; y: number } | null = null;
@@ -136,23 +141,38 @@ export class Minimap {
     // The deadly edge, where it is in reach.
     d.rect(mx(0), my(0), WORLD_WIDTH * s, WORLD_HEIGHT * s).stroke({ color: INK.danger, width: 2, alpha: 0.8 });
 
-    // The giants are landmarks: known from anywhere, and an outline until seen.
-    for (const g of rocks.giants) if (!rocks.byId.has(g.id)) d.circle(mx(g.x), my(g.y), g.radius * s * 0.85);
-    d.stroke({ color: ASTEROID_COLOR, width: 1, alpha: 0.8 });
-    const inSight = [...rocks.byId.values()].filter(
+    // The giants are landmarks: known from anywhere, and an outline until
+    // seen, in the color of the ore they hold.
+    for (const g of rocks.giants) {
+      if (!rocks.byId.has(g.id)) d.circle(mx(g.x), my(g.y), g.radius * s * 0.85).stroke({ color: g.ore > 0 ? oreInk(g.ore).main : ASTEROID_COLOR, width: 1, alpha: 0.8 });
+    }
+    const inSight = [...rocks.byId].filter(
       // A long jump streams rocks from beyond the pilot's sight, so prediction
       // lands where the server does. They would give the place away.
-      (r) => !local || Math.hypot(r.x - local.pose.x, r.y - local.pose.y) <= AOI_RADIUS_U + r.size,
+      ([, r]) => !local || Math.hypot(r.x - local.pose.x, r.y - local.pose.y) <= AOI_RADIUS_U + r.size,
     );
-    for (const r of inSight) d.circle(mx(r.x), my(r.y), Math.max(1, r.size * s * 1.1));
+    for (const [, r] of inSight) d.circle(mx(r.x), my(r.y), Math.max(1, r.size * s * 1.1));
     // With nothing to fill, Pixi fills the shape before: the whole arena.
     if (inSight.length > 0) d.fill({ color: ASTEROID_COLOR, alpha: 0.8 });
-    const rich = inSight.filter((r) => r.ore.length > 0);
-    for (const r of rich) {
+    const rich = inSight.filter(([, r]) => r.fine === 0 && r.ore.length > 0);
+    for (const [, r] of rich) {
       const i = r.ore[0]!;
       d.rect(mx(r.grid.cellX(i)) - 0.75, my(r.grid.cellY(i)) - 0.75, 1.5, 1.5);
     }
     if (rich.length > 0) d.fill({ color: INK.mineral });
+    // A rock with an ore of its own is marked in that ore's color, and stays
+    // on the map once seen, for the way back to it.
+    for (const [id, r] of inSight) if (r.fine > 0) this.known.set(id, { x: r.x, y: r.y, ore: r.fine });
+    for (const [id, k] of this.known) {
+      const seen = rocks.byId.has(id);
+      // Where it was there is nothing now: dug out, and another put elsewhere.
+      if (!seen && local && Math.hypot(k.x - local.pose.x, k.y - local.pose.y) < AOI_RADIUS_U * FORGET_WITHIN) {
+        this.known.delete(id);
+        continue;
+      }
+      const half = seen ? 1.25 : 1;
+      d.rect(mx(k.x) - half, my(k.y) - half, half * 2, half * 2).fill({ color: oreInk(k.ore).main, alpha: seen ? 1 : 0.75 });
+    }
 
     // Own fleet: one batched fill of tiny squares.
     let fleetColor: number = VAGUE.fg;
@@ -261,7 +281,7 @@ export class Minimap {
       const [x, y] = at(p.x, p.y);
       d.rect(x - 1, y - 1, 2, 2).fill({ color });
     };
-    for (const g of this.giants) dot(g, ASTEROID_COLOR);
+    for (const g of this.giants) dot(g, g.ore > 0 ? oreInk(g.ore).main : ASTEROID_COLOR);
     if (this.derelict) dot(this.derelict, INK.mineral);
     if (this.boss && now - this.boss.at < BOSS_STALE_MS) dot(this.boss, VAGUE.rose);
     for (const a of this.allies) dot(a, parseHexColor(a.color));

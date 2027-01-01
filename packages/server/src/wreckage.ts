@@ -19,6 +19,7 @@ import {
   moveOres,
   salvageOres,
   fleetLevel,
+  isPirate,
 } from "@openspace/shared";
 import { BodyRef, PhysicsWorld, removeBody, setColliderOwnerBit } from "./physics.js";
 import { removeModule } from "./building.js";
@@ -181,7 +182,8 @@ export function breakOff(
     keepOrders(state, m.id, ownerId, ctx);
   }
   if (dead) return;
-  salvageOres(loose, dropWreckage(state, ctx, ship, x, y, salvageValue(loose), SALVAGE_LOCK_MS, loose.some(isUpgraded)));
+  const wreck = dropWreckage(state, ctx, ship, x, y, salvageValue(loose), SALVAGE_LOCK_MS, loose.some(isUpgraded));
+  if (!isPirate(ownerId)) salvageOres(loose, wreck);
 }
 
 /** Whoever was ordered onto part `lostId` of the derelict goes on to the part

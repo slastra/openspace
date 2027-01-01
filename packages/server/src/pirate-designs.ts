@@ -17,6 +17,9 @@ import {
   openShare,
   upgradeCost,
   lengthOf,
+  FINE_ORES,
+  type OreStore,
+  oreFor,
 } from "@openspace/shared";
 
 /**
@@ -317,6 +320,25 @@ export function rankOf(budget: number): string {
 export interface Design {
   modules: { kind: ModuleKindName; gx: number; gy: number; level?: number }[];
   drones: string[];
+}
+
+/** Ore a pirate's wreck holds, for each mineral of what it was built for. */
+export const PIRATE_ORE_SHARE = 0.1;
+
+/** Split `total` ore by what a ship flies: each gun, shield, medbay and drone
+ *  counts its price toward the ore its own upgrades take. A ship of hull and
+ *  rammers holds none. */
+export function oreAboard(design: Design, total: number): OreStore {
+  const weight: OreStore = { jade: 0, cobalt: 0, ruby: 0, iron: 0 };
+  const count = (kind: string, cost = 0) => {
+    const ore = oreFor(kind);
+    if (ore) weight[ore] += cost;
+  };
+  for (const m of design.modules) count(m.kind, MODULE_KIND_META[m.kind]?.cost);
+  for (const kind of design.drones) count(kind, UNIT_KIND_META[kind]?.cost);
+  const sum = FINE_ORES.reduce((all, ore) => all + weight[ore], 0);
+  for (const ore of FINE_ORES) weight[ore] = sum > 0 ? Math.round((total * weight[ore]) / sum) : 0;
+  return weight;
 }
 
 /** How strongly the guns of a ship with a broadside go to that side, and its

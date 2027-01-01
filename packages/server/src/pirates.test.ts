@@ -15,7 +15,7 @@ import {
   LIMP_WEIGHT,
   moduleWorth,
 } from "@openspace/shared";
-import { BOSS_CORE_HP, BOSS_DRONES, BOSS_PART_HP, BOSS_TIERS, PIRATE_STYLES, SUB_CORE_BUDGET, bossDesign, bossTier, designPirate, rankOf } from "./pirate-designs.js";
+import { BOSS_CORE_HP, BOSS_DRONES, BOSS_PART_HP, BOSS_TIERS, type Design, PIRATE_STYLES, SUB_CORE_BUDGET, bossDesign, bossTier, designPirate, oreAboard, rankOf } from "./pirate-designs.js";
 import { Pirates } from "./pirates.js";
 import { shipWorth } from "./core-blast.js";
 import { provoke } from "./grudges.js";
@@ -419,6 +419,34 @@ describe("the Dreadnought", () => {
     expect(hull.maxHp).toBe(hull.hp);
     const drawn = BOSS_TIERS[0]!.drones.length;
     expect(bossDesign(1).drones.length).toBe(Math.round(drawn * BOSS_DRONES));
+  });
+
+  it("leaves ore of the kinds its guns and drones would take, as much as its gold", async () => {
+    const w = await createTestWorld();
+    const { pirates } = hire(w);
+    const boss = w.state.players.get(pirates.spawnBoss({ x: 6000, y: 6000 }, 1)!)!;
+    const { credits } = BOSS_TIERS[0]!;
+    // Gunners, repair drones, cannons, turrets and a medbay: iron and jade.
+    expect([boss.ruby, boss.cobalt]).toEqual([0, 0]);
+    expect(boss.iron).toBeGreaterThan(boss.jade);
+    expect(boss.jade).toBeGreaterThan(0);
+    expect(Math.abs(boss.iron + boss.jade - credits)).toBeLessThanOrEqual(1);
+    const held = boss.iron;
+    boss.hp = 0;
+    w.tick();
+    expect([...w.state.wreckages.values()].reduce((sum, d) => sum + d.iron, 0)).toBe(held);
+  });
+
+  it("gives ordinary pirates a tenth of their budget in ore, and none to one that flies nothing that takes it", async () => {
+    const w = await createTestWorld();
+    const { pirates } = hire(w);
+    const ores = (design: Design, total: number) => Object.values(oreAboard(design, total));
+    expect(ores({ modules: [{ kind: "hull", gx: 1, gy: 0 }, { kind: "armor", gx: 2, gy: 0 }], drones: ["rammer", "miner"] }, 500)).toEqual([0, 0, 0, 0]);
+    expect(ores({ modules: [{ kind: "shield", gx: 1, gy: 0 }], drones: ["laser", "laser"] }, 90)).toEqual([0, 40, 50, 0]);
+    const foe = w.state.players.get(pirates.spawn(400, PIRATE_STYLES[1]!, { x: 7800, y: 6000 })!)!;
+    const all = foe.jade + foe.cobalt + foe.ruby + foe.iron;
+    expect(all).toBeGreaterThan(30);
+    expect(all).toBeLessThanOrEqual(42);
   });
 
   it.each([1, 2, 3, 4])("drops a core for each tier (%i), one to a pilot at a time", async (tier) => {

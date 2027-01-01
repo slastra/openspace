@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DONE_MS, LATER_MS, type PilotState, QUIET_MS, type TipStorage, Tips } from "./onboarding.js";
 
-const NEW: PilotState = { miners: 0, minersOut: 0, parts: 0, arms: 0, jumped: false, slow: false, hurt: false, dig: false, rich: false };
+const NEW: PilotState = { miners: 0, minersOut: 0, parts: 0, arms: 0, jumped: false, slow: false, hurt: false, dig: false, rich: false, ore: false, levels: false };
 const VETERAN: PilotState = { ...NEW, miners: 2, minersOut: 1, parts: 3, arms: 1, jumped: true };
 
 function memory(start: Record<string, string> = {}): TipStorage {

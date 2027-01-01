@@ -1,4 +1,4 @@
-import { CREDITS_PER_ASTEROID_HP, ENGINE_CARRIES, MODULE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
+import { CREDITS_PER_ASTEROID_HP, ENGINE_CARRIES, MODULE_KIND_META, UNIT_KIND_META, oreFor } from "@openspace/shared";
 
 /** One-line role blurb plus a few stat chips for a build card tooltip. */
 export interface KindInfo {
@@ -25,6 +25,7 @@ const BLURBS: Record<string, string> = {
 };
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+const titled = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
 export function kindInfo(kind: string): KindInfo {
   const blurb = BLURBS[kind] ?? "";
@@ -44,7 +45,9 @@ export function kindInfo(kind: string): KindInfo {
     if (u.cargo) stats.push(["Carries", fmt(u.cargo)]);
     if (u.repairHps) stats.push(["Heal/s", fmt(u.repairHps)]);
     if (u.shieldRange) stats.push(["Bubble", fmt(u.maxShield)], ["Reach", fmt(u.shieldRange)]);
-    return { blurb: `${blurb} Shift and its key scraps one for up to half its cost.`, stats };
+    const ore = oreFor(kind);
+    if (ore) stats.push(["Levels take", titled(ore)]);
+    return { blurb: `${blurb} Shift and its key scraps one for up to half its cost.${ore ? " Z buys the whole kind a level." : ""}`, stats };
   }
   const s = MODULE_KIND_META[kind];
   if (!s) return { blurb, stats: [] };
@@ -59,5 +62,7 @@ export function kindInfo(kind: string): KindInfo {
   if (s.healHps) stats.push(["Heal/s", fmt(s.healHps)]);
   if (s.shieldCapacity) stats.push(["Shield", fmt(s.shieldCapacity)]);
   if (s.maxPerPlayer) stats.push(["Max", fmt(s.maxPerPlayer)]);
+  const ore = oreFor(kind);
+  if (ore && s.upgradable) stats.push(["Upgrades take", titled(ore)]);
   return { blurb: s.upgradable ? `${blurb} Click one you have to upgrade it.` : blurb, stats };
 }

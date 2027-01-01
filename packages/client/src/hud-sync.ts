@@ -1,4 +1,4 @@
-import { isGun, isPirate, MODULE_KIND_META, type ModuleKindName, moduleLevel, UNIT_KIND_META, upgradeCost } from "@openspace/shared";
+import { isGun, isPirate, MODULE_KIND_META, type ModuleKindName, moduleLevel, UNIT_KIND_META, FLEET_KINDS, fleetPrice, shortOf, upgradePrice } from "@openspace/shared";
 import { speedPercent } from "./build-notes.js";
 import type { Module } from "./entities/modules.js";
 import type { LocalPlayer } from "./entities/players.js";
@@ -23,6 +23,7 @@ export function pilotState(
   owned: Record<string, number>,
   launched: Record<string, number>,
   nearBigRock: boolean,
+  nearOreRock: boolean,
 ): PilotState {
   let parts = 0;
   let arms = 0;
@@ -36,7 +37,9 @@ export function pilotState(
     if (m.kind === "medbay") mends = true;
     if (m.finished && m.hp < m.maxHp * HURT_BELOW) hurt = true;
     if (moduleLevel(m) > 1) upgraded = true;
-    cheapest = Math.min(cheapest, upgradeCost(m) ?? Infinity);
+    // Only what the ore aboard would pay for counts.
+    const price = upgradePrice(m);
+    if (price && (!price.ore || local[price.ore] >= price.amount)) cheapest = Math.min(cheapest, price.gold);
   }
   for (const [kind, n] of Object.entries(owned)) {
     const meta = UNIT_KIND_META[kind];
@@ -52,6 +55,8 @@ export function pilotState(
     hurt: hurt && !mends,
     dig: nearBigRock && (owned.miner ?? 0) >= DIGGERS,
     rich: !upgraded && local.credits >= cheapest * RICH_TIMES,
+    ore: nearOreRock && !hud.oresKnown,
+    levels: local.fleet === 0 && FLEET_KINDS.some((kind) => shortOf(local, fleetPrice(0, kind)!) === null),
   };
 }
 

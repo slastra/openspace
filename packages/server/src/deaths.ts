@@ -242,7 +242,8 @@ function shipDestroyed(
     const wid = wreck.id;
     player.credits = 0;
     moveOres(player, wreck);
-    salvageOres(lost, wreck);
+    // A pirate paid no ore for its parts: what it leaves is what it carried.
+    if (!isPirate(id)) salvageOres(lost, wreck);
     salvageFleet(player.fleet, wreck);
     player.fleet = 0;
     for (const u of state.units.values()) {
