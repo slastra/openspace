@@ -187,7 +187,9 @@ export interface FleetLevelEvent {
 export interface ScrappedEvent {
   kind: "scrapped";
   unitKind: string;
+  /** Gold it gave back, and how much of its kind's ore. */
   refund: number;
+  ore: number;
 }
 
 /** The bounty on the pilot who is far ahead. Sent to everyone when it starts

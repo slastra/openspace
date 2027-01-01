@@ -1,4 +1,4 @@
-import { isGun, isPirate, MODULE_KIND_META, type ModuleKindName, moduleLevel, UNIT_KIND_META, FLEET_KINDS, fleetPrice, shortOf, upgradePrice } from "@openspace/shared";
+import { dronePrice, isGun, isPirate, MODULE_KIND_META, type ModuleKindName, moduleLevel, partPrice, type Price, type Purse, UNIT_KIND_META, FLEET_KINDS, fleetPrice, shortOf, upgradePrice } from "@openspace/shared";
 import { speedPercent } from "./build-notes.js";
 import type { Module } from "./entities/modules.js";
 import type { LocalPlayer } from "./entities/players.js";
@@ -118,20 +118,22 @@ export function pushHudUpdates(
 ) {
   const ownedByKind: Record<string, number> = { ...unitCounts, ...moduleCounts };
 
-  const credits = local?.credits ?? 0;
+  const purse: Purse = local ?? { credits: 0, jade: 0, cobalt: 0, ruby: 0, iron: 0 };
   const supplyUsed = local?.supplyUsed ?? 0;
   const supplyCap = local?.supplyCap ?? 0;
   const blocked: Record<string, BlockReason> = {};
+  const short = (price: Price): BlockReason | undefined => {
+    const of = shortOf(purse, price);
+    return of === null ? undefined : of === "gold" ? "credits" : "ore";
+  };
   for (const [kind, meta] of Object.entries(UNIT_KIND_META)) {
-    if (supplyUsed + meta.supplyCost > supplyCap) blocked[kind] = "supply";
-    else if (credits < meta.cost) blocked[kind] = "credits";
+    const reason = supplyUsed + meta.supplyCost > supplyCap ? "supply" : short(dronePrice(kind));
+    if (reason) blocked[kind] = reason;
   }
   for (const [kind, meta] of Object.entries(MODULE_KIND_META)) {
-    if (meta.maxPerPlayer !== undefined && (moduleCounts[kind] ?? 0) >= meta.maxPerPlayer) {
-      blocked[kind] = "limit";
-    } else if (credits < meta.cost) {
-      blocked[kind] = "credits";
-    }
+    const full = meta.maxPerPlayer !== undefined && (moduleCounts[kind] ?? 0) >= meta.maxPerPlayer;
+    const reason = full ? "limit" : short(partPrice(kind));
+    if (reason) blocked[kind] = reason;
   }
 
   if (!sameRecord(hud.unitCounts, ownedByKind)) hud.unitCounts = ownedByKind;

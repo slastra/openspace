@@ -46,7 +46,7 @@ describe("building", () => {
     const me = w.addPilot("a", 3000, 3000);
     me.supplyCap = 20;
     me.credits = 100;
-    me.iron = 100;
+    me.ruby = 100;
     if (underFire) w.ctx.underFireUntil.set("a", Infinity);
     for (let i = 0; i < n; i++) dockUnit(w.addUnit("a", "repair", 3000, 3000), w.bodyRefs);
     const gun = w.addModule("a", "turret", 1, 0);

@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
-import { DRONE_SCRAP_SHARE, UNIT_KIND_META } from "@openspace/shared";
+import { DRONE_SCRAP_SHARE, UNIT_KIND_META, dronePrice } from "@openspace/shared";
 import { scrapDrone } from "./fleet.js";
 import { type TestWorld, createTestWorld } from "./testWorld.js";
 
-const scrap = (w: TestWorld, kind: string) => scrapDrone(w.state, w.bodyRefs, w.phys, w.ctx, "a", kind);
+/** The gold scrapping one gave back, or null if there was none to scrap. */
+const scrap = (w: TestWorld, kind: string) => scrapDrone(w.state, w.bodyRefs, w.phys, w.ctx, "a", kind)?.gold ?? null;
 
 it("scraps the drone its pilot will miss least, for part of its cost", async () => {
   const w = await createTestWorld();
@@ -32,6 +33,25 @@ it("scraps the drone its pilot will miss least, for part of its cost", async () 
   scrap(w, "miner");
   expect(scrap(w, "miner")).toBeNull();
   expect(w.state.units.size).toBe(1);
+});
+
+it("gives back the same share of a drone's ore as of its gold", async () => {
+  const w = await createTestWorld();
+  const ship = w.addPlayer("a", 3000, 3000);
+  const gunner = w.addUnit("a", "gunner", 3000, 3000);
+  const price = dronePrice("gunner");
+  expect(price.ore).toBe("iron");
+  expect(scrapDrone(w.state, w.bodyRefs, w.phys, w.ctx, "a", "gunner")).toEqual({
+    gold: Math.floor(price.gold * DRONE_SCRAP_SHARE),
+    ore: "iron",
+    amount: Math.floor(price.amount * DRONE_SCRAP_SHARE),
+  });
+  expect(ship.iron).toBe(Math.floor(price.amount * DRONE_SCRAP_SHARE));
+  expect(w.state.units.has(gunner.id)).toBe(false);
+  // One taken from a wreck was free, ore and all.
+  w.addUnit("a", "gunner", 3000, 3000).captured = true;
+  scrapDrone(w.state, w.bodyRefs, w.phys, w.ctx, "a", "gunner");
+  expect(ship.iron).toBe(Math.floor(price.amount * DRONE_SCRAP_SHARE));
 });
 
 it("pays nothing for a captured drone, or to the dead", async () => {

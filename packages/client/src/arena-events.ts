@@ -8,6 +8,7 @@ import {
   type WantedEvent,
   isPirate,
   moduleName,
+  oreFor,
 } from "@openspace/shared";
 import type { Allies } from "./allies.js";
 import { sfx } from "./audio.js";
@@ -242,7 +243,8 @@ export function createArenaEvents(w: World, { allies, derelictSign, impacts, sco
       sfx.play("levelUp");
     } else if (event.kind === "scrapped") {
       const name = `${capitalized(event.unitKind)} drone`;
-      hud.pushFeedEntry({ kind: "notice", good: true, text: event.refund > 0 ? `${name} scrapped, +${event.refund} mineral${event.refund === 1 ? "" : "s"}` : `${name} scrapped` });
+      const ore = event.ore > 0 ? ` and ${event.ore} ${oreFor(event.unitKind) ?? "ore"}` : "";
+      hud.pushFeedEntry({ kind: "notice", good: true, text: event.refund > 0 ? `${name} scrapped, +${event.refund} mineral${event.refund === 1 ? "" : "s"}${ore}` : `${name} scrapped` });
     } else if (event.kind === "wanted") {
       hearWanted(event);
     } else if (event.kind === "boss") {

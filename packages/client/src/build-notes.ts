@@ -77,7 +77,7 @@ export function coverNote(own: readonly BuiltPart[], next: readonly HullPart[]):
 
 /** What recycling `m` would give back. A core just placed comes back as one. */
 export function recycleNote(m: BuiltPart, hasCore: boolean): string {
-  const ore = m.finished ? moduleOreRefund(m, m.hp / m.maxHp) : null;
+  const ore = moduleOreRefund(m, m.hp / m.maxHp, !m.finished);
   const pays = `+${recycleValue(m)}${ore && ore.amount > 0 ? `, +${ore.amount} ${ore.ore}` : ""}`;
   if (m.kind !== "subcore" || m.finished) return pays;
   return hasCore ? `${pays}, core lost` : `${pays}, core back`;

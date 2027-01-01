@@ -46,7 +46,7 @@ export function kindInfo(kind: string): KindInfo {
     if (u.repairHps) stats.push(["Heal/s", fmt(u.repairHps)]);
     if (u.shieldRange) stats.push(["Bubble", fmt(u.maxShield)], ["Reach", fmt(u.shieldRange)]);
     const ore = oreFor(kind);
-    if (ore) stats.push(["Levels take", titled(ore)]);
+    if (ore) stats.push(["Ore", titled(ore)]);
     return { blurb: `${blurb} Shift and its key scraps one for up to half its cost.${ore ? " Z buys the whole kind a level." : ""}`, stats };
   }
   const s = MODULE_KIND_META[kind];
@@ -63,6 +63,6 @@ export function kindInfo(kind: string): KindInfo {
   if (s.shieldCapacity) stats.push(["Shield", fmt(s.shieldCapacity)]);
   if (s.maxPerPlayer) stats.push(["Max", fmt(s.maxPerPlayer)]);
   const ore = oreFor(kind);
-  if (ore && s.upgradable) stats.push(["Upgrades take", titled(ore)]);
+  if (ore) stats.push(["Ore", titled(ore)]);
   return { blurb: s.upgradable ? `${blurb} Click one you have to upgrade it.` : blurb, stats };
 }

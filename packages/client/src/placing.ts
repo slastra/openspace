@@ -1,16 +1,17 @@
-import { type CellProblem, cellProblem, cellToWorld, type HullCell, type HullPart, hullUnder, MODULE_KIND_META, MODULE_RADIUS, type ModuleKindName, PLAYER_CONTACT_RADIUS, rockFitter, type RockGrid } from "@openspace/shared";
+import { type CellProblem, cellProblem, cellToWorld, type HullCell, type HullPart, hullUnder, MODULE_KIND_META, MODULE_RADIUS, type ModuleKindName, partPrice, PLAYER_CONTACT_RADIUS, type Purse, rockFitter, type RockGrid, shortOf } from "@openspace/shared";
 import { recycleValue } from "./build-notes.js";
 import { type Hulls, Module } from "./entities/modules.js";
 import type { LocalPlayer, RemotePlayer } from "./entities/players.js";
 
 /** Why the server would refuse a module here (see `build-module` in
  *  ArenaRoom); checking first lets the ghost show the reason. */
-export type PlaceBlock = CellProblem | "credits" | "core" | "limit" | "blocked";
+export type PlaceBlock = CellProblem | "credits" | "ore" | "core" | "limit" | "blocked";
 
 export const NO_CORE_TEXT = "No core aboard. Kill a pilot with a real ship, or the Dreadnought, or break the derelict.";
 
 export const PLACE_BLOCK_TEXT: Record<PlaceBlock, string> = {
   credits: "Not enough minerals",
+  ore: "Not enough ore",
   core: "One core at a time",
   limit: "Limit reached",
   range: "Out of reach of a core",
@@ -24,7 +25,7 @@ export function placeBlock(
   cell: HullCell,
   /** The ship as it will be by then, and what is left to spend. */
   own: readonly HullPart[],
-  credits: number,
+  purse: Purse,
   local: LocalPlayer,
   remotes: Iterable<RemotePlayer>,
   hulls: Hulls,
@@ -35,7 +36,10 @@ export function placeBlock(
   const replaced = hullUnder(own, kind, cell.gx, cell.gy);
   const problem = cellProblem(replaced ? own.filter((m) => m !== replaced) : own, cell.gx, cell.gy);
   if (problem) return problem;
-  if (credits + (replaced instanceof Module ? recycleValue(replaced) : 0) < meta.cost) return "credits";
+  // Hull swapped for something goes toward its gold, never its ore.
+  const price = partPrice(kind);
+  const short = shortOf(purse, { ...price, gold: price.gold - (replaced instanceof Module ? recycleValue(replaced) : 0) });
+  if (short !== null) return short === "gold" ? "credits" : "ore";
   if (meta.maxPerPlayer !== undefined && own.filter((m) => m.kind === kind).length >= meta.maxPerPlayer) {
     return "limit";
   }

@@ -59,7 +59,7 @@ for (const [kind, n, order] of only ? [ALL[Number(only)]!] : ALL) {
  * miners bring one home: the numbers the prices are set against. Run with
  * ORES=1 to see only this part.
  */
-import { FINE_ORES, FLEET_KINDS, MODULE_KIND_META, WORLD_HEIGHT, WORLD_WIDTH, fleetPrice, oreAt, oreFor, upgradePrice, withFleetLevel } from "@openspace/shared";
+import { FINE_ORES, FLEET_KINDS, WORLD_HEIGHT, WORLD_WIDTH, dronePrice, fleetPrice, oreAt, oreFor, partPrice, upgradePrice, withFleetLevel } from "@openspace/shared";
 {
   const withOre = field.sites.filter((s) => s.rock.fine > 0);
   console.log("\nore rocks", withOre.length, "of", field.sites.length);
@@ -88,9 +88,18 @@ import { FINE_ORES, FLEET_KINDS, MODULE_KIND_META, WORLD_HEIGHT, WORLD_WIDTH, fl
 
   // What a ship with everything at the top takes.
   const BUILD: Record<string, number> = { turret: 8, cannon: 4, shield: 4, medbay: 2, armor: 12, engine: 6, bay: 4, saw: 2, hull: 40 };
+  // Its drones, which are bought again as they are lost: these are one set.
+  const DRONES: Record<string, number> = { miner: 10, rammer: 6, gunner: 8, laser: 8, repair: 4, shielder: 4 };
   const need: Record<string, number> = { gold: 0, jade: 0, cobalt: 0, ruby: 0, iron: 0 };
+  const first: Record<string, number> = { jade: 0, cobalt: 0, ruby: 0, iron: 0 };
+  const pay = (price: { gold: number; ore: string | null; amount: number }, n: number) => {
+    need.gold! += price.gold * n;
+    if (price.ore) need[price.ore]! += price.amount * n;
+    if (price.ore) first[price.ore]! += price.amount * n;
+  };
+  for (const [kind, n] of Object.entries(DRONES)) pay(dronePrice(kind), n);
   for (const [kind, n] of Object.entries(BUILD)) {
-    need.gold! += (MODULE_KIND_META[kind]?.cost ?? 0) * n;
+    pay(partPrice(kind), n);
     for (const level of [1, 2]) {
       const price = upgradePrice({ kind, level });
       if (!price) continue;
@@ -106,6 +115,9 @@ import { FINE_ORES, FLEET_KINDS, MODULE_KIND_META, WORLD_HEIGHT, WORLD_WIDTH, fl
     }
   }
   console.log("a full build takes", JSON.stringify(need), "ore in all", FINE_ORES.reduce((a, o) => a + need[o]!, 0));
+  console.log("of that, to build it all at level 1 and fly one set of drones:", JSON.stringify(first));
+  for (const kind of ["turret", "cannon", "medbay", "shield"]) console.log("a first", kind, JSON.stringify(partPrice(kind)));
+  for (const kind of ["gunner", "laser", "repair", "shielder"]) console.log("a", kind, JSON.stringify(dronePrice(kind)));
 
   // What ten miners bring home from a rock of an ore, a minute at a time.
   const rates: Record<string, number> = {};

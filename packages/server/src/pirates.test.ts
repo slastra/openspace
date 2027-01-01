@@ -426,11 +426,12 @@ describe("the Dreadnought", () => {
     const { pirates } = hire(w);
     const boss = w.state.players.get(pirates.spawnBoss({ x: 6000, y: 6000 }, 1)!)!;
     const { credits } = BOSS_TIERS[0]!;
-    // Gunners, repair drones, cannons, turrets and a medbay: iron and jade.
-    expect([boss.ruby, boss.cobalt]).toEqual([0, 0]);
+    // Gunners and cannons, turrets, repair drones and a medbay: iron, ruby and jade.
+    expect(boss.cobalt).toBe(0);
     expect(boss.iron).toBeGreaterThan(boss.jade);
+    expect(boss.ruby).toBeGreaterThan(0);
     expect(boss.jade).toBeGreaterThan(0);
-    expect(Math.abs(boss.iron + boss.jade - credits)).toBeLessThanOrEqual(1);
+    expect(Math.abs(boss.iron + boss.ruby + boss.jade - credits)).toBeLessThanOrEqual(2);
     const held = boss.iron;
     boss.hp = 0;
     w.tick();

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { UNIT_KIND_META, fleetLevel, fleetPrice, isFleetKind, oreFor, shortOf } from "@openspace/shared";
+  import { FINE_ORES, type Price, UNIT_KIND_META, fleetLevel, fleetPrice, isFleetKind, oreFor, shortOf } from "@openspace/shared";
   import { hud, type BlockReason } from "./hudState.svelte.js";
   import { kindInfo } from "./kindInfo.js";
   import Key from "./Key.svelte";
@@ -9,14 +9,15 @@
     kind,
     label,
     hotkey,
-    cost,
+    price,
     onPress,
     onRelease,
   }: {
     kind: string;
     label: string;
     hotkey: string;
-    cost: number;
+    /** What one more costs: gold, and for some kinds an ore as well. */
+    price: Price;
     onPress: (code: string) => void;
     onRelease: (code: string) => void;
   } = $props();
@@ -55,8 +56,9 @@
     installed = true;
   });
 
-  // Out-of-credits and out-of-supply cards just dim: the cost turns red for
-  // credits, and pressing a card with no supply left explains in the feed.
+  // Out-of-credits and out-of-supply cards just dim: whichever of gold and
+  // ore is short turns red, and pressing a card with no supply left explains
+  // in the feed.
   const REASON_TEXT: Partial<Record<BlockReason, string>> = {
     limit: "Max",
   };
@@ -73,6 +75,10 @@
     const [jade = 0, cobalt = 0, ruby = 0, iron = 0] = hud.ores;
     return shortOf({ credits: hud.minerals, jade, cobalt, ruby, iron }, next);
   });
+  // Each of the two prices says by itself whether there is enough for it.
+  let shown = $derived(leveling ? next : price);
+  let shortGold = $derived(shown !== null && hud.minerals < shown.gold);
+  let shortOre = $derived(shown !== null && shown.ore !== null && (hud.ores[FINE_ORES.indexOf(shown.ore)] ?? 0) < shown.amount);
   let levelNote = $derived(!leveling ? "" : next ? `Level ${level + 1}` : isFleetKind(kind) ? "Highest" : "No levels");
 
   let count = $derived(hud.unitCounts[kind] ?? 0);
@@ -83,7 +89,7 @@
   let ready = $state(false);
   let wasShort = false;
   $effect(() => {
-    const short = reason === "credits";
+    const short = reason === "credits" || reason === "ore";
     const nowReady = wasShort && !short;
     wasShort = short;
     if (short) ready = false;
@@ -96,6 +102,7 @@
   class:blocked={leveling ? next === null || short !== null : reason !== undefined}
   class:placing
   class:leveling={leveling && next !== null}
+  class:two={shown !== null && shown.ore !== null}
   class:ready
   class:owned={count > 0}
   class:out={launched > 0}
@@ -110,11 +117,9 @@
   onlostpointercapture={up}
 >
   {#if !isTouch}<span class="key"><Key k={hotkey} /></span>{/if}
-  {#if !leveling}
-    <span class="cost" class:short={reason === "credits"}>{cost}</span>
-  {:else if next}
-    <span class="cost" class:short={short === "gold"}>{next.gold}</span>
-    <span class="cost ore {next.ore}" class:short={short !== null && short !== "gold"}>{next.amount}</span>
+  {#if shown}
+    <span class="cost" class:short={shortGold}>{shown.gold}</span>
+    {#if shown.ore}<span class="cost ore {shown.ore}" class:short={shortOre}>{shown.amount}</span>{/if}
   {/if}
   <div class="icon" bind:this={iconHost}></div>
   {#if level > 1}
@@ -356,23 +361,29 @@
     background: currentColor;
     clip-path: polygon(20% 0, 96% 18%, 100% 72%, 58% 100%, 0 64%);
   }
-  /* The ore a level takes, under its gold and in the ore's own color. */
+  /* The ore something takes, under its gold and in the ore's own color. Its
+   * mark keeps that color when there isn't enough, so it still says which. */
   .cost.ore {
     top: 19px;
   }
   .cost.ore::before {
     clip-path: none;
+    background: var(--ore-ink, currentColor);
   }
   .jade {
+    --ore-ink: var(--jade);
     color: var(--jade);
   }
   .cobalt {
+    --ore-ink: var(--cobalt);
     color: var(--cobalt);
   }
   .ruby {
+    --ore-ink: var(--ruby);
     color: var(--ruby);
   }
   .iron {
+    --ore-ink: var(--iron);
     color: var(--iron);
   }
   .cost.short {
@@ -427,7 +438,7 @@
       left: calc(50% + 8px);
     }
     /* Two prices take the corner the icon reaches into. */
-    .card.leveling .icon {
+    .card.two .icon {
       left: calc(50% - 11px);
       top: calc(50% - 7px);
     }
@@ -452,6 +463,13 @@
     .cost {
       top: 2px;
       right: 4px;
+    }
+    /* The second price goes under the first, and the icon makes way. */
+    .cost.ore {
+      top: 14px;
+    }
+    .card.two .icon {
+      left: calc(50% - 9px);
     }
     .key {
       --key: 14px;

@@ -417,6 +417,7 @@ export interface CoreUses {
 }
 
 /** Why a build card is greyed out. */
-export type BlockReason = "limit" | "supply" | "credits";
+/** Why a card can't be bought: "ore" is short of the ore its kind takes. */
+export type BlockReason = "limit" | "supply" | "credits" | "ore";
 
 export const hud = new HudState();

@@ -2,11 +2,13 @@ import {
   ArenaState,
   DRONE_SCRAP_SHARE,
   FINE_ORES,
+  type Price,
   type Unit,
   UNIT_KIND_META,
   addOre,
   droneMaxHp,
   droneMaxShield,
+  dronePrice,
   fleetLevel,
   fleetPrice,
   isFleetKind,
@@ -54,7 +56,7 @@ export function scrapDrone(
   ctx: SimContext,
   id: string,
   kind: string,
-): number | null {
+): Price | null {
   const ship = state.players.get(id);
   if (!ship || ship.hp <= 0) return null;
   let pick: Unit | null = null;
@@ -67,11 +69,15 @@ export function scrapDrone(
     pick = u;
   }
   if (!pick) return null;
-  const refund = pick.captured ? 0 : Math.floor((UNIT_KIND_META[kind]?.cost ?? 0) * DRONE_SCRAP_SHARE * (pick.hp / pick.maxHp));
-  ship.credits += refund;
-  ship.invested = Math.max(0, ship.invested - refund);
+  // The same share of its ore as of its gold. One taken from a wreck was free.
+  const share = pick.captured ? 0 : DRONE_SCRAP_SHARE * (pick.hp / pick.maxHp);
+  const price = dronePrice(kind);
+  const back = { gold: Math.floor(price.gold * share), ore: price.ore, amount: Math.floor(price.amount * share) };
+  ship.credits += back.gold;
+  if (back.ore) addOre(ship, back.ore, back.amount);
+  ship.invested = Math.max(0, ship.invested - back.gold);
   removeUnit(state, pick, bodyRefs, phys, ctx);
-  return refund;
+  return back;
 }
 
 /** Drop every per-unit side-table entry for a unit leaving the world. */

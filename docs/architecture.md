@@ -343,11 +343,14 @@ with the hull.
   miner returns (`shouldReturn` in `carrier.ts`), and docking pays (`unload`).
   `Unit.cargo` is the whole-number part, all that clients need. Ships touching a
   rock still dig a little straight into their account.
-- **Ores** (`shared/src/ores.ts`): gold, which is `Player.credits` and buys
-  everything at level 1, and four fine ores, each for one system: jade
-  (medbays, repair drones), cobalt (shield generators, shielders), ruby
-  (lasers), iron (turrets, cannons, gunners). They are the brake on
-  progression: a price is gold plus at most one ore.
+- **Ores** (`shared/src/ores.ts`): gold, which is `Player.credits`, and four
+  fine ores, each for one system: jade (medbays, repair drones), cobalt
+  (shield generators, shielders), ruby (turrets, laser drones), iron
+  (cannons, gunners). They are the brake on progression: a price is gold plus
+  at most one ore, and whatever belongs to a system takes its ore from the
+  first one built. Gold alone buys the frame of a ship (hull, armor, engines,
+  bays, saws, sub cores) and the drones that fetch the rest (miners, and
+  rammers to guard them), so a new pilot's first errand is an ore rock.
   - *In the rock.* `Rock.kinds` holds the ore of every block, and
     `RockGrid.kind` only what shows, as with the ore itself. A block on the
     wire is 16 bits (`packBlock`: kind, fill, ore). Patches are gold only.
@@ -361,9 +364,15 @@ with the hull.
     clients get `cargoOre`, the ore most of it is, for its color. `earn` and
     `credit` in `mining.ts` add to `fineAccrual` beside `creditAccrual`, and
     `payOut` moves whole units to the pilot.
-  - *Spent.* `upgradePrice` adds ore to a part's upgrade (once and three times
-    its price for levels 2 and 3), `moduleOreRefund` gives the same share back
-    as of the gold, and `salvageOres` puts half in a wreck. A wreck holds the
+  - *Spent.* `partPrice` and `dronePrice` are what a new part or drone costs:
+    half as much ore as gold (`FIRST_ORE`). The server charges them in
+    `build-module` and `spawn-unit`, and the cards, the placement ghost
+    (`placing.ts`) and the drone keys (`spawn-keys.ts`) read the same two, so
+    nothing is offered that would be refused. `upgradePrice` adds ore to a
+    part's upgrade (once and three times its price for levels 2 and 3).
+    `moduleOreRefund` gives the same share back as of the gold, a scrapped
+    drone likewise (`scrapDrone`), and `salvageOres` puts half of what the
+    lost parts took in a wreck. A wreck holds the
     ore its ship carried as well (`Wreckage.jade` and so on). A pirate holds
     ore by what it flies (`oreAboard` in `pirate-designs.ts`): a tenth of its
     budget, and a Dreadnought as much as its gold.

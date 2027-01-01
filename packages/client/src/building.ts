@@ -21,13 +21,16 @@ import {
   withBuilt,
   worldToCell,
   upgradePrice,
+  partPrice,
   payPrice,
   oreFor,
   priceText,
+  type Purse,
+  timesPrice,
 } from "@openspace/shared";
 import { sfx } from "./audio.js";
 import { type BuildDrag, createBuildDrag } from "./build-drag.js";
-import { FACING_NAMES, blockedNote, capitalized, costOf, coverNote, gunFields, recycleNote, speedNote, upgradeOffer } from "./build-notes.js";
+import { FACING_NAMES, blockedNote, capitalized, coverNote, gunFields, recycleNote, speedNote, upgradeOffer } from "./build-notes.js";
 import { type NotePart, coreCovers, coreEffect, coreNote } from "./core-notes.js";
 import type { LocalPlayer } from "./entities/players.js";
 import { isTouch } from "./hud/device.js";
@@ -168,9 +171,14 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
     if (run[0] && isHullAt(kind, run[0]) !== isHullAt(kind, cell)) return "occupied";
     // One core aboard at most, so one sub core at a time.
     if (kind === "subcore" && (!local.hasCore || run.length > 0 || ordered.some((o) => o.kind === kind))) return "core";
-    let spent = run.length * costOf(kind);
-    for (const o of ordered) spent += costOf(o.kind);
-    return placeBlock(kind, cell, own, local.credits - spent, local, remotes.values(), hulls, rocks.grids());
+    return placeBlock(kind, cell, own, purseAfter(local, [...ordered.map((o) => o.kind), ...run.map(() => kind)]), local, remotes.values(), hulls, rocks.grids());
+  };
+  /** What a pilot has left once parts of these kinds are paid for. */
+  const purseAfter = (local: LocalPlayer, kinds: readonly string[]): Purse => {
+    const { credits, jade, cobalt, ruby, iron } = local;
+    const purse = { credits, jade, cobalt, ruby, iron };
+    for (const kind of kinds) payPrice(purse, partPrice(kind));
+    return purse;
   };
   const isHullAt = (kind: string, c: HullCell) => hullUnder(hulls.of(net.sessionId), kind, c.gx, c.gy) !== undefined;
   /** The module a click with `kind` in hand would upgrade: one of the same. */
@@ -187,9 +195,7 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
     const { local } = w;
     if (!local) return false;
     // What is left once everything ordered so far is paid for.
-    const { credits, jade, cobalt, ruby, iron } = local;
-    const purse = { credits, jade, cobalt, ruby, iron };
-    for (const o of ordered) purse.credits -= costOf(o.kind);
+    const purse = purseAfter(local, ordered.map((o) => o.kind));
     for (const r of run) {
       const price = upgradePrice(upgradeTarget(kind, r) ?? m);
       if (price) payPrice(purse, price);
@@ -300,13 +306,13 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
     placementGhost.showFields(gunFields(own, next));
     const blind = isGun(MODULE_KIND_META[kind]) && openShare({ ...cell, kind, facing }, withBuilt(own, next)) < BLIND_BELOW;
     placementGhost.showFacing(isFixedGun(kind) && !target ? facing : null);
-    const count = run.length > 1 ? `${run.length} for ${run.length * costOf(kind)}` : "";
+    const count = run.length > 1 ? `${run.length} for ${priceText(timesPrice(partPrice(kind), run.length), true)}` : "";
     const swaps = next.filter((c) => isHullAt(kind, c)).length;
     const swapNote = swaps ? `Replaces hull, −${swaps * MODULE_KIND_META.hull!.supplyContribution} supply` : "";
     const total = [count, swapNote, block ? "" : coverNote(own, next), block ? "" : speedNote(own, next)].filter(Boolean).join(" · ");
     placementGhost.setNote(
       block === null || run.length > 1,
-      block && run.length <= 1 ? PLACE_BLOCK_TEXT[block] : blind ? (isFixedGun(kind) ? `${blockedNote(kind)}${isTouch ? "" : ", V turns it"}` : "Armor or guns block its shots") : total,
+      block && run.length <= 1 ? (block === "ore" ? `${capitalized(kind)} costs ${priceText(partPrice(kind))}` : PLACE_BLOCK_TEXT[block]) : blind ? (isFixedGun(kind) ? `${blockedNote(kind)}${isTouch ? "" : ", V turns it"}` : "Armor or guns block its shots") : total,
     );
     if (raised.length > 1) {
       const all = { gold: 0, ore: oreFor(kind), amount: 0 };

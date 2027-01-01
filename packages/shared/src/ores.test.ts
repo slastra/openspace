@@ -1,11 +1,31 @@
 import { describe, expect, it } from "vitest";
-import { addOre, moduleOre, moduleOreRefund, moveOres, oreFor, payPrice, priceText, salvageOres, shortOf, upgradePrice } from "./ores.js";
+import { addOre, dronePrice, moduleOre, moduleOreRefund, moveOres, oreFor, partPrice, payPrice, priceText, salvageOres, shortOf, timesPrice, upgradePrice } from "./ores.js";
 
 const purse = (credits: number, more: Partial<Record<"jade" | "cobalt" | "ruby" | "iron", number>> = {}) => ({ credits, jade: 0, cobalt: 0, ruby: 0, iron: 0, ...more });
 
+describe("what building costs", () => {
+  it("is gold for the frame of a ship and the drones that fetch, and an ore besides for the rest", () => {
+    for (const kind of ["hull", "armor", "engine", "bay", "saw", "subcore"]) expect(partPrice(kind).ore).toBeNull();
+    for (const kind of ["miner", "rammer"]) expect(dronePrice(kind).ore).toBeNull();
+    expect(partPrice("hull")).toEqual({ gold: 2, ore: null, amount: 0 });
+    // Half as much ore as gold, and never none.
+    expect(partPrice("turret")).toEqual({ gold: 20, ore: "ruby", amount: 10 });
+    expect(partPrice("cannon")).toEqual({ gold: 20, ore: "iron", amount: 10 });
+    expect(partPrice("medbay")).toEqual({ gold: 16, ore: "jade", amount: 8 });
+    expect(partPrice("shield")).toEqual({ gold: 16, ore: "cobalt", amount: 8 });
+    expect(dronePrice("gunner")).toEqual({ gold: 9, ore: "iron", amount: 5 });
+    expect(dronePrice("laser")).toEqual({ gold: 10, ore: "ruby", amount: 5 });
+    expect(dronePrice("repair")).toEqual({ gold: 8, ore: "jade", amount: 4 });
+    expect(dronePrice("shielder")).toEqual({ gold: 9, ore: "cobalt", amount: 5 });
+    expect(timesPrice(partPrice("turret"), 3)).toEqual({ gold: 60, ore: "ruby", amount: 30 });
+    expect(shortOf(purse(500), partPrice("turret"))).toBe("ruby");
+    expect(shortOf(purse(500, { ruby: 10 }), partPrice("turret"))).toBeNull();
+  });
+});
+
 describe("what upgrades cost", () => {
   it("is gold, and for the parts of a system its ore", () => {
-    expect([oreFor("medbay"), oreFor("shield"), oreFor("turret"), oreFor("cannon"), oreFor("armor"), oreFor("engine")]).toEqual(["jade", "cobalt", "iron", "iron", null, null]);
+    expect([oreFor("medbay"), oreFor("shield"), oreFor("turret"), oreFor("cannon"), oreFor("armor"), oreFor("engine")]).toEqual(["jade", "cobalt", "ruby", "iron", null, null]);
     expect([oreFor("repair"), oreFor("shielder"), oreFor("laser"), oreFor("gunner"), oreFor("miner"), oreFor("rammer")]).toEqual(["jade", "cobalt", "ruby", "iron", null, null]);
     expect(upgradePrice({ kind: "shield" })).toEqual({ gold: 32, ore: "cobalt", amount: 16 });
     expect(upgradePrice({ kind: "shield", level: 2 })).toEqual({ gold: 80, ore: "cobalt", amount: 48 });
@@ -27,16 +47,18 @@ describe("what upgrades cost", () => {
 });
 
 describe("the ore in a part", () => {
-  it("is what its levels took, and comes back in part", () => {
-    expect(moduleOre({ kind: "turret" })).toBeNull();
-    expect(moduleOre({ kind: "turret", level: 2 })).toEqual({ ore: "iron", amount: 20 });
-    expect(moduleOre({ kind: "turret", level: 2, upgradesAt: 5 })).toEqual({ ore: "iron", amount: 80 });
+  it("is what it took to build and to level, and comes back in part", () => {
+    expect(moduleOre({ kind: "turret" })).toEqual({ ore: "ruby", amount: 10 });
+    expect(moduleOre({ kind: "turret", level: 2 })).toEqual({ ore: "ruby", amount: 30 });
+    expect(moduleOre({ kind: "turret", level: 2, upgradesAt: 5 })).toEqual({ ore: "ruby", amount: 90 });
     expect(moduleOre({ kind: "armor", level: 3 })).toBeNull();
-    expect(moduleOreRefund({ kind: "turret", level: 3 }, 1)).toEqual({ ore: "iron", amount: 60 });
-    expect(moduleOreRefund({ kind: "turret", level: 3 }, 0.5)).toEqual({ ore: "iron", amount: 30 });
+    expect(moduleOreRefund({ kind: "turret", level: 3 }, 1)).toEqual({ ore: "ruby", amount: 67 });
+    expect(moduleOreRefund({ kind: "turret", level: 3 }, 0.5)).toEqual({ ore: "ruby", amount: 33 });
+    // One still being built comes back whole, as its gold does.
+    expect(moduleOreRefund({ kind: "turret" }, 0.25, true)).toEqual({ ore: "ruby", amount: 10 });
     const wreck = purse(0);
     salvageOres([{ kind: "turret", level: 3 }, { kind: "cannon", level: 2 }, { kind: "shield", level: 2 }, { kind: "hull" }], wreck);
-    expect(wreck).toEqual(purse(0, { iron: 50, cobalt: 8 }));
+    expect(wreck).toEqual(purse(0, { ruby: 45, iron: 15, cobalt: 12 }));
   });
 
   it("moves from one store to another, and never counts past what fits", () => {

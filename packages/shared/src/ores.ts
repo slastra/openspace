@@ -1,8 +1,12 @@
+import { UNIT_KIND_META } from "./kinds.js";
 import { type LeveledPart, MODULE_KIND_META, moduleLevel, moduleRecycleRefund, upgradeCost } from "./modules.js";
 
 /**
  * The ores. Gold is what everything is bought with. The other four each
- * belong to one of a ship's systems, and are what its upgrades take.
+ * belong to one of a ship's systems: whatever is part of it takes that ore
+ * besides, from the first one built to its last upgrade. Gold alone buys the
+ * frame of a ship (hull, armor, engines, bays, saws) and the drones that get
+ * the rest: miners, and rammers to see them home.
  */
 export const ORES = ["gold", "jade", "cobalt", "ruby", "iron"] as const;
 export type Ore = (typeof ORES)[number];
@@ -47,15 +51,16 @@ export function hasOres(store: OreStore): boolean {
   return FINE_ORES.some((ore) => store[ore] > 0);
 }
 
-/** The ore that the upgrades of a part or a drone take besides gold. Those of
- *  everything else take gold alone. */
+/** The ore that a part or a drone takes besides gold, to build and to
+ *  upgrade. Everything else takes gold alone. Jade mends, cobalt shields,
+ *  ruby is for what fires a laser, iron for what fires a shell. */
 const ORE_OF: Partial<Record<string, FineOre>> = {
   medbay: "jade",
   repair: "jade",
   shield: "cobalt",
   shielder: "cobalt",
+  turret: "ruby",
   laser: "ruby",
-  turret: "iron",
   cannon: "iron",
   gunner: "iron",
 };
@@ -76,8 +81,30 @@ export interface Purse extends OreStore {
   credits: number;
 }
 
+/** Ore for the first of something, in times the gold it costs. */
+const FIRST_ORE = 0.5;
 /** Ore for levels 2 and 3 of a part, in times the gold its kind costs. */
 const LEVEL_ORE = [1, 3] as const;
+
+function firstPrice(kind: string, gold: number): Price {
+  const ore = oreFor(kind);
+  return { gold, ore, amount: ore ? Math.ceil(gold * FIRST_ORE) : 0 };
+}
+
+/** What a new part costs. */
+export function partPrice(kind: string): Price {
+  return firstPrice(kind, MODULE_KIND_META[kind]?.cost ?? 0);
+}
+
+/** What a new drone costs. */
+export function dronePrice(kind: string): Price {
+  return firstPrice(kind, UNIT_KIND_META[kind]?.cost ?? 0);
+}
+
+/** A price `times` over. */
+export function timesPrice(price: Price, times: number): Price {
+  return { gold: price.gold * times, ore: price.ore, amount: price.amount * times };
+}
 
 /** What the next level of a part costs, or null if there isn't one. */
 export function upgradePrice(m: LeveledPart): Price | null {
@@ -106,19 +133,22 @@ export function priceText(price: Price, brief = false): string {
   return price.ore && price.amount > 0 ? `${gold} ${brief ? "+" : "and"} ${price.amount} ${price.ore}` : gold;
 }
 
-/** The ore put into a part, an upgrade under way included. */
+/** The ore put into a part: what it took to build, and its upgrades, one
+ *  under way included. */
 export function moduleOre(m: LeveledPart): { ore: FineOre; amount: number } | null {
-  const ore = oreFor(m.kind);
-  if (!ore || !MODULE_KIND_META[m.kind]?.upgradable) return null;
+  const first = partPrice(m.kind);
+  if (!first.ore) return null;
   const paid = moduleLevel(m) - 1 + ((m.upgradesAt ?? 0) > 0 ? 1 : 0);
-  const amount = LEVEL_ORE.slice(0, paid).reduce((sum, times) => sum + (MODULE_KIND_META[m.kind]?.cost ?? 0) * times, 0);
-  return amount > 0 ? { ore, amount } : null;
+  const cost = MODULE_KIND_META[m.kind]?.cost ?? 0;
+  const amount = LEVEL_ORE.slice(0, paid).reduce((sum, times) => sum + cost * times, first.amount);
+  return amount > 0 ? { ore: first.ore, amount } : null;
 }
 
-/** The ore that recycling a part gives back: the same share as of its gold. */
-export function moduleOreRefund(m: LeveledPart, hpFraction: number): { ore: FineOre; amount: number } | null {
+/** The ore that recycling a part gives back: the same share as of its gold,
+ *  which is all of it for one still being built. */
+export function moduleOreRefund(m: LeveledPart, hpFraction: number, unfinished = false): { ore: FineOre; amount: number } | null {
   const put = moduleOre(m);
-  return put && { ore: put.ore, amount: moduleRecycleRefund(put.amount, hpFraction) };
+  return put && { ore: put.ore, amount: unfinished ? put.amount : moduleRecycleRefund(put.amount, hpFraction) };
 }
 
 /** Share of the ore put into a ship that it leaves behind, as of its gold. */

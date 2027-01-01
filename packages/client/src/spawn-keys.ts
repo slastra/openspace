@@ -1,4 +1,4 @@
-import { type Purse, UNIT_KIND_META, UNIT_SPAWN_COOLDOWN_MS, fleetLevel, fleetPrice, isFleetKind, priceText, shortOf } from "@openspace/shared";
+import { type Purse, UNIT_SPAWN_COOLDOWN_MS, dronePrice, fleetLevel, fleetPrice, isFleetKind, priceText, shortOf } from "@openspace/shared";
 import { capitalized } from "./build-notes.js";
 import { isTouch } from "./hud/device.js";
 import { type BlockReason, hud } from "./hud/hudState.svelte.js";
@@ -92,6 +92,9 @@ export function createSpawnKeys(w: World, modes: Modes) {
   };
 }
 
+/** Where the ore something is short of comes from. */
+export const ORE_SOURCE = "Colored ore is in the bigger rocks.";
+
 /** Why a kind's next level can't be bought, or "" when it can. */
 export function levelRefusal(kind: string, purse: Purse & { fleet: number }): string {
   const name = capitalized(kind);
@@ -110,10 +113,9 @@ function spawnRefusal(kind: string, reason: BlockReason | undefined): string {
       ? "Out of supply. Build Hull for more drones."
       : "Out of supply. Build Hull (Q) for more drones.";
   }
-  if (reason === "credits") {
-    const cost = UNIT_KIND_META[kind]?.cost ?? 0;
-    const name = capitalized(kind);
-    return `Not enough minerals. ${name} costs ${cost}.`;
-  }
+  const price = dronePrice(kind);
+  const name = capitalized(kind);
+  if (reason === "credits") return `Not enough minerals. ${name} costs ${priceText(price, true)}.`;
+  if (reason === "ore") return `${name} costs ${priceText(price)}. ${ORE_SOURCE}`;
   return "";
 }

@@ -65,9 +65,9 @@ const STEPS: readonly Step[] = [
   },
   {
     id: "arms",
-    keys: "Press [D] for a gunner, then [Click] an enemy to attack",
-    touch: "Tap Gunner, then tap an enemy to attack",
-    kind: "gunner",
+    keys: "Press [A] for a rammer, then [Click] an enemy to attack",
+    touch: "Tap Rammer, then tap an enemy to attack",
+    kind: "rammer",
     isDone: (p) => p.arms > 0,
   },
   {
@@ -88,8 +88,8 @@ const LATER: readonly { id: "slow" | "hurt" | "dig" | "rich" | "ore" | "levels";
   },
   {
     id: "hurt",
-    keys: "Damaged parts need mending. Press [G] for a repair drone",
-    touch: "Damaged parts need mending. Tap Repair for a drone",
+    keys: "Damaged parts need mending. A repair drone [G] does it, and takes jade to build",
+    touch: "Damaged parts need mending. A Repair drone does it, and takes jade to build",
     kind: "repair",
   },
   {
@@ -104,8 +104,8 @@ const LATER: readonly { id: "slow" | "hurt" | "dig" | "rich" | "ore" | "levels";
   },
   {
     id: "ore",
-    keys: "Colored ore buys the upgrades gold can't: iron for guns, cobalt for shields, jade for mending, ruby for lasers. It digs slowly",
-    touch: "Colored ore buys the upgrades gold can't: iron for guns, cobalt for shields, jade for mending, ruby for lasers. It digs slowly",
+    keys: "Colored ore builds what gold can't: jade for mending, cobalt for shields, ruby for lasers, iron for cannons and gunners. It digs slowly",
+    touch: "Colored ore builds what gold can't: jade for mending, cobalt for shields, ruby for lasers, iron for cannons and gunners. It digs slowly",
   },
   {
     id: "levels",

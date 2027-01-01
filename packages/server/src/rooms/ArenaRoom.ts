@@ -72,6 +72,10 @@ import {
   FINE_ORES,
   DEV_SANDBOX_ORE,
   moduleOreRefund,
+  dronePrice,
+  partPrice,
+  payPrice,
+  shortOf,
   addOre,
   fleetLevel,
   type UpgradeFleetMessage,
@@ -269,7 +273,8 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       if (!player || player.hp <= 0) return;
       const meta = UNIT_KIND_META[kind];
       if (!meta) return;
-      if (player.credits < meta.cost) return;
+      const price = dronePrice(kind);
+      if (shortOf(player, price) !== null) return;
       if (player.supplyUsed + meta.supplyCost > player.supplyCap) return;
       // Hard per-player live-unit cap. ownedUnitCount counts only non-orphan
       // units, so a dead player's wreckage swarm doesn't block their respawn
@@ -279,16 +284,16 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const last = this.lastUnitSpawnAt.get(client.sessionId) ?? 0;
       if (now - last < UNIT_SPAWN_COOLDOWN_MS) return;
       this.lastUnitSpawnAt.set(client.sessionId, now);
-      player.credits -= meta.cost;
-      player.invested += meta.cost;
+      payPrice(player, price);
+      player.invested += price.gold;
       player.supplyUsed += meta.supplyCost;
       this.spawnUnit(client.sessionId, kind, player.x, player.y);
     });
 
     this.onMessage<ScrapDroneMessage>("scrap-drone", (client, payload) => {
       if (!payload || !isKnownKind(payload.kind)) return;
-      const refund = scrapDrone(this.state, this.bodyRefs, this.physics, this.simCtx, client.sessionId, payload.kind);
-      if (refund !== null) client.send("event", { kind: "scrapped" as const, unitKind: payload.kind, refund });
+      const back = scrapDrone(this.state, this.bodyRefs, this.physics, this.simCtx, client.sessionId, payload.kind);
+      if (back !== null) client.send("event", { kind: "scrapped" as const, unitKind: payload.kind, refund: back.gold, ore: back.amount });
     });
 
     this.onMessage<UpgradeFleetMessage>("upgrade-fleet", (client, payload) => {
@@ -310,8 +315,10 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const replaced = hullUnder(all, kind, gx, gy);
       const modules = replaced ? all.filter((m) => m !== replaced) : all;
       if (cellProblem(modules, gx, gy) !== null) return;
-      const cost = meta.cost - (replaced ? refundFor(replaced) : 0);
-      if (player.credits < cost) return;
+      // Hull swapped for something goes toward its gold, never its ore.
+      const price = partPrice(kind);
+      const cost = price.gold - (replaced ? refundFor(replaced) : 0);
+      if (shortOf(player, { ...price, gold: cost }) !== null) return;
       if (
         meta.maxPerPlayer !== undefined &&
         modules.filter((m) => m.kind === kind).length >= meta.maxPerPlayer
@@ -320,7 +327,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       }
       const at = cellToWorld(player, gx, gy);
       if (this.isCellBlocked(client.sessionId, at.x, at.y)) return;
-      player.credits -= cost;
+      payPrice(player, { ...price, gold: cost });
       player.invested += cost;
       // Swapped at once, so nothing that hangs on the old piece comes loose.
       if (replaced) removeModule(this.state, replaced, this.bodyRefs, this.physics, this.simCtx);
@@ -364,7 +371,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       if (looseModules(rest).length > 0) return;
       const unfinished = module.completesAt > 0;
       const refund = refundFor(module);
-      const ore = moduleOreRefund(module, module.maxHp > 0 ? module.hp / module.maxHp : 0);
+      const ore = moduleOreRefund(module, module.maxHp > 0 ? module.hp / module.maxHp : 0, unfinished);
       if (ore) addOre(player, ore.ore, ore.amount);
       player.credits += refund;
       player.invested = Math.max(0, player.invested - refund);

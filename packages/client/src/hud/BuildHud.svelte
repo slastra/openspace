@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { MODULE_KIND_META, UNIT_KIND_META } from "@openspace/shared";
+  import { dronePrice, partPrice } from "@openspace/shared";
   import BuildCard from "./BuildCard.svelte";
   import { isTouch } from "./device.js";
   import { hud } from "./hudState.svelte.js";
@@ -63,7 +63,7 @@
           kind={c.kind}
           label={c.label}
           hotkey={c.hotkey}
-          cost={MODULE_KIND_META[c.kind]?.cost ?? 0}
+          price={partPrice(c.kind)}
           {onPress}
           {onRelease}
         />
@@ -78,7 +78,7 @@
           kind={c.kind}
           label={c.label}
           hotkey={c.hotkey}
-          cost={UNIT_KIND_META[c.kind]?.cost ?? 0}
+          price={dronePrice(c.kind)}
           {onPress}
           {onRelease}
         />

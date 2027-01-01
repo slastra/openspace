@@ -31,6 +31,8 @@ const ENDPOINT = process.env.ENDPOINT ?? `ws://localhost:${SERVER_PORT}`;
 const REPORT_INTERVAL_MS = 2000;
 const BOT_TICK_MS = 1000 / TICK_RATE_HZ;
 const SPAWN_INTERVAL_MS = UNIT_SPAWN_COOLDOWN_MS;
+// All but rammers and miners take ore: run the server with DEV_SANDBOX=1, which
+// hands it out, or the bots fly those two alone and build no turrets.
 const KINDS = ["rammer", "miner", "gunner", "laser", "repair", "shielder"] as const;
 
 const BUILD_INTERVAL_MS = 2000;
