@@ -9,9 +9,6 @@ const FADE_IN_SECONDS = 0.5;
 const GLINTS_PER_SECOND = 0.7;
 /** Blocks that burst into chips out of one message: a blast takes dozens. */
 const MOST_BURSTS = 14;
-/** The stone of a rock where the light falls on it, and where it doesn't. */
-const STONE_LIT = 0x6a6a74;
-const STONE_SHADED = 0x3a3a42;
 /** More blocks than this make a rock that is worth digging into. */
 const BIG = 150;
 
@@ -78,9 +75,9 @@ export class Rocks {
       first ??= { x, y };
       if (count++ >= MOST_BURSTS) return;
       // It breaks up into pieces of what it was, in a puff of its dust.
-      fx.chips(x, y, 4, STONE_LIT, 75, 4.5);
-      fx.chips(x, y, 3, STONE_SHADED, 55, 3.5);
-      fx.emit({ x, y, life: 0.14, size: 22, endSize: 34, color: STONE_LIT, alpha: 0.3 });
+      fx.chips(x, y, 4, INK.stone, 75, 4.5);
+      fx.chips(x, y, 3, INK.stoneShaded, 55, 3.5);
+      fx.emit({ x, y, life: 0.14, size: 22, endSize: 34, color: INK.stone, alpha: 0.3 });
       fx.smoke(x, y, 2, 15, 12);
     });
     rock.stale = true;

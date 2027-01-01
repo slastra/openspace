@@ -1,6 +1,6 @@
 import { type HullCell, type HullPose, type RockGrid, rockGraze } from "@openspace/shared";
 import type { Fx } from "./render/fx.js";
-import { VAGUE } from "./render/palette.js";
+import { INK, VAGUE } from "./render/palette.js";
 
 /** Units a second along a rock from which a hull throws sparks. */
 const SLOWEST = 45;
@@ -8,8 +8,6 @@ const SLOWEST = 45;
 const FASTEST = 320;
 /** How often a ship is looked at, in seconds. */
 const EVERY = 0.045;
-/** Stone ground off a rock. */
-const DUST = 0x6a6a74;
 
 interface Track {
   x: number;
@@ -66,7 +64,7 @@ export function createScrapes(fx: Fx) {
         // Thrown back along the rock, and a little out from it.
         const out = Math.atan2(Math.sin(back) + at.ny * 0.6, Math.cos(back) + at.nx * 0.6);
         fx.sparks(at.x, at.y, 1 + Math.round(2 * hard), VAGUE.amber, 90 + 220 * hard, out, 0.45);
-        if (Math.random() < 0.35 + 0.4 * hard) fx.chips(at.x, at.y, 1, DUST, 40 + 60 * hard, 3, out, 0.8);
+        if (Math.random() < 0.35 + 0.4 * hard) fx.chips(at.x, at.y, 1, INK.stone, 40 + 60 * hard, 3, out, 0.8);
         if (hard > 0.3 && Math.random() < 0.3) fx.smoke(at.x, at.y, 1, 9, 10);
         fx.light(at.x, at.y, 9 + 9 * hard, VAGUE.amber, 0.35 + 0.3 * hard);
       }

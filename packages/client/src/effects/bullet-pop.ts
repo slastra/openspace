@@ -7,7 +7,7 @@ const DEFAULT_RADIUS = 7;
 
 /**
  * Tiny terminal flash for an expired or impacting projectile. Just a small
- * ring that expands + fades plus a dot in the middle — lighter than a unit
+ * ring that expands + fades around a flash in the middle, lighter than a unit
  * death burst (no shards, no flying debris) so a stream of gunner shots
  * doesn't blanket the screen in particle clutter. A turret's burst passes its
  * own reach as `radius`.
@@ -36,7 +36,9 @@ export function createBulletPop(x: number, y: number, color: string, radius = DE
       ring.clear();
       ring.circle(0, 0, r).stroke({ color: bright, width: 1.25, alpha });
       dot.clear();
-      dot.circle(0, 0, 1.5 * (1 - t)).fill({ color: bright, alpha });
+      // A flash that is gone before the ring is: what the shot hit with.
+      const flash = Math.max(0, 1 - t * 2.2);
+      dot.circle(0, 0, 1 + radius * 0.4 * flash).fill({ color: bright, alpha: 0.35 + 0.65 * flash });
       return true;
     },
   };

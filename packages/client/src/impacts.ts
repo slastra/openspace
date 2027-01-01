@@ -105,7 +105,10 @@ export function createImpacts(w: World) {
   function rockCrumbles(x: number, y: number, radius: number) {
     fx.smoke(x, y, 7, Math.min(40, radius * 0.7), radius * 0.6);
     fx.sparks(x, y, 10, VAGUE.fg, 60 + radius * 2);
-    fx.chips(x, y, Math.min(16, 6 + Math.round(radius / 6)), INK.mineral, 60 + radius * 1.6, 5);
+    // What is left of it goes to pieces.
+    const pieces = Math.min(16, 6 + Math.round(radius / 6));
+    fx.chips(x, y, pieces, INK.stone, 60 + radius * 1.6, 5.5);
+    fx.chips(x, y, Math.round(pieces / 2), INK.stoneShaded, 40 + radius, 4.5);
     sfx.play("rockBreak", { x, y, volume: Math.min(1.3, 0.7 + radius / 160) });
   }
 

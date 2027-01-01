@@ -49,6 +49,10 @@ export const INK = {
   heal: VAGUE.green,
   /** Weapon emitters and muzzles. */
   hot: VAGUE.rose,
+  /** The stone of a rock where the light falls on it, and where it doesn't:
+   *  what flies off one that is dug, blasted or scraped. */
+  stone: 0x6a6a74,
+  stoneShaded: 0x3a3a42,
 } as const;
 
 /** What each type of core glows. Mirrored in hud/CorePrompt.svelte. */
