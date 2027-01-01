@@ -1,14 +1,13 @@
-import { BufferImageSource, Container, Graphics, Sprite, GlProgram, Mesh, MeshGeometry, Shader, Texture, UniformGroup } from "pixi.js";
+import { BufferImageSource, Container, GlProgram, Mesh, MeshGeometry, Shader, Texture, UniformGroup } from "pixi.js";
 import { ROCK_CELL, ROCK_FULL, type RockGrid, oreGrade, oreShare } from "@openspace/shared";
-import { showBaked } from "./bake.js";
-import { drawGem } from "./minerals.js";
 import { mulberry32 } from "./random.js";
 
 /**
  * Quarried stone and cut crystal. A rock is one rectangle with its blocks as a
  * small texture (see `describe`), and everything else is worked out per pixel:
- * square slabs lit from the top left, and ore as a dark bed of shards that
- * draws back from the stone around it as it is dug out. Nuggets lie in the bed.
+ * square slabs lit from the top left, and ore as a block of its own: a panel
+ * sunk into the stone with gold set in it, more and larger the richer it is.
+ * Nothing lies on top of a rock or reaches past a block.
  *
  * The edge is the one ships touch (`RockGrid.at`), squared up toward the grid:
  * 5 units off it in the middle case, 14 at worst. Ships still slide along the
@@ -32,20 +31,14 @@ void main() {
 const FRAGMENT = `#version 300 es
 in vec2 vAt;
 out vec4 finalColor;
-// In its upper half: left of the block, left of its ore (under a quarter: a trace), ore nearby, and how deep inside it lies.
-// In the lower: whether it is part of a slab of sixteen.
+// In its upper half: left of the block, left of its ore, ore nearby, and how deep inside it lies.
+// In the lower: whether it is part of a slab of sixteen, and the grade of its ore.
 uniform sampler2D uRock;
 uniform vec2 uSize;
 uniform vec2 uOrigin;
 uniform float uAlpha;
 
 const float CELL = ${ROCK_CELL}.0;
-// How far apart the flecks of a trace are, and the shards of a bed.
-const float FLECK = 6.5;
-const float SHARD = 17.0;
-// They all grow about this way, and are this much longer than they are wide.
-const vec2 GROWN = vec2(0.5, -0.866);
-const float LONG = 2.1;
 // Toward the light.
 const vec2 LIGHT = vec2(-0.6, -0.8);
 
@@ -69,16 +62,17 @@ float solidity(vec2 p) {
   return mix(mix(block(a), block(a + ivec2(1, 0)), t.x), mix(block(a + ivec2(0, 1)), block(a + ivec2(1, 1)), t.x), t.y);
 }
 
-// The bed of a vein or a deposit: less of it as it is dug out. Traces have none.
-float crystals(ivec2 at) {
-  float v = texelFetch(uRock, clamp(at, ivec2(0), ivec2(uSize) - 1), 0).g;
-  return smoothstep(0.25, 0.42, v) * (0.4 + 0.6 * v);
+// Where a vein or a deposit lies: one bed across all its blocks, with the
+// square shoulders of the rock itself.
+float lode(ivec2 at) {
+  ivec2 c = clamp(at, ivec2(0), ivec2(uSize) - 1);
+  return step(0.5, texelFetch(uRock, c + ivec2(0, int(uSize.y)), 0).g) * smoothstep(0.0, 0.12, texelFetch(uRock, c, 0).g);
 }
-float ore(vec2 p) {
+float bed(vec2 p) {
   vec2 q = p / CELL;
   ivec2 a = ivec2(floor(q));
   vec2 t = clamp((fract(q) - 0.5) * 2.3 + 0.5, 0.0, 1.0);
-  return mix(mix(crystals(a), crystals(a + ivec2(1, 0)), t.x), mix(crystals(a + ivec2(0, 1)), crystals(a + ivec2(1, 1)), t.x), t.y);
+  return mix(mix(lode(a), lode(a + ivec2(1, 0)), t.x), mix(lode(a + ivec2(0, 1)), lode(a + ivec2(1, 1)), t.x), t.y);
 }
 
 vec4 soft(vec2 p) { return texture(uRock, (p / CELL + 0.5) / vec2(uSize.x, uSize.y * 2.0)); }
@@ -104,21 +98,6 @@ float cut(vec2 p, vec2 size, float corner, out vec2 facing) {
   if (c < min(d.x, d.y)) { facing = side * 0.7071; return c; }
   facing = d.x < d.y ? vec2(side.x, 0.0) : vec2(0.0, side.y);
   return min(d.x, d.y);
-}
-
-// The two shards nearest to a point, and which ones they are.
-void shards(vec2 ground, out vec2 best, out vec2 next, out vec2 id, out vec2 beside) {
-  vec2 shard = vec2(dot(ground, vec2(-GROWN.y, GROWN.x)), dot(ground, GROWN) / LONG);
-  vec2 tile = floor(shard / SHARD);
-  float nearest = 1e9;
-  float second = 1e9;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec2 t = tile + vec2(x, y);
-    vec2 to = (t + 0.5 + (vec2(hash(t + 2.0), hash(t + 61.0)) - 0.5) * 0.85) * SHARD - shard;
-    float d = dot(to, to);
-    if (d < nearest) { second = nearest; next = best; beside = id; nearest = d; best = to; id = t; }
-    else if (d < second) { second = d; next = to; beside = t; }
-  }
 }
 
 void main() {
@@ -174,61 +153,61 @@ void main() {
   float glow = soft(vAt).b;
   color += vec3(0.90, 0.68, 0.30) * glow * 0.17;
 
-  // Traces: flecks of gold in the stone, fewer as it is dug out.
-  float trace = texelFetch(uRock, ivec2(cell), 0).g;
-  if (trace > 0.0 && trace < 0.25) {
-    float many = 0.3 + 0.45 * clamp((trace - 0.05) / 0.19, 0.0, 1.0);
-    vec2 ground = vAt + uOrigin * CELL;
-    vec2 tile = floor(ground / FLECK);
-    vec2 in_ = CELL * 0.5 - abs(vAt - cell * CELL);
-    float inside = smoothstep(0.5, 3.5, min(in_.x, in_.y));
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-      vec2 t = tile + vec2(x, y);
-      float there = smoothstep(1.0 - many - 0.06, 1.0 - many, hash(t + 9.0));
-      if (there <= 0.0) continue;
-      vec2 p = ground - (t + 0.5 + (vec2(hash(t + 2.0), hash(t + 61.0)) - 0.5) * 0.9) * FLECK;
-      float turn = hash(t + 31.0) * 6.2832;
-      vec2 q = vec2(cos(turn) * p.x - sin(turn) * p.y, sin(turn) * p.x + cos(turn) * p.y);
-      // A chip with corners, a little longer than wide, half of it to the light.
-      float size = FLECK * (0.2 + 0.26 * hash(t + 23.0)) * there;
-      float d = size - (abs(q.x) * 0.8 + abs(q.y) * 1.25);
-      float lit = 0.5 + 0.3 * hash(t + 47.0) + 0.2 * sign(dot(p, LIGHT));
-      color *= 1.0 - 0.5 * smoothstep(-1.6, 0.0, d) * inside * fine;
-      color = mix(color, crystal(lit), clamp(d / unit + 0.5, 0.0, 1.0) * inside);
-    }
-  }
-
-  // The ore: one body of shards across all its blocks, drawing back from the
-  // stone as it goes.
-  float body = ore(vAt);
+  // Ore is the block itself, with gold set in it: a few chips in the stone
+  // for a trace, nuggets in a dark bed for a vein, and a deposit nearly all
+  // gold. Dug out, the pieces go one at a time. None changes size, and
+  // nothing reaches past its block.
+  float body = bed(vAt);
   if (body > 0.0) {
-    vec2 lean = vec2(ore(vAt + vec2(1.0, 0.0)) - ore(vAt - vec2(1.0, 0.0)), ore(vAt + vec2(0.0, 1.0)) - ore(vAt - vec2(0.0, 1.0))) * 0.5;
+    vec2 lean = vec2(bed(vAt + vec2(1.0, 0.0)) - bed(vAt - vec2(1.0, 0.0)), bed(vAt + vec2(0.0, 1.0)) - bed(vAt - vec2(0.0, 1.0))) * 0.5;
     float per = max(length(lean), 0.012);
-    // The socket it lies in, and how far inside the crystal this is.
-    color = mix(color, vec3(0.075, 0.05, 0.03), clamp((body - 0.30) / per / unit + 0.5, 0.0, 1.0));
-    vec2 best;
-    vec2 next;
-    vec2 id;
-    vec2 beside;
-    shards(vAt + uOrigin * CELL, best, next, id, beside);
-    // A ridge runs along each, one side to the light and one away from it, and
-    // at the end of it a facet falls off.
-    float turn = (hash(id + 23.0) - 0.5) * 0.5;
-    float side = -best.x + best.y * turn;
-    float ridge = smoothstep(-0.5 * unit, 0.5 * unit, side + SHARD * 0.12) * 2.0 - 1.0;
-    float tip = smoothstep(-0.5 * unit, 0.5 * unit, -best.y - SHARD * 0.16 - abs(side) * 0.55);
-    float shine = 0.37 - 0.17 * ridge + 0.22 * (hash(id + 31.0) - 0.5);
-    shine = mix(shine, shine + 0.16, tip);
-    // A few catch it full on.
-    shine += step(0.84, hash(id + 47.0)) * 0.3 * (0.6 - 0.4 * ridge);
-    float between = dot((best + next) * 0.5, normalize(next - best));
-    float gap = 1.0 - smoothstep(0.35, 0.6 + unit, between);
-    vec3 gem = crystal(clamp(shine, 0.0, 1.0)) * (1.0 - 0.5 * gap * fine);
-    float into = (body - 0.42) / per;
-    gem *= 1.0 - 0.3 * (1.0 - smoothstep(1.0, 2.5 + unit, into)) * (1.0 - dot(lean / per, -LIGHT)) * fine;
-    // It is the bed that the nuggets lie in. Deposits glow.
-    gem *= mix(vec3(0.36, 0.30, 0.24), vec3(0.62, 0.50, 0.34), smoothstep(0.55, 0.9, glow));
-    color = mix(color, gem, clamp(into / unit + 0.5, 0.0, 1.0));
+    float into = (body - 0.58) / per;
+    vec3 dark = mix(vec3(0.105, 0.078, 0.052), vec3(0.17, 0.115, 0.05), smoothstep(0.5, 0.9, glow));
+    // Sunk a little: its walls are in shadow under the light and lit across from it.
+    dark *= 1.0 + (1.0 - smoothstep(1.2, 2.6 + unit, into)) * dot(lean / per, LIGHT) * 0.4 * fine;
+    color = mix(color, dark, clamp(into / unit + 0.5, 0.0, 1.0));
+  }
+  float grade = floor(texelFetch(uRock, ivec2(cell + vec2(0.0, uSize.y)), 0).g * 3.0 + 0.5);
+  float share = texelFetch(uRock, ivec2(cell), 0).g;
+  if (grade > 0.5 && share > 0.0) {
+    float here = smoothstep(0.0, 0.12, share);
+    vec2 p = vAt - cell * CELL;
+    // Two to a side, and this large.
+    float pitch = 12.5;
+    float big = grade < 1.5 ? 0.22 : grade < 2.5 ? 0.42 : 0.64;
+    float first = floor(hash(world + 3.0) * 4.0);
+    vec2 slot = clamp(floor(p / pitch + 1.0), 0.0, 1.0);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      vec2 t = slot + vec2(x, y);
+      if (t.x < 0.0 || t.y < 0.0 || t.x > 1.0 || t.y > 1.0) continue;
+      vec2 key = world * 7.0 + t;
+      // Each has its turn to go, at a share of the ore that it never rests
+      // on. A trace has three at most.
+      float turnOf = mod(t.x + t.y * 2.0 + first, 4.0);
+      float goes = turnOf < 0.5 ? 0.0 : turnOf < 1.5 ? 0.3 : turnOf < 2.5 ? (grade < 1.5 ? 0.7 : 0.5) : grade < 1.5 ? 2.0 : 0.9;
+      float there = smoothstep(goes, goes + 0.06, share) * here;
+      if (there <= 0.0) continue;
+      vec2 stray = (vec2(hash(key + 2.0), hash(key + 61.0)) - 0.5) * (grade < 1.5 ? 0.9 : 0.45);
+      vec2 middle_ = (t - 0.5 + stray) * pitch;
+      // No larger than fits in its block.
+      float size = min(pitch * big * (0.7 + 0.5 * hash(key + 23.0)), CELL * 0.5 - 0.6 - max(abs(middle_.x), abs(middle_.y)));
+      vec2 from = p - middle_;
+      float turn = hash(key + 31.0) * 6.2832;
+      vec2 q = abs(vec2(cos(turn) * from.x - sin(turn) * from.y, sin(turn) * from.x + cos(turn) * from.y));
+      float d = size - max(max(q.x, q.y * 1.25), (q.x + q.y) * 0.78);
+      // Cut faces around a point, each lit by the way it leans.
+      vec2 o = from - (vec2(hash(key + 41.0), hash(key + 43.0)) - 0.5) * size * 0.6;
+      float sides = 4.0 + floor(hash(key + 53.0) * 3.0);
+      float k = floor((atan(o.y, o.x) + turn) / 6.2832 * sides + 0.5);
+      float leans = k / sides * 6.2832 - turn;
+      float lit = 0.52 + 0.36 * dot(vec2(cos(leans), sin(leans)), LIGHT) + 0.16 * (hash(key + mod(k, sides) * 7.0 + 59.0) - 0.5);
+      // Worn bright along its edge where the light falls.
+      lit += 0.25 * (1.0 - smoothstep(0.5, 1.1 + unit, d)) * max(dot(normalize(from + 0.001), LIGHT), 0.0) * fine;
+      color *= 1.0 - 0.6 * smoothstep(-1.5, 0.0, d) * there * fine;
+      color = mix(color, crystal(clamp(lit, 0.0, 1.0)), clamp(d / unit + 0.5, 0.0, 1.0) * there);
+    }
+    // From far off the pieces are too small to see: the block is as gold as it is rich.
+    color = mix(color, crystal(0.62), (1.0 - fine) * here * (0.3 + 0.7 * share) * (grade < 1.5 ? 0.2 : grade < 2.5 ? 0.45 : 0.8));
   }
 
   // The edge of it all: a cut face, and a line brightest where the light falls.
@@ -244,81 +223,10 @@ let program: GlProgram | null = null;
 /** How much light each grade of ore sheds, from none. */
 const GLOW = [0, 0.16, 0.45, 1] as const;
 
-/** Nuggets are drawn once in this many shapes, and shared. */
-const SHAPES = 12;
-const NUGGET = 17;
-/** Share of the squares of four blocks whose ore is all one nugget. */
-const LARGE = { 1: 0, 2: 0.3, 3: 0.85 } as const;
-/** Small ones to a block of trace ore, at most. */
-const CRUMBS = 3;
-
-interface Nugget {
-  x: number;
-  y: number;
-  size: number;
-  shape: number;
-}
-
-/** Where the nuggets in a rock lie, by what stays the same as long as one is
- *  there: crumbs in a trace, one to a block in a vein, and in a deposit mostly
- *  one to a square of four. That one draws together as its blocks go, toward
- *  what is left of them, and is never swapped for others. */
-function nuggetsIn({ ore, w, gx, gy }: RockGrid): Map<number, Nugget> {
-  const out = new Map<number, Nugget>();
-  for (let i = 0; i < ore.length; i++) {
-    const grade = oreGrade(ore[i]!);
-    if (grade === 0) continue;
-    const column = i % w;
-    const row = Math.floor(i / w);
-    const put = (at: number, slot: number, x: number, y: number, stray: number, size: number) => {
-      const rng = mulberry32((gx + (at % w)) * 7919 + (gy + Math.floor(at / w)) * 104_729 + slot * 31 + 1);
-      out.set(at * 8 + slot, {
-        x: x * ROCK_CELL + (rng() - 0.5) * stray,
-        y: y * ROCK_CELL + (rng() - 0.5) * stray,
-        size: size * (0.86 + 0.28 * rng()),
-        shape: Math.floor(rng() * SHAPES),
-      });
-    };
-    if (grade === 1) {
-      // Fewer as it goes, not smaller.
-      const count = Math.ceil(oreShare(ore[i]!) * CRUMBS);
-      for (let n = 0; n < count; n++) put(i, n, column, row, 20, 0.46 - n * 0.09);
-      continue;
-    }
-    const full = grade === 3 ? 1.12 : 0.92;
-    const luck = mulberry32(((gx + column) >> 1) * 7919 + ((gy + row) >> 1) * 104_729 + grade)();
-    if (luck >= LARGE[grade]) {
-      put(i, 6, column, row, 8, full * (0.45 + 0.55 * oreShare(ore[i]!)));
-      continue;
-    }
-    const first = i - ((gx + column) & 1) - ((gy + row) & 1) * w;
-    const slot = 5 + Number(grade === 3) * 2;
-    if (out.has(first * 8 + slot)) continue;
-    let sum = 0;
-    let x = 0;
-    let y = 0;
-    for (const j of [first, first + 1, first + w, first + w + 1]) {
-      if (oreGrade(ore[j]!) !== grade) continue;
-      const share = 0.3 + 0.7 * oreShare(ore[j]!);
-      sum += share;
-      x += share * (j % w);
-      y += share * Math.floor(j / w);
-    }
-    put(first, slot, x / sum, y / sum, 6, full * 1.85 * Math.sqrt(sum / 4));
-  }
-  return out;
-}
-
 /** How fast what is drawn follows what is there, per second: the stone, which
  *  ships touch, sooner than the ore. */
 const STONE_PACE = 16;
 const ORE_PACE = 6;
-const NUGGET_PACE = 5;
-/** One that is going goes faster, so that it is gone when its block is. */
-const LEAVING_PACE = 14;
-/** Smaller than this, a nugget that is going is gone. */
-const GONE = 0.04;
-
 /** What the shader needs to know of each block. */
 function describe({ fill, ore, w }: RockGrid, goal: Float32Array) {
   const n = fill.length;
@@ -348,10 +256,8 @@ function describe({ fill, ore, w }: RockGrid, goal: Float32Array) {
     for (let y = -1; y <= 1; y++) {
       for (let x = -1; x <= 1; x++) near += GLOW[oreGrade(ore[i + y * w + x] ?? 0)] * (x === 0 && y === 0 ? 4 : x === 0 || y === 0 ? 2 : 1);
     }
-    const grade = oreGrade(ore[i]!);
-    const share = oreShare(ore[i]!);
     goal[i * 4] = fill[i]! * (255 / ROCK_FULL);
-    goal[i * 4 + 1] = grade === 0 ? 0 : (grade === 1 ? 0.05 + 0.19 * share : 0.3 + 0.7 * share) * 255;
+    goal[i * 4 + 1] = oreShare(ore[i]!) * 255;
     goal[i * 4 + 2] = (near / 16) * 255;
     goal[i * 4 + 3] = Math.min(255, deep[i]! * DEPTH_STEPS);
   }
@@ -390,33 +296,17 @@ export function createRockView(grid: RockGrid): RockView {
   program ??= GlProgram.from({ vertex: VERTEX, fragment: FRAGMENT, name: "rock", preferredFragmentPrecision: "highp" });
   const shader = new Shader({ glProgram: program, resources: { uRock: source, uRockSampler: source.style, look } });
   const mesh = new Mesh<MeshGeometry, Shader>({ geometry, shader, texture: Texture.WHITE });
-  const gems = new Container();
-  const nuggets = new Map<number, { sprite: Sprite; size: number; goal: Nugget }>();
   let moving = false;
   const container = new Container({ label: "rock", zIndex: -1 });
   container.position.set(grid.gx * ROCK_CELL, grid.gy * ROCK_CELL);
-  container.addChild(mesh, gems);
+  container.addChild(mesh);
 
   function refresh() {
     describe(grid, goal);
-    const wanted = nuggetsIn(grid);
-    for (const [key, n] of nuggets) if (!wanted.has(key)) n.goal = { ...n.goal, size: 0 };
-    for (const [key, to] of wanted) {
-      const known = nuggets.get(key);
-      if (known) {
-        known.goal = to;
-        continue;
-      }
-      const sprite = new Sprite();
-      showBaked(sprite, `nugget ${to.shape}`, () => {
-        const g = new Graphics();
-        drawGem(g, 0, 0, NUGGET, mulberry32(to.shape * 977 + 5));
-        return g;
-      });
-      sprite.position.set(to.x, to.y);
-      sprite.scale.set(0);
-      gems.addChild(sprite);
-      nuggets.set(key, { sprite, size: 0, goal: to });
+    // Its grade stays with a block, so that the last of its gold can fade.
+    for (let i = 0; i < grid.ore.length; i++) {
+      const grade = oreGrade(grid.ore[i]!);
+      if (grade > 0) pixels[(w * h + i) * 4 + 1] = grade * 85;
     }
     moving = true;
   }
@@ -438,22 +328,6 @@ export function createRockView(grid: RockGrid): RockView {
       pixels[i] = shown[i]!;
     }
     source.update();
-    const staying = 1 - Math.exp(-dt * NUGGET_PACE);
-    const leaving = 1 - Math.exp(-dt * LEAVING_PACE);
-    for (const [key, n] of nuggets) {
-      const { sprite, goal: to } = n;
-      const pace = to.size === 0 ? leaving : staying;
-      n.size += (to.size - n.size) * pace;
-      if (to.size === 0 && n.size < GONE) {
-        sprite.destroy();
-        nuggets.delete(key);
-        continue;
-      }
-      if (Math.abs(to.size - n.size) > 0.003 || Math.abs(to.x - sprite.x) + Math.abs(to.y - sprite.y) > 0.1) moving = true;
-      sprite.scale.set(n.size);
-      sprite.x += (to.x - sprite.x) * pace;
-      sprite.y += (to.y - sprite.y) * pace;
-    }
   }
 
   // As it is from the start, and how it is laid in slabs, which stays.
@@ -474,11 +348,9 @@ export function createRockView(grid: RockGrid): RockView {
     tick,
     setAlpha(alpha) {
       look.uniforms.uAlpha = alpha;
-      gems.alpha = alpha;
     },
     destroy() {
       container.removeFromParent();
-      gems.destroy({ children: true });
       mesh.destroy();
       geometry.destroy();
       shader.destroy();

@@ -119,9 +119,11 @@ packages/client/
   surface is where that crosses half. Ships, drones, shots and the client's shader
   all read the same field. The shader squares the edge up toward the grid, by
   5 units typically and 14 at most (`render/rocks.ts`), and ore is drawn by grade
-  (`oreLevel` packs grade and share left into the block's 4 bits): flecks of gold
-  for a trace, nuggets from `drawGem` in a dark bed for veins and deposits. What is
-  drawn glides toward what is there (`RockView.tick`), so nothing pops.
+  (`oreLevel` packs grade and share left into the block's 4 bits). Ore is the
+  block itself with gold set in it: a few chips for a trace, nuggets in a dark
+  bed for a vein, a deposit nearly all gold. Pieces go one at a time as it is
+  dug, none changes size, and nothing reaches past its block. What is drawn
+  glides toward what is there (`RockView.tick`).
 - **Rocks push ships in shared code.** `clearRocks` turns and moves the hull out in
   gentle half steps, on the server and in the predictor, so both agree
   while scraping through a crater. Larger steps shook.
