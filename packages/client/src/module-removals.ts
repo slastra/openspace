@@ -80,7 +80,7 @@ export function createModuleRemovals({ net, renderer, effects, hulls, shipOf }: 
           const swapped = m.kind === "hull" && hulls.of(shipId).some((o) => o.gx === m.gx && o.gy === m.gy);
           if (recycled.delete(m.id) || swapped) {
             if (!swapped && shipId === net.sessionId) sfx.play("recycle", at);
-            effects.add(createBulletPop(at.x, at.y, "#e8b589"));
+            effects.add(createBulletPop(at.x, at.y, "#e6ba62"));
           } else if (ship.hp <= 0) {
             // The blast travels outward from the core.
             const delay = Math.hypot(m.gx, m.gy) * 0.11 + Math.random() * 0.08;

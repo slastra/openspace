@@ -326,7 +326,7 @@
     height: 6px;
     margin-right: 2px;
     background: currentColor;
-    clip-path: polygon(100% 0, 45% 12%, 4% 52%, 0 100%, 57% 90%, 96% 50%);
+    clip-path: polygon(20% 0, 96% 18%, 100% 72%, 58% 100%, 0 64%);
   }
   .cost.short {
     color: var(--danger);

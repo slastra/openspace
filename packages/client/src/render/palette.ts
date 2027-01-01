@@ -40,8 +40,8 @@ export const VAGUE = {
 /** What each hue means on the canvas. */
 export const INK = {
   /** Minerals and credits. */
-  mineral: VAGUE.sand,
-  mineralBright: 0xf3d3b3,
+  mineral: 0xe6ba62,
+  mineralBright: 0xf8dc9a,
   /** Healthy / hurt / critical meters. */
   ok: VAGUE.green,
   warn: VAGUE.amber,

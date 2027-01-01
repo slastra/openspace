@@ -117,7 +117,9 @@ packages/client/
 - **Rocks are grids of blocks** (`RockGrid` in `shared/rock.ts`), 32u each and lined
   up with the world. A block is 0 to 15 full, `at` reads between blocks, and the
   surface is where that crosses half. Ships, drones, shots and the client's shader
-  all read the same field, so what is drawn is what is there.
+  all read the same field. The shader squares the edge up toward the grid, by
+  5 units typically and 14 at most (`render/rocks.ts`), and ore is nuggets
+  from `drawGem` in a dark bed.
 - **Rocks push ships in shared code.** `clearRocks` turns and moves the hull out in
   gentle half steps, on the server and in the predictor, so both agree
   while scraping through a crater. Larger steps shook.

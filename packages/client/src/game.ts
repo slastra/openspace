@@ -623,7 +623,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
       const w = wreckages.get(id);
       if (!w) return;
       // Small pop on claim/expiry — clear visual feedback that it's gone.
-      effects.add(createBulletPop(w.view.container.x, w.view.container.y, "#e8b589"));
+      effects.add(createBulletPop(w.view.container.x, w.view.container.y, "#e6ba62"));
       const { x, y } = w.view.container;
       if (!w.core) {
         // Whoever claimed it is right there; one that ran out just scatters.
