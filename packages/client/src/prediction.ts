@@ -234,7 +234,7 @@ export class LocalPrediction {
     decayKick(this.kick);
     const rotation = this.turnBesideShips(from, next, hull);
     const at = this.passShips(from, { ...next, rotation }, hull);
-    return { ...clearRocks(at, from.rotation, rotation, hull, rocks), jumped: false };
+    return { ...clearRocks(from, at, from.rotation, rotation, hull, rocks), jumped: false };
   }
 
   /** How far the turn to `to` gets with other ships lying against the hull,

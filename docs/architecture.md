@@ -124,9 +124,16 @@ packages/client/
   bed for a vein, a deposit nearly all gold. Pieces go one at a time as it is
   dug, none changes size, and nothing reaches past its block. What is drawn
   glides toward what is there (`RockView.tick`).
-- **Rocks push ships in shared code.** `clearRocks` turns and moves the hull out in
-  gentle half steps, on the server and in the predictor, so both agree
-  while scraping through a crater. Larger steps shook.
+- **Rocks stop ships in shared code.** `clearRocks` runs on the server and in the
+  predictor, so both agree while scraping through a crater. It works in three
+  steps, each there because a ship held against a rock used to shake. First
+  the step itself is fitted to the surfaces the hull could reach this tick
+  (`slide`): it keeps only what goes into none of them, so a resting ship
+  doesn't move and one at an angle slides. Then the hull turns only as far as
+  there is room for. Last, whatever still overlaps is pushed out by the
+  measured distance to the surface (`wayOut`), not one guessed from the slope.
+  The hull is checked at points around its outline (`outlineOf`), close enough
+  together that no spur of rock slips between them.
 - **Salvage shrinks as it is emptied.** The schema's `radius` is the
   full size and never changes on the wire. Server and client both derive
   the current radius from hp with `asteroidRadius` (shared).

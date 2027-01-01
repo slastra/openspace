@@ -79,7 +79,7 @@ describe("hull flight", () => {
     for (let i = 0; i < ticks; i++) {
       const input = w.pushInput("a", ...target(i));
       const next = stepPlayer(last, input, TICK_DT);
-      Object.assign(next, clearRocks(next, last.rotation, next.rotation, cells, obstacles));
+      Object.assign(next, clearRocks(last, next, last.rotation, next.rotation, cells, obstacles));
       w.tick();
       pos = Math.max(pos, Math.hypot(ship.x - next.x, ship.y - next.y));
       turn = Math.max(turn, Math.abs(ship.rotation - next.rotation));

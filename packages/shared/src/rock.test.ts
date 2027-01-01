@@ -38,27 +38,49 @@ describe("clearRocks", () => {
   const mid = 13 * ROCK_CELL;
 
   it("leaves a hull in the open alone", () => {
-    expect(clearRocks({ x: 2000, y: 2000 }, 0, 0.3, wing, [rock])).toEqual({ x: 2000, y: 2000, rotation: 0.3 });
+    expect(clearRocks({ x: 1990, y: 2000 }, { x: 2000, y: 2000 }, 0, 0.3, wing, [rock])).toEqual({ x: 2000, y: 2000, rotation: 0.3 });
   });
 
   it("holds a hull that keeps flying into it at the surface, without shaking", () => {
     let at = { x: mid - 500, y: mid + 40 };
     const xs: number[] = [];
     for (let i = 0; i < 200; i++) {
-      at = clearRocks({ x: at.x + 10, y: at.y }, 0, 0, wing, [rock]);
+      at = clearRocks(at, { x: at.x + 10, y: at.y }, 0, 0, wing, [rock]);
       xs.push(at.x);
       expect(rock.at(at.x, at.y)).toBeLessThan(0.5);
     }
     const last = xs.slice(-40);
     // It slides along to where it can go no farther, or around and on.
-    for (let i = 2; i < last.length; i++) expect(Math.abs(last[i]! - 2 * last[i - 1]! + last[i - 2]!)).toBeLessThan(3);
+    for (let i = 2; i < last.length; i++) expect(Math.abs(last[i]! - 2 * last[i - 1]! + last[i - 2]!)).toBeLessThan(0.5);
   });
 
   it("doesn't let a wide ship's own wing fling it off a rock", () => {
     const at = { x: mid - 10 * ROCK_CELL - 18, y: mid - 100 };
-    const held = clearRocks(at, 0, -0.6, wing, [rock]);
+    const held = clearRocks(at, at, 0, -0.6, wing, [rock]);
     expect(Math.hypot(held.x - at.x, held.y - at.y)).toBeLessThanOrEqual(10.5);
     expect(rockContact(held, wing, [rock])?.depth ?? 0).toBeLessThan(3);
+  });
+
+  it("keeps a hull still that is pressed into a corner, and lets it slide along a wall", () => {
+    // A notch two blocks wide in the face of a square rock, and a core flown into it.
+    const square = new RockGrid("s", 0, 0, 30, 30);
+    for (let y = 4; y < 26; y++) for (let x = 12; x < 26; x++) square.fill[y * square.w + x] = ROCK_FULL;
+    for (const y of [14, 15]) for (const x of [12, 13]) square.fill[y * square.w + x] = 0;
+    let at = { x: 6 * ROCK_CELL, y: 14.5 * ROCK_CELL + 3 };
+    const seen: { x: number; y: number }[] = [];
+    for (let i = 0; i < 150; i++) {
+      at = clearRocks(at, { x: at.x + 9, y: at.y + 2 }, 0, 0, [], [square]);
+      seen.push(at);
+    }
+    const rest = seen.slice(-60);
+    for (const p of rest) expect(Math.hypot(p.x - rest[0]!.x, p.y - rest[0]!.y)).toBeLessThan(0.05);
+    expect(at.x).toBeGreaterThan(11 * ROCK_CELL);
+
+    // Flown at the flat face above the notch at an angle, it keeps going along it.
+    at = { x: 8 * ROCK_CELL, y: 6 * ROCK_CELL };
+    for (let i = 0; i < 40; i++) at = clearRocks(at, { x: at.x + 7, y: at.y + 7 }, 0, 0, [], [square]);
+    expect(at.y).toBeGreaterThan(6 * ROCK_CELL + 40 * 7 * 0.5);
+    expect(square.isSolid(at.x, at.y)).toBe(false);
   });
 
   it("lets a bare core down a shaft two blocks wide, and not a wide ship", () => {
@@ -66,7 +88,7 @@ describe("clearRocks", () => {
     for (let x = 0; x < 14; x++) for (const y of [13, 14]) dug.fill[y * dug.w + x] = 0;
     const along = (hull: { gx: number; gy: number }[]) => {
       let at = { x: 0, y: 13.5 * ROCK_CELL };
-      for (let i = 0; i < 120; i++) at = clearRocks({ x: at.x + 8, y: at.y }, 0, 0, hull, [dug]);
+      for (let i = 0; i < 120; i++) at = clearRocks(at, { x: at.x + 8, y: at.y }, 0, 0, hull, [dug]);
       return at.x;
     };
     expect(along([])).toBeGreaterThan(11 * ROCK_CELL);

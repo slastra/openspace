@@ -224,7 +224,7 @@ export function moveShips(state: ArenaState, bodyRefs: Map<string, BodyRef>, ctx
     const pos = bodyPosition(ref.body);
     if (player.hp > 0) {
       const rocks = ctx.grids.rocks.near(pos.x, pos.y, hull.radius + ROCK_CELL).map((r) => r.grid);
-      const clear = clearRocks(pos, player.lastRotation, player.rotation, hull.modules, rocks);
+      const clear = clearRocks(player, pos, player.lastRotation, player.rotation, hull.modules, rocks);
       if (clear.rotation !== player.rotation) {
         player.rotation = clear.rotation;
         setBodyRotation(ref.body, clear.rotation);
