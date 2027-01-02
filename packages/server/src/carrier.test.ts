@@ -113,6 +113,18 @@ describe("carrier drones", () => {
     expect(deployed(w)).toBe(2);
   });
 
+  it("keeps an order on a pirate or the derelict while there are miners aboard", async () => {
+    // Their ids read like a block of a rock ("pirate:1"), which is what miners are sent to.
+    const { w, ship } = await carrier("miner", 2);
+    for (const id of ["pirate:1", "derelict:1"]) {
+      const foe = w.addPilot(id, ship.x + 600, ship.y);
+      ship.focusTargetId = foe.id;
+      seconds(w, 2);
+      expect(ship.focusTargetId).toBe(foe.id);
+      foe.hp = 0;
+    }
+  });
+
   it("lasers move up to hit what they are ordered onto, and only that", async () => {
     const { w, ship, drones } = await carrier("laser", 2);
     const foe = w.addPlayer("b", ship.x, ship.y + 700);

@@ -85,9 +85,13 @@ export function findLode(ctx: SimContext, ship: Player, hull: Hull, last: Lode |
   const inRange = (rock: Rock, i: number, range: number) =>
     rocks.byId.get(rock.id) === rock && lengthOf(rock.grid.cellX(i) - ship.x, rock.grid.cellY(i) - ship.y) <= range;
   const spot = parseRockSpot(ship.focusTargetId);
-  if (spot) {
-    const rock = rocks.byId.get(spot.rockId);
-    if (!rock || spot.cell >= rock.ore.length) ship.focusTargetId = "";
+  // A pirate and the derelict are named the same way ("pirate:3"), so an order
+  // is only this one's to clear when it names a rock. One whose rock is gone
+  // goes with the other stale orders (`dropStaleFocus`).
+  const ordered = spot && rocks.byId.get(spot.rockId);
+  if (spot && ordered) {
+    const rock = ordered;
+    if (spot.cell >= rock.ore.length) ship.focusTargetId = "";
     // Out of range it stands, and they see to what is near meanwhile.
     else if (inRange(rock, spot.cell, CONTROL_RANGE)) {
       const aim = spot.cell;
