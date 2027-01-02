@@ -1,4 +1,5 @@
 import { type GiantsMessage, ROCK_CELL, ROCK_OPEN, type RockBlocksMessage, RockGrid, type RockMessage, oreGrade, parseRockSpot, rockSpotId, unpackBlocks, unpackRock } from "@openspace/shared";
+import { blockAt } from "../rock-pick.js";
 import type { Fx } from "../render/fx.js";
 import { INK, oreInk } from "../render/palette.js";
 import type { Renderer } from "../render/renderer.js";
@@ -139,17 +140,7 @@ export class Rocks {
   /** What a click there orders: the block under it, or ore right beside it. */
   spotAt(x: number, y: number): string | null {
     for (const { grid } of this.byId.values()) {
-      const i = grid.cellAt(x, y);
-      if (i < 0) continue;
-      let best = grid.isSolid(x, y) && grid.fill[i]! > ROCK_OPEN ? i : -1;
-      let least = ROCK_CELL * 1.2;
-      for (const j of [i, i - 1, i + 1, i - grid.w, i + grid.w, i - grid.w - 1, i - grid.w + 1, i + grid.w - 1, i + grid.w + 1]) {
-        if (!(grid.ore[j]! > 0)) continue;
-        const d = Math.hypot(grid.cellX(j) - x, grid.cellY(j) - y);
-        if (d >= least) continue;
-        least = d;
-        best = j;
-      }
+      const best = blockAt(grid, x, y);
       if (best >= 0) return rockSpotId(grid.id, best);
     }
     return null;
