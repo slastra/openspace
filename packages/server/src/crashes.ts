@@ -422,6 +422,7 @@ export function hitRock(
   const contact = rockContact({ ...sunk, rotation: ship.rotation }, hull.modules, rocks);
   const hit: Combatant = (contact && hull.modules[contact.part]) ?? ship;
   crush([hit], (speed - CRASH_MIN_SPEED / 2) * ROCK_DAMAGE_PER_SPEED, undefined, false, state, ctx);
+  if (ship.hp <= 0) ctx.rockDeaths.add(ship.id);
   reportCrash(ship, contact ?? ship, speed);
 }
 

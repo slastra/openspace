@@ -75,6 +75,8 @@ export interface SimContext {
   owed: Map<string, number>;
   /** Ships whose core touched the edge of the arena, until their death is told. */
   edgeDeaths: Set<string>;
+  /** And those that a knock against a rock finished. */
+  rockDeaths: Set<string>;
   /** Watches ships in contact, when play is being recorded (`contact-probe.ts`). */
   probe?: ContactProbe;
   /** victim sessionId → sessionId of the player credited with most recent
@@ -185,6 +187,7 @@ export function createSimContext(room: Pick<SimContext, "allocProjectileId" | "a
     repairDebt: new Map(),
     owed: new Map(),
     edgeDeaths: new Set(),
+    rockDeaths: new Set(),
     lastAttackerByVictim: new Map(),
     pendingRespawnSet: new Set(),
     deathsHandled: new Set(),

@@ -217,6 +217,7 @@ function shipDestroyed(
       victimName: player.name,
       victimColor: player.color,
       ...(ctx.edgeDeaths.delete(id) ? { byEdge: true } : {}),
+      ...(ctx.rockDeaths.delete(id) ? { byRock: true } : {}),
     },
   });
   lastAttackerByVictim.delete(id);

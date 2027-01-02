@@ -255,6 +255,21 @@ describe("ships and rocks", () => {
     expect(lost).toBeLessThan(25);
   });
 
+  it("says so when the knock is the end of a ship", async () => {
+    const w = await createTestWorld();
+    const a = w.addPilot("a", 6000, 6000);
+    a.hp = 1;
+    w.addRock(6400, 6001, 60);
+    let told: unknown;
+    for (let t = 0; t < 200 && !told; t++) {
+      w.pushInput("a", 12_000, 6000);
+      w.tick();
+      told = w.ctx.pendingEvents.map((e) => e.event).find((e) => e.kind === "kill");
+    }
+    expect(told).toMatchObject({ victimId: "a", killerName: "", byRock: true });
+    expect(w.ctx.rockDeaths.size).toBe(0);
+  });
+
   it("nothing for sliding past", async () => {
     const { a, lost } = await flyAt(6000 + 60 + 1.5 * MODULE_CELL - 4, 150);
     expect(a.x).toBeGreaterThan(6500);

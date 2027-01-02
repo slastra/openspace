@@ -849,7 +849,7 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
     if (this.telemetry.on) {
       this.simCtx.probe?.endTick(this.simCtx.tickIndex);
       for (const { event } of result.events) {
-        if (event.kind === "kill") this.telemetry.log("kill", { by: event.killerName, of: event.victimName, edge: event.byEdge === true });
+        if (event.kind === "kill") this.telemetry.log("kill", { by: event.killerName, of: event.victimName, edge: event.byEdge === true, rock: event.byRock === true });
         else if (event.kind === "core-used") this.telemetry.log("core-used", { id: event.playerId });
         else if (event.kind === "fleet-level") this.telemetry.log("fleet", { id: event.playerId, core: event.core, level: event.level, was: event.was });
       }

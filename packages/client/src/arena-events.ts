@@ -199,6 +199,7 @@ export function createArenaEvents(w: World, { allies, derelictSign, impacts, sco
         victimName: event.victimName,
         victimColor: event.victimColor,
         byEdge: event.byEdge,
+        byRock: event.byRock,
         involvesLocal:
           event.killerId === net.sessionId ||
           event.victimId === net.sessionId,
@@ -207,6 +208,7 @@ export function createArenaEvents(w: World, { allies, derelictSign, impacts, sco
         if (event.killerName) hud.killedBy = { name: event.killerName, color: event.killerColor };
         // Nobody did it: say what did.
         else if (event.byEdge) hud.killedBy = { name: "the edge of the arena", color: "var(--danger)" };
+        else if (event.byRock) hud.killedBy = { name: "hitting a rock too fast", color: "var(--text)" };
       }
     } else if (event.kind === "core-blast") {
       hearCoreBlast(event);

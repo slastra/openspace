@@ -70,7 +70,7 @@
           <span class="name" style="color: {entry.victimColor}"
             >{entry.victimName}</span
           >
-          {#if entry.byEdge}<span class="how">flew into the edge</span>{/if}
+          {#if entry.byEdge}<span class="how">flew into the edge</span>{:else if entry.byRock}<span class="how">crashed into a rock</span>{/if}
         {/if}
       {:else if entry.kind === "emote"}
         {#if entry.mate}<span class="team">Team</span>{/if}
