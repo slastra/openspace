@@ -64,6 +64,7 @@ import { createCoreBlast, createExplosion } from "./effects/explosion.js";
 import { createBoardingTally, type BoardingTally } from "./effects/boarding-tally.js";
 import { createCreditPopup, createLootPopups } from "./effects/credit-popup.js";
 import { createTargetCrosshair, type TargetCrosshair } from "./effects/target-crosshair.js";
+import { type BlockHint, createBlockHint } from "./effects/block-hint.js";
 import { parseHexColor, shieldTint } from "./render/colors.js";
 import { VAGUE, oreInk } from "./render/palette.js";
 import { pollBuildInfo } from "./net/build-info-poll.js";
@@ -133,6 +134,9 @@ export function startGame({ renderer, input, net }: GameDeps) {
   // effect per frame.
   let lastFocusId = "";
   let focusCrosshair: TargetCrosshair | null = null;
+  // The ore a click would send the miners at, marked while the cursor is near it.
+  let hintId: string | null = null;
+  let blockHint: BlockHint | null = null;
   let boarding: BoardingTally | null = null;
   /** Crosshair half-extent when the focused entity isn't currently
    *  visible (out of AOI). Sized for "small ship" so the ring still
@@ -783,6 +787,20 @@ export function startGame({ renderer, input, net }: GameDeps) {
     renderProjectiles(projectiles, serverNow, fx);
     hulls.tick(dt, fx);
     rocks.tick(dt, fx, hud.oreFirst);
+    const over = !isTouch && input.active && local && local.hp > 0 && !build.busy ? renderer.camera.screenToWorld(input.screenX, input.screenY) : null;
+    const spot = over ? rocks.spotAt(over.x, over.y) : null;
+    const place = spot && spot !== lastFocusId ? rocks.placeOf(spot) : null;
+    const ore = place && place.grid.ore[place.cell]! > 0 ? place : null;
+    const nextHint = ore ? spot : null;
+    if (nextHint !== hintId) {
+      blockHint?.requestFadeOut();
+      blockHint = null;
+      hintId = nextHint;
+      if (ore) {
+        blockHint = createBlockHint(ore.x, ore.y, ROCK_CELL, oreInk(ore.grid.kind[ore.cell]!).bright);
+        effects.add(blockHint);
+      }
+    }
     scrapes.tick(dt, scraping(), () => rocks.grids());
     tickAsteroids(asteroids, dt, fx);
     tickWreckages(wreckages, dt, serverNow, fx);
