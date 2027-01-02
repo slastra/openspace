@@ -302,6 +302,8 @@ export interface EmoteFeedEntry {
   senderName: string;
   senderColor: string;
   emote: string;
+  /** From an ally: it is meant for this pilot. */
+  mate?: boolean;
   pushedAt: number;
 }
 

@@ -57,6 +57,12 @@ const BEAM_CHARGE_PEAK = 1.85;
 
 export function createArenaEvents(w: World, { allies, derelictSign, impacts, scored }: { allies: Allies; derelictSign: DerelictSign; impacts: Impacts; scored: () => void }) {
   const { renderer, effects, minimap, net, remotes } = w;
+  /** Whether a pilot flies with this one. By the pilot list and not by the
+   *  ships in view: allies are mostly somewhere else. */
+  const isMate = (id: string): boolean => {
+    const own = hud.players.find((p) => p.isLocal)?.alliance ?? "";
+    return own !== "" && id !== net.sessionId && hud.players.find((p) => p.id === id)?.alliance === own;
+  };
   const { fx } = renderer;
   const { rumble } = impacts;
   /** Whether the pilot has been told what to do with this derelict. */
@@ -214,6 +220,7 @@ export function createArenaEvents(w: World, { allies, derelictSign, impacts, sco
         senderName: event.senderName,
         senderColor: event.senderColor,
         emote: event.emote,
+        mate: isMate(event.senderId),
       });
       // World-space bubble above the sender's ship — only renders if
       // the sender is in our AOI (we have their ship position). When

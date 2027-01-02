@@ -53,6 +53,7 @@
       class:notice={entry.kind === "notice"}
       class:threat={entry.kind === "threat" && entry.up}
       class:good={entry.kind === "notice" && entry.good}
+      class:mate={entry.kind === "emote" && entry.mate}
       style="opacity: {alphaFor(entry.pushedAt)}"
     >
       {#if entry.kind === "kill"}
@@ -72,6 +73,7 @@
           {#if entry.byEdge}<span class="how">flew into the edge</span>{/if}
         {/if}
       {:else if entry.kind === "emote"}
+        {#if entry.mate}<span class="team">Team</span>{/if}
         <span class="name" style="color: {entry.senderColor}"
           >{entry.senderName}</span
         >
@@ -191,6 +193,21 @@
   .emote {
     margin-left: 8px;
     font-size: 15px;
+  }
+  /* From an ally: it is meant for this pilot, so it is lit and says so. */
+  .toast.mate {
+    background: color-mix(in srgb, var(--ok) 16%, #000);
+    border-color: var(--ok);
+    position: relative;
+    z-index: 1;
+  }
+  .team {
+    margin-right: 9px;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--ok-hi);
   }
   @media (--compact) {
     .toast {
