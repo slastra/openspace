@@ -75,6 +75,7 @@ import { sfx } from "./audio.js";
 import { DebugOverlay } from "./debug/overlay.js";
 import { HealTetherLayer } from "./render/heal-tether.js";
 import { MiningParticleLayer } from "./render/mining-particles.js";
+import { warmSalvage } from "./render/asteroids.js";
 import { Minimap } from "./render/minimap.js";
 import { DerelictSign } from "./render/derelict.js";
 import { Threats } from "./render/threats.js";
@@ -156,6 +157,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
   const threats = new Threats(renderer.app);
   const derelictSign = new DerelictSign(renderer.entities);
   const minimap = new Minimap(renderer.app);
+  warmSalvage();
   const world: World = {
     renderer, input, net, effects, minimap, remotes, units, rocks, asteroids, modules, hulls, wreckages,
     get local() {

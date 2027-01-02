@@ -1,5 +1,6 @@
-import { Container, Graphics } from "pixi.js";
-import { DERELICT_COLOR, asteroidRadius } from "@openspace/shared";
+import { Container, Graphics, type Sprite } from "pixi.js";
+import { DERELICT_COLOR, SALVAGE_RADIUS, asteroidRadius } from "@openspace/shared";
+import { bakedSprite } from "./bake.js";
 import { parseHexColor } from "./colors.js";
 import type { Fx } from "./fx.js";
 import { facing, rim } from "./light.js";
@@ -18,6 +19,8 @@ export interface AsteroidView {
 
 /** Torn edge of a piece of the derelict. */
 const SCRAP_EDGE = parseHexColor(DERELICT_COLOR);
+/** How many different chunks there are to look at. */
+const SALVAGE_LOOKS = 8;
 /** Where the crystals are. */
 interface Seam {
   x: number;
@@ -31,34 +34,55 @@ interface Seam {
  * `setHp` scales it down as it is emptied, in step with the server's collider.
  */
 export function createAsteroidView(radius: number, seed: number): AsteroidView {
-  const rng = mulberry32(seed);
   const container = new Container();
-  const rock = new Graphics();
+  const look = seed % SALVAGE_LOOKS;
+  // One drawing for each look, shared: a derelict that breaks up sheds about
+  // a hundred of these in one frame, and drawing each from nothing held the
+  // frame for a quarter of a second.
+  const rock = salvageSprite(radius, look);
   const seams: Seam[] = [{ x: 0, y: 0, r: radius * 0.4 }];
-  drawSalvage(rock, rng, radius);
   container.addChild(rock);
 
-  const hpBar = createHealthBar(Math.min(radius * 1.5, 160));
-  hpBar.container.position.set(0, -radius - 8);
-  container.addChild(hpBar.container);
+  // Made when it is first short of full: most are never touched.
+  let hpBar: MeterBar | null = null;
+  let scale = 1;
 
   return {
     container,
     setHp(frac) {
-      hpBar.set(frac);
-      const scale = asteroidRadius(1, frac, 1);
+      scale = asteroidRadius(1, frac, 1);
       rock.scale.set(scale);
+      if (!hpBar && frac < 1) {
+        hpBar = createHealthBar(Math.min(radius * 1.5, 160));
+        container.addChild(hpBar.container);
+      }
+      if (!hpBar) return;
+      hpBar.set(frac);
       hpBar.container.y = -radius * scale - 8;
     },
     glint(fx) {
       const at = seams[Math.floor(Math.random() * seams.length)];
       if (!at) return;
-      const x = container.x + at.x * rock.scale.x;
-      const y = container.y + at.y * rock.scale.y;
+      const x = container.x + at.x * scale;
+      const y = container.y + at.y * scale;
       fx.emit({ x, y, life: 0.5, size: at.r * 1.6, endSize: at.r * 0.5, color: INK.mineral, alpha: 0.7 });
       fx.emit({ x, y, vx: 0.01, life: 0.35, size: 1.4, color: INK.mineralBright, stretch: 9 });
     },
   };
+}
+
+function salvageSprite(radius: number, look: number): Sprite {
+  return bakedSprite(`salvage|${radius}|${look}`, () => {
+    const g = new Graphics();
+    drawSalvage(g, mulberry32(look + 1), radius);
+    return g;
+  });
+}
+
+/** Draw every look of a chunk now, while nothing is going on, so the first
+ *  derelict to break up doesn't have to. */
+export function warmSalvage() {
+  for (let look = 0; look < SALVAGE_LOOKS; look++) salvageSprite(SALVAGE_RADIUS, look).destroy();
 }
 
 /** Stone in the tones of the rocks, from shadow (0) to light (1). */
