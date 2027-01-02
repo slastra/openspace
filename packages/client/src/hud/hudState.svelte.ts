@@ -229,8 +229,10 @@ class HudState {
     // The feed tells entries apart by their time, and two can come in at once.
     const pushedAt = Math.max(performance.now(), (this.events[0]?.pushedAt ?? 0) + 0.01);
     const next = { ...entry, pushedAt } as FeedEntry;
+    const about = next.kind === "notice" ? next.about : undefined;
+    const kept = about ? this.events.filter((e) => e.kind !== "notice" || e.about !== about) : this.events;
     // Reassign (not mutate) so $state diffs properly.
-    const arr = [next, ...this.events];
+    const arr = [next, ...kept];
     if (arr.length > MAX_FEED_ENTRIES) arr.length = MAX_FEED_ENTRIES;
     this.events = arr;
   }
@@ -376,6 +378,8 @@ export interface NoticeFeedEntry {
   text: string;
   /** Good news rather than a warning. */
   good?: boolean;
+  /** What it is about: a later notice about the same takes its place. */
+  about?: string;
   pushedAt: number;
 }
 

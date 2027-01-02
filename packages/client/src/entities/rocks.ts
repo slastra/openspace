@@ -7,6 +7,8 @@ import { type RockView, createRockView } from "../render/rocks.js";
 const FADE_IN_SECONDS = 0.5;
 /** How often the crystals in a rock sparkle. */
 const GLINTS_PER_SECOND = 0.7;
+/** The ore the pilot's miners are to take first glints more, and brighter. */
+const WANTED_GLINTS_PER_SECOND = 2.6;
 /** Blocks that burst into chips out of one message: a blast takes dozens. */
 const MOST_BURSTS = 14;
 /** More blocks than this make a rock that is worth digging into. */
@@ -94,7 +96,8 @@ export class Rocks {
     this.byId.delete(id);
   }
 
-  tick(dt: number, fx: Fx) {
+  /** `wanted` is the ore the pilot's miners take first (an index into ORES), 0 for none. */
+  tick(dt: number, fx: Fx, wanted = 0) {
     for (const rock of this.byId.values()) {
       if (rock.stale) {
         rock.stale = false;
@@ -105,6 +108,18 @@ export class Rocks {
       if (rock.age < FADE_IN_SECONDS) {
         rock.age += dt;
         rock.view.setAlpha(Math.min(1, rock.age / FADE_IN_SECONDS));
+      }
+      if (wanted > 0 && rock.ore.length > 0 && Math.random() < dt * WANTED_GLINTS_PER_SECOND) {
+        const those = rock.ore.filter((i) => rock.grid.kind[i] === wanted);
+        const i = those[Math.floor(Math.random() * those.length)];
+        if (i !== undefined) {
+          const x = rock.grid.cellX(i);
+          const y = rock.grid.cellY(i);
+          const ink = oreInk(wanted);
+          fx.emit({ x, y, life: 0.6, size: 10, endSize: 34, color: ink.main, alpha: 0.5 });
+          fx.emit({ x, y, vx: 0.01, life: 0.45, size: 1.8, color: ink.bright, stretch: 14 });
+          fx.emit({ x, y, vy: 0.01, life: 0.45, size: 1.8, color: ink.bright, stretch: 14 });
+        }
       }
       if (rock.ore.length > 0 && Math.random() < dt * GLINTS_PER_SECOND) {
         const i = rock.ore[Math.floor(Math.random() * rock.ore.length)]!;

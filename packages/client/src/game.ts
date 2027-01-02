@@ -782,7 +782,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
     renderUnits(units, renderTime, clock.latest, dt, fx);
     renderProjectiles(projectiles, serverNow, fx);
     hulls.tick(dt, fx);
-    rocks.tick(dt, fx);
+    rocks.tick(dt, fx, hud.oreFirst);
     scrapes.tick(dt, scraping(), () => rocks.grids());
     tickAsteroids(asteroids, dt, fx);
     tickWreckages(wreckages, dt, serverNow, fx);
@@ -863,7 +863,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         hud.oreFirst = ship.oreFirst;
         // The counters are where it shows, and where it is taken back.
         if (ship.oreFirst > 0) hud.oresKnown = true;
-        hud.pushFeedEntry({ kind: "notice", good: ship.oreFirst > 0, text: ship.oreFirst > 0 ? `Miners take ${ORES[ship.oreFirst]} first` : "Miners take whatever ore is nearest" });
+        hud.pushFeedEntry({ kind: "notice", about: "ore-first", good: ship.oreFirst > 0, text: ship.oreFirst > 0 ? `Miners take ${ORES[ship.oreFirst]} first` : "Miners take whatever ore is nearest" });
       }
     }
 
