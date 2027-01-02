@@ -4,7 +4,7 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from "@openspace/shared";
-import { VAGUE } from "./palette.js";
+import { INK, VAGUE } from "./palette.js";
 import { mulberry32 } from "./random.js";
 
 /** Screen-space parallax layer: told where the camera is each frame. */
@@ -417,9 +417,9 @@ export function buildGrid(parent: Container) {
     grid.moveTo(x, -D).lineTo(x + D, 0);
     grid.moveTo(x, H).lineTo(x + D, H + D);
   }
-  grid.stroke({ color: VAGUE.rose, width: 2, alpha: 0.3 });
-  grid.rect(0, 0, W, H).stroke({ color: VAGUE.rose, width: 14, alpha: 0.12 });
-  grid.rect(0, 0, W, H).stroke({ color: VAGUE.rose, width: 3, alpha: 0.85 });
+  grid.stroke({ color: INK.danger, width: 2, alpha: 0.3 });
+  grid.rect(0, 0, W, H).stroke({ color: INK.danger, width: 14, alpha: 0.12 });
+  grid.rect(0, 0, W, H).stroke({ color: INK.danger, width: 3, alpha: 0.85 });
 
   parent.addChild(grid);
   return grid;

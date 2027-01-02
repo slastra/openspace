@@ -280,7 +280,11 @@ export function startGame({ renderer, input, net }: GameDeps) {
   }
 
   const pointers = createPointers(world, derelictSign);
-  const allies = createAllies({ hud, net, input, remotes, minimap, wayTo: pointers.wayTo, play: (sound) => sfx.play(sound) });
+  const allies = createAllies({
+    hud, net, input, remotes, minimap, wayTo: pointers.wayTo,
+    play: (sound) => sfx.play(sound),
+    ring: (at, color) => effects.add(createRespawnPulse(fx, at.x, at.y, color)),
+  });
   const jumps = createJumps(world, allies.inTruce, () => clock.latest);
   const events = createArenaEvents(world, { allies, derelictSign, impacts, scored: () => run.kills++ });
 

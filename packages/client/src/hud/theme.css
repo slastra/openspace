@@ -9,7 +9,8 @@
  *
  * The palette is vague.nvim's on black: one light gray for text and a few
  * muted accents. Color is kept for what it has to say: minerals, hull,
- * warnings and team. Keys (.keycap) are drawn in the same line as the icons.
+ * warnings and team. Something that can't be paid for loses its color
+ * instead of turning red, so the ores keep theirs. Keys (.keycap) are drawn in the same line as the icons.
  *
  * No backdrop-filter on always-visible panels: blurring over a WebGL canvas
  * forces the compositor to re-blur every frame.
@@ -58,8 +59,9 @@
   --iron: #9ad1cc;
   --ok: #7fa563;
   --ok-hi: #a5c88c;
-  --danger: #d8647e;
-  --danger-soft: rgba(216, 100, 126, 0.14);
+  /* A red no ore and no core has: ruby and the Fury cores are both pink. */
+  --danger: #f2603f;
+  --danger-soft: rgba(242, 96, 63, 0.14);
   --warn: #f3be7c;
 
   /* Over the arena: black enough to read on, with a hint of what's behind. */

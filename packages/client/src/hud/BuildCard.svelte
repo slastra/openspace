@@ -58,8 +58,8 @@
   });
 
   // Out-of-credits and out-of-supply cards just dim: whichever of gold and
-  // ore is short turns red, and pressing a card with no supply left explains
-  // in the feed.
+  // ore is short loses its color (red would read as ruby), and pressing a
+  // card with no supply left explains in the feed.
   const REASON_TEXT: Partial<Record<BlockReason, string>> = {
     limit: "Max",
   };
@@ -73,6 +73,9 @@
   // Each of the two prices says by itself whether there is enough for it.
   let shortGold = $derived(hud.minerals < price.gold);
   let shortOre = $derived(price.ore !== null && (hud.ores[FINE_ORES.indexOf(price.ore)] ?? 0) < price.amount);
+  // How much of each is still to come, for the tooltip.
+  let lackGold = $derived(Math.max(0, price.gold - hud.minerals));
+  let lackOre = $derived(price.ore === null ? 0 : Math.max(0, price.amount - (hud.ores[FINE_ORES.indexOf(price.ore)] ?? 0)));
 
   let count = $derived(hud.unitCounts[kind] ?? 0);
   let launched = $derived(hud.launchedCounts[kind] ?? 0);
@@ -131,6 +134,23 @@
         <span class="stat"><span class="k">{k}</span>{v}</span>
       {/each}
     </div>
+    <!-- What it takes, and what of that is still to come. -->
+    <div class="tip-price">
+      <span class="k">Cost</span>
+      <span class="sum">
+        <span class="gold" class:short={shortGold}>{price.gold}</span>
+        {#if price.ore}<span class="ore {price.ore}" class:short={shortOre}>{price.amount} {price.ore}</span>{/if}
+      </span>
+    </div>
+    {#if lackGold > 0 || lackOre > 0}
+      <div class="tip-price">
+        <span class="k">Missing</span>
+        <span class="sum">
+          {#if lackGold > 0}<span class="gold">{lackGold}</span>{/if}
+          {#if price.ore && lackOre > 0}<span class="ore {price.ore}">{lackOre} {price.ore}</span>{/if}
+        </span>
+      </div>
+    {/if}
     {#if family}
       <div class="ups">
         <div class="ups-head">
@@ -352,21 +372,24 @@
     line-height: 15px;
     color: var(--mineral);
   }
-  .cost::before {
+  .cost::before,
+  .sum > span::before {
     content: "";
     display: inline-block;
     width: 6px;
     height: 6px;
     margin-right: 2px;
-    background: currentColor;
+    background: var(--mineral);
     clip-path: polygon(20% 0, 96% 18%, 100% 72%, 58% 100%, 0 64%);
   }
-  /* The ore something takes, under its gold and in the ore's own color. Its
-   * mark keeps that color when there isn't enough, so it still says which. */
+  /* The ore something takes, under its gold and in the ore's own color. A
+   * price there isn't enough for goes gray and keeps its mark's color, so it
+   * still says which. Red would be one more ruby. */
   .cost.ore {
     top: 19px;
   }
-  .cost.ore::before {
+  .cost.ore::before,
+  .sum > .ore::before {
     clip-path: none;
     background: var(--ore-ink, currentColor);
   }
@@ -386,8 +409,31 @@
     --ore-ink: var(--iron);
     color: var(--iron);
   }
-  .cost.short {
-    color: var(--danger);
+  .cost.short,
+  .sum > .short {
+    color: var(--text-faint);
+  }
+  /* The same two in the tooltip, spelled out: what it takes, and under that
+   * what is still to come. */
+  .tip-price {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 14px;
+    border-top: 1px solid var(--line);
+    font-family: var(--font-num);
+    font-size: 10px;
+    font-weight: 500;
+  }
+  .tip-price .k {
+    color: var(--text-faint);
+  }
+  .sum {
+    display: flex;
+    gap: 12px;
+  }
+  .sum > .gold {
+    color: var(--mineral);
   }
   /* The level its ship's cores give a kind of drone, in their color. */
   .level {

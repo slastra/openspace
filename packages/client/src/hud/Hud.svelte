@@ -12,7 +12,7 @@
   import CorePrompt from "./CorePrompt.svelte";
   import OnboardingHint from "./OnboardingHint.svelte";
   import ActionRail from "./ActionRail.svelte";
-  import AllyInvite from "./AllyInvite.svelte";
+  import TeamBanner from "./TeamBanner.svelte";
   import AllyPointers from "./AllyPointers.svelte";
   import DerelictPointer from "./DerelictPointer.svelte";
   import RockPointer from "./RockPointer.svelte";
@@ -54,7 +54,7 @@
 <!-- What hangs from the middle of the top bar, each under the one before. -->
 <div class="drop">
   <Status />
-  <AllyInvite {onPress} {onRelease} />
+  <TeamBanner {onPress} {onRelease} />
   <EventFeed />
 </div>
 <DebugPanel />

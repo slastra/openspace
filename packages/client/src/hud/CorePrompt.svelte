@@ -192,8 +192,9 @@
     --ore-ink: var(--iron);
     color: var(--iron);
   }
+  /* Gray, with its mark still in the ore's color: red would be one more ruby. */
   .price.short {
-    color: var(--danger);
+    color: var(--text-dim);
   }
   .short {
     color: var(--danger);

@@ -1,4 +1,4 @@
-import { CREDITS_PER_ASTEROID_HP, ENGINE_CARRIES, MODULE_KIND_META, UNIT_KIND_META, droneStats, oreFor } from "@openspace/shared";
+import { CREDITS_PER_ASTEROID_HP, ENGINE_CARRIES, MODULE_KIND_META, UNIT_KIND_META, droneStats } from "@openspace/shared";
 
 /** One-line role blurb plus a few stat chips for a build card tooltip. */
 export interface KindInfo {
@@ -25,7 +25,6 @@ const BLURBS: Record<string, string> = {
 };
 
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
-const titled = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
 /** `level`: for a drone, what the ship's cores have made of its kind (fleet.ts). */
 export function kindInfo(kind: string, level = 0): KindInfo {
@@ -45,8 +44,6 @@ export function kindInfo(kind: string, level = 0): KindInfo {
     if (now.cargo) stats.push(["Carries", fmt(now.cargo)]);
     if (now.repairHps) stats.push(["Heal/s", fmt(now.repairHps)]);
     if (u.shieldRange) stats.push(["Bubble", fmt(now.maxShield)], ["Reach", fmt(Math.round(now.bubbleRange))]);
-    const ore = oreFor(kind);
-    if (ore) stats.push(["Ore", titled(ore)]);
     return { blurb: `${blurb} Shift and its key scraps one for up to half its cost.`, stats };
   }
   const s = MODULE_KIND_META[kind];
@@ -62,7 +59,5 @@ export function kindInfo(kind: string, level = 0): KindInfo {
   if (s.healHps) stats.push(["Heal/s", fmt(s.healHps)]);
   if (s.shieldCapacity) stats.push(["Shield", fmt(s.shieldCapacity)]);
   if (s.maxPerPlayer) stats.push(["Max", fmt(s.maxPerPlayer)]);
-  const ore = oreFor(kind);
-  if (ore) stats.push(["Ore", titled(ore)]);
   return { blurb: s.upgradable ? `${blurb} Click one you have to upgrade it.` : blurb, stats };
 }

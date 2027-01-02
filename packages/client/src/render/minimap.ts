@@ -219,8 +219,8 @@ export class Minimap {
       // A slow pulse, so it reads as an event rather than another ship.
       const pulse = 0.5 + 0.5 * Math.sin(now / 260);
       const size = 2 + this.boss.cores * 0.5;
-      d.circle(bx, by, size + 2.5 + pulse * 2.5).stroke({ color: VAGUE.rose, width: 1.25, alpha: 0.9 - pulse * 0.4 });
-      d.circle(bx, by, size).fill({ color: VAGUE.rose });
+      d.circle(bx, by, size + 2.5 + pulse * 2.5).stroke({ color: INK.danger, width: 1.25, alpha: 0.9 - pulse * 0.4 });
+      d.circle(bx, by, size).fill({ color: INK.danger });
     }
 
     if (this.wanted && now - this.wanted.at < WANTED_STALE_MS) {
@@ -286,7 +286,7 @@ export class Minimap {
     };
     for (const g of this.giants) dot(g, g.ore > 0 ? oreInk(g.ore).main : ASTEROID_COLOR);
     if (this.derelict) dot(this.derelict, INK.mineral);
-    if (this.boss && now - this.boss.at < BOSS_STALE_MS) dot(this.boss, VAGUE.rose);
+    if (this.boss && now - this.boss.at < BOSS_STALE_MS) dot(this.boss, INK.danger);
     for (const a of this.allies) dot(a, parseHexColor(a.color));
     const [x, y] = at(camera.x, camera.y);
     d.circle(x, y, 1.75).fill({ color: VAGUE.fg });

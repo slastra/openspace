@@ -1,24 +1,32 @@
 import { type AllyInvitedEvent, type AllyNewsEvent, type AllyWhereEvent, INVITE_MS, MAX_ALLIANCE, TRUCE_MS, lerp } from "@openspace/shared";
 import type { RemotePlayer } from "./entities/players.js";
-import type { AllyPointer, hud as Hud } from "./hud/hudState.svelte.js";
+import type { AllyPointer, hud as Hud, TeamNote } from "./hud/hudState.svelte.js";
 import type { InputState } from "./input.js";
 import type { NetClient } from "./net/client.js";
 import type { Minimap } from "./render/minimap.js";
 
 /** An ally who moved further than this between reports jumped. */
 const ALLY_LEAP = 500;
+/** How long news of the alliance stays up, when nothing runs down with it. */
+const NEWS_MS = 6000;
+/** How often the ship of whoever is asking gives off a ring. */
+const RING_EVERY_MS = 1500;
+/** The color of the team, as the HUD has it (--ok-hi). */
+const TEAM_COLOR = "#a5c88c";
 
 type Point = { x: number; y: number };
 
 /** Everything it touches is handed in, so it runs without a page. */
 export interface AlliesDeps {
-  hud: Pick<typeof Hud, "players" | "invites" | "asked" | "allyHealth" | "allyPointers" | "ally" | "pushFeedEntry">;
+  hud: Pick<typeof Hud, "players" | "invites" | "asked" | "allyHealth" | "allyPointers" | "ally" | "teamNote">;
   net: Pick<NetClient, "sessionId" | "inviteAlly" | "answerAlly" | "leaveAlliance">;
   input: Pick<InputState, "onKeyTap">;
   remotes: ReadonlyMap<string, Pick<RemotePlayer, "sideWith" | "renderedX" | "renderedY">>;
   minimap: Pick<Minimap, "allies">;
-  /** Play one of the two sounds it makes. */
-  play(sound: "core" | "claim"): void;
+  /** Play one of the sounds it makes. */
+  play(sound: "core" | "claim" | "deny"): void;
+  /** A ring in the world, around the ship of somebody who is asking. */
+  ring(at: Point, color: string): void;
   /** Direction and distance to a point off the screen; null when it's on it. */
   wayTo(from: Point, to: Point): { angle: number; distance: number } | null;
 }
@@ -28,7 +36,7 @@ export interface AlliesDeps {
  * one ends, and where allies are, on the map and as pointers at the edge of
  * the screen. Who is in an alliance comes with the list of pilots.
  */
-export function createAllies({ hud, net, input, remotes, minimap, play, wayTo }: AlliesDeps) {
+export function createAllies({ hud, net, input, remotes, minimap, play, ring, wayTo }: AlliesDeps) {
   /** Former allies, and until when neither side can hurt the other. */
   const truces = new Map<string, number>();
   /** Where the server last said each ally was. */
@@ -37,11 +45,23 @@ export function createAllies({ hud, net, input, remotes, minimap, play, wayTo }:
   const allyAt = new Map<string, Point>();
   /** Those who invited us and have been in the list of pilots since. */
   const met = new Set<string>();
+  /** Invitations that have been said a second time. */
+  const reminded = new Set<string>();
+  /** When the one asking next gives off a ring. */
+  let nextRing = 0;
+
+  /** Put news of the alliance up, over whatever was there. */
+  const tell = (note: Omit<TeamNote, "from" | "ms" | "timed" | "before" | "after"> & Partial<Pick<TeamNote, "before" | "after">>, ms = NEWS_MS, timed = false) => {
+    hud.teamNote = { before: "", after: "", ...note, from: performance.now(), ms, timed };
+  };
+  const colorOf = (id: string) => hud.players.find((p) => p.id === id)?.color;
 
   hud.ally = {
     invite(id) {
       hud.asked[id] = performance.now() + INVITE_MS;
       net.inviteAlly(id);
+      const asked = hud.players.find((p) => p.id === id);
+      if (asked) tell({ label: "Waiting for an answer", before: "You asked ", name: asked.name, color: asked.color, after: " to team up", tone: "wait" }, INVITE_MS, true);
     },
     leave: () => net.leaveAlliance(),
   };
@@ -62,30 +82,36 @@ export function createAllies({ hud, net, input, remotes, minimap, play, wayTo }:
     hearInvite(event: AllyInvitedEvent) {
       const until = performance.now() + INVITE_MS;
       met.delete(event.id);
+      reminded.delete(event.id);
       hud.invites = [...hud.invites.filter((i) => i.id !== event.id), { id: event.id, name: event.name, color: event.color, until }];
       play("claim");
     },
 
     hearNews({ news, id, name }: AllyNewsEvent) {
-      const say = (text: string, good = false) => hud.pushFeedEntry({ kind: "notice", text, good });
+      const color = colorOf(id);
       delete hud.asked[id];
       if (news === "joined") {
         truces.delete(id);
         hud.invites = [];
-        say(`You and ${name} are allies`, true);
+        tell({ label: "Team", before: "You and ", name, color, after: " are allies", tone: "good" });
         play("core");
       } else if (news === "left" || news === "over") {
-        const seconds = TRUCE_MS / 1000;
+        // Up for as long as the truce, which runs down under it.
+        const label = `Truce for ${TRUCE_MS / 1000} seconds`;
         if (id === net.sessionId) {
           for (const a of allySpots) truces.set(a.id, performance.now() + TRUCE_MS);
-          say(`You left the alliance. ${seconds} second truce`);
+          tell({ label, before: "You left the alliance", tone: "over" }, TRUCE_MS, true);
         } else {
           truces.set(id, performance.now() + TRUCE_MS);
-          say(`${name} left the alliance. ${seconds} second truce`);
+          tell({ label, name, color, after: " left the alliance", tone: "over" }, TRUCE_MS, true);
         }
-      } else if (news === "declined") say(`${name} doesn't want to team up right now`);
-      else if (news === "expired") say(`${name} didn't answer`);
-      else say(`An alliance holds ${MAX_ALLIANCE} ships at most`);
+        play("claim");
+      } else {
+        if (news === "declined") tell({ label: "Team", name, color, after: " doesn't want to team up right now", tone: "over" });
+        else if (news === "expired") tell({ label: "Team", name, color, after: " didn't answer", tone: "over" });
+        else tell({ label: "Team", before: `An alliance holds ${MAX_ALLIANCE} ships at most`, tone: "over" });
+        play("deny");
+      }
     },
 
     hearWhere(event: AllyWhereEvent) {
@@ -102,6 +128,21 @@ export function createAllies({ hud, net, input, remotes, minimap, play, wayTo }:
       for (const i of hud.invites) if (pilots.has(i.id)) met.add(i.id);
       const isOver = (i: { id: string; until: number }) => now >= i.until || (met.has(i.id) && !pilots.has(i.id));
       if (hud.invites.some(isOver)) hud.invites = hud.invites.filter((i) => !isOver(i));
+      if (hud.teamNote && now >= hud.teamNote.from + hud.teamNote.ms) hud.teamNote = null;
+      // An invitation unanswered at half time is said once more, and the ship
+      // of whoever asks gives off rings, so it is plain which one it is.
+      const asking = hud.invites[0];
+      if (asking) {
+        if (now >= asking.until - INVITE_MS / 2 && !reminded.has(asking.id)) {
+          reminded.add(asking.id);
+          play("claim");
+        }
+        const r = remotes.get(asking.id);
+        if (r && now >= nextRing) {
+          nextRing = now + RING_EVERY_MS;
+          ring({ x: r.renderedX, y: r.renderedY }, TEAM_COLOR);
+        }
+      }
       for (const [id, until] of Object.entries(hud.asked)) if (now >= until || !pilots.has(id)) delete hud.asked[id];
 
       const pointers: AllyPointer[] = [];

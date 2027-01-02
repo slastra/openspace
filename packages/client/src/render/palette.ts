@@ -45,7 +45,9 @@ export const INK = {
   /** Healthy / hurt / critical meters. */
   ok: VAGUE.green,
   warn: VAGUE.amber,
-  danger: VAGUE.rose,
+  /** A red of its own: ruby and the Fury cores are both pink. hud/theme.css has
+   *  the same. */
+  danger: 0xf2603f,
   heal: VAGUE.green,
   /** Weapon emitters and muzzles. */
   hot: VAGUE.rose,

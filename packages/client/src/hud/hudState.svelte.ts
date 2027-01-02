@@ -29,6 +29,25 @@ export interface AllyInvite {
   until: number;
 }
 
+/** News of the pilot's alliance, shown large under the top bar: two ships
+ *  joining up or parting is easy to miss among the kills. */
+export interface TeamNote {
+  /** The small heading over it. */
+  label: string;
+  /** The line itself: a name, in that pilot's color, and what goes around it. */
+  before: string;
+  name?: string;
+  color?: string;
+  after: string;
+  /** Good news, an ending, or something being waited for. */
+  tone: "good" | "over" | "wait";
+  /** performance.now() when it went up, and how long it stays. */
+  from: number;
+  ms: number;
+  /** A bar runs down with that time: a truce, or an answer awaited. */
+  timed: boolean;
+}
+
 /** The way to an ally who is off screen. */
 export interface AllyPointer {
   id: string;
@@ -122,6 +141,8 @@ class HudState {
   invites = $state<AllyInvite[]>([]);
   /** Pilots asked who haven't answered, and when that lapses. */
   asked = $state<Record<string, number>>({});
+  /** The latest news of the alliance, while it is up. */
+  teamNote = $state<TeamNote | null>(null);
   allyPointers = $state<AllyPointer[]>([]);
   /** Core health of each ally, 0 to 1. */
   allyHealth = $state<Record<string, number>>({});

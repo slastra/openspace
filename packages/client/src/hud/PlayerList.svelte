@@ -22,6 +22,9 @@
     return new Map(ids.map((id, i) => [id, String.fromCharCode(65 + i)]));
   });
 
+  /** Those who have asked to team up and wait for an answer. */
+  const asking = $derived(new Set(hud.invites.map((i) => i.id)));
+
   /** Without closing the list on a phone, or keeping the focus. */
   function act(what: () => void) {
     return (ev: PointerEvent) => {
@@ -52,6 +55,7 @@
       class:mate={p.mate}
       class:last-mate={p.mate && !rows[i + 1]?.mate}
       class:dead={p.isDead}
+      class:asking={asking.has(p.id)}
       style:color={tint(p.color)}
     >
       <span class="pos">{p.rank}</span>
@@ -74,6 +78,8 @@
         </button>
       {:else if letters.has(p.alliance)}
         <span class="team" title="Alliance {letters.get(p.alliance)}">{letters.get(p.alliance)}</span>
+      {:else if asking.has(p.id)}
+        <span class="asked asks">Asks you</span>
       {:else if hud.asked[p.id]}
         <span class="asked">Asked</span>
       {:else if !p.isLocal && !p.mate && mates.length < MAX_ALLIANCE}
@@ -148,6 +154,20 @@
   }
   .row.mate.self {
     --fill: rgba(127, 165, 99, 0.2);
+  }
+  /* Waiting for an answer from you: the row keeps asking, like the banner. */
+  .row.asking {
+    --edge: var(--ok-hi);
+    animation: asking 1.3s ease-in-out infinite;
+  }
+  @keyframes asking {
+    50% {
+      background-color: rgba(165, 200, 140, 0.26);
+    }
+  }
+  .asks {
+    color: var(--ok-hi);
+    font-weight: 600;
   }
   .row.last-mate:not(:last-child) {
     border-bottom: 1px solid var(--line);

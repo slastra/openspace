@@ -535,6 +535,10 @@ Every ship stays a team of its own (`teamOf`), and an alliance is a shared id in
   once per ship (`forEachFriendInRadius`, `nearestWork`).
 - Allies are mostly out of view: the room sends an `ally-where` event with
   their position and core health three times a second.
+- On screen, invitations and news of the alliance go in `hud/TeamBanner.svelte`
+  under the top bar and not in the feed (`hud.invites`, `hud.teamNote`, set in
+  `allies.ts`): they were easy to miss there. An invitation is said again at
+  half time, the asking pilot's row pulses, and their ship gives off rings.
 
 ## Pirates
 
