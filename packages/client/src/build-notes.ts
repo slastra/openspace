@@ -16,11 +16,11 @@ import {
   type MassPart,
   upgradePrice,
   shortOf,
-  priceText,
   type Purse,
   moduleOreRefund,
 } from "@openspace/shared";
 import type { Module } from "./entities/modules.js";
+import { priceMarks } from "./price-marks.js";
 import type { GunField } from "./render/modules.js";
 
 /**
@@ -58,10 +58,10 @@ export function upgradeOffer(m: BuiltPart, purse: Purse): { ok: boolean; busy?: 
   if (m.upgradesAt > 0) return { ok: false, busy: true, text: `Upgrading to level ${next}` };
   const price = upgradePrice(m);
   if (price === null) return { ok: false, text: "Highest level" };
-  if (shortOf(purse, price) !== null) return { ok: false, text: `Level ${next} costs ${priceText(price)}` };
+  if (shortOf(purse, price) !== null) return { ok: false, text: `Level ${next} costs ${priceMarks(price)}` };
   const gain = modulePower({ kind: m.kind, level: next }) / modulePower(m);
   const what = { turret: "damage", cannon: "damage", saw: "damage", engine: "thrust", bay: "launches", medbay: "healing", shield: "shield", armor: "HP" }[m.kind] ?? "output";
-  return { ok: true, text: `Level ${next} for ${priceText(price, true)} · +${Math.round((gain - 1) * 100)}% ${what}` };
+  return { ok: true, text: `Level ${next} for ${priceMarks(price)} · +${Math.round((gain - 1) * 100)}% ${what}` };
 }
 
 /** How many parts the shield generator being placed would cover, the core

@@ -1,9 +1,10 @@
 import { Container, Graphics, Sprite, Text } from "pixi.js";
-import { gunHeading, isCoreType, shortestAngleDelta, HullCell, HullCore, HullPart, HullPose, MODULE_CELL, SAW_OFFSET, openCells } from "@openspace/shared";
+import { gunHeading, isCoreType, shortestAngleDelta, HullCell, HullCore, HullPart, HullPose, MODULE_CELL, ORES, type Ore, SAW_OFFSET, openCells } from "@openspace/shared";
 import { lighten, parseHexColor, shieldTint } from "./colors.js";
 import { bakedSprite, showBaked } from "./bake.js";
 import { drawDamage, BARRELS, BLADES, WORKS, drawModuleBody } from "./module-art.js";
-import { CANVAS_FONT, CORE_COLOR, INK, VAGUE, meterColor } from "./palette.js";
+import { noteParts } from "../price-marks.js";
+import { CANVAS_FONT, CORE_COLOR, INK, VAGUE, meterColor, oreInk } from "./palette.js";
 
 export interface ModuleView {
   container: Container;
@@ -346,6 +347,12 @@ export interface GunField {
 
 /** Drawn size of a field: enough to read its shape, not its real range. */
 const FIELD_RADIUS = 130;
+/** The note under the cursor: the gap a space leaves, how big an ore's
+ *  swatch is, and the outline of gold's nugget in a square of one (as the
+ *  build cards clip theirs). */
+const NOTE_SPACE = 4;
+const NOTE_SWATCH = 7;
+const NUGGET = [0.2, 0, 0.96, 0.18, 1, 0.72, 0.58, 1, 0, 0.64] as const;
 
 /**
  * Placement preview, drawn in the ship's own frame: every cell that can take
@@ -386,17 +393,56 @@ export function createPlacementGhost(): {
   const cursor = new Container();
   const body = new Container();
   const g = new Graphics();
-  const label = new Text({
-    text: "",
-    style: {
-      fontFamily: CANVAS_FONT,
-      fontWeight: "500",
-      fontSize: 11,
-      fill: INK.danger,
-    },
-  });
-  label.anchor.set(0.5, 0);
-  label.resolution = 2;
+  // A line of text with the swatches of the ores it names: runs of text side
+  // by side, kept for the next line, and the swatches drawn between them.
+  const label = new Container();
+  const swatches = new Graphics();
+  label.addChild(swatches);
+  const runs: Text[] = [];
+  let noteW = 0;
+  let noteH = 0;
+  const write = (note: string, fill: number) => {
+    for (const run of runs) run.visible = false;
+    swatches.clear();
+    let used = 0;
+    let x = 0;
+    const put = (text: string, color: number) => {
+      // Spaces at the ends of a run are set by hand: a text run may not
+      // measure its own.
+      const inner = text.trim();
+      if (text.length > 0 && text.trimStart() !== text) x += NOTE_SPACE;
+      if (inner) {
+        const run = (runs[used] ??= label.addChild(new Text({ text: "", resolution: 2, style: { fontFamily: CANVAS_FONT, fontWeight: "500", fontSize: 11 } })));
+        used++;
+        run.visible = true;
+        run.text = inner;
+        run.style.fill = color;
+        run.x = x;
+        x += run.width;
+        noteH = Math.max(noteH, run.height);
+      }
+      if (inner && text.trimEnd() !== text) x += NOTE_SPACE;
+    };
+    const marks: { ore: Ore; x: number }[] = [];
+    for (const part of noteParts(note)) {
+      if ("text" in part) {
+        put(part.text, fill);
+        continue;
+      }
+      marks.push({ ore: part.ore, x });
+      x += NOTE_SWATCH + 3;
+      put(part.amount, oreInk(ORES.indexOf(part.ore)).main);
+    }
+    noteW = x;
+    for (const run of runs) run.x -= run.visible ? noteW / 2 : 0;
+    for (const mark of marks) {
+      const left = mark.x - noteW / 2;
+      const top = (noteH - NOTE_SWATCH) / 2 + 0.5;
+      const ink = oreInk(ORES.indexOf(mark.ore)).main;
+      if (mark.ore === "gold") swatches.poly(NUGGET.map((v, i) => (i % 2 === 0 ? left : top) + v * NOTE_SWATCH)).fill({ color: ink });
+      else swatches.rect(left, top, NOTE_SWATCH, NOTE_SWATCH).fill({ color: ink });
+    }
+  };
   label.y = SIZE * 0.75 + 4;
   // The label hangs below the cell on screen, whatever way the ship points.
   const upright = new Container();
@@ -507,13 +553,12 @@ export function createPlacementGhost(): {
       lastAllowed = allowed;
       lastOk = ok;
       lastNote = note;
-      label.text = note;
-      label.style.fill = ok ? INK.mineral : INK.danger;
+      write(note, ok ? INK.mineral : INK.danger);
       // It lies over the ship, so it needs a ground of its own.
       plate.clear();
       if (note) {
         plate
-          .rect(-label.width / 2 - 7, label.y - 4, label.width + 14, label.height + 8)
+          .rect(-noteW / 2 - 7, label.y - 4, noteW + 14, noteH + 8)
           .fill({ color: VAGUE.bg, alpha: 0.94 })
           .stroke({ color: ok ? VAGUE.rule : INK.danger, width: 1 });
       }
@@ -527,7 +572,7 @@ export function createPlacementGhost(): {
         // Kept on the screen when the cell is near its side.
         const { x } = cursor.getGlobalPosition();
         const scale = Math.hypot(upright.worldTransform.a, upright.worldTransform.b) || 1;
-        const half = (label.width / 2 + 11) * scale;
+        const half = (noteW / 2 + 11) * scale;
         label.x = plate.x = (Math.max(half, Math.min(window.innerWidth - half, x)) - x) / scale;
       }
       if (shake <= 0) {

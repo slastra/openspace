@@ -14,17 +14,17 @@ describe("upgradeOffer", () => {
   it("names the price and what it buys", () => {
     const turret = part("turret", 1, 0);
     const price = upgradeCost(turret)!;
-    expect(upgradeOffer(turret, purse(price, 20))).toEqual({ ok: true, text: `Level 2 for ${price} + 20 ruby · +50% damage` });
-    expect(upgradeOffer(part("armor", 1, 0), purse(1000)).text).toBe("Level 2 for 12 · +50% HP");
+    expect(upgradeOffer(turret, purse(price, 20))).toEqual({ ok: true, text: `Level 2 for {gold:${price}} {ruby:20} · +50% damage` });
+    expect(upgradeOffer(part("armor", 1, 0), purse(1000)).text).toBe("Level 2 for {gold:12} · +50% HP");
     expect(upgradeOffer(part("saw", 1, 0), purse(1000)).text).toContain("damage");
   });
 
   it("says why not", () => {
     const turret = part("turret", 1, 0);
     const price = upgradeCost(turret)!;
-    expect(upgradeOffer(turret, purse(price - 1, 20))).toEqual({ ok: false, text: `Level 2 costs ${price} minerals and 20 ruby` });
-    expect(upgradeOffer(turret, purse(price, 19))).toEqual({ ok: false, text: `Level 2 costs ${price} minerals and 20 ruby` });
-    expect(upgradeOffer(part("turret", 1, 0, { level: 2 }), purse(1000, 59)).text).toBe("Level 3 costs 100 minerals and 60 ruby");
+    expect(upgradeOffer(turret, purse(price - 1, 20))).toEqual({ ok: false, text: `Level 2 costs {gold:${price}} {ruby:20}` });
+    expect(upgradeOffer(turret, purse(price, 19))).toEqual({ ok: false, text: `Level 2 costs {gold:${price}} {ruby:20}` });
+    expect(upgradeOffer(part("turret", 1, 0, { level: 2 }), purse(1000, 59)).text).toBe("Level 3 costs {gold:100} {ruby:60}");
     expect(upgradeOffer(part("turret", 1, 0, { level: 3 }), purse(1000, 1000))).toEqual({ ok: false, text: "Highest level" });
     expect(upgradeOffer(part("turret", 1, 0, { finished: false }), purse(1000, 1000))).toMatchObject({ ok: false, busy: true });
     expect(upgradeOffer(part("turret", 1, 0, { upgradesAt: 5 }), purse(1000, 1000))).toMatchObject({ ok: false, busy: true, text: "Upgrading to level 2" });

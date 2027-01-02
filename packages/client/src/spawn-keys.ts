@@ -1,8 +1,9 @@
-import { UNIT_SPAWN_COOLDOWN_MS, dronePrice, priceText } from "@openspace/shared";
+import { UNIT_SPAWN_COOLDOWN_MS, dronePrice } from "@openspace/shared";
 import { capitalized } from "./build-notes.js";
 import { isTouch } from "./hud/device.js";
 import { type BlockReason, hud } from "./hud/hudState.svelte.js";
 import { refuse } from "./notices.js";
+import { priceMarks } from "./price-marks.js";
 import type { World } from "./world.js";
 
 /** Minimum gap between spawn-refused notices across repeated presses. */
@@ -91,7 +92,7 @@ function spawnRefusal(kind: string, reason: BlockReason | undefined): string {
   }
   const price = dronePrice(kind);
   const name = capitalized(kind);
-  if (reason === "credits") return `Not enough minerals. ${name} costs ${priceText(price, true)}.`;
-  if (reason === "ore") return `${name} costs ${priceText(price)}. ${ORE_SOURCE}`;
+  if (reason === "credits") return `Not enough minerals. ${name} costs ${priceMarks(price)}.`;
+  if (reason === "ore") return `${name} costs ${priceMarks(price)}. ${ORE_SOURCE}`;
   return "";
 }

@@ -24,7 +24,6 @@ import {
   partPrice,
   payPrice,
   oreFor,
-  priceText,
   type Purse,
   timesPrice,
   coreLevelPrice,
@@ -42,6 +41,7 @@ import { isTouch } from "./hud/device.js";
 import { hud } from "./hud/hudState.svelte.js";
 import type { ModuleRemovals } from "./module-removals.js";
 import { refuse } from "./notices.js";
+import { oreMark, priceMarks } from "./price-marks.js";
 import { NO_CORE_TEXT, PLACE_BLOCK_TEXT, type PlaceBlock, placeBlock } from "./placing.js";
 import { createPlacementGhost } from "./render/modules.js";
 import { CORE_COLOR } from "./render/palette.js";
@@ -125,7 +125,7 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
       if (hud.core?.place === "limit") return refuse("Your ship can't hold more cores. Upgrade one instead.");
       if (hud.core?.place === "credits") return refuse(`Repairing a core takes ${hud.core.short} more minerals.`);
       const price = partPrice("subcore", type);
-      if (shortOf(local, price) !== null) return refuse(`A ${CORE_TYPE_META[type].name} core costs ${priceText(price)}. ${ORE_SOURCE}`);
+      if (shortOf(local, price) !== null) return refuse(`A ${CORE_TYPE_META[type].name} core costs ${priceMarks(price)}. ${ORE_SOURCE}`);
       coreType = type;
       hold("subcore");
     });
@@ -281,7 +281,7 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
       const price = coreLevelPrice(target.core);
       if (shortOf(local, price) !== null) {
         placementGhost.reject();
-        return refuse(`Raising that core takes ${price.amount} ${price.ore}. ${ORE_SOURCE}`);
+        return refuse(`Raising that core takes ${price.ore ? oreMark(price.ore, price.amount) : priceMarks(price)}. ${ORE_SOURCE}`);
       }
       net.upgradeCore(target.id);
       cancel();
@@ -318,13 +318,13 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
     placementGhost.showFields(gunFields(own, next));
     const blind = isGun(MODULE_KIND_META[kind]) && openShare({ ...cell, kind, facing }, withBuilt(own, next)) < BLIND_BELOW;
     placementGhost.showFacing(isFixedGun(kind) && !target ? facing : null);
-    const count = run.length > 1 ? `${run.length} for ${priceText(timesPrice(partPrice(kind), run.length), true)}` : "";
+    const count = run.length > 1 ? `${run.length} for ${priceMarks(timesPrice(partPrice(kind), run.length))}` : "";
     const swaps = next.filter((c) => isHullAt(kind, c)).length;
     const swapNote = swaps ? `Replaces hull, −${swaps * MODULE_KIND_META.hull!.supplyContribution} supply` : "";
     const total = [count, swapNote, block ? "" : coverNote(own, next), block ? "" : speedNote(own, next)].filter(Boolean).join(" · ");
     placementGhost.setNote(
       block === null || run.length > 1,
-      block && run.length <= 1 ? (block === "ore" ? `${kind === "subcore" ? `${CORE_TYPE_META[coreType].name} core` : capitalized(kind)} costs ${priceText(partPrice(kind, coreType))}` : PLACE_BLOCK_TEXT[block]) : blind ? (isFixedGun(kind) ? `${blockedNote(kind)}${isTouch ? "" : ", V turns it"}` : "Armor or guns block its shots") : total,
+      block && run.length <= 1 ? (block === "ore" ? `${kind === "subcore" ? `${CORE_TYPE_META[coreType].name} core` : capitalized(kind)} costs ${priceMarks(partPrice(kind, coreType))}` : PLACE_BLOCK_TEXT[block]) : blind ? (isFixedGun(kind) ? `${blockedNote(kind)}${isTouch ? "" : ", V turns it"}` : "Armor or guns block its shots") : total,
     );
     if (raised.length > 1) {
       const all = { gold: 0, ore: oreFor(kind), amount: 0 };
@@ -333,7 +333,7 @@ export function createBuilding(w: World, leaving: ModuleRemovals) {
         all.gold += price?.gold ?? 0;
         all.amount += price?.amount ?? 0;
       }
-      placementGhost.setNote(true, `${raised.length} upgrades for ${priceText(all, true)}`);
+      placementGhost.setNote(true, `${raised.length} upgrades for ${priceMarks(all)}`);
     } else if (target && run.length === 0) {
       const offer = upgradeOffer(target, local);
       placementGhost.setNote(offer.ok || offer.busy === true, offer.text);

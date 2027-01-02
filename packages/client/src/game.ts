@@ -28,6 +28,7 @@ import { createImpacts } from "./impacts.js";
 import { createScrapes } from "./scrapes.js";
 import { createJumps } from "./jumps.js";
 import { refuse } from "./notices.js";
+import { oreMark } from "./price-marks.js";
 import { createPointers } from "./pointers.js";
 import { ServerClock } from "./server-clock.js";
 import { createSpawnKeys } from "./spawn-keys.js";
@@ -881,7 +882,7 @@ export function startGame({ renderer, input, net }: GameDeps) {
         hud.oreFirst = ship.oreFirst;
         // The counters are where it shows, and where it is taken back.
         if (ship.oreFirst > 0) hud.oresKnown = true;
-        hud.pushFeedEntry({ kind: "notice", about: "ore-first", good: ship.oreFirst > 0, text: ship.oreFirst > 0 ? `Miners take ${ORES[ship.oreFirst]} first` : "Miners take whatever ore is nearest" });
+        hud.pushFeedEntry({ kind: "notice", about: "ore-first", good: ship.oreFirst > 0, text: ship.oreFirst > 0 ? `Miners take ${oreMark(ORES[ship.oreFirst]!, ORES[ship.oreFirst]!)} first` : "Miners take whatever ore is nearest" });
       }
     }
 

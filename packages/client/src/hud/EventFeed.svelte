@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { noteParts } from "../price-marks.js";
   import { hud, FEED_TTL_MS } from "./hudState.svelte.js";
 
   // Map emote ids to display glyphs. Kept here (not in shared) so the
@@ -133,7 +134,9 @@
         <span class="name">Threat {entry.level}.</span>
         <span>{entry.up ? `${entry.name} is sunk.` : `${entry.name} lost their ship.`} {entry.note}</span>
       {:else if entry.kind === "notice"}
-        <span>{entry.text}</span>
+        <span
+          >{#each noteParts(entry.text) as part, i (i)}{#if "text" in part}{part.text}{:else}<span class="price {part.ore}">{part.amount}</span>{/if}{/each}</span
+        >
       {/if}
     </div>
   {/each}
@@ -172,6 +175,40 @@
   }
   .toast.notice {
     color: var(--warn);
+  }
+  /* An amount of an ore, inside a line: its swatch as the build cards have
+     it (a nugget for gold, a square for the rest), and the number in its
+     color. */
+  .price {
+    white-space: nowrap;
+    font-weight: 600;
+    color: var(--ore-ink);
+  }
+  .price::before {
+    content: "";
+    display: inline-block;
+    width: 0.62em;
+    height: 0.62em;
+    margin-right: 0.28em;
+    background: var(--ore-ink);
+  }
+  .price.gold {
+    --ore-ink: var(--mineral);
+  }
+  .price.gold::before {
+    clip-path: polygon(20% 0, 96% 18%, 100% 72%, 58% 100%, 0 64%);
+  }
+  .price.jade {
+    --ore-ink: var(--jade);
+  }
+  .price.cobalt {
+    --ore-ink: var(--cobalt);
+  }
+  .price.ruby {
+    --ore-ink: var(--ruby);
+  }
+  .price.iron {
+    --ore-ink: var(--iron);
   }
   .toast.threat {
     color: var(--danger);
