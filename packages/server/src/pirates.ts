@@ -310,6 +310,10 @@ const RAM_FLY_WITHIN = 1600;
 const STUCK_DISTANCE = 14;
 const STUCK_SECONDS = 1;
 const UNSTICK_SECONDS = 1.2;
+/** One with nothing to do that gets no farther than this in STALL_SECONDS has
+ *  met another head on: it goes somewhere else, away from it. */
+const STALL_DISTANCE = 30;
+const STALL_SECONDS = 3;
 /** Farthest ahead it reckons where its target is going. */
 const INTERCEPT_SECONDS = 1.2;
 
@@ -401,6 +405,9 @@ interface Brain {
   /** Where it was when it last got anywhere, and when. */
   anchor: Point;
   anchoredAt: number;
+  /** Where it last got somewhere with nothing to do, and when. */
+  rest: Point;
+  restSince: number;
   unstickUntil: number;
   lonelySince: number;
   /** Its pack, "" for one on its own. */
@@ -866,6 +873,8 @@ export class Pirates {
       aimUntil: 0,
       anchor: { ...at },
       anchoredAt: 0,
+      rest: { ...at },
+      restSince: 0,
       unstickUntil: 0,
       lonelySince: 0,
       pack: "",
@@ -1099,14 +1108,29 @@ export class Pirates {
       return;
     }
     // At peace: drift between spots near whoever is around.
+    const within = (x: number, y: number) => ({
+      x: Math.min(WORLD_WIDTH - EDGE_MARGIN, Math.max(EDGE_MARGIN, x)),
+      y: Math.min(WORLD_HEIGHT - EDGE_MARGIN, Math.max(EDGE_MARGIN, y)),
+    });
+    if (lengthOf(ship.x - brain.rest.x, ship.y - brain.rest.y) > STALL_DISTANCE || now < brain.steadyUntil) {
+      brain.rest = { x: ship.x, y: ship.y };
+      brain.restSince = now;
+    } else if (now - brain.restSince > STALL_SECONDS * 1000) {
+      // Two that meet head on would push at each other until one arrived,
+      // which is never.
+      brain.restSince = now;
+      const others = [...state.players.values()].filter((p) => p !== ship && p.hp > 0);
+      const { ship: inTheWay } = nearest(ship, others);
+      const angle = (inTheWay ? Math.atan2(ship.y - inTheWay.y, ship.x - inTheWay.x) : this.random() * Math.PI * 2) + (this.random() - 0.5) * 1.6;
+      const d = 700 + this.random() * 500;
+      brain.goal = within(ship.x + Math.cos(angle) * d, ship.y + Math.sin(angle) * d);
+      return;
+    }
     if (lengthOf(brain.goal.x - ship.x, brain.goal.y - ship.y) < 200) {
       const around = nearest(ship, pilots).ship ?? ship;
       const angle = this.random() * Math.PI * 2;
       const d = 1300 + this.random() * 900;
-      brain.goal = {
-        x: Math.min(WORLD_WIDTH - EDGE_MARGIN, Math.max(EDGE_MARGIN, around.x + Math.cos(angle) * d)),
-        y: Math.min(WORLD_HEIGHT - EDGE_MARGIN, Math.max(EDGE_MARGIN, around.y + Math.sin(angle) * d)),
-      };
+      brain.goal = within(around.x + Math.cos(angle) * d, around.y + Math.sin(angle) * d);
     }
   }
 

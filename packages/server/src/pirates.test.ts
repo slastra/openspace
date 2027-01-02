@@ -163,6 +163,31 @@ describe("Pirates", () => {
     expect(fired()).toBe(true);
   });
 
+  it("don't stay jammed against each other with nothing to do", async () => {
+    const w = await createTestWorld();
+    const idle = w.addPlayer("a", 6000, 6000);
+    idle.maxHp = idle.hp = 60_000;
+    const { pirates, run } = hire(w);
+    const ids = [0, 1, 2, 3, 4].map((i) => pirates.spawn(480, PIRATE_STYLES[i % PIRATE_STYLES.length]!, { x: 6000 + Math.cos(i * 1.3) * 1800, y: 6000 + Math.sin(i * 1.3) * 1800 })!);
+    let worst = 0;
+    const runs = new Map<string, number>();
+    const last = new Map<string, { x: number; y: number }>();
+    for (let second = 0; second < 600; second++) {
+      run(1);
+      for (const id of ids) {
+        const ship = w.state.players.get(id);
+        if (!ship) continue;
+        const was = last.get(id);
+        last.set(id, { x: ship.x, y: ship.y });
+        if (!was) continue;
+        const stuck = Math.hypot(ship.x - was.x, ship.y - was.y) < 14;
+        runs.set(id, stuck ? (runs.get(id) ?? 0) + 1 : 0);
+        worst = Math.max(worst, runs.get(id)!);
+      }
+    }
+    expect(worst).toBeLessThan(6);
+  });
+
   it("calm down when left alone", async () => {
     const { w, me, foe, run } = await neighbors();
     provoke(w.state, w.ctx, foe.id, "a");
