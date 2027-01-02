@@ -68,6 +68,7 @@
           ["[Click]", "Attack or mine"],
           ["[Space]", "Hold to jump"],
           ["[Wheel]", "Zoom"],
+          ["[+] [-]", "Zoom the map"],
           ["[RightClick]", "Drag for emotes"],
         ],
       },

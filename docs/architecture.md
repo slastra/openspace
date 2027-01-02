@@ -399,8 +399,11 @@ with the hull.
     the pilot who took it, a line of "+N" for each ore.
   - *On screen.* `ORE_INK` in `render/palette.ts` and the `--jade` family in
     `hud/theme.css` are the colors, and the rock shader has the same four
-    stops per ore. The mini-map draws giants in their ore's color and keeps
-    the ore rocks seen.
+    stops per ore. The mini-map (`render/minimap.ts`) rings giants in their
+    ore's color and keeps every rock seen, drawn the same in sight and out of
+    it. It is one map that zooms (`MAP_SPANS`, from 12,000 across to all of
+    the arena): the wheel over it, its two buttons, or the plus and minus
+    keys, and the level is kept in `localStorage`.
   - `server/scripts/rocks-check.ts` (with `ORES=1` for this part alone) prints
     where each ore is from a start, how much there is, what a full build
     takes, and what ten miners bring home.

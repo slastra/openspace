@@ -36,7 +36,23 @@
 
 <!-- Layout anchor for the Pixi minimap: CSS decides where it goes and how
      big it is per breakpoint; render/minimap.ts follows this box. -->
-<div class="minimap-slot" aria-hidden="true"></div>
+<div class="minimap-slot">
+  <div class="map-zoom">
+    {#each [["Equal", "in", "+", "Show less of the arena"], ["Minus", "out", "−", "Show more of the arena"]] as const as [code, way, sign, label] (code)}
+      <button
+        type="button"
+        tabindex="-1"
+        aria-label={label}
+        disabled={!hud.mapZoom[way]}
+        onpointerdown={(e) => {
+          e.preventDefault();
+          onPress(code);
+          onRelease(code);
+        }}>{sign}</button
+      >
+    {/each}
+  </div>
+</div>
 <PlayerList />
 <StatsPanel {onSuggest} {onOreFirst} />
 <ActionRail {onPress} {onRelease} />

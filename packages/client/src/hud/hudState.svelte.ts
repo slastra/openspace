@@ -88,6 +88,8 @@ class HudState {
   oresKnown = $state(false);
   /** The ore the miners take first, as an index into ORES; 0 for none. */
   oreFirst = $state(0);
+  /** Whether the map can show less of the arena, and more. */
+  mapZoom = $state({ in: true, out: true });
   hp = $state(0);
   maxHp = $state(0);
   shield = $state(0);

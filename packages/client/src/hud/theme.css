@@ -147,6 +147,35 @@
   border-width: 1px 0 0 1px;
   pointer-events: none;
 }
+/* How much of the arena the map shows: a step in, a step out. The wheel does
+   the same with the cursor over the map. */
+.map-zoom {
+  position: absolute;
+  top: -1px;
+  left: -1px;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+}
+.map-zoom button {
+  width: 19px;
+  height: 19px;
+  margin: 0 0 -1px;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text-dim);
+  font: 500 12px/1 var(--font-num);
+  cursor: pointer;
+}
+.map-zoom button:hover:not(:disabled) {
+  color: var(--text-strong);
+  background: var(--control);
+}
+.map-zoom button:disabled {
+  color: var(--line);
+  cursor: default;
+}
 @media (--crowded) {
   .minimap-slot {
     border-bottom-width: 1px;

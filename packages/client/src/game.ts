@@ -221,14 +221,28 @@ export function startGame({ renderer, input, net }: GameDeps) {
   // after the listener in input.ts, so it has the last word.
   window.addEventListener("blur", () => local?.prediction.cancelJump());
   // Scroll to zoom (clamped to what the server streams; see camera.ts).
+  // Over the map it is the map that zooms, a step for each notch.
+  const zoomMap = (by: number) => {
+    minimap.zoom(by);
+    hud.mapZoom = minimap.zooms;
+  };
+  hud.mapZoom = minimap.zooms;
+  let mapWheel = 0;
   renderer.app.canvas.addEventListener(
     "wheel",
     (ev) => {
       ev.preventDefault();
-      renderer.camera.zoomBy(Math.exp(-ev.deltaY * 0.0015));
+      if (!minimap.covers(ev.clientX, ev.clientY)) return renderer.camera.zoomBy(Math.exp(-ev.deltaY * 0.0015));
+      // A touchpad sends many small ones: they add up to a step.
+      mapWheel += ev.deltaMode === 0 ? ev.deltaY : ev.deltaY * 40;
+      if (Math.abs(mapWheel) < 60) return;
+      zoomMap(mapWheel);
+      mapWheel = 0;
     },
     { passive: false },
   );
+  for (const key of ["Equal", "NumpadAdd"]) input.onKeyTap(key, () => zoomMap(-1));
+  for (const key of ["Minus", "NumpadSubtract"]) input.onKeyTap(key, () => zoomMap(1));
   input.onPinch((factor) => renderer.camera.zoomBy(factor));
   input.onKeyTap("KeyN", () => {
     sfx.toggle("music");

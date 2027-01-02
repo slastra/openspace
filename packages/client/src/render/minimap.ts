@@ -14,21 +14,38 @@ interface Point {
   y: number;
 }
 
-/** How much of the arena it shows across: the part around the pilot. What was
- *  reported from beyond that is pinned to its border. */
-const SPAN = 24000;
+/** How much of the arena it can show across, from nearest to all of it: the
+ *  part around the pilot. What was reported from beyond that is pinned to its
+ *  border. */
+export const MAP_SPANS = [12000, 24000, 48000, WORLD_WIDTH] as const;
+/** The one it starts at. */
+const FIRST_SPAN = 1;
+/** Where the pilot's choice of them is kept. */
+const SPAN_KEY = "openspace.map";
+/** Seconds for most of the way from one to the next. */
+const ZOOM_EASE = 0.09;
 /** World units between its rules. */
 const RULE = 6000;
 /** How near its border a pinned mark sits. */
 const PIN = 8;
-/** The small one in the corner, with all of the arena on it. */
-const WHOLE = 34;
+/** The least a rock is drawn across, so a small one far out is still a dot. */
+const ROCK_LEAST = 0.8;
+/** A giant's disc, in shares of its reach: its arms are thin at their ends. */
+const GIANT_SHARE = 0.85;
 /** Drawing size; the container is scaled to the HUD's `.minimap-slot`. */
 const MAP_SIZE = 168;
 const ASTEROID_COLOR = VAGUE.comment;
 const WRECK_COLOR = INK.mineral;
+/** A rock as the map has it: where, how big, the ore of its own (0 for gold
+ *  or none), and where gold shows on it. */
+interface Mark extends Point {
+  size: number;
+  ore: number;
+  gold: Point | null;
+}
 /** A remembered rock is forgotten when the pilot is this near, in shares of
  *  their sight, and it isn't there. */
+
 const FORGET_WITHIN = 0.7;
 /** Minimum interval (ms) between minimap redraws. 10 Hz looks identical
  *  to per-frame for map-scale motion and skips most Graphics rebuilds. */
@@ -44,16 +61,24 @@ const WANTED_STALE_MS = 8000;
  * Bottom-right minimap, pinned to screen space (on app.stage, not the
  * camera-transformed world). Shows the part of the arena around the pilot: its edge, the
  * camera's view rectangle, asteroids, wrecks, ships, and the
- * local fleet as faint dots.
+ * local fleet as faint dots. How much of the arena that is, is the pilot's to
+ * say (`zoom`): from the rocks nearby to all of it.
  *
  * Server-side AOI already limits what's in local state to roughly vision
- * range, so there's no fog-of-war check here.
+ * range, so there's no fog-of-war check here. A rock is drawn the same in
+ * sight and out of it: once seen it stays where it was, and the giants are
+ * there from the start.
  */
 export class Minimap {
   readonly container: Container;
   private readonly dots: Graphics;
   private readonly app: Application;
   private lastRenderAt = 0;
+  private lastFrameAt = 0;
+  /** Which of `MAP_SPANS` it shows, and how much it shows right now on the
+   *  way there. */
+  private level: number = FIRST_SPAN;
+  private span: number = MAP_SPANS[FIRST_SPAN];
   private boss: { x: number; y: number; cores: number; at: number } | null = null;
   private slot: Element | null = null;
   /** The spot the jump being charged is aimed at. A blind one gets no more
@@ -81,6 +106,30 @@ export class Minimap {
     const edge = new Graphics().rect(0, 0, MAP_SIZE, MAP_SIZE).fill({ color: 0xffffff });
     this.container.addChild(edge);
     this.dots.mask = edge;
+    const kept = readKept();
+    if (kept !== null && /^\d$/.test(kept) && Number(kept) < MAP_SPANS.length) this.level = Number(kept);
+    this.span = MAP_SPANS[this.level]!;
+  }
+
+  /** Show less of the arena (`by` under 0) or more of it, a step at a time. */
+  zoom(by: number) {
+    this.level = clamp(this.level + Math.sign(by), 0, MAP_SPANS.length - 1);
+    try {
+      localStorage.setItem(SPAN_KEY, String(this.level));
+    } catch {
+      // Blocked: it starts over next time.
+    }
+  }
+
+  /** Whether it can show less, and more. */
+  get zooms(): { in: boolean; out: boolean } {
+    return { in: this.level > 0, out: this.level < MAP_SPANS.length - 1 };
+  }
+
+  /** Whether a point of the page is on it. */
+  covers(clientX: number, clientY: number): boolean {
+    const r = this.container.visible ? this.slot?.getBoundingClientRect() : null;
+    return !!r && clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom;
   }
 
   /** A ship jumped: leave a streak on the map. */
@@ -88,9 +137,8 @@ export class Minimap {
     this.streaks.push({ from: { ...from }, to: { ...to }, color: parseHexColor(color), at: performance.now() });
   }
 
-  private giants: readonly (Point & { ore: number })[] = [];
-  /** Rocks seen that hold an ore of their own, by id: where, and which ore. */
-  private readonly known = new Map<string, Point & { ore: number }>();
+  /** Every rock seen, by id, as it was when last in sight. */
+  private readonly known = new Map<string, Mark>();
 
   /** The derelict, or null while there is none. */
   derelict: { x: number; y: number } | null = null;
@@ -120,59 +168,80 @@ export class Minimap {
     const now = performance.now();
     // Aiming a jump and the streak it leaves have to be smooth.
     this.streaks = this.streaks.filter((j) => now - j.at < STREAK_MS);
-    const interval = this.jump || this.streaks.length > 0 ? 0 : MIN_RENDER_INTERVAL_MS;
+    const goal = MAP_SPANS[this.level]!;
+    const zooming = Math.abs(goal - this.span) > 1;
+    // The same for a change of how much it shows.
+    const interval = this.jump || this.streaks.length > 0 || zooming ? 0 : MIN_RENDER_INTERVAL_MS;
+    const dt = Math.min(0.1, (now - this.lastFrameAt) / 1000);
+    this.lastFrameAt = now;
     if (now - this.lastRenderAt < interval) return;
     this.lastRenderAt = now;
     this.followSlot();
+    this.span = zooming ? this.span + (goal - this.span) * (1 - Math.exp(-dt / ZOOM_EASE)) : goal;
 
     const d = this.dots;
     d.clear();
-    const s = MAP_SIZE / SPAN;
+    const span = this.span;
+    const s = MAP_SIZE / span;
     // It stops at the edges of the arena, and the pilot goes on toward its own.
-    const left = clamp(camera.x - SPAN / 2, 0, WORLD_WIDTH - SPAN);
-    const top = clamp(camera.y - SPAN / 2, 0, WORLD_HEIGHT - SPAN);
+    const left = clamp(camera.x - span / 2, 0, Math.max(0, WORLD_WIDTH - span));
+    const top = clamp(camera.y - span / 2, 0, Math.max(0, WORLD_HEIGHT - span));
     const mx = (x: number) => (x - left) * s;
     const my = (y: number) => (y - top) * s;
     const pinX = (x: number) => clamp(mx(x), PIN, MAP_SIZE - PIN);
     const pinY = (y: number) => clamp(my(y), PIN, MAP_SIZE - PIN);
 
-    for (let x = Math.ceil(left / RULE) * RULE; x <= left + SPAN; x += RULE) d.moveTo(mx(x), 0).lineTo(mx(x), MAP_SIZE);
-    for (let y = Math.ceil(top / RULE) * RULE; y <= top + SPAN; y += RULE) d.moveTo(0, my(y)).lineTo(MAP_SIZE, my(y));
+    for (let x = Math.ceil(left / RULE) * RULE; x <= left + span; x += RULE) d.moveTo(mx(x), 0).lineTo(mx(x), MAP_SIZE);
+    for (let y = Math.ceil(top / RULE) * RULE; y <= top + span; y += RULE) d.moveTo(0, my(y)).lineTo(MAP_SIZE, my(y));
     d.stroke({ color: VAGUE.line, width: 1 });
     // The deadly edge, where it is in reach.
     d.rect(mx(0), my(0), WORLD_WIDTH * s, WORLD_HEIGHT * s).stroke({ color: INK.danger, width: 2, alpha: 0.8 });
 
-    // The giants are landmarks: known from anywhere, and an outline until
-    // seen, in the color of the ore they hold.
-    for (const g of rocks.giants) {
-      if (!rocks.byId.has(g.id)) d.circle(mx(g.x), my(g.y), g.radius * s * 0.85).stroke({ color: g.ore > 0 ? oreInk(g.ore).main : ASTEROID_COLOR, width: 1, alpha: 0.8 });
-    }
-    const inSight = [...rocks.byId].filter(
+    // The giants are landmarks, known from anywhere. They are drawn from
+    // what everyone is told of them, in sight too, so that coming up on one
+    // changes nothing on the map.
+    const giants = new Set(rocks.giants.map((g) => g.id));
+    for (const [id, r] of rocks.byId) {
+      if (giants.has(id)) continue;
       // A long jump streams rocks from beyond the pilot's sight, so prediction
       // lands where the server does. They would give the place away.
-      ([, r]) => !local || Math.hypot(r.x - local.pose.x, r.y - local.pose.y) <= AOI_RADIUS_U + r.size,
-    );
-    for (const [, r] of inSight) d.circle(mx(r.x), my(r.y), Math.max(1, r.size * s * 1.1));
-    // With nothing to fill, Pixi fills the shape before: the whole arena.
-    if (inSight.length > 0) d.fill({ color: ASTEROID_COLOR, alpha: 0.8 });
-    const rich = inSight.filter(([, r]) => r.fine === 0 && r.ore.length > 0);
-    for (const [, r] of rich) {
-      const i = r.ore[0]!;
-      d.rect(mx(r.grid.cellX(i)) - 0.75, my(r.grid.cellY(i)) - 0.75, 1.5, 1.5);
+      if (local && Math.hypot(r.x - local.pose.x, r.y - local.pose.y) > AOI_RADIUS_U + r.size) continue;
+      const gold = r.fine === 0 && r.ore.length > 0 ? r.ore[0]! : -1;
+      this.known.set(id, { x: r.x, y: r.y, size: r.size, ore: r.fine, gold: gold < 0 ? null : { x: r.grid.cellX(gold), y: r.grid.cellY(gold) } });
     }
-    if (rich.length > 0) d.fill({ color: INK.mineral });
-    // A rock with an ore of its own is marked in that ore's color, and stays
-    // on the map once seen, for the way back to it.
-    for (const [id, r] of inSight) if (r.fine > 0) this.known.set(id, { x: r.x, y: r.y, ore: r.fine });
     for (const [id, k] of this.known) {
-      const seen = rocks.byId.has(id);
       // Where it was there is nothing now: dug out, and another put elsewhere.
-      if (!seen && local && Math.hypot(k.x - local.pose.x, k.y - local.pose.y) < AOI_RADIUS_U * FORGET_WITHIN) {
-        this.known.delete(id);
-        continue;
-      }
-      const half = seen ? 1.25 : 1;
-      d.rect(mx(k.x) - half, my(k.y) - half, half * 2, half * 2).fill({ color: oreInk(k.ore).main, alpha: seen ? 1 : 0.75 });
+      if (!rocks.byId.has(id) && local && Math.hypot(k.x - local.pose.x, k.y - local.pose.y) < AOI_RADIUS_U * FORGET_WITHIN) this.known.delete(id);
+    }
+    // One fill for the stone of them all, then what marks each.
+    const onMap = (p: Point, pad: number) => p.x + pad >= left && p.x - pad <= left + span && p.y + pad >= top && p.y - pad <= top + span;
+    let stones = 0;
+    const stone = (p: Point, size: number) => {
+      if (!onMap(p, size)) return;
+      const r = Math.max(ROCK_LEAST, size * s);
+      // A dot is a square: cheaper, and no different at this size.
+      if (r < 1.5) d.rect(mx(p.x) - r, my(p.y) - r, r * 2, r * 2);
+      else d.circle(mx(p.x), my(p.y), r);
+      stones++;
+    };
+    for (const g of rocks.giants) stone(g, g.radius * GIANT_SHARE);
+    for (const k of this.known.values()) stone(k, k.size);
+    // With nothing to fill, Pixi fills the shape before: the whole arena.
+    if (stones > 0) d.fill({ color: ASTEROID_COLOR, alpha: 0.8 });
+    let flecks = 0;
+    for (const k of this.known.values()) {
+      if (!k.gold || !onMap(k.gold, 0)) continue;
+      d.rect(mx(k.gold.x) - 0.75, my(k.gold.y) - 0.75, 1.5, 1.5);
+      flecks++;
+    }
+    if (flecks > 0) d.fill({ color: INK.mineral });
+    // A rock with an ore of its own wears that ore's color: a mark on a small
+    // one, a line around a giant.
+    for (const k of this.known.values()) {
+      if (k.ore > 0 && onMap(k, 0)) d.rect(mx(k.x) - 1.25, my(k.y) - 1.25, 2.5, 2.5).fill({ color: oreInk(k.ore).main });
+    }
+    for (const g of rocks.giants) {
+      if (g.ore > 0 && onMap(g, g.radius)) d.circle(mx(g.x), my(g.y), Math.max(2, g.radius * GIANT_SHARE * s)).stroke({ color: oreInk(g.ore).main, width: 1.25 });
     }
 
     // Own fleet: one batched fill of tiny squares.
@@ -271,25 +340,6 @@ export class Minimap {
         .fill({ color: fleetColor, alpha: 1 })
         .stroke({ color: VAGUE.fg, width: 1, alpha: 0.95 });
     }
-    this.giants = rocks.giants;
-    this.drawWhole(d, camera, now);
-  }
-
-  /** All of the arena in a corner: where this part of it is, and where things are. */
-  private drawWhole(d: Graphics, camera: Camera, now: number) {
-    const y0 = MAP_SIZE - WHOLE;
-    const at = (x: number, y: number): [number, number] => [(x / WORLD_WIDTH) * WHOLE, y0 + (y / WORLD_HEIGHT) * WHOLE];
-    d.rect(0, y0, WHOLE, WHOLE).fill({ color: VAGUE.bg, alpha: 0.92 }).stroke({ color: VAGUE.line, width: 1 });
-    const dot = (p: Point, color: number) => {
-      const [x, y] = at(p.x, p.y);
-      d.rect(x - 1, y - 1, 2, 2).fill({ color });
-    };
-    for (const g of this.giants) dot(g, g.ore > 0 ? oreInk(g.ore).main : ASTEROID_COLOR);
-    if (this.derelict) dot(this.derelict, INK.mineral);
-    if (this.boss && now - this.boss.at < BOSS_STALE_MS) dot(this.boss, INK.danger);
-    for (const a of this.allies) dot(a, parseHexColor(a.color));
-    const [x, y] = at(camera.x, camera.y);
-    d.circle(x, y, 1.75).fill({ color: VAGUE.fg });
   }
 
   /** Match the HUD's `.minimap-slot` box (position + size), or hide when
@@ -305,5 +355,13 @@ export class Minimap {
     this.container.visible = true;
     this.container.position.set(r.left - canvasRect.left, r.top - canvasRect.top);
     this.container.scale.set(r.width / MAP_SIZE);
+  }
+}
+
+function readKept(): string | null {
+  try {
+    return localStorage.getItem(SPAN_KEY);
+  } catch {
+    return null;
   }
 }
