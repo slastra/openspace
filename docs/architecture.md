@@ -332,7 +332,11 @@ with the hull.
 - **Rocks** (server): `rocks.ts` owns them (digging, blasting, crumbs),
   `rock-field.ts` lays out the arena and replaces what is used up out of sight.
   - Each miner claims one block (`digging.ts`). `findLode` picks the ore, or the spot
-    that was ordered (`focusTargetId` is `rockId:cell`, see `rockSpotId`).
+    that was ordered (`focusTargetId` is `rockId:cell`, see `rockSpotId`). With no
+    order the lode is all the open ore the ship reaches on the nearest rock, and
+    miners head for blocks nobody has claimed. No more are launched than it has
+    room for. A pirate's id (`pirate:3`) parses as a spot too, so only an id
+    whose rock exists is treated as one.
   - `rock-paths.ts` searches from the outside with stone as slow ground,
     so one search both finds the way and says what to dig. It is kept until the
     rock changes.

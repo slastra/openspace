@@ -48,6 +48,23 @@ describe("digging", () => {
     expect(rock.minerals).toBeLessThan(4000);
   });
 
+  it("works all the open ore the ship reaches on a rock, not only what is near the first of it", async () => {
+    const { w, drones, run } = await miners(8);
+    const rock = w.addRock(6460, 6000, 260);
+    const open = [...rock.left.keys()].filter((i) => rock.left[i]! > 0.4 && rock.isOpenTo(i));
+    // Two lumps too far apart to be one: facing the ship, and on top.
+    const left = [...open].sort((a, b) => rock.grid.cellX(a) - rock.grid.cellX(b)).slice(0, 2);
+    const top = [...open].sort((a, b) => rock.grid.cellY(a) - rock.grid.cellY(b)).slice(0, 2);
+    for (const i of [...left, ...top]) rock.ore[i] = 1000;
+    rock.finish();
+    run(25);
+    const at = new Set([...w.ctx.digs.values()].map((d) => d.cell));
+    expect(left.some((i) => at.has(i))).toBe(true);
+    expect(top.some((i) => at.has(i))).toBe(true);
+    expect(w.ctx.lodes.get("a")?.goals.length).toBe(4);
+    expect(drones.filter((d) => !d.docked).length).toBeGreaterThanOrEqual(4);
+  });
+
   it("brings each ore home as what it is, the fine ones slower than gold", async () => {
     const { w, ship, drones, run, paid } = await miners(6);
     const jade = oreIndex("jade");
