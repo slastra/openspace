@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { FINE_ORES, NAMED_EVERY } from "@openspace/shared";
+  import { FINE_ORES, NAMED_EVERY, ORES } from "@openspace/shared";
   import Wordmark from "./Wordmark.svelte";
   import { hud } from "./hudState.svelte.js";
   import { onMount } from "svelte";
@@ -9,6 +9,7 @@
   import { MEDIA } from "./breakpoints.js";
   import SoundToggle from "./SoundToggle.svelte";
   import SuggestBox from "./SuggestBox.svelte";
+  import { isTouch } from "./device.js";
 
   /** Minerals run up and down to the new total instead of switching to it. */
   const shown = new Tween(hud.minerals, { duration: 260, easing: cubicOut });
@@ -16,7 +17,18 @@
     void shown.set(hud.minerals);
   });
 
-  let { onSuggest }: { onSuggest: (text: string) => Promise<boolean> } = $props();
+  let { onSuggest, onOreFirst }: { onSuggest: (text: string) => Promise<boolean>; onOreFirst: (ore: number) => void } = $props();
+
+  /** Have the miners take an ore first, or stop if it is that one already. */
+  function first(ore: number) {
+    onOreFirst(hud.oreFirst === ore ? 0 : ore);
+  }
+  /** The counters are too small for a finger: a touch on the cell goes to
+   *  the next ore instead, and round to none. */
+  function next() {
+    if (isTouch) onOreFirst((hud.oreFirst + 1) % ORES.length);
+  }
+  const titled = (ore: string) => ore[0]!.toUpperCase() + ore.slice(1);
 
   /** On a phone held upright there is room for four figures of each, no more. */
   const narrow = matchMedia(MEDIA.narrow);
@@ -107,7 +119,8 @@
     </span>
   </button>
 
-  <div class="cell minerals">
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="cell minerals" class:tappable={isTouch && (hud.oresKnown || hud.oreFirst > 0)} onpointerdown={next}>
     <span class="hud-label">Minerals</span>
     <span class="amount">
     <!-- One nugget of render/minerals.ts. -->
@@ -124,7 +137,17 @@
     {#if hud.oresKnown}
       <span class="ores">
         {#each FINE_ORES as ore, i (ore)}
-          <span class="ore {ore}" class:none={hud.ores[i] === 0} title={ore}>{tight ? brief(hud.ores[i] ?? 0) : hud.ores[i]}</span>
+          <button
+            class="ore {ore}"
+            class:none={hud.ores[i] === 0}
+            class:first={hud.oreFirst === i + 1}
+            title={hud.oreFirst === i + 1 ? `${titled(ore)}: your miners take it first. Click to stop` : `${titled(ore)}. Click to have your miners take it first`}
+            aria-pressed={hud.oreFirst === i + 1}
+            onpointerdown={(e) => {
+              if (isTouch) return;
+              e.stopPropagation();
+              first(i + 1);
+            }}>{tight ? brief(hud.ores[i] ?? 0) : hud.ores[i]}</button>
         {/each}
       </span>
     {/if}
@@ -280,12 +303,22 @@
     align-items: center;
     gap: 5px;
     min-width: 34px;
+    /* Room to hit, taken back out of the gaps. */
+    margin: -3px -5px;
+    padding: 3px 5px;
+    border: 0;
+    background: none;
     font-family: var(--font-num);
     font-size: 12px;
     font-weight: 600;
     line-height: 1;
     font-variant-numeric: tabular-nums;
     color: var(--ore);
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  .minerals.tappable {
+    pointer-events: auto;
   }
   .ore::before {
     content: "";
@@ -295,6 +328,19 @@
   }
   .ore.none {
     opacity: 0.35;
+  }
+  .ore:hover {
+    opacity: 1;
+    background: color-mix(in srgb, var(--ore) 18%, transparent);
+  }
+  /* The one the miners take first: the chip filled in. */
+  .ore.first {
+    opacity: 1;
+    background: var(--ore);
+    color: #000;
+  }
+  .ore.first::before {
+    background: #000;
   }
   .ore.jade {
     --ore: var(--jade);

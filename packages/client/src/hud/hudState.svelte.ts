@@ -86,6 +86,8 @@ class HudState {
    *  had any yet: until then there is nothing to show of them. */
   ores = $state<number[]>([0, 0, 0, 0]);
   oresKnown = $state(false);
+  /** The ore the miners take first, as an index into ORES; 0 for none. */
+  oreFirst = $state(0);
   hp = $state(0);
   maxHp = $state(0);
   shield = $state(0);

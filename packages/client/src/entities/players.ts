@@ -42,6 +42,7 @@ export class LocalPlayer {
   deathCount: number;
   credits: number;
   fleet: number;
+  oreFirst: number;
   jade: number;
   cobalt: number;
   ruby: number;
@@ -87,6 +88,7 @@ export class LocalPlayer {
     this.deathCount = snap.deathCount;
     this.credits = snap.credits;
     this.fleet = snap.fleet;
+    this.oreFirst = snap.oreFirst;
     this.jade = snap.jade;
     this.cobalt = snap.cobalt;
     this.ruby = snap.ruby;
@@ -113,6 +115,7 @@ export class LocalPlayer {
     this.deathCount = snap.deathCount;
     this.credits = snap.credits;
     this.fleet = snap.fleet;
+    this.oreFirst = snap.oreFirst;
     this.jade = snap.jade;
     this.cobalt = snap.cobalt;
     this.ruby = snap.ruby;

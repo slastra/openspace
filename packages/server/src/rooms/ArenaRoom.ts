@@ -16,6 +16,8 @@ import {
   BuildModuleMessage,
   CREDITS_PER_ASTEROID_HP,
   DesignateTargetMessage,
+  ORES,
+  type OreFirstMessage,
   DEV_SANDBOX_CREDITS,
   DEV_SANDBOX_SUPPLY_CAP,
   DERELICT_COLOR,
@@ -416,9 +418,18 @@ export class ArenaRoom extends Room<{ state: ArenaState }> {
       const rock = spot && this.simCtx.grids.rocks.byId.get(spot.rockId);
       if (rock && spot.cell < rock.left.length && rock.left[spot.cell]! > 0) {
         player.focusTargetId = payload.targetId;
+        // Sent at a block of ore that isn't gold, they keep to that ore. Only
+        // what the pilot can see counts: buried ore is nobody's to know of.
+        if (rock.grid.ore[spot.cell]! > 0 && rock.kinds[spot.cell]! > 0) player.oreFirst = rock.kinds[spot.cell]!;
         return;
       }
       // Unknown id — silently ignore (stale click during a fast respawn).
+    });
+
+    this.onMessage<OreFirstMessage>("ore-first", (client, payload) => {
+      const player = this.state.players.get(client.sessionId);
+      if (!player || !payload || !Number.isInteger(payload.ore) || payload.ore < 0 || payload.ore >= ORES.length) return;
+      player.oreFirst = payload.ore;
     });
 
     this.onMessage<AllyInviteMessage>("ally-invite", (client, payload) => {

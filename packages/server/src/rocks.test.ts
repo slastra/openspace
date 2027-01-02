@@ -65,6 +65,67 @@ describe("digging", () => {
     expect(drones.filter((d) => !d.docked).length).toBeGreaterThanOrEqual(4);
   });
 
+  it("takes the ore its pilot wants first, and leaves the rest to the miners that are over", async () => {
+    const ruby = oreIndex("ruby");
+    const lay = async (count: number) => {
+      const all = await miners(count);
+      const rock = all.w.addRock(6460, 6000, 260);
+      const open = [...rock.left.keys()].filter((i) => rock.left[i]! > 0.4 && rock.isOpenTo(i));
+      // Gold facing the ship, ruby farther along on top.
+      const gold = [...open].sort((a, b) => rock.grid.cellX(a) - rock.grid.cellX(b)).slice(0, 4);
+      const red = [...open].sort((a, b) => rock.grid.cellY(a) - rock.grid.cellY(b)).slice(0, 2);
+      for (const i of gold) rock.ore[i] = 5000;
+      for (const i of red) {
+        rock.ore[i] = 5000;
+        rock.kinds[i] = ruby;
+      }
+      rock.finish();
+      const at = () => [...all.w.ctx.digs.values()].map((d) => d.cell);
+      return { ...all, gold, red, at };
+    };
+
+    // Left to themselves, two miners take what is nearest.
+    const plain = await lay(2);
+    plain.run(12);
+    expect(plain.at().every((i) => plain.gold.includes(i))).toBe(true);
+
+    // Told to, they go past the gold to the ruby.
+    const keen = await lay(2);
+    keen.ship.oreFirst = ruby;
+    keen.run(20);
+    expect(keen.at().sort()).toEqual([...keen.red].sort());
+
+    // With more miners than ruby, the rest work the gold: nobody waits.
+    const many = await lay(6);
+    many.ship.oreFirst = ruby;
+    many.run(25);
+    expect(many.red.every((i) => many.at().includes(i))).toBe(true);
+    expect(many.at().filter((i) => many.gold.includes(i)).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("goes to the rock that has the ore wanted first, of two in reach", async () => {
+    const ruby = oreIndex("ruby");
+    const { w, ship, run } = await miners(3);
+    const near = w.addRock(6300, 6000, 100);
+    const far = w.addRock(6000, 6420, 100);
+    const face = (rock: Rock) => [...rock.left.keys()].filter((i) => rock.left[i]! > 0.4 && rock.isOpenTo(i)).sort((a, b) => Math.hypot(rock.grid.cellX(a) - 6000, rock.grid.cellY(a) - 6000) - Math.hypot(rock.grid.cellX(b) - 6000, rock.grid.cellY(b) - 6000))[0]!;
+    near.ore[face(near)] = 5000;
+    far.ore[face(far)] = 5000;
+    far.kinds[face(far)] = ruby;
+    near.finish();
+    far.finish();
+    run(8);
+    expect(w.ctx.lodes.get("a")?.rock).toBe(near);
+    ship.oreFirst = ruby;
+    run(8);
+    expect(w.ctx.lodes.get("a")?.rock).toBe(far);
+    // And back to what there is, once it is gone.
+    far.ore[face(far)] = 0;
+    far.finish();
+    run(8);
+    expect(w.ctx.lodes.get("a")?.rock).toBe(near);
+  });
+
   it("brings each ore home as what it is, the fine ones slower than gold", async () => {
     const { w, ship, drones, run, paid } = await miners(6);
     const jade = oreIndex("jade");

@@ -84,6 +84,10 @@ export const Player = schema(
      *  no focus, units fall back to auto-acquire. Cleared on death and
      *  per-tick when the referenced entity no longer exists. */
     focusTargetId: t.string().default(""),
+    /** The ore this pilot's miners take before any other, as an index into
+     *  ORES; 0 for whatever is there. Set by ordering them at a block of it,
+     *  or by name (`ore-first`). It outlasts the order and a death. */
+    oreFirst: t.uint8().default(0),
     /** A pirate's: the ids of the pilots who provoked it, space-separated.
      *  It leaves everybody else alone (server/grudges.ts). */
     foes: t.string().default(""),

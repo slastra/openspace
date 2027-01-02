@@ -364,11 +364,12 @@ export class Rocks {
   }
 
   /** The nearest ore that lies open within `reach`. */
-  nearestOre(x: number, y: number, reach: number): { rock: Rock; cell: number } | null {
+  nearestOre(x: number, y: number, reach: number, kind = -1): { rock: Rock; cell: number } | null {
     let best: { rock: Rock; cell: number } | null = null;
     let least = reach;
     for (const rock of this.near(x, y, reach)) {
       for (const cell of rock.faces()) {
+        if (kind >= 0 && rock.kinds[cell] !== kind) continue;
         const d = lengthOf(rock.grid.cellX(cell) - x, rock.grid.cellY(cell) - y);
         if (d >= least) continue;
         least = d;

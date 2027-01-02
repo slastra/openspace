@@ -21,11 +21,13 @@
   import { isTouch } from "./device.js";
   import { hud } from "./hudState.svelte.js";
 
-  let { onRespawn, onEmote, onSuggest, onPress, onRelease }: {
+  let { onRespawn, onEmote, onSuggest, onOreFirst, onPress, onRelease }: {
     onRespawn: () => void;
     onEmote: (kind: EmoteKind) => void;
     /** Whether it arrived. */
     onSuggest: (text: string) => Promise<boolean>;
+    /** Have the miners take this ore first (an index into ORES, 0 for none). */
+    onOreFirst: (ore: number) => void;
     /** Press / release a game key from on-screen UI (KeyboardEvent.code). */
     onPress: (code: string) => void;
     onRelease: (code: string) => void;
@@ -36,7 +38,7 @@
      big it is per breakpoint; render/minimap.ts follows this box. -->
 <div class="minimap-slot" aria-hidden="true"></div>
 <PlayerList />
-<StatsPanel {onSuggest} />
+<StatsPanel {onSuggest} {onOreFirst} />
 <ActionRail {onPress} {onRelease} />
 {#if isTouch}
   <SteerRing />

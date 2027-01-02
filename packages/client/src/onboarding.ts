@@ -104,8 +104,8 @@ const LATER: readonly { id: "slow" | "hurt" | "dig" | "rich" | "ore" | "cores"; 
   },
   {
     id: "ore",
-    keys: "Colored ore builds what gold can't: jade for mending, cobalt for shields, ruby for lasers, iron for cannons and gunners. It digs slowly",
-    touch: "Colored ore builds what gold can't: jade for mending, cobalt for shields, ruby for lasers, iron for cannons and gunners. It digs slowly",
+    keys: "Colored ore builds what gold can't: jade for mending, cobalt for shields, ruby for lasers, iron for cannons and gunners. Click some and your miners take it first",
+    touch: "Colored ore builds what gold can't: jade for mending, cobalt for shields, ruby for lasers, iron for cannons and gunners. Tap some and your miners take it first",
   },
   {
     id: "cores",

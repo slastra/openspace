@@ -337,6 +337,13 @@ with the hull.
     miners head for blocks nobody has claimed. No more are launched than it has
     room for. A pirate's id (`pirate:3`) parses as a spot too, so only an id
     whose rock exists is treated as one.
+  - `Player.oreFirst` is the ore a pilot's miners take before any other (an
+    index into `ORES`, 0 for none). It is set by ordering them at a block of
+    fine ore the pilot can see, or by the `ore-first` message from the ore
+    counters in the top bar. `Lode.first` is that ore among the lode's blocks:
+    miners with no block yet go there, and the rest work what is left, so
+    nobody waits. With none of it on their rock and some on another in reach,
+    they change rocks.
   - `rock-paths.ts` searches from the outside with stone as slow ground,
     so one search both finds the way and says what to dig. It is kept until the
     rock changes.

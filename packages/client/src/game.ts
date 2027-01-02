@@ -859,6 +859,12 @@ export function startGame({ renderer, input, net }: GameDeps) {
         if (gained >= 0) sfx.play("mineral", { rate: ORE_PITCH[gained] });
         hud.setOres(ores);
       }
+      if (ship.oreFirst !== hud.oreFirst) {
+        hud.oreFirst = ship.oreFirst;
+        // The counters are where it shows, and where it is taken back.
+        if (ship.oreFirst > 0) hud.oresKnown = true;
+        hud.pushFeedEntry({ kind: "notice", good: ship.oreFirst > 0, text: ship.oreFirst > 0 ? `Miners take ${ORES[ship.oreFirst]} first` : "Miners take whatever ore is nearest" });
+      }
     }
 
     build.render(dt, now);

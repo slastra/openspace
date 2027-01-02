@@ -59,6 +59,7 @@ async function main() {
       onRespawn: () => net.respawn(),
       onEmote: (kind) => net.emote(kind),
       onSuggest: (text) => net.suggest(text),
+      onOreFirst: (ore) => net.oreFirst(ore),
       onPress: (code) => input.press(code),
       onRelease: (code) => input.release(code),
     },

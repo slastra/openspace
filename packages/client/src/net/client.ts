@@ -6,6 +6,7 @@ import {
   CoreType,
   UpgradeCoreMessage,
   DesignateTargetMessage,
+  OreFirstMessage,
   EmoteKind,
   AllyAnswerMessage,
   AllyInviteMessage,
@@ -54,6 +55,8 @@ export interface PlayerSnapshot {
   credits: number;
   /** The levels its cores give its drones, packed (`fleetLevel`). */
   fleet: number;
+  /** The ore its miners take first, as an index into ORES; 0 for none. */
+  oreFirst: number;
   /** The other ores aboard. */
   jade: number;
   cobalt: number;
@@ -282,6 +285,9 @@ export interface NetClient {
    *  to clear. Server validates ownership/team and writes through to
    *  `Player.focusTargetId`, which unit AI overrides auto-acquire on. */
   designateTarget(targetId: string): void;
+  /** Have the miners take one ore before any other: an index into ORES, 0
+   *  for whatever is there. */
+  oreFirst(ore: number): void;
   /** Send an emote — server validates the enum, rate-limits, then
    *  broadcasts an EmoteEvent that all clients render as a toast and
    *  (when the sender is in their AOI) a world-space bubble. */
@@ -474,6 +480,10 @@ export async function connectToArena(opts: ConnectOptions = {}): Promise<NetClie
       const msg: DesignateTargetMessage = { targetId };
       room.send("designate-target", msg);
     },
+    oreFirst(ore) {
+      const msg: OreFirstMessage = { ore };
+      room.send("ore-first", msg);
+    },
     emote(kind) {
       const msg: EmoteMessage = { emote: kind };
       room.send("emote", msg);
@@ -535,6 +545,7 @@ function toPlayerSnapshot(p: Player, serverTime: number): PlayerSnapshot {
     coastedSteps: p.coastedSteps,
     credits: p.credits,
     fleet: p.fleet,
+    oreFirst: p.oreFirst,
     jade: p.jade,
     cobalt: p.cobalt,
     ruby: p.ruby,

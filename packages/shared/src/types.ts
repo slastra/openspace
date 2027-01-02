@@ -71,6 +71,11 @@ export interface DesignateTargetMessage {
   targetId: string;
 }
 
+/** Which ore the miners are to take first: an index into ORES, 0 for none. */
+export interface OreFirstMessage {
+  ore: number;
+}
+
 /**
  * Event broadcast from server to clients via Colyseus message channel
  * (NOT schema state — these are one-shot, transient, no persistence).
