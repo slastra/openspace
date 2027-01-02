@@ -90,7 +90,8 @@ const RULES: Record<SfxName, { gap: number; gain: number; stray?: number }> = {
   laser: { gap: 45, gain: 0.24, stray: 0.07 },
   gun: { gap: 40, gain: 0.17, stray: 0.09 },
   cannon: { gap: 80, gain: 0.42, stray: 0.05 },
-  saw: { gap: 160, gain: 0.26, stray: 0.1 },
+  // Several a second while a blade is in something, and sharp: kept well down.
+  saw: { gap: 240, gain: 0.13, stray: 0.1 },
   hit: { gap: 35, gain: 0.2, stray: 0.12 },
   shield: { gap: 70, gain: 0.24, stray: 0.08 },
   bubbleBurst: { gap: 120, gain: 0.4, stray: 0.06 },
@@ -125,7 +126,7 @@ const RULES: Record<SfxName, { gap: number; gain: number; stray?: number }> = {
   levelUp: { gap: 250, gain: 0.4, stray: 0.03 },
   kill: { gap: 1500, gain: 0.42 },
 };
-const LOOPS: Record<LoopName, number> = { engine: 0.1, mine: 0.1, repair: 0.07, sawing: 0.2, scrape: 0.16 };
+const LOOPS: Record<LoopName, number> = { engine: 0.1, mine: 0.1, repair: 0.07, sawing: 0.13, scrape: 0.16 };
 const MUSIC_GAIN = 0.26;
 /** Seconds, about, for the music to come and go. */
 const MUSIC_FADE = 1;
