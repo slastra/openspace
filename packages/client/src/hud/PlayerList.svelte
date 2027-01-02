@@ -162,7 +162,7 @@
   }
   @keyframes asking {
     50% {
-      background-color: rgba(165, 200, 140, 0.26);
+      background-color: rgba(153, 183, 130, 0.26);
     }
   }
   .asks {

@@ -12,7 +12,7 @@ const NEWS_MS = 6000;
 /** How often the ship of whoever is asking gives off a ring. */
 const RING_EVERY_MS = 1500;
 /** The color of the team, as the HUD has it (--ok-hi). */
-const TEAM_COLOR = "#a5c88c";
+const TEAM_COLOR = "#99b782";
 
 type Point = { x: number; y: number };
 

@@ -57,8 +57,12 @@ function makeRock(x: number, y: number, blocks: number, rng: () => number): Rock
   for (let vein = 0; vein < 1 + blocks / 2 && face.length > 0; vein++) {
     const start = face[Math.floor(rng() * face.length)]!;
     const grade = rng() < 0.25 ? 3 : rng() < 0.5 ? 2 : 1;
+    // Mostly gold, and now and then one of the other four.
+    const kind = rng() < 0.45 ? 1 + Math.floor(rng() * 4) : 0;
     for (const i of face) {
-      if (Math.abs((i % size) - (start % size)) + Math.abs(Math.floor(i / size) - Math.floor(start / size)) <= 2) grid.ore[i] = oreLevel(grade, 1);
+      if (Math.abs((i % size) - (start % size)) + Math.abs(Math.floor(i / size) - Math.floor(start / size)) > 2) continue;
+      grid.ore[i] = oreLevel(grade, 1);
+      grid.kind[i] = kind;
     }
   }
   return grid;

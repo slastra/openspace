@@ -2,7 +2,10 @@ import type { CoreType } from "@openspace/shared";
 
 /**
  * The vague.nvim palette as Pixi colors: the one source for canvas colors
- * that aren't a team tint. Mirrors the CSS tokens in hud/theme.css.
+ * that aren't a team tint. Mirrors the CSS tokens in hud/theme.css. Every hue
+ * drawn is one of the scheme's (its sixteen terminal colors as Gogh lists
+ * them, or one of the editor theme's own: mint, salmon, sand and its blue),
+ * and art that is shaded, a nugget say, is shades of one of them.
  *
  * The world is monochrome (charcoal surfaces, gray ink); hue is reserved
  * for meaning: team, minerals, health, healing and danger. Shields take
@@ -34,20 +37,22 @@ export const VAGUE = {
   rose: 0xd8647e,
   amber: 0xf3be7c,
   blue: 0x7e98e8,
+  /** The terminal blue, as Gogh has the scheme. */
+  steel: 0x6e94b2,
   green: 0x7fa563,
 } as const;
 
 /** What each hue means on the canvas. */
 export const INK = {
   /** Minerals and credits. */
-  mineral: 0xe6ba62,
-  mineralBright: 0xf8dc9a,
+  mineral: VAGUE.amber,
+  mineralBright: 0xf5cb96,
   /** Healthy / hurt / critical meters. */
   ok: VAGUE.green,
   warn: VAGUE.amber,
-  /** A red of its own: ruby and the Fury cores are both pink. hud/theme.css has
-   *  the same. */
-  danger: 0xf2603f,
+  /** The scheme has one red, and ruby is it too. What keeps them apart is
+   *  where each is used: see hud/theme.css. */
+  danger: VAGUE.rose,
   heal: VAGUE.green,
   /** Weapon emitters and muzzles. */
   hot: VAGUE.rose,
@@ -62,10 +67,10 @@ export const INK = {
  *  hud/theme.css have the same. */
 export const ORE_INK: readonly { main: number; bright: number }[] = [
   { main: INK.mineral, bright: INK.mineralBright },
-  { main: 0x5fc26f, bright: 0xccffd6 },
-  { main: 0x5580f5, bright: 0xc7e0ff },
-  { main: 0xeb4466, bright: 0xffc2d1 },
-  { main: 0x9ad1cc, bright: 0xedfffa },
+  { main: VAGUE.green, bright: 0xd2e0c8 },
+  { main: VAGUE.steel, bright: 0xccdae4 },
+  { main: VAGUE.rose, bright: 0xf1c9d2 },
+  { main: VAGUE.mint, bright: 0xe5f0ee },
 ];
 
 /** The color of an ore, gold for one that isn't known. */
@@ -76,7 +81,7 @@ export function oreInk(ore: number): { main: number; bright: number } {
 /** What each type of core glows. Mirrored in hud/CorePrompt.svelte. */
 export const CORE_COLOR: Record<CoreType, number> = {
   bastion: VAGUE.lavender,
-  fury: VAGUE.rose,
+  fury: VAGUE.mauve,
   rift: VAGUE.mint,
   harvest: VAGUE.amber,
 };

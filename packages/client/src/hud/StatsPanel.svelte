@@ -125,12 +125,12 @@
     <span class="amount">
     <!-- One nugget of render/minerals.ts. -->
     <svg class="crystal" viewBox="1 1 14 14" aria-hidden="true">
-      <path fill="#2a1808" stroke="#2a1808" stroke-width="1.2" stroke-linejoin="round" d="M4.6 2.2 13.6 4.4 13.9 10.6 9.2 14 2.2 9.8Z" />
-      <path fill="#ffeeb8" d="M4.6 2.2 8.6 4.9 2.2 9.8Z" />
-      <path fill="#d9a144" d="M4.6 2.2 13.6 4.4 8.6 4.9Z" />
-      <path fill="#c08a35" d="M8.6 4.9 10.6 11 2.2 9.8Z" />
-      <path fill="#7a4f19" d="M8.6 4.9 13.6 4.4 10.6 11Z" />
-      <path fill="#4f2f0e" d="M13.6 4.4 13.9 10.6 9.2 14 2.2 9.8 10.6 11Z" />
+      <path fill="#1f1304" stroke="#1f1304" stroke-width="1.2" stroke-linejoin="round" d="M4.6 2.2 13.6 4.4 13.9 10.6 9.2 14 2.2 9.8Z" />
+      <path fill="#f9debe" d="M4.6 2.2 8.6 4.9 2.2 9.8Z" />
+      <path fill="#f3be7c" d="M4.6 2.2 13.6 4.4 8.6 4.9Z" />
+      <path fill="#da953e" d="M8.6 4.9 10.6 11 2.2 9.8Z" />
+      <path fill="#a56d27" d="M8.6 4.9 13.6 4.4 10.6 11Z" />
+      <path fill="#52340f" d="M13.6 4.4 13.9 10.6 9.2 14 2.2 9.8 10.6 11Z" />
     </svg>
     <span class="mineral-value" bind:this={mineralEl}>{gold}</span>
     </span>

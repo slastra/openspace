@@ -184,8 +184,8 @@ export function spawnInvulnAlpha(invulnerableUntil: number, serverNow: number): 
 
 /** Name color of a pirate at peace with you: quieter than a pilot's. */
 /** Name tag of a pilot you fly with. */
-const ALLY = "#a5c88c";
-const NEUTRAL = "#9a9ab0";
+const ALLY = "#99b782";
+const NEUTRAL = "#878787";
 
 /**
  * A remote player ship. State is server-authoritative; we render via

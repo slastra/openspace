@@ -7,7 +7,7 @@ import { WHOLE } from "./destroy.js";
 
 const ICON_PX = 48;
 const ICON_PADDING = 0.85;
-const ICON_TINT = "#cbd5e1";
+const ICON_TINT = "#cdcdcd";
 
 /**
  * Snapshot every buildable kind into a static HTML canvas using the same

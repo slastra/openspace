@@ -1,5 +1,5 @@
 /**
- * Convert a CSS-style hex string ("#4ade80" or "4ade80") to a Pixi numeric color.
+ * Convert a CSS-style hex string ("#7fa563" or "7fa563") to a Pixi numeric color.
  * Returns 0xffffff on parse failure.
  */
 export function parseHexColor(hex: string): number {
